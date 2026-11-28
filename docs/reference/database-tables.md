@@ -968,6 +968,7 @@ What delivery did, append only; the partial unique indexes make each record once
 | `head` | `TEXT` | no | `''` |  |
 | `reason` | `TEXT` | no | `''` |  |
 | `by` | `TEXT` | no | `''` |  |
+| `finalized` | `BOOLEAN` | no | `false` |  |
 | `from_base` | `TEXT` | no | `''` |  |
 | `to_base` | `TEXT` | no | `''` |  |
 | `retry_at` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |
