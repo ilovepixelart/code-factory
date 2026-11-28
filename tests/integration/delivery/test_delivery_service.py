@@ -340,8 +340,10 @@ async def test_a_refused_merge_is_recorded_and_waits_before_the_next_try(
     with pytest.raises(MergeRefusedError, match="GitHub refused the merge: HTTP 503"):
         await delivery.merge(fakes.ticket.id)
     clock.now = START + timedelta(seconds=2)
+    gh.calls.clear()
     with pytest.raises(NotReadyError, match="waits before it is tried again"):
         await delivery.merge(fakes.ticket.id)
+    assert not gh.calls
 
     events = (await delivery.events([fakes.ticket.id]))[fakes.ticket.id]
     failed = [e for e in events if e.kind == "merge_failed"]
