@@ -22,8 +22,6 @@ from mcp_names import tools_named, unknown_tools
 
 OLD_NAME = "whole" + "cycle"  # built from parts: the repository names it nowhere
 LIMITS = "Report in at most 8 lines."
-# Words in backticks that are skills or document names, not tools.
-NOT_TOOLS = {"write_requirements", "make_mock", "write_spec", "write_uat", "build_ticket"}
 
 
 def test_there_are_five_built_in_stages_and_the_three_review_roles() -> None:
@@ -38,6 +36,34 @@ def test_an_unknown_stage_gets_builds_task() -> None:
 @pytest.mark.parametrize("stage", ["spec", "build", "review"])
 def test_the_working_limits_close_the_tasks_that_change_files(stage: str) -> None:
     assert built_in_task(stage).endswith(LIMITS)
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_default_tasks_need_no_named_skills(stage: str) -> None:
+    task = stage_instructions("", stage)
+    for skill in (
+        "write-requirements",
+        "make-mock",
+        "write-spec",
+        "write-uat",
+        "build-ticket",
+        "tdd",
+    ):
+        assert f"`{skill}`" not in task
+    assert "`review` skill" not in task
+
+
+def test_a_repository_can_name_a_skill_in_its_own_task() -> None:
+    custom = "Use the installed `build-ticket` skill."
+    assert stage_instructions(custom, "build") == custom
+
+
+@pytest.mark.parametrize("stage", ["review", "qa", "security", "tests"])
+def test_default_review_tasks_name_the_local_git_base_fallback(stage: str) -> None:
+    task = stage_instructions("", stage)
+    assert "Use the default branch's remote-tracking ref if it exists" in task
+    assert "otherwise use its local branch" in task
+    assert "Compare from its merge base with the ticket branch." in task
 
 
 def test_the_spec_task_writes_four_documents_with_write_document() -> None:
@@ -90,7 +116,7 @@ def test_a_task_names_no_ticket_file_folder_or_old_command(stage: str) -> None:
 def test_every_tool_a_task_names_is_in_the_run_tool_list(stage: str) -> None:
     task = built_in_task(stage)
     allowed = {name for name, rule in TOOLS.items() if rule.run is None or stage in rule.run}
-    assert unknown_tools(task, NOT_TOOLS, TOOLS) == set()
+    assert unknown_tools(task, set(), TOOLS) == set()
     assert tools_named(task, TOOLS) <= allowed
 
 

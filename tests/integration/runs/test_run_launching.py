@@ -102,6 +102,8 @@ async def test_a_claude_run_starts_in_the_wrapper_with_its_sandbox_hooks_and_boa
     }  # fmt: skip
     assert "run-token" not in " ".join(argv)
     assert any(plan.ticket.id in word and "ticket/cf-1" in word for word in argv)
+    assert "Develop the ticket, tests first" in " ".join(argv)
+    assert "build-ticket" not in " ".join(argv)
 
 
 async def test_the_run_gets_its_token_and_never_the_boards_settings(
