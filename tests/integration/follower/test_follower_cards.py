@@ -401,7 +401,10 @@ async def test_unavailable_hosted_evidence_preserves_the_generic_repair(
 
 
 @pytest.mark.usefixtures("checkout")
-@pytest.mark.parametrize("on_retry", ["exhausted", "owner-skip", "moved-head"])
+@pytest.mark.parametrize(
+    "on_retry",
+    ["exhausted", "owner-skip", "moved-head", "foreign-actor", "other-refusal", "stale-review"],
+)
 async def test_missing_review_submission_can_retry_only_once_and_on_the_same_head(  # noqa: PLR0913
     *,
     repair_board: Services,
@@ -422,8 +425,17 @@ async def test_missing_review_submission_can_retry_only_once_and_on_the_same_hea
     await stage.observe([in_review.id])
     first_id = "d00000000001"
     await _ended(
-        uow, in_review, first_id, stage="review", head="h1", started_at=before, settled_at=before
+        uow,
+        in_review,
+        first_id,
+        stage="review",
+        head="old" if on_retry == "stale-review" else "h1",
+        started_at=before,
+        settled_at=before,
     )
+    reason = f"{in_review.id} has no review submitted by run {first_id}: submit one"
+    if on_retry == "other-refusal":
+        reason = "The review handoff encountered a different conflict."
     await activity.append(
         in_review.id,
         NewActivity(
@@ -431,13 +443,14 @@ async def test_missing_review_submission_can_retry_only_once_and_on_the_same_hea
             data={
                 "run": first_id,
                 "stage": "review",
-                "reason": f"{in_review.id} has no review submitted by run {first_id}: submit one",
+                "reason": reason,
             },
         ),
-        by="board",
+        by="run:reviewer" if on_retry == "foreign-actor" else "board",
     )
     if on_retry == "owner-skip":
         await stage.record_review_skipped(in_review.id, "h1", "owner", "Owner skipped Review.")
+    if on_retry in {"owner-skip", "foreign-actor", "other-refusal", "stale-review"}:
         assert (await follower.run_pass(("start_queued",))).steps == {
             "start_queued": "0 started of 0 planned"
         }
