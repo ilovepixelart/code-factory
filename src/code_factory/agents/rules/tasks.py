@@ -21,12 +21,19 @@ _REVIEW_BASE = (
     "branch. Compare from its merge base with the ticket branch. "
 )
 
+_TEST_LAYOUT = (
+    "Follow {e2e_layout} for end-to-end tests and {test_layout} for other tests. "
+    "If neither the ticket nor the repository sets a layout, choose paths its test runner "
+    "discovers. "
+)
+
 _SPEC = (
     "Write the ticket's documents in this order, each with `write_document`: `requirements`, "
     "the problem and a Requirements table with one row per requirement ({id}-R1, {id}-R2, ...), "
-    "each naming the test that checks it. Plan new test files "
-    "that match {tests}, or {e2e} for end-to-end tests. If a requested path conflicts with the "
-    "applicable pattern, use `ask_question` to resolve it before finalizing the spec. For a ticket "
+    "each naming the test that checks it. "
+    + _TEST_LAYOUT
+    + "Use `ask_question` before finalizing the spec if a required path conflicts with an explicit "
+    "ticket test pattern and the requirement cannot otherwise be met. For a ticket "
     "labelled ui, write the `mock`, marking each part with the requirement it shows. "
     "Write the `spec` with the technical design and its decisions, ending with a "
     "`## Blast radius` section naming the modules, files, public interfaces and stored data the "
@@ -35,8 +42,9 @@ _SPEC = (
 )
 
 _BUILD = (
-    "Develop the ticket, tests first: write the tests the spec names, as files matching the "
-    "pattern {tests} and watch them fail; then implement the smallest code that makes them pass. "
+    "Develop the ticket, tests first: write the tests the spec names. "
+    + _TEST_LAYOUT
+    + "Watch the new tests fail; then implement the smallest code that makes them pass. "
     "Continue until the tests and the project's checks pass. Never remove or loosen an existing "
     "test to make it pass; when a requirement and an existing test conflict, ask the owner with "
     "`ask_question` instead. Answer a review finding you disagree with using `dismiss_finding` "
@@ -190,18 +198,26 @@ def _plain(pattern: str) -> str:
     return pattern if IDENTIFIER.fullmatch(pattern) else ""
 
 
-def fill_task(task: str, ticket_id: str, tests: str, e2e: str) -> str:
-    """`task` with `{id}`, `{e2e}` and `{tests}` replaced, once and by name.
+def _test_layout(field: str, fallback: str) -> str:
+    patterns = [part for value in field.split(",") if (part := value.strip())]
+    if not patterns or not all(_plain(pattern) for pattern in patterns):
+        return fallback
+    return "the ticket's test path patterns " + ", ".join(f"`{pattern}`" for pattern in patterns)
 
-    An empty pattern is `tests/e2e/*` or `tests/*`. Any other brace is kept, since a repository's
-    own task may hold any, and a value that holds a placeholder is not expanded again. The task is
-    the run's instruction, outside every fence, so a pattern that is not a plain one (the
-    harness's `IDENTIFIER`) counts as empty, and the id is put on one line.
+
+def fill_task(task: str, ticket_id: str, tests: str, e2e: str) -> str:
+    """Replace known task placeholders once, keeping other braces and one-line values.
+
+    The built-in layout instructions follow repository conventions when a ticket supplies no
+    valid pattern. The raw `{e2e}` and `{tests}` placeholders retain their glob defaults for
+    custom tasks. Only plain patterns can enter the run's instructions outside a fence.
     """
     values = {
         "{id}": one_line(ticket_id),
         "{e2e}": _plain(e2e) or "tests/e2e/*",
         "{tests}": _plain(tests) or "tests/*",
+        "{test_layout}": _test_layout(tests, "the repository's existing test layout"),
+        "{e2e_layout}": _test_layout(e2e, "the repository's end-to-end test conventions"),
     }
     out: list[str] = []
     at = 0

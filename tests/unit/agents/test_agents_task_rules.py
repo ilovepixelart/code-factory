@@ -75,11 +75,19 @@ def test_the_spec_task_writes_four_documents_with_write_document() -> None:
 
 
 def test_spec_and_build_use_the_same_ticket_test_pattern() -> None:
-    spec = built_in_task("spec")
-    assert "match tests/*" in fill_task(spec, "CF-7", "", "")
-    assert "or tests/e2e/* for end-to-end tests" in fill_task(spec, "CF-7", "", "")
     for stage in ("spec", "build"):
-        assert "checks/*.py" in fill_task(built_in_task(stage), "CF-7", "checks/*.py", "")
+        task = built_in_task(stage)
+        default = fill_task(task, "CF-7", "", "")
+        assert "the repository's existing test layout" in default
+        assert "its test runner discovers" in default
+        assert "tests/*" not in default
+        assert "tests/e2e/*" not in default
+        configured = fill_task(task, "CF-7", "checks/*.py, *_test.go", "journeys/*.go")
+        assert "checks/*.py" in configured
+        assert "*_test.go" in configured
+        assert "journeys/*.go" in configured
+    spec = fill_task(built_in_task("spec"), "CF-7", "", "")
+    assert "conflicts with an explicit ticket test pattern" in spec
 
 
 def test_the_review_task_writes_the_review_document_with_severity_and_rule_tags() -> None:
@@ -92,7 +100,7 @@ def test_the_review_task_writes_the_review_document_with_severity_and_rule_tags(
 
 def test_the_build_task_commits_and_never_pushes_and_may_dismiss_a_finding() -> None:
     task = built_in_task("build")
-    assert "{tests}" in task
+    assert "{test_layout}" in task
     assert "Do not push" in task
     assert "`dismiss_finding`" in task
 
