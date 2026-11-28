@@ -11,6 +11,8 @@ from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.text import screen_secrets
 
 READ_EVERY = timedelta(seconds=60)
+PUSH_READ_EVERY = timedelta(seconds=10)
+PUSH_REFRESH_WINDOW = timedelta(seconds=60)
 SHIP_COLUMNS = {"build", "review"}
 LIST_FIELDS = "url,headRefName,headRefOid,baseRefName,isCrossRepository"
 
@@ -174,20 +176,45 @@ class ShippingMixin(Collaborators):
             await git.push(repository, tip, ticket.branch)
         await self._record(self._event(ticket.id, "branch_pushed", url=pull.url, head=tip))
         async with self._uow() as session:
-            await DeliveryRepository(session).set_shipped(ticket.id, tip)
-        await self._read_pull(ticket.id, repository, pull.url)
+            repo = DeliveryRepository(session)
+            await repo.set_shipped(ticket.id, tip)
+            await repo.claim_poll(f"pull-refresh:{ticket.id}", self._clock(), timedelta())
+        await self._read_pull(ticket.id, repository, pull.url, expected_head=tip)
         await self._ports.checks.queue(ticket.id, tip)
         return True
 
     async def refresh_pulls(self) -> int:
-        """Read again every open pull request read more than a minute ago; how many."""
-        now, count = self._clock(), 0
+        """Refresh unresolved recent pushes promptly and other open pulls once a minute."""
         async with self._uow() as session:
-            pulls = await DeliveryRepository(session).open_pulls()
-        for pull in pulls:
-            if now - pull.read_at >= READ_EVERY:
-                await self._read_pull(pull.ticket_id, pull.repository, pull.url)
-                count += 1
+            pulls = await DeliveryRepository(session).refresh_candidates(
+                self._clock() - PUSH_REFRESH_WINDOW
+            )
+        count = 0
+        for pull, pushed_at in pulls:
+            now = self._clock()
+            recent = pushed_at is not None and now - PUSH_REFRESH_WINDOW < pushed_at <= now
+            unresolved = pull.head != pull.shipped_head or pull.ci in {"none", "pending"}
+            interval = PUSH_READ_EVERY if recent and unresolved else READ_EVERY
+            if now - pull.read_at < interval:
+                continue
+            async with self._uow() as session:
+                claimed = await DeliveryRepository(session).claim_poll(
+                    f"pull-refresh:{pull.ticket_id}", now, interval
+                )
+            if not claimed:
+                continue
+            expected = pull.shipped_head if recent else ""
+            logger.info(
+                "delivery.pull_refresh",
+                extra={
+                    "ticket_id": pull.ticket_id,
+                    "head": expected or pull.head,
+                    "shipped_head": pull.shipped_head,
+                    "interval_s": int(interval.total_seconds()),
+                },
+            )
+            await self._read_pull(pull.ticket_id, pull.repository, pull.url, expected_head=expected)
+            count += 1
         return count
 
     async def record_opened(self, candidates: list[Candidate]) -> int:

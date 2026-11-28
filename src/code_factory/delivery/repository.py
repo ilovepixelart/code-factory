@@ -79,6 +79,27 @@ class DeliveryRepository:
         rows = await self._session.scalars(select(PullRow).where(PullRow.state == "open"))
         return [_view(row) for row in rows]
 
+    async def refresh_candidates(self, cutoff: datetime) -> list[tuple[PullView, datetime | None]]:
+        """Open pulls with the latest recent push of their shipped head, using one query."""
+        pushed_at = (
+            select(func.max(EventRow.at))
+            .where(
+                EventRow.ticket_number == PullRow.ticket_number,
+                EventRow.head == PullRow.shipped_head,
+                EventRow.at > cutoff,
+                or_(
+                    EventRow.kind == "ship_pushed",
+                    and_(EventRow.kind == "branch_pushed", EventRow.url == PullRow.url),
+                ),
+            )
+            .correlate(PullRow)
+            .scalar_subquery()
+        )
+        result = await self._session.execute(
+            select(PullRow, pushed_at).where(PullRow.state == "open")
+        )
+        return [(_view(row), pushed) for row, pushed in result]
+
     async def history(self, since: datetime, until: datetime) -> list[PullHistory]:
         """Pulls opened or merged in the window, with the lifetime count for each ticket."""
         pull = PullHistoryRow
@@ -136,12 +157,23 @@ class DeliveryRepository:
         )
         return set(rows)
 
-    async def record_pull(
-        self, ticket: str, repository: str, url: str, reading: PullReading, now: datetime
-    ) -> None:
-        """Write what GitHub says of the ticket's pull request; `since` moves only on a change."""
+    async def record_pull(  # noqa: PLR0913  # guard the expected head before recording
+        self,
+        ticket: str,
+        repository: str,
+        url: str,
+        reading: PullReading,
+        now: datetime,
+        *,
+        expected_head: str = "",
+    ) -> bool:
+        """Record the reading if the expected shipped head still belongs to this open pull."""
         number = ticket_number(ticket)
-        row = await self._session.get(PullRow, number)
+        row = await self._session.get(PullRow, number, with_for_update=bool(expected_head))
+        if expected_head and (
+            row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
+        ):
+            return False
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
         since = entered_since(last, reading, now)  # ty: ignore[invalid-argument-type]
         values = reading.model_dump() | {"url": url, "read_at": now, "since": since}
@@ -155,6 +187,7 @@ class DeliveryRepository:
         await self._session.flush()
         if url:
             await self._remember_pull(number, repository, url, reading, now)
+        return True
 
     async def _recorded_ship(self, number: int, url: str, head: str) -> str:
         """Recover a shipped head when the host reading arrived after its delivery event."""
@@ -272,9 +305,9 @@ class DeliveryRepository:
             found.setdefault(event.ticket_id, []).append(event)
         return found
 
-    async def claim_poll(self, key: str, now: datetime) -> bool:
-        """Whether this caller lists `key` now: at most once a minute, one winner."""
-        cutoff = now - POLL_EVERY
+    async def claim_poll(self, key: str, now: datetime, every: timedelta = POLL_EVERY) -> bool:
+        """Reserve an attempt for this key and interval across delivery processes."""
+        cutoff = now - every
         claimed = await self._session.execute(
             pg_insert(PollRow)
             .values(key=key, listed_at=now)

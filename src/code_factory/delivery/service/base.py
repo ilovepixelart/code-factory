@@ -69,20 +69,32 @@ class Collaborators:
             return (await DeliveryRepository(session).events([ticket_id])).get(ticket_id, [])
 
     async def _read_pull(
-        self, ticket_id: str, repository: str, url: str, *, shipped_head: str = ""
+        self,
+        ticket_id: str,
+        repository: str,
+        url: str,
+        *,
+        shipped_head: str = "",
+        expected_head: str = "",
     ) -> PullView | None:
         """Ask GitHub for the pull request and store what it says."""
         answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
         if not isinstance(answer, dict):
             return None
         reading = reduce_pull(answer)
-        if shipped_head and (reading.head != shipped_head or answer.get("url") != url):
+        expected = shipped_head or expected_head
+        if expected and (reading.head != expected or answer.get("url") != url):
             return None
         return await self.record_reading(
-            ticket_id, repository, url, reading, shipped_head=shipped_head
+            ticket_id,
+            repository,
+            url,
+            reading,
+            shipped_head=shipped_head,
+            expected_head=expected_head,
         )
 
-    async def record_reading(
+    async def record_reading(  # noqa: PLR0913  # distinguish importing from guarding a head
         self,
         ticket_id: str,
         repository: str,
@@ -90,11 +102,16 @@ class Collaborators:
         reading: PullReading,
         *,
         shipped_head: str = "",
+        expected_head: str = "",
     ) -> PullView | None:
         """Store a pull reading and optionally import the commit it was shipped with."""
         async with self._uow() as session:
             repo = DeliveryRepository(session)
-            await repo.record_pull(ticket_id, repository, url, reading, self._clock())
+            recorded = await repo.record_pull(
+                ticket_id, repository, url, reading, self._clock(), expected_head=expected_head
+            )
+            if not recorded:
+                return None
             if shipped_head:
                 await repo.set_shipped(ticket_id, shipped_head)
         await self._ports.tickets.record_pull(ticket_id, url, reading.state)
