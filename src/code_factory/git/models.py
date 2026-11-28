@@ -238,10 +238,11 @@ class Saved(Frozen):
 
 
 class CatchUp(Frozen):
-    """Whether the main checkout moved to origin's default branch; `reason` when it did not."""
+    """Whether the checkout moved, skipped another branch, or needs a retry."""
 
     moved: bool
     reason: str = ""
+    failed: bool = False
 
 
 class Merged(Frozen):

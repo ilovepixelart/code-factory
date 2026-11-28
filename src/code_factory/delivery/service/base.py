@@ -79,11 +79,11 @@ class Collaborators:
     ) -> PullView | None:
         """Ask GitHub for the pull request and store what it says."""
         answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
-        if not isinstance(answer, dict):
+        if not isinstance(answer, dict) or answer.get("url") != url:
             return None
         reading = reduce_pull(answer)
         expected = shipped_head or expected_head
-        if expected and (reading.head != expected or answer.get("url") != url):
+        if expected and reading.head != expected:
             return None
         return await self.record_reading(
             ticket_id,

@@ -10,7 +10,7 @@ from code_factory.delivery.models import Tracker
 from code_factory.delivery.ports import Candidate, NewIssueTicket, Switches
 from code_factory.delivery.rules import behaviour_section, screens_line
 from code_factory.git.service import GitService
-from code_factory.platform.errors import CodeFactoryError, NotFoundError
+from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import RunService
@@ -165,8 +165,10 @@ class GitAdapter(_Neighbour):
         return await self._services.get(GitService).remote_url(repository)
 
     async def catch_up(self, repository: str) -> None:
-        """Fetch origin; a fetch git refuses is the git service's to report."""
-        await self._services.get(GitService).catch_up_main(repository)
+        """Fetch origin and report an incomplete update so delivery can retry."""
+        result = await self._services.get(GitService).catch_up_main(repository)
+        if result.failed:
+            raise UnavailableError(result.reason)
 
 
 class ChecksAdapter(_Neighbour):

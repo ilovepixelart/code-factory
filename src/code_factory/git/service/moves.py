@@ -211,7 +211,7 @@ class MovesMixin(TreesMixin):
         try:
             await transport.fetch_origin(self._runner, root)
         except CodeFactoryError as error:
-            return CatchUp(moved=False, reason=str(error))
+            return CatchUp(moved=False, reason=str(error), failed=True)
         branch = await self._runner.ok(root, ["branch", "--show-current"]) or ""
         if branch != default:
             self.invalidate(repository)
@@ -222,7 +222,7 @@ class MovesMixin(TreesMixin):
         if done.ok:
             return CatchUp(moved=True)
         words = (done.stderr + "\n" + done.stdout).strip().splitlines()
-        return CatchUp(moved=False, reason=words[0] if words else "git said nothing")
+        return CatchUp(moved=False, reason=words[0] if words else "git said nothing", failed=True)
 
     async def update_branch(self, repository: str, ticket_id: str) -> Updating:
         """Merge origin's default tip into the ticket's branch, by plumbing."""

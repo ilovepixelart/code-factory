@@ -98,6 +98,11 @@ has moved to a different head, Factory leaves the pending push in place.
 If the ticket is still in Review, `code-factory delivery why CF-12` reports the merge decision
 using a fresh read of the pull request.
 
+If Factory stops while merging, it checks the recorded pull request, target branch and exact
+commit after restart. A matching GitHub observation is recorded as a recovered outcome. The
+attempt records who asked Factory to merge, and the observation leaves the GitHub actor unknown.
+Incomplete ticket and checkout updates are retried after the remote pull request is merged.
+
 ## Agent worktree setup
 
 Set `[agents] setup` and optionally `setup_timeout` in the main checkout's

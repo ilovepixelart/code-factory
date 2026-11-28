@@ -12,6 +12,7 @@ from code_factory.delivery.models import (
     NotReadyError,
     PullView,
 )
+from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import (
     attempts,
     merge_decision,
@@ -122,6 +123,8 @@ class MergingMixin(Collaborators):
                 facts = await self._with_live(repository, facts)
             verdict = merge_decision(facts)
         if not verdict.ready:
+            if await self._recover_live_merge(facts, pull):
+                return Merged(url=pull.url, head=pull.shipped_head)
             self._owner_holds.pop(ticket_id, None)
             if verdict.record_base_unread:
                 await self._record(
@@ -136,14 +139,29 @@ class MergingMixin(Collaborators):
             raise NotReadyError(verdict.reason)
         if not by:
             await self._check_automatic_policy(ticket_id, pull.shipped_head)
-        repository = pull.repository
+        return await self._submit_merge(pull, facts, verdict, by)
+
+    async def _submit_merge(
+        self, pull: PullView, facts: MergeFacts, verdict: MergeVerdict, by: str
+    ) -> Merged:
+        ticket_id, repository = pull.ticket_id, pull.repository
+        await self._record(
+            self._event(
+                ticket_id,
+                "merge_started",
+                url=pull.url,
+                head=pull.shipped_head,
+                to_base=facts.default_branch,
+                by=by,
+            )
+        )
         try:
             answer = await self._gh_in(repository, list(verdict.argv))
         except UnavailableError:
             answer = None
         if answer is None or not answer.ok:
-            if await self._merged_meanwhile(ticket_id, repository, pull.url):
-                return await self._done(ticket_id, pull, by)
+            if await self._merged_meanwhile(pull, facts.default_branch):
+                return Merged(url=pull.url, head=pull.shipped_head)
             reason = answer.reason if answer else "gh did not answer"
             count = attempts(facts.events, "merge_failed", pull.shipped_head)
             await self._record(
@@ -154,30 +172,79 @@ class MergingMixin(Collaborators):
                     head=pull.shipped_head,
                     reason=reason,
                     by=by,
+                    to_base=facts.default_branch,
                     retry_at=next_retry(count, reason, self._clock()),
                 )
             )
             raise MergeRefusedError(f"GitHub refused the merge: {reason}")
         return await self._done(ticket_id, pull, by)
 
-    async def _merged_meanwhile(self, ticket_id: str, repository: str, url: str) -> bool:
-        read = await self._read_pull(ticket_id, repository, url)
-        return read is not None and read.state == "merged"
+    async def _recover_live_merge(self, facts: MergeFacts, pull: PullView) -> bool:
+        """A fresh terminal result can reconcile an attempt before its next scheduled refresh."""
+        if facts.live is None or facts.live.state.lower() != "merged":
+            return False
+        if not any(
+            (event.kind, event.url, event.head, event.to_base)
+            == ("merge_started", pull.url, pull.shipped_head, facts.default_branch)
+            for event in facts.events
+        ):
+            return False
+        return await self._merged_meanwhile(pull, facts.default_branch)
+
+    async def _merged_meanwhile(self, pull: PullView, base: str) -> bool:
+        read = await self._read_pull(pull.ticket_id, pull.repository, pull.url)
+        if read is None or (read.state, read.head, read.base) != (
+            "merged",
+            pull.shipped_head,
+            base,
+        ):
+            return False
+        if not any(
+            (e.kind, e.url, e.head) == ("merged_pull_request", pull.url, pull.shipped_head)
+            for e in await self._events_of(pull.ticket_id)
+        ):
+            return False
+        await self._finish_merged(read)
+        return True
 
     async def _done(self, ticket_id: str, pull: PullView, by: str) -> Merged:
         url, head = pull.url, pull.shipped_head
-        self._owner_holds.pop(ticket_id, None)
         await self._record(self._event(ticket_id, "merged_pull_request", url=url, head=head, by=by))
-        await self._ports.tickets.record_pull(ticket_id, url, "merged")
-        await self._ports.tickets.record_merged(ticket_id)
-        try:
-            await self._ports.git.catch_up(pull.repository)
-        except CodeFactoryError as error:
-            logger.warning("delivery: origin of %s not fetched: %s", pull.repository, error)
+        await self._finish_merged(pull)
         return Merged(url=url, head=head)
+
+    async def _finish_merged(self, pull: PullView) -> None:
+        """Replay idempotent ticket and checkout effects of a confirmed merge."""
+        ticket_id = pull.ticket_id
+        self._owner_holds.pop(ticket_id, None)
+        try:
+            await self._ports.tickets.record_pull(ticket_id, pull.url, "merged")
+            await self._ports.tickets.record_merged(ticket_id)
+            await self._ports.git.catch_up(pull.repository)
+        except (CodeFactoryError, OSError) as error:
+            logger.warning(
+                "delivery: local effects of %s's merge remain pending: %s", ticket_id, error
+            )
+            return
+        async with self._uow() as session:
+            await DeliveryRepository(session).finalize_merge(pull)
+
+    async def _finish_pending_merges(self) -> None:
+        async with self._uow() as session:
+            pulls = await DeliveryRepository(session).pending_merges()
+        for pull in pulls:
+            lock = self._merging.setdefault(pull.ticket_id, asyncio.Lock())
+            async with lock:
+                async with self._uow() as session:
+                    claimed = await DeliveryRepository(session).claim_poll(
+                        f"merge-finalize:{pull.ticket_id}:{pull.url}", self._clock()
+                    )
+                if claimed:
+                    await self._finish_merged(pull)
 
     async def merge_finished(self) -> list[str]:
         """Merge every open pull request whose repository does not wait for the owner."""
+        await self._finish_pending_merges()
         merged: list[str] = []
         pulls = await self._open_pulls()
         open_ids = {pull.ticket_id for pull in pulls}

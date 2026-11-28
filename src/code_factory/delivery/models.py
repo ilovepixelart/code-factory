@@ -16,6 +16,7 @@ EventKind = Literal[
     "pull_request",
     "branch_pushed",
     "merged_pull_request",
+    "merge_started",
     "merge_failed",
     "merge_base_unread",
     "retargeted_pull_request",
