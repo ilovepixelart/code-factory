@@ -5,6 +5,8 @@ from code_factory.platform.errors import ConflictError
 from code_factory.platform.services import Services
 from code_factory.runs.models import Repair
 from code_factory.stages.service import StageService
+from code_factory.talk.service import TalkService
+from code_factory.tickets.service import DocumentService, TicketService
 
 
 class FlowAdapter:
@@ -36,6 +38,16 @@ class FlowAdapter:
     async def release_repair(self, ticket_id: str, run_id: str) -> None:
         """Give back a reservation for which no process could launch."""
         await self._services.get(StageService).release_fix_round(ticket_id, run_id)
+
+    async def spec_ended(self, ticket_id: str, branch: str) -> None:
+        """Publish the fetched branch only after the requirements, plan and answers are ready."""
+        if await self._services.get(DocumentService).build_gaps(ticket_id):
+            return
+        if (await self._services.get(TalkService).open_counts([ticket_id])).get(ticket_id, 0):
+            return
+        await self._services.get(TicketService).set_branch(
+            ticket_id, branch, by="board", only_if_unset=True
+        )
 
     async def build_ended(self, ticket_id: str, head: str) -> None:
         """Queue the head's checks; a ticket the review returned goes back to its evidence."""

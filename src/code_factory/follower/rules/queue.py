@@ -125,6 +125,8 @@ def spec_hold(card: Card) -> str:
 
     A fix after a review, or a review, is not held: the spec was ready when Build began.
     """
+    if card.spec_pin_hold:
+        return card.spec_pin_hold
     if card.stage != "build" or card.fix_due or card.review_due or not card.build_gaps:
         return ""
     return SPEC_NOT_READY + "; ".join(card.build_gaps)

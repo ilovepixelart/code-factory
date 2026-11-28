@@ -80,7 +80,13 @@ class TreesMixin(PlainMixin):
         return [Path(p) for p in kept_paths(await self._folders(repository, name))]
 
     async def start_worktree(
-        self, repository: str, ticket_id: str, *, attempt: int = 0, owner_by_hand: bool = False
+        self,
+        repository: str,
+        ticket_id: str,
+        *,
+        attempt: int = 0,
+        owner_by_hand: bool = False,
+        declare_branch: bool = True,
     ) -> TreeInfo:
         """Make the ticket's tree: a recorded clone for a run, a linked worktree for the owner."""
         root = await self._root(repository)
@@ -88,10 +94,19 @@ class TreesMixin(PlainMixin):
         tree = root / TREES / name
         by_hand = owner_by_hand and attempt == 0
         async with self._runner.tree_lock(tree):
-            return await self._start_tree(repository, ticket_id, root, tree, attempt, by_hand)
+            return await self._start_tree(
+                repository, ticket_id, root, tree, attempt, by_hand, declare_branch
+            )
 
     async def _start_tree(  # noqa: PLR0913, PLR0917  # identity and kind of one tree
-        self, repository: str, ticket_id: str, root: Path, tree: Path, attempt: int, by_hand: bool
+        self,
+        repository: str,
+        ticket_id: str,
+        root: Path,
+        tree: Path,
+        attempt: int,
+        by_hand: bool,
+        declare_branch: bool,
     ) -> TreeInfo:
         ticket = await self._ports.tickets.ticket(repository, ticket_id)
         facts = await self.facts(repository)
@@ -124,7 +139,7 @@ class TreesMixin(PlainMixin):
             token=secrets.token_hex(16),
         )  # fmt: skip
         await self._make(root, tree, record, base, branch in facts.local)
-        if ticket.branch != branch and attempt == 0:
+        if declare_branch and ticket.branch != branch and attempt == 0:
             await self._ports.tickets.record_branch(repository, ticket_id, branch)
         self.invalidate(repository)
         return _info(record).model_copy(update={"made": True})

@@ -194,7 +194,9 @@ class Teams(Protocol):
 class Trees(Protocol):
     """The git module's trees."""
 
-    async def start(self, repository: str, ticket_id: str, attempt: int) -> Tree:
+    async def start(
+        self, repository: str, ticket_id: str, attempt: int, *, declare_branch: bool = True
+    ) -> Tree:
         """The ticket's tree for an attempt, made when it is not there."""
         ...
 
@@ -310,6 +312,10 @@ class Flow(Protocol):
 
     async def release_repair(self, ticket_id: str, run_id: str) -> None:
         """Release the reservation when the process could not start."""
+        ...
+
+    async def spec_ended(self, ticket_id: str, branch: str) -> None:
+        """A successful Spec run left its branch ready to hand to Build."""
         ...
 
     async def build_ended(self, ticket_id: str, head: str) -> None:

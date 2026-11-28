@@ -135,6 +135,7 @@ class BoardAdapter(_Neighbour):
         ticket: Ticket,
         views: list[RunView],
         readers: dict[str, tuple[bool, bool]],
+        declared: str,
     ) -> Card:
         """Check repair or first-Build prerequisites only for a card eligible to queue."""
         if not ready(card):
@@ -142,6 +143,16 @@ class BoardAdapter(_Neighbour):
         if card.repair is not None:
             hold = await self._services.get(RunService).repair_refusal(ticket.id, card.repair)
             return card.model_copy(update={"repair_hold": hold})
+        if declared == "spec" and ticket.branch:
+            ended = next((v for v in views if v.state != "running"), None)
+            if (
+                ended
+                and ended.stage == "spec"
+                and ended.state == "finished"
+                and not await self._services.get(DocumentService).build_gaps(ticket.id)
+            ):
+                note = "Spec is ready. Move the ticket to Build to continue."
+                return card.model_copy(update={"spec_pin_hold": note})
         if card.stage != "build" or card.fix_due:
             return card
         gaps = await self._services.get(DocumentService).build_gaps(ticket.id)
@@ -203,7 +214,8 @@ class BoardAdapter(_Neighbour):
                 repair=repair,
                 run_stage=due_roles[0] if due_roles else "",
             )
-            cards.append(await self._prepare_card(card, ticket, views, readers))
+            declared = facts.declared if facts else ""
+            cards.append(await self._prepare_card(card, ticket, views, readers, declared))
         return cards
 
     async def active(self) -> list[ActiveRunFact]:
