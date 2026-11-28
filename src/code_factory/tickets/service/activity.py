@@ -115,6 +115,16 @@ class ActivityService:
         async with self._uow() as session:
             return await TicketRepository(session).count_activity(by, kind)
 
+    async def spec_heads(self, heads: Mapping[str, str]) -> set[str]:
+        """Identify exact ticket heads already recorded as outputs of Spec."""
+        if not heads:
+            return set()
+        async with self._uow() as session:
+            matched = await TicketRepository(session).spec_heads(
+                {ticket_number(ticket): head for ticket, head in heads.items()}
+            )
+        return {ticket_id(number) for number in matched}
+
     async def entries(self, ticket: str) -> list[ActivityEntry]:
         """Every record of the ticket as a feed entry, oldest first, to merge with other feeds."""
         number = ticket_number(ticket)

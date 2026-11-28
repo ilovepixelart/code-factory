@@ -38,6 +38,9 @@ class Observing(StageBase):
         for repository, tickets in by_repository.items():
             snapshot = self._clock()
             facts = await self._read(repository, tickets)
+            tips = {key: row.head for key, row in facts.items() if row.has_commits and row.head}
+            for key in await self._ports.activity.spec_heads(tips):
+                facts[key] = facts[key].model_copy(update={"has_commits": False})
             for ticket in tickets:
                 release = named.get((ticket.repository, ticket.id))
                 delta = await self._record(

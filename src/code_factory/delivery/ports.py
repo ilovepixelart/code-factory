@@ -55,6 +55,10 @@ class NewIssueTicket(_Frozen):
 class Tickets(Protocol):
     """The tickets module."""
 
+    async def is_spec_head(self, ticket_id: str, head: str) -> bool:
+        """Whether this exact tip came from a Spec run."""
+        ...
+
     async def candidates(self) -> list[Candidate]:
         """Tickets in Build or Review with a branch."""
         ...

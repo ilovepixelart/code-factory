@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Text, and_, cast, column, func, or_, select, text, true
+from sqlalchemy import BigInteger, Text, and_, cast, column, func, or_, select, text, true, values
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -17,6 +17,25 @@ class ActivityQueries:
     """The append-only history of the tickets."""
 
     _session: AsyncSession
+
+    async def spec_heads(self, heads: dict[int, str]) -> set[int]:
+        """Tickets whose observed tip was produced by one of their Spec runs."""
+        tips = (
+            values(column("number", BigInteger), column("head", Text))
+            .data(list(heads.items()))
+            .cte("tips")
+        )
+        rows = await self._session.scalars(
+            select(tips.c.number)
+            .distinct()
+            .join(TicketActivityRow, TicketActivityRow.ticket_number == tips.c.number)
+            .where(
+                TicketActivityRow.kind == "run.ended",
+                TicketActivityRow.data["stage"].astext == "spec",
+                TicketActivityRow.data["commits"].bool_op("?")(tips.c.head),
+            )
+        )
+        return set(rows)
 
     async def moves_of(self, numbers: list[int]) -> list[TicketActivityRow]:
         """The `stage` records of the tickets, oldest first."""

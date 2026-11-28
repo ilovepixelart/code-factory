@@ -59,6 +59,7 @@ class Fakes:
     caught_up: list[str] = field(default_factory=list)
     local_tip: str = TIP
     queued: list[tuple[str, str]] = field(default_factory=list)
+    spec_heads: set[tuple[str, str]] = field(default_factory=set)
     behaviour_text: str = ""
 
     hold: Hold | None = None
@@ -67,6 +68,9 @@ class Fakes:
     async def automatic_hold(self, ticket_id: str, head: str) -> Hold | None:
         self.policy_checks.append((ticket_id, head))
         return self.hold
+
+    async def is_spec_head(self, ticket_id: str, head: str) -> bool:
+        return (ticket_id, head) in self.spec_heads
 
     async def candidates(self) -> list[Candidate]:
         return [self.ticket]

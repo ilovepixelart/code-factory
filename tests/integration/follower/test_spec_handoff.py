@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 
+from code_factory.delivery.service.neighbours import TicketsAdapter
 from code_factory.follower.service import FollowerService, QueueService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
@@ -19,7 +20,7 @@ from code_factory.talk.models import Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import DocumentName, DocumentWrite, NewTicket
 from code_factory.tickets.service import ActivityService, DocumentService, TicketService
-from git_support import make_repo
+from git_support import git, make_repo
 from runs_fakes import Fakes
 
 REQUIREMENTS = (
@@ -99,8 +100,19 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     await documents.write_document(
         ticket.id, DocumentName.SPEC, DocumentWrite(content=SPEC), by=second.id
     )
+    tree = Path(second.worktree)
+    (tree / "label.test.js").write_text(
+        "import assert from 'node:assert/strict'\n"
+        "import { label } from './label.js'\n"
+        "assert.equal(label, 'Shipping')\n"
+    )
+    git(tree, "add", "label.test.js")
+    git(tree, "commit", "-m", "Specify the missing label")
     await settle(runs, second.id)
     await stages.observe([ticket.id])
+    provenance = TicketsAdapter(services)
+    assert await provenance.is_spec_head(ticket.id, git(tree, "rev-parse", "HEAD"))
+    assert not (await stages.assess(ticket.id)).work_done
     await follower.run_pass(("start_queued",))
 
     if pinned:
@@ -114,4 +126,10 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     assert (await stages.assess(ticket.id)).stage == "build"
     assert latest.stage == "build"
     assert latest.worktree == second.worktree
+    (tree / "label.js").write_text("export const label = 'Shipping'\n")
+    git(tree, "add", "label.js")
+    git(tree, "commit", "-m", "Implement the requested label")
     await settle(runs, latest.id)
+    await stages.observe([ticket.id])
+    assert (await stages.assess(ticket.id)).work_done
+    assert not await provenance.is_spec_head(ticket.id, git(tree, "rev-parse", "HEAD"))
