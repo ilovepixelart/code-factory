@@ -16,19 +16,22 @@ _LIMITS = (
     "fails twice, stop and report rather than loop. Report in at most 8 lines."
 )
 
+_REVIEW_BASE = (
+    "Use the default branch's remote-tracking ref if it exists, and otherwise use its local "
+    "branch. Compare from its merge base with the ticket branch. "
+)
+
 _SPEC = (
     "Write the ticket's documents in this order, each with `write_document`: `requirements`, "
     "the problem and a Requirements table with one row per requirement ({id}-R1, {id}-R2, ...), "
-    "each naming the test that checks it (the `write-requirements` skill). Plan new test files "
+    "each naming the test that checks it. Plan new test files "
     "that match {tests}, or {e2e} for end-to-end tests. If a requested path conflicts with the "
     "applicable pattern, use `ask_question` to resolve it before finalizing the spec. For a ticket "
-    "labelled ui, write the `mock`, marking each part with the requirement it shows (the "
-    "`make-mock` skill); "
-    "`spec`, the technical design and its decisions (the `write-spec` skill), ending with a "
+    "labelled ui, write the `mock`, marking each part with the requirement it shows. "
+    "Write the `spec` with the technical design and its decisions, ending with a "
     "`## Blast radius` section naming the modules, files, public interfaces and stored data the "
-    "change touches and what could break, which Build waits for; and `uat`, the "
-    "acceptance cases (the `write-uat` skill), which a refactor, an upgrade or a docs change "
-    "leaves out." + _LIMITS
+    "change touches and what could break, which Build waits for. Write the acceptance cases in "
+    "`uat` for tickets other than refactors, upgrades or docs changes." + _LIMITS
 )
 
 _BUILD = (
@@ -36,10 +39,9 @@ _BUILD = (
     "pattern {tests} and watch them fail; then implement the smallest code that makes them pass. "
     "Continue until the tests and the project's checks pass. Never remove or loosen an existing "
     "test to make it pass; when a requirement and an existing test conflict, ask the owner with "
-    "`ask_question` instead. Follow the `build-ticket` skill, which builds the code with the `tdd`"
-    " skill. A review finding you do not agree with is answered with `dismiss_finding` and a "
-    "reason; one you agree with is fixed in code. Before your last commit, review your own diff "
-    "against the ticket's requirements and the `review` skill's checklist, then fix and commit "
+    "`ask_question` instead. Answer a review finding you disagree with using `dismiss_finding` "
+    "and give a reason. Fix the findings you agree with. Before your last commit, review your "
+    "own diff against the ticket's requirements. Then fix and commit "
     "what you find. Last, append to the `notes` document a `## Behaviour` section: a table of what"
     " behaves differently, before and after, each row naming the test that shows it, then, where "
     "the project measures coverage, the coverage of the changed files before and after; it opens "
@@ -47,9 +49,10 @@ _BUILD = (
 )
 
 _REVIEW = (
-    "Review the work on this ticket's branch against its requirements: read the diff of the "
-    "branch against the default branch and the ticket's `spec` with `read_document`. "
-    "Call `submit_review` once with your summary and verdict: pass with no findings, or changes "
+    "Review the work on this ticket's branch against its requirements. Read its `spec` with "
+    "`read_document` and inspect the branch diff. "
+    + _REVIEW_BASE
+    + "Call `submit_review` once with your summary and verdict: pass with no findings, or changes "
     "with one structured finding per missing, untested or wrong requirement. Give each finding "
     "a severity (blocker, major, minor or nit), text, and a requirement_id or path and line. "
     "Optionally set `rule` to a stable name of at most 40 characters, using lowercase words "
@@ -59,8 +62,7 @@ _REVIEW = (
     "to its existing id (for example F2). Raise a fixed or dismissed one again only when the "
     "change brings it back. Findings the owner dismissed on other tickets are context, checked "
     "against the current diff: still raise a finding when this change shows the problem; they "
-    "never lower the severity of, or suppress, a security finding. Change no other file. Follow "
-    "the `review` skill." + _LIMITS
+    "never lower the severity of, or suppress, a security finding. Change no other file." + _LIMITS
 )
 
 _CRITIQUE = (
@@ -111,11 +113,13 @@ REVIEW_ROLES = {
 
 _ROLE_RECORD = (
     " Read the ticket with `get_ticket`, its `requirements`, `spec` and `uat` with "
-    "`read_document`, its activity, which holds the board's checks, with `list_activity`, and "
-    "the branch's diff against the default branch. Record each finding with "
-    "`post_note`, one per note, starting with its severity, [blocker], [major], [minor] or "
-    "[nit], and citing a requirement id or path:line. Change no file; write nothing when you "
-    "find nothing. The review that follows carries your findings."
+    "`read_document`, and its activity, which holds the board's checks, with `list_activity`. "
+    "Inspect the branch diff. "
+    + _REVIEW_BASE
+    + "Record each finding with `post_note`, one per note, starting with its severity, "
+    "[blocker], [major], [minor] or [nit], and citing a requirement id or path:line. "
+    "Change no file. Write nothing when you find nothing. The review that follows carries your "
+    "findings."
 )
 
 
