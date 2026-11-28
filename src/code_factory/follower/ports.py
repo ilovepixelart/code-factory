@@ -52,7 +52,9 @@ class Work(Protocol):
         """Observe the stages; how many tickets."""
         ...
 
-    async def start(self, ticket_id: str, stage: str, repair: Repair | None = None) -> None:
+    async def start(
+        self, ticket_id: str, stage: str, repair: Repair | None = None, *, expected_head: str = ""
+    ) -> None:
         """Start a run; a refusal raises a platform error with its sentence."""
         ...
 

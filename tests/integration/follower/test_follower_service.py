@@ -82,6 +82,8 @@ class Fakes:
         ticket_id: str,
         stage: str,
         repair: Repair | None = None,  # noqa: ARG002
+        *,
+        expected_head: str = "",  # noqa: ARG002
     ) -> None:
         if ticket_id in self.refuse:
             raise ConflictError(self.refuse[ticket_id])

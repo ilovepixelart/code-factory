@@ -15,6 +15,7 @@ from code_factory.follower.rules.filing import main_failure_fields, revert_field
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
 from code_factory.follower.service.repairs import repairs_for
+from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.services import Services
@@ -172,6 +173,7 @@ class BoardAdapter(_Neighbour):
         runs = self._services.get(RunService)
         running = {a.run.ticket_key for a in await runs.active_runs()}
         history = await runs.card_runs(ids)
+        review_retries = await retry_reviews(self._services, assessed, history, running)
         repairs = await repairs_for(self._services, assessed, running)
         known: dict[str, bool] = {}
         roles: dict[str, list[str]] = {}
@@ -187,7 +189,13 @@ class BoardAdapter(_Neighbour):
                 review_due, fix_due = await self._due(ticket, facts, views, known)
             else:
                 stage, review_due, fix_due = "build", False, True
-            due_roles = await self._roles_due(ticket, views, roles) if review_due else []
+            retry_head = ""
+            if stage == "review" and await self._review_on(ticket.repository, known):
+                retry_head = review_retries.get(ticket.id, "")
+                review_due = review_due or bool(retry_head)
+            due_roles = (
+                await self._roles_due(ticket, views, roles) if review_due and not retry_head else []
+            )
             budget = _budget(ticket.budget)
             card = Card(
                 id=ticket.id,
@@ -207,10 +215,11 @@ class BoardAdapter(_Neighbour):
                 spent=sum(run.cost or 0.0 for run in views) if budget is not None else 0.0,
                 kind=str(ticket.type),
                 labels=",".join(ticket.labels),
-                failures=failures,
+                failures=max(failures, int(bool(retry_head))),
                 last_end=last_end,
                 limited_until=limited_until,
                 review_due=review_due,
+                review_retry_head=retry_head,
                 fix_due=fix_due,
                 repair=repair,
                 run_stage=due_roles[0] if due_roles else "",
@@ -270,11 +279,15 @@ class WorkAdapter(_Neighbour):
         """Observe the stages."""
         return (await self._services.get(StageService).observe()).observed
 
-    async def start(self, ticket_id: str, stage: str, repair: Repair | None = None) -> None:
+    async def start(
+        self, ticket_id: str, stage: str, repair: Repair | None = None, *, expected_head: str = ""
+    ) -> None:
         """Start the stage, supplying the check evidence when it is a repair."""
         if repair is not None:
             repair = await self._current_repair(ticket_id, repair)
-        options = StartOptions(looping=stage in {"spec", "build"}, repair=repair)
+        options = StartOptions(
+            looping=stage in {"spec", "build"}, repair=repair, expected_head=expected_head
+        )
         await self._services.get(RunService).start(ticket_id, stage=stage, options=options)
 
     async def _current_repair(self, ticket_id: str, planned: Repair) -> Repair:

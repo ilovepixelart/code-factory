@@ -4,12 +4,13 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
-from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.errors import NotFoundError
 from code_factory.stages import rules
 from code_factory.stages.adapters import GitDiffReader, TestFiles
 from code_factory.stages.models import (
     BlockingFinding,
     Hold,
+    MissingReviewSubmissionError,
     Record,
     ReviewOutcome,
     ReviewVerdict,
@@ -52,9 +53,7 @@ class Reviewing(Assessing):
             if replay is not None:
                 return replay
             if review is None or review.by not in {run_id, f"run:{run_id}"}:
-                raise ConflictError(
-                    f"{found.id} has no review submitted by run {run_id}: submit one"
-                )
+                raise MissingReviewSubmissionError(found.id, run_id)
             decision = rules.review_outcome(
                 review.verdict, blocking_open=bool(blocking), returned=returned, cap=cap
             )

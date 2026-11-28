@@ -232,6 +232,8 @@ class Starting(Reading):
         head = await self._ports.trees.head(tree)
         if options.repair is not None and options.repair.head != head:
             raise ConflictError("the repair head changed before the Build run could start")
+        if options.expected_head and options.expected_head != head:
+            raise ConflictError("the review head changed before the retry could start")
         if begin.stage == "build":
             await self._ports.flow.verify_build(facts.id, head)
         run_id = secrets.token_hex(6)

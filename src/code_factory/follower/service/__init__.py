@@ -118,7 +118,12 @@ class FollowerService:
         if planned.reason:
             return planned.reason
         try:
-            await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
+            if card.review_retry_head:
+                await self._ports.work.start(
+                    planned.id, "review", expected_head=card.review_retry_head
+                )
+            else:
+                await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
         except CodeFactoryError as refused:
             return f"{NOT_STARTED}{refused}"
         return ""
