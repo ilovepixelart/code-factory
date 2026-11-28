@@ -12,7 +12,13 @@ from code_factory.delivery.models import (
     NotReadyError,
     PullView,
 )
-from code_factory.delivery.rules import attempts, merge_decision, merge_due, next_retry
+from code_factory.delivery.rules import (
+    attempts,
+    merge_decision,
+    merge_due,
+    next_retry,
+    recorded_merge_refusal,
+)
 from code_factory.delivery.service.base import Collaborators, logger
 from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 
@@ -36,7 +42,8 @@ class MergingMixin(Collaborators):
             draft=data.get("isDraft") is True,
         )
 
-    async def _facts(self, ticket_id: str, *, live: bool) -> MergeFacts:
+    async def _facts(self, ticket_id: str) -> tuple[str, MergeFacts]:
+        """The ticket's repository and the recorded evidence used by every merge guard."""
         ticket = await self._ports.tickets.get(ticket_id)
         repository = ticket.repository
         pull = await self._pull_of(ticket_id)
@@ -44,19 +51,24 @@ class MergingMixin(Collaborators):
         checked = "missing"
         if pull is not None and pull.head:
             checked = await self._ports.checks.verdict(repository, ticket_id, pull.head)
-        read = await self._live(repository, pull.url) if live and pull and pull.url else None
-        return MergeFacts(
+        return repository, MergeFacts(
             pull=pull,
             default_branch=await self._ports.git.default_branch(repository),
             checks_configured=configured,
             checked=checked if checked in {"passed", "failed"} else "missing",
             events=tuple(await self._events_of(ticket_id)),
-            live=read,
         )
+
+    async def _with_live(self, repository: str, facts: MergeFacts) -> MergeFacts:
+        pull = facts.pull
+        if pull is None or not pull.url:
+            return facts
+        return facts.model_copy(update={"live": await self._live(repository, pull.url)})
 
     async def why(self, ticket_id: str) -> MergeVerdict:
         """The merge rule's verdict now, with a live read of the pull request."""
-        return merge_decision(await self._facts(ticket_id, live=True))
+        repository, facts = await self._facts(ticket_id)
+        return merge_decision(await self._with_live(repository, facts))
 
     def owner_hold(self, ticket_id: str, head: str) -> str:
         """The last unattended merge check's owner hold, for this exact head."""
@@ -94,7 +106,9 @@ class MergingMixin(Collaborators):
     async def _merge(
         self, ticket_id: str, by: str, *, landing: tuple[str, str] | None = None
     ) -> Merged:
-        facts = await self._facts(ticket_id, live=True)
+        repository, facts = await self._facts(ticket_id)
+        if by:
+            facts = await self._with_live(repository, facts)
         pull = facts.pull
         if pull is None:
             raise NotReadyError(merge_decision(facts).reason or NO_TICKET)
@@ -102,7 +116,11 @@ class MergingMixin(Collaborators):
             raise NotReadyError("the recorded pull request changed during landing")
         if not by and not merge_due(facts, self._clock()):
             raise NotReadyError("a failed merge of this head waits before it is tried again")
-        verdict = merge_decision(facts)
+        verdict = recorded_merge_refusal(facts) if not by else None
+        if verdict is None:
+            if not by:
+                facts = await self._with_live(repository, facts)
+            verdict = merge_decision(facts)
         if not verdict.ready:
             self._owner_holds.pop(ticket_id, None)
             if verdict.record_base_unread:

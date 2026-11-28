@@ -15,7 +15,8 @@ def _no(reason: str, *, base_unread: bool = False) -> MergeVerdict:
     return MergeVerdict(ready=False, reason=reason, record_base_unread=base_unread)
 
 
-def _recorded(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one return per guard
+def recorded_merge_refusal(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911
+    """The first recorded guard that rules out merging, before a live read is needed."""
     pull = facts.pull
     if pull is None or pull.state != "open" or pull.draft or pull.ci not in {"passed", "none"}:
         return _no(NOT_READY)
@@ -60,11 +61,11 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
 
 def merge_decision(facts: MergeFacts) -> MergeVerdict:
     """Ready with the exact merge argv, or the first failing guard's sentence."""
-    refused = _recorded(facts) or _live(facts)
+    refused = recorded_merge_refusal(facts) or _live(facts)
     if refused is not None:
         return refused
     pull = facts.pull
-    assert pull is not None  # noqa: S101  # _recorded refused a missing pull
+    assert pull is not None  # noqa: S101  # the recorded guard refused a missing pull
     argv = ("pr", "merge", pull.url, "--merge", "--match-head-commit", pull.shipped_head)
     return MergeVerdict(ready=True, argv=argv)
 

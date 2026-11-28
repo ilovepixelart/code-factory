@@ -9,6 +9,7 @@ from typing import NamedTuple
 import pytest
 
 from code_factory.delivery.adapters.gh import GhResult
+from code_factory.delivery.models import NotReadyError
 from code_factory.delivery.ports import Candidate, DeliveryPorts
 from code_factory.delivery.rules import reduce_pull
 from code_factory.delivery.service import DeliveryService
@@ -161,3 +162,61 @@ async def test_a_delayed_refresh_does_not_overwrite_a_newer_shipped_head(
     pull = await delivery.pull(ticket.id)
     assert pull is not None
     assert (pull.head, pull.shipped_head) == (newer_head, newer_head)
+
+
+@pytest.mark.parametrize("configured", [True, False], ids=["green", "no-required-checks"])
+async def test_merge_passes_skip_cached_red_and_check_the_exact_head_after_refresh(
+    pushed: AfterPush, monkeypatch: pytest.MonkeyPatch, *, configured: bool
+) -> None:
+    delivery, gh, clock, fakes = pushed
+    ticket = fakes.ticket
+    red = pull_answer(head=NEW_HEAD)
+    red["statusCheckRollup"] = [
+        {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "FAILURE"}
+    ]
+    await delivery.record_reading(ticket.id, ticket.repository, URL, reduce_pull(red))
+
+    async def configured_here(_repository: str) -> bool:
+        return configured
+
+    monkeypatch.setattr(fakes, "configured", configured_here)
+    gh.answer(("pr", "view", URL), red)
+    steps = ("refresh_pulls", "merge_finished")
+    for seconds in range(2, 11, 2):
+        clock.now = START + timedelta(seconds=seconds)
+        assert (await delivery.run_pass(steps)).steps == {
+            "refresh_pulls": "0 read",
+            "merge_finished": "0 merged",
+        }
+    assert not gh.calls
+
+    live_fields = "state,baseRefName,headRefOid,mergeStateStatus,isDraft"
+    live_view = ("pr", "view", URL, "--json", live_fields)
+    with pytest.raises(NotReadyError, match="its pull request is not open and green"):
+        await delivery.merge(ticket.id, by="owner")
+    assert gh.calls == [list(live_view)]
+    gh.calls.clear()
+
+    clock.now = START + timedelta(minutes=1)
+    green = pull_answer(head=NEW_HEAD)
+    if not configured:
+        fakes.checks_verdict = "missing"
+        green["statusCheckRollup"] = []
+    gh.answer(("pr", "view", URL), green)
+    gh.answer(live_view, pull_answer(head="c" * 40))
+    assert (await delivery.run_pass(steps)).steps == {
+        "refresh_pulls": "1 read",
+        "merge_finished": "0 merged",
+    }
+    assert len(gh.calls) == 2
+    assert gh.calls[-1] == list(live_view)
+
+    gh.calls.clear()
+    gh.answer(live_view, green)
+    merge = ("pr", "merge", URL, "--merge", "--match-head-commit", NEW_HEAD)
+    gh.answer(merge)
+    assert (await delivery.run_pass(steps)).steps == {
+        "refresh_pulls": "0 read",
+        "merge_finished": "1 merged",
+    }
+    assert gh.calls == [list(live_view), list(merge)]

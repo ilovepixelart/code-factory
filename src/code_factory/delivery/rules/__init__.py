@@ -7,6 +7,7 @@ from code_factory.delivery.rules.merge import (
     NOT_READY,
     merge_decision,
     merge_due,
+    recorded_merge_refusal,
 )
 from code_factory.delivery.rules.pulls import entered_since, open_match, reduce_pull
 from code_factory.delivery.rules.retry import attempts, next_retry, settled, ship_due
@@ -39,6 +40,7 @@ __all__ = [
     "next_retry",
     "open_match",
     "pull_body",
+    "recorded_merge_refusal",
     "reduce_pull",
     "screens_line",
     "settled",
