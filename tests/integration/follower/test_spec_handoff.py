@@ -55,6 +55,24 @@ async def settle(runs: RunService, run_id: str) -> None:
     await runs.collect()
 
 
+def commit_file(tree: Path, name: str, content: str) -> None:
+    (tree / name).write_text(content)
+    git(tree, "add", name)
+    git(tree, "commit", "-m", f"Add {name}")
+
+
+async def assert_build_evidence(
+    services: Services, ticket: str, tree: Path, *, built: bool
+) -> None:
+    stages = services.get(StageService)
+    await stages.observe([ticket])
+    assert (await stages.assess(ticket)).work_done is built
+    assert (
+        await TicketsAdapter(services).is_spec_head(ticket, git(tree, "rev-parse", "HEAD"))
+        is not built
+    )
+
+
 @pytest.mark.parametrize("pinned", [False, True], ids=["automatic", "owner-pin"])
 async def test_an_answer_resumes_spec_before_the_build_handoff(
     services: Services, *, pinned: bool
@@ -101,18 +119,15 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
         ticket.id, DocumentName.SPEC, DocumentWrite(content=SPEC), by=second.id
     )
     tree = Path(second.worktree)
-    (tree / "label.test.js").write_text(
+    commit_file(
+        tree,
+        "label.test.js",
         "import assert from 'node:assert/strict'\n"
         "import { label } from './label.js'\n"
-        "assert.equal(label, 'Shipping')\n"
+        "assert.equal(label, 'Shipping')\n",
     )
-    git(tree, "add", "label.test.js")
-    git(tree, "commit", "-m", "Specify the missing label")
     await settle(runs, second.id)
-    await stages.observe([ticket.id])
-    provenance = TicketsAdapter(services)
-    assert await provenance.is_spec_head(ticket.id, git(tree, "rev-parse", "HEAD"))
-    assert not (await stages.assess(ticket.id)).work_done
+    await assert_build_evidence(services, ticket.id, tree, built=False)
     await follower.run_pass(("start_queued",))
 
     if pinned:
@@ -126,10 +141,6 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     assert (await stages.assess(ticket.id)).stage == "build"
     assert latest.stage == "build"
     assert latest.worktree == second.worktree
-    (tree / "label.js").write_text("export const label = 'Shipping'\n")
-    git(tree, "add", "label.js")
-    git(tree, "commit", "-m", "Implement the requested label")
+    commit_file(tree, "label.js", "export const label = 'Shipping'\n")
     await settle(runs, latest.id)
-    await stages.observe([ticket.id])
-    assert (await stages.assess(ticket.id)).work_done
-    assert not await provenance.is_spec_head(ticket.id, git(tree, "rev-parse", "HEAD"))
+    await assert_build_evidence(services, ticket.id, tree, built=True)
