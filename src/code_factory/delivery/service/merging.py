@@ -159,7 +159,7 @@ class MergingMixin(Collaborators):
             answer = await self._gh_in(repository, list(verdict.argv))
         except UnavailableError:
             answer = None
-        if answer is None or not answer.ok:
+        if answer is None or not answer.ok or "was already merged" in answer.stderr.lower():
             if await self._merged_meanwhile(pull, facts.default_branch):
                 return Merged(url=pull.url, head=pull.shipped_head)
             reason = answer.reason if answer else "gh did not answer"

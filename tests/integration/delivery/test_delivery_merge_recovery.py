@@ -40,6 +40,8 @@ class Host(ScriptedGh):
         self.answer(("pr", "view"), self.observed)
         if self.outcome == "interrupt":
             raise MergeInterruptedError
+        if self.outcome == "already-merged":
+            return GhResult(ok=True, stdout="", stderr="Pull request o/r#9 was already merged")
         return GhResult(ok=False, stdout="", stderr=self.failed_message)
 
 
@@ -224,3 +226,25 @@ async def test_git_adapter_reports_fetch_failure_for_later_retry(
 
     with pytest.raises(UnavailableError, match=r"missing.git"):
         await adapter.catch_up(root.name)
+
+
+@pytest.mark.parametrize(
+    "mismatch",
+    [{}, {"headRefOid": "b" * 40}, {"baseRefName": "release"}, {"url": URL + "1"}],
+    ids=["exact", "wrong-head", "wrong-base", "wrong-url"],
+)
+async def test_a_successful_already_merged_warning_is_still_only_an_observation(
+    uow: UnitOfWork, local: Local, host: Host, clock: Clock, *, mismatch: dict[str, str]
+) -> None:
+    host.outcome = "already-merged"
+    host.observed.update(mismatch)
+    service = board(uow, local, host, clock)
+    if not mismatch:
+        assert (await service.merge(local.ticket.id, by="owner:alex")).head == TIP
+    else:
+        with pytest.raises(MergeRefusedError, match="was already merged"):
+            await service.merge(local.ticket.id, by="owner:alex")
+
+    events = (await service.events([local.ticket.id]))[local.ticket.id]
+    confirmed = [(event.by, event.head) for event in events if event.kind == "merged_pull_request"]
+    assert confirmed == ([] if mismatch else [("github", TIP)])
