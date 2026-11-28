@@ -40,7 +40,7 @@ class ShippingMixin(Collaborators):
             return ShipOutcome(ticket_id=ticket_id, shipped=False, url=pull.url, reason="shipped")
         return await self._first_ship(ticket, retry=retry)
 
-    async def _first_ship(self, ticket: Candidate, *, retry: bool = False) -> ShipOutcome:
+    async def _first_ship(self, ticket: Candidate, *, retry: bool = False) -> ShipOutcome:  # noqa: PLR0911
         git, repository = self._ports.git, ticket.repository
         default = await git.default_branch(repository)
         tip, _ = await git.tip(repository, ticket.branch)
@@ -48,6 +48,8 @@ class ShippingMixin(Collaborators):
             return self._not(ticket, "the branch has no commit")
         if not await git.holds_code(repository, default, tip):
             return self._not(ticket, "the branch holds no code of its own")
+        if await self._ports.tickets.is_spec_head(ticket.id, tip):
+            return self._not(ticket, "waiting for a Build commit after Spec")
         events = await self._events_of(ticket.id)
         if not retry and not ship_due(events, tip, self._clock()):
             return self._not(ticket, "a failed ship of this head waits")
@@ -156,6 +158,8 @@ class ShippingMixin(Collaborators):
         git, repository = self._ports.git, pull.repository
         tip, origin = await git.tip(repository, ticket.branch)
         if pull.state != "open" or not pull.shipped_head or not tip or tip == pull.shipped_head:
+            return False
+        if await self._ports.tickets.is_spec_head(ticket.id, tip):
             return False
         if not await git.descends(repository, pull.shipped_head, tip):
             return False

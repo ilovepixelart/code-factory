@@ -65,6 +65,26 @@ def _ready_to_ship(gh: ScriptedGh) -> None:
     gh.answer(("pr", "view"), pull_answer())
 
 
+async def test_spec_heads_are_neither_opened_nor_pushed_to_existing_pulls(
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh
+) -> None:
+    _ready_to_ship(gh)
+    ticket = fakes.ticket
+    fakes.spec_heads.add((ticket.id, TIP))
+    assert not (await delivery.ship(ticket.id)).shipped
+    assert not gh.calls
+    assert not fakes.pushed
+
+    fakes.local_tip = "b" * 40
+    assert (await delivery.ship(ticket.id)).shipped
+    pull = await delivery.pull(ticket.id)
+    assert pull is not None
+    fakes.local_tip = "c" * 40
+    fakes.spec_heads.add((ticket.id, fakes.local_tip))
+    assert not await delivery.ship_added(pull, ticket)
+    assert fakes.pushed == [("b" * 40, ticket.branch)]
+
+
 async def test_a_finished_branch_is_pushed_by_id_and_its_pull_request_opened(
     delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh
 ) -> None:

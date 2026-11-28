@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 
+from code_factory.delivery.service.neighbours import TicketsAdapter
 from code_factory.follower.service import FollowerService, QueueService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
@@ -19,7 +20,7 @@ from code_factory.talk.models import Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import DocumentName, DocumentWrite, NewTicket
 from code_factory.tickets.service import ActivityService, DocumentService, TicketService
-from git_support import make_repo
+from git_support import git, make_repo
 from runs_fakes import Fakes
 
 REQUIREMENTS = (
@@ -52,6 +53,24 @@ async def settle(runs: RunService, run_id: str) -> None:
                 break
             await asyncio.sleep(0.01)
     await runs.collect()
+
+
+def commit_file(tree: Path, name: str, content: str) -> None:
+    (tree / name).write_text(content)
+    git(tree, "add", name)
+    git(tree, "commit", "-m", f"Add {name}")
+
+
+async def assert_build_evidence(
+    services: Services, ticket: str, tree: Path, *, built: bool
+) -> None:
+    stages = services.get(StageService)
+    await stages.observe([ticket])
+    assert (await stages.assess(ticket)).work_done is built
+    assert (
+        await TicketsAdapter(services).is_spec_head(ticket, git(tree, "rev-parse", "HEAD"))
+        is not built
+    )
 
 
 @pytest.mark.parametrize("pinned", [False, True], ids=["automatic", "owner-pin"])
@@ -99,8 +118,16 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     await documents.write_document(
         ticket.id, DocumentName.SPEC, DocumentWrite(content=SPEC), by=second.id
     )
+    tree = Path(second.worktree)
+    commit_file(
+        tree,
+        "label.test.js",
+        "import assert from 'node:assert/strict'\n"
+        "import { label } from './label.js'\n"
+        "assert.equal(label, 'Shipping')\n",
+    )
     await settle(runs, second.id)
-    await stages.observe([ticket.id])
+    await assert_build_evidence(services, ticket.id, tree, built=False)
     await follower.run_pass(("start_queued",))
 
     if pinned:
@@ -114,4 +141,6 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     assert (await stages.assess(ticket.id)).stage == "build"
     assert latest.stage == "build"
     assert latest.worktree == second.worktree
+    commit_file(tree, "label.js", "export const label = 'Shipping'\n")
     await settle(runs, latest.id)
+    await assert_build_evidence(services, ticket.id, tree, built=True)
