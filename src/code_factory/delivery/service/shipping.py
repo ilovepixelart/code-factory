@@ -156,25 +156,28 @@ class ShippingMixin(Collaborators):
         return ShipOutcome(ticket_id=ticket.id, shipped=False, reason=reason)
 
     async def ship_added(self, pull: PullView, ticket: Candidate) -> bool:
-        """Push the commits a fix added past the shipped head; true when it pushed."""
+        """Ship new repair commits, including a push recovered from an earlier attempt."""
         git, repository = self._ports.git, pull.repository
         tip, origin = await git.tip(repository, ticket.branch)
         if pull.state != "open" or not pull.shipped_head or not tip or tip == pull.shipped_head:
             return False
         if await self._ports.tickets.is_spec_head(ticket.id, tip):
             return False
-        if not await git.descends(repository, pull.shipped_head, tip):
-            return False
-        if origin and not await git.descends(repository, origin, tip):
+        if not await git.descends(repository, pull.shipped_head, tip) or (
+            origin and not await git.descends(repository, origin, tip)
+        ):
             return False
         default = await git.default_branch(repository)
         held = await self._screen(repository, ticket.branch, default, tip)
         if held is not None:
             logger.warning("delivery: %s not pushed: %s", ticket.id, held)
             return False
-        if origin != tip:
-            await git.push(repository, tip, ticket.branch)
-        await self._record(self._event(ticket.id, "branch_pushed", url=pull.url, head=tip))
+        reason = await self._repair_push(pull, ticket.branch, tip, origin)
+        if reason is None:
+            return False
+        await self._record(
+            self._event(ticket.id, "branch_pushed", url=pull.url, head=tip, reason=reason)
+        )
         async with self._uow() as session:
             repo = DeliveryRepository(session)
             await repo.set_shipped(ticket.id, tip)
@@ -182,6 +185,28 @@ class ShippingMixin(Collaborators):
         await self._read_pull(ticket.id, repository, pull.url, expected_head=tip)
         await self._ports.checks.queue(ticket.id, tip)
         return True
+
+    async def _repair_push(
+        self, pull: PullView, branch: str, head: str, tracked_head: str
+    ) -> str | None:
+        """Push once, or reconcile a persisted attempt against the actual remote branch."""
+        git = self._ports.git
+        started = any(
+            (event.kind, event.url, event.head) == ("ship_started", pull.url, head)
+            for event in await self._events_of(pull.ticket_id)
+        )
+        if started:
+            upstream = await git.remote_tip(pull.repository, branch)
+            if upstream == head:
+                return "Recovered accepted repair push confirmed by origin"
+            if upstream != pull.shipped_head:
+                return None  # wait if origin cannot be confirmed or somebody else advanced it
+        elif tracked_head == head:
+            return ""
+        else:
+            await self._record(self._event(pull.ticket_id, "ship_started", url=pull.url, head=head))
+        await git.push(pull.repository, head, branch)
+        return ""
 
     async def refresh_pulls(self) -> int:
         """Refresh unresolved recent pushes promptly and other open pulls once a minute."""

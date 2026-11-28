@@ -97,6 +97,9 @@ class Fakes:
     async def tip(self, repository: str, branch: str) -> tuple[str, str]:  # noqa: ARG002
         return self.local_tip, ""
 
+    async def remote_tip(self, repository: str, branch: str) -> str | None:  # noqa: ARG002
+        return None
+
     async def holds_code(self, repository: str, base: str, tip: str) -> bool:  # noqa: ARG002
         return True
 
