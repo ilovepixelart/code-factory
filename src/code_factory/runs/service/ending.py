@@ -352,7 +352,7 @@ class Ending(Reading):
             return str(error)
 
     async def _next_step(self, run: Run, *, fetched: bool) -> None:
-        """Hand a build's fetched commits to their checks and a review to its verdict.
+        """Hand Spec to Build, fetched Build commits to checks, and Review to its verdict.
 
         Temporary failures leave the run unsettled. A refusal is recorded before settling.
         """
@@ -366,6 +366,8 @@ class Ending(Reading):
                 and run.exit_code != BUILD_UNVERIFIED_CODE
             ):
                 await flow.build_ended(run.ticket_key, commits[-1])
+            elif run.stage == "spec" and state_of(run) == "finished" and fetched and run.branch:
+                await flow.spec_ended(run.ticket_key, run.branch)
             elif run.stage == "review":
                 await flow.review_ended(run.ticket_key, run.id, run.head)
         except UnavailableError:

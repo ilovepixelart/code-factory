@@ -243,12 +243,15 @@ class TicketService(TicketLookups):
                 await tickets.append_activity(row.number, (now, "coordinator_edit", by), record)
         return Edited(ticket=after, changed=changed, moved=moved if coordinator else {})
 
-    async def set_branch(self, ticket: str, branch: str, *, by: str) -> Ticket:
-        """Give the ticket its branch (a plain branch name); it is in Build from then on."""
+    async def set_branch(
+        self, ticket: str, branch: str, *, by: str, only_if_unset: bool = False
+    ) -> Ticket:
+        """Give the ticket a branch, optionally preserving one already set."""
         name = check_branch(branch)
 
         def edit(row: TicketRow) -> None:
-            row.branch = name
+            if not only_if_unset or not row.branch:
+                row.branch = name
 
         return await self._change(ticket, by, edit=edit)
 

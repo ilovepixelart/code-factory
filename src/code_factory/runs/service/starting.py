@@ -221,9 +221,14 @@ class Starting(Reading):
         begin.remaining = remaining
         if (refusal := self._ports.agents.launch_refusal(given)) is not None:
             raise UnavailableError(refusal)
-        tree = begin.tree = await self._ports.trees.start(
-            facts.repository, facts.id, options.attempt
-        )
+        trees = self._ports.trees
+        if begin.stage == "spec":
+            begin.tree = await trees.start(
+                facts.repository, facts.id, options.attempt, declare_branch=False
+            )
+        else:
+            begin.tree = await trees.start(facts.repository, facts.id, options.attempt)
+        tree = begin.tree
         head = await self._ports.trees.head(tree)
         if options.repair is not None and options.repair.head != head:
             raise ConflictError("the repair head changed before the Build run could start")
@@ -344,7 +349,7 @@ class Starting(Reading):
         assert tree is not None  # noqa: S101  # the caller checked
         try:
             await self._ports.trees.remove(facts.repository, tree)
-            if begin.options.attempt == 0 and not facts.branch:
+            if begin.stage != "spec" and begin.options.attempt == 0 and not facts.branch:
                 await self._ports.tickets.clear_branch(facts.id)
         except CodeFactoryError:
             logger.warning("the tree of a failed start of %s stays", facts.id, exc_info=True)

@@ -125,7 +125,10 @@ class FakeTrees:
         self.redirection_error: Exception | None = None
         self.made = False  # whether `start` says it made the tree
 
-    async def start(self, repository: str, ticket_id: str, attempt: int) -> Tree:  # noqa: ARG002
+    async def start(
+        self, repository: str, ticket_id: str, attempt: int, *, declare_branch: bool = True
+    ) -> Tree:
+        del repository, declare_branch
         self.calls.add("tree")
         if self.fail_start and self.fail_attempt in {None, attempt}:
             raise self.fail_start
@@ -285,6 +288,9 @@ class FakeFlow:
 
     async def release_repair(self, ticket_id: str, run_id: str) -> None:
         self.released.append((ticket_id, run_id))
+
+    async def spec_ended(self, ticket_id: str, branch: str) -> None:
+        self.calls.append(("spec", ticket_id, branch))
 
     async def build_ended(self, ticket_id: str, head: str) -> None:
         self.calls.append(("build", ticket_id, head))
