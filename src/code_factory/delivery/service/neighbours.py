@@ -135,6 +135,10 @@ class GitAdapter(_Neighbour):
         state = await self._services.get(GitService).branch_state(repository, branch)
         return state.tip, state.remote_tip
 
+    async def remote_tip(self, repository: str, branch: str) -> str | None:
+        """Read the branch at origin without relying on a local tracking ref."""
+        return await self._services.get(GitService).remote_tip(repository, branch)
+
     async def holds_code(self, repository: str, base: str, tip: str) -> bool:
         """Whether the tip changes code."""
         return await self._services.get(GitService).holds_code(repository, base, tip)

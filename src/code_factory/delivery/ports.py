@@ -95,6 +95,10 @@ class Git(Protocol):
         """(local tip, origin tip) of the branch, '' when absent."""
         ...
 
+    async def remote_tip(self, repository: str, branch: str) -> str | None:
+        """The current upstream branch tip, or None when it cannot be confirmed."""
+        ...
+
     async def holds_code(self, repository: str, base: str, tip: str) -> bool:
         """Whether the tip changes anything but docs."""
         ...

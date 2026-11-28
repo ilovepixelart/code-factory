@@ -76,6 +76,28 @@ uv run code-factory serve 2>>~/.local/state/code-factory/serve.log   # the link 
 The password never appears in a log, an error or a `repr`: the database target in messages is
 `host:port/database`.
 
+## Checking a repair after a restart
+
+Start Factory with the same database, state directory and repository checkout. Delivery resumes
+from the existing pull request. To trace a ticket, replace `CF-12` with its ID and run:
+
+```sh
+code-factory delivery events CF-12
+code-factory stage rounds CF-12
+code-factory stage show CF-12
+```
+
+The repair round names the commit that failed. The branch push and the passing review should
+name its replacement. Compare the short commit ID printed by Factory with the head of the
+existing pull request.
+A recovered push records one `branch_pushed` event with the reason
+`Recovered accepted repair push confirmed by origin`. The board still waits for GitHub to report
+that same head on the pull request before it can merge. If origin is unavailable or the branch
+has moved to a different head, Factory leaves the pending push in place.
+
+If the ticket is still in Review, `code-factory delivery why CF-12` reports the merge decision
+using a fresh read of the pull request.
+
 ## Agent worktree setup
 
 Set `[agents] setup` and optionally `setup_timeout` in the main checkout's
