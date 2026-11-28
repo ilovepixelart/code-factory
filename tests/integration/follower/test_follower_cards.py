@@ -19,7 +19,7 @@ from code_factory.follower.service.neighbours import BoardAdapter, WorkAdapter
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
 from code_factory.releases.service import ReleaseService
@@ -320,5 +320,78 @@ async def test_the_board_selects_a_fast_failure_and_holds_the_next_conflict_at_t
     conflict = await _card(board, in_review)
     assert conflict.repair is not None
     assert (conflict.repair.head, conflict.repair.reason) == ("h2", "conflict")
+    assert await work._current_repair(in_review.id, conflict.repair) == conflict.repair
     assert conflict.repair_hold == "Fix rounds exhausted (1) on h2"
     assert len((await stages.ledger(in_review.id)).halts) == 1
+
+
+@pytest.fixture
+async def failed_hosted_head(
+    repair_board: Services,
+    in_review: Ticket,
+    branch_facts: FakeFacts,
+    checkout: Path,  # noqa: ARG001  # dispatch resolves the tracked repository
+) -> str:
+    head = "a" * 40
+    assert in_review.pull_request is not None
+    url = in_review.pull_request.url
+    await repair_board.get(DeliveryService).record_reading(
+        in_review.id, in_review.repository, url, PullReading(state="open", head=head, ci="failed")
+    )
+    branch_facts.give(in_review.id, head=head, local=True, pushed=True, has_commits=True)
+    await repair_board.get(StageService).observe([in_review.id])
+    return head
+
+
+async def test_hosted_failure_reaches_the_repair_launch(
+    repair_board: Services,
+    repair_agents: Fakes,
+    in_review: Ticket,
+    failed_hosted_head: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    head = failed_hosted_head
+    assert in_review.pull_request is not None
+    url = in_review.pull_request.url
+    delivery = repair_board.get(DeliveryService)
+    calls: list[tuple[str, str]] = []
+    evidence = "Hosted job contract: expected Shipping."
+
+    async def fetch(_gh: object, _root: Path, pull_url: str, sha: str) -> str:
+        calls.append((pull_url, sha))
+        return evidence
+
+    monkeypatch.setattr("code_factory.delivery.service.reading.hosted_failure", fetch)
+    assert await delivery.failed_job_evidence(in_review.id, "b" * 40) is None
+    card = await _card(BoardAdapter(repair_board), in_review)
+    assert calls == []
+    assert card.repair is not None
+    repair_agents.tickets.facts_by_id[in_review.id] = TicketFacts(
+        id=in_review.id,
+        number=in_review.number,
+        repository=in_review.repository,
+        title=in_review.title,
+        kind="feature",
+        branch=in_review.branch,
+    )
+    repair_agents.trees.heads = [head]
+    await WorkAdapter(repair_board).start(in_review.id, "build", card.repair)
+    (round_,) = (await repair_board.get(StageService).ledger(in_review.id)).rounds
+    await repair_board.get(RunService).stop(round_.run_id)
+    assert calls == [(url, head)]
+    assert evidence in (repair_agents.agents.plans[0].nudge or "")
+
+
+@pytest.mark.usefixtures("failed_hosted_head")
+async def test_unavailable_hosted_evidence_preserves_the_generic_repair(
+    repair_board: Services,
+    in_review: Ticket,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def unavailable(*_args: object) -> None:
+        raise UnavailableError("GitHub unavailable")
+
+    monkeypatch.setattr("code_factory.delivery.service.reading.hosted_failure", unavailable)
+    card = await _card(BoardAdapter(repair_board), in_review)
+    assert card.repair is not None
+    assert await WorkAdapter(repair_board)._current_repair(in_review.id, card.repair) == card.repair

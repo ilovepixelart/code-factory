@@ -2,9 +2,11 @@
 
 from datetime import datetime
 
+from code_factory.delivery.adapters.diagnostics import hosted_failure
 from code_factory.delivery.models import DeliveryEvent, PullHistory, PullView
 from code_factory.delivery.repository import DeliveryRepository
-from code_factory.delivery.service.base import Collaborators
+from code_factory.delivery.service.base import Collaborators, logger
+from code_factory.platform.errors import CodeFactoryError
 
 
 class ReadingMixin(Collaborators):
@@ -13,6 +15,25 @@ class ReadingMixin(Collaborators):
     async def pull(self, ticket_id: str) -> PullView | None:
         """The ticket's recorded pull request."""
         return await self._pull_of(ticket_id)
+
+    async def failed_job_evidence(self, ticket_id: str, head: str) -> str | None:
+        """Read hosted diagnostics only when dispatching a repair for this failed PR head."""
+        pull = await self._pull_of(ticket_id)
+        if (
+            not pull
+            or pull.state != "open"
+            or pull.head != head
+            or (pull.other_ci or pull.ci) != "failed"
+        ):
+            return None
+        try:
+            root = await self._ports.places.root(pull.repository)
+            return await hosted_failure(self._gh, root, pull.url, head)
+        except CodeFactoryError:
+            logger.warning(
+                "delivery: hosted check evidence unavailable for %s at %.12s", ticket_id, head
+            )
+            return None
 
     async def pulls(self, ids: list[str]) -> dict[str, PullView]:
         """The recorded pull requests of the tickets, by id; one query."""

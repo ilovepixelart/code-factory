@@ -207,3 +207,7 @@ The `[agents] fix_rounds` setting defaults to 3 and limits these repairs over th
 Factory attempts each cause once per commit. If the agent cannot launch, the reservation is
 released. When the cap is reached, the queue shows the reason and the owner can take over.
 Review returns use the separate `review_rounds` setting.
+
+For a failed GitHub Actions check, Factory reads job evidence on the board when dispatching the
+repair. The repair prompt includes the job name, URL, commit SHA and a short redacted diagnostic
+when available. The agent can use this evidence even when its sandbox cannot access GitHub.

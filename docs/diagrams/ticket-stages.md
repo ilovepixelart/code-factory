@@ -43,4 +43,4 @@ stateDiagram-v2
 - Backward moves are never refused; they pin the card to the earlier column.
 - A column's work-in-progress limit (`PUT` column limit) never refuses a move; only the follower's queue reads it.
 - The MCP `update_ticket` tool cannot change a column: it has no stage field.
-- Not built: a review run's verdict sending the ticket back to build. `StageService.apply_review` would pin build on a `changes` decision (and `begin_fix_round` starts fix rounds), but nothing calls either.
+- When a completed Review requests changes, Factory applies the verdict and returns the ticket to Build. A hosted CI failure on the current head can also queue a Build repair. [Automatic repairs](../agents.md#automatic-repairs)
