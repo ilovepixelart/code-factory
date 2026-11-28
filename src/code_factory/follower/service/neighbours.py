@@ -7,6 +7,7 @@ from typing import override
 
 from code_factory.board.service import CardQueue
 from code_factory.checks.service import CheckService
+from code_factory.delivery.service import DeliveryService
 from code_factory.evals.service import JudgeService
 from code_factory.follower.models import ActiveRunFact, Card
 from code_factory.follower.rules import due_for_fix, due_for_review, failure_streak
@@ -284,12 +285,14 @@ class WorkAdapter(_Neighbour):
         if current is None or current.head != planned.head or current.reason != planned.reason:
             msg = "the repair evidence changed before the Build run could start"
             raise ConflictError(msg)
-        if (
-            current.reason == "ci"
-            and (task := await stages.checks_task(ticket_id, current.head)) is not None
-        ):
-            return current.model_copy(update={"task": task})
-        return current
+        if current.reason != "ci":
+            return current
+        local = await stages.checks_task(ticket_id, current.head)
+        hosted = await self._services.get(DeliveryService).failed_job_evidence(
+            ticket_id, current.head
+        )
+        task = "\n\n".join(part for part in (local or current.task, hosted) if part is not None)
+        return current.model_copy(update={"task": task})
 
 
 class FilingAdapter(_Neighbour):
