@@ -9,6 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from code_factory.delivery.models import DeliveryEvent, PullHistory, PullReading, PullView
+from code_factory.delivery.repository.merges import (
+    finalize_merge_row,
+    observed_merge,
+    pending_merge_rows,
+)
 from code_factory.delivery.rules import entered_since, ticket_id, ticket_number
 from code_factory.delivery.tables import EventRow, IntakeRow, PollRow, PullHistoryRow, PullRow
 
@@ -169,11 +174,27 @@ class DeliveryRepository:
     ) -> bool:
         """Record the reading if the expected shipped head still belongs to this open pull."""
         number = ticket_number(ticket)
-        row = await self._session.get(PullRow, number, with_for_update=bool(expected_head))
+        row = await self._session.get(
+            PullRow, number, with_for_update=bool(expected_head) or reading.state == "merged"
+        )
         if expected_head and (
             row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
         ):
             return False
+        if (
+            row is not None
+            and row.url == url
+            and row.state == "merged"
+            and reading.state != "merged"
+        ):
+            return False
+        matches_shipment = (
+            row is not None
+            and (row.repository, row.url, row.shipped_head) == (repository, url, reading.head)
+            and reading.state == "merged"
+            and reading.head
+            and bool(reading.base)
+        )
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
         since = entered_since(last, reading, now)  # ty: ignore[invalid-argument-type]
         values = reading.model_dump() | {"url": url, "read_at": now, "since": since}
@@ -187,7 +208,21 @@ class DeliveryRepository:
         await self._session.flush()
         if url:
             await self._remember_pull(number, repository, url, reading, now)
+        if (
+            matches_shipment
+            and (observed := await observed_merge(self._session, ticket, url, reading, now))
+            is not None
+        ):
+            await self.record(observed)
         return True
+
+    async def pending_merges(self) -> list[PullView]:
+        """Confirmed merges of current pulls whose local effects still need to complete."""
+        return [_view(row) for row in await pending_merge_rows(self._session)]
+
+    async def finalize_merge(self, pull: PullView) -> None:
+        """Settle a confirmed merge after its local effects completed."""
+        await finalize_merge_row(self._session, pull)
 
     async def _recorded_ship(self, number: int, url: str, head: str) -> str:
         """Recover a shipped head when the host reading arrived after its delivery event."""

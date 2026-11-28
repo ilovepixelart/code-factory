@@ -32,6 +32,7 @@ KINDS = (
     "pull_request",
     "branch_pushed",
     "merged_pull_request",
+    "merge_started",
     "merge_failed",
     "merge_base_unread",
     "retargeted_pull_request",
@@ -130,6 +131,12 @@ class EventRow(Base):
             unique=True,
             postgresql_where=text("kind IN ('merged_pull_request', 'retargeted_pull_request')"),
         ),
+        Index(
+            "ix_delivery_events_unfinalized_merge",
+            "ticket_number",
+            "url",
+            postgresql_where=text("kind = 'merged_pull_request' AND NOT finalized"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -139,6 +146,7 @@ class EventRow(Base):
     head: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     reason: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     by: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    finalized: Mapped[bool] = mapped_column(Boolean, server_default=_FALSE)
     from_base: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     to_base: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     # Null means final; a time means the effect is tried again then.
