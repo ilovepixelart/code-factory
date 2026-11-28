@@ -1,11 +1,13 @@
 """Repair prompts get evidence for the exact Actions job associated with the requested PR head."""
 
+import asyncio
 from collections.abc import Sequence
 from pathlib import Path
 from typing import override
 
 import pytest
 
+from code_factory.delivery.adapters import diagnostics
 from code_factory.delivery.adapters.diagnostics import hosted_failure
 from code_factory.delivery.adapters.gh import GhResult, GhRunner
 from code_factory.platform.errors import UnavailableError
@@ -30,7 +32,7 @@ class Github(GhRunner):
             "name": "Rollup Tests",
             "detailsUrl": JOB,
         }
-        self.rollup: list[object] = [self.entry]
+        self.rollup: object = [self.entry]
         self.job: dict[str, object] = {
             "id": 912,
             "run_id": 180,
@@ -41,6 +43,7 @@ class Github(GhRunner):
             "steps": [{"name": "Run pytest", "conclusion": "failure"}],
             "check_run_url": f"https://api.github.com/{CHECK}",
         }
+        self.jobs: dict[str, object] = {JOB_PATH: self.job}
         self.annotations: object = [
             {"annotation_level": "failure", "message": "Process completed with exit code 1."},
             {
@@ -50,7 +53,7 @@ class Github(GhRunner):
                 "message": "Expected shipping, got standard.\npassword=example-secret-value",
             },
         ]
-        self.log = GhResult(ok=False, stdout="", stderr="")
+        self.log: GhResult | OSError = GhResult(ok=False, stdout="", stderr="")
         self.head = HEAD
         self.final_head = HEAD
 
@@ -65,6 +68,8 @@ class Github(GhRunner):
             f"{JOB_PATH}/logs",
         )
         self.calls.append(tuple(argv))
+        if isinstance(self.log, OSError):
+            raise self.log
         return self.log
 
     @override
@@ -77,8 +82,8 @@ class Github(GhRunner):
                 return {"url": URL, "headRefOid": self.head, "statusCheckRollup": self.rollup}
             case ("pr", "view", "42", "--json", "url,headRefOid"):
                 return {"url": URL, "headRefOid": self.final_head}
-            case ("api", "--hostname", "github.com", endpoint) if endpoint == JOB_PATH:
-                return self.job
+            case ("api", "--hostname", "github.com", endpoint) if endpoint in self.jobs:
+                return self.jobs[endpoint]
             case ("api", "--hostname", "github.com", endpoint) if (
                 endpoint == f"{CHECK}/annotations?per_page=5"
             ):
@@ -241,3 +246,127 @@ async def test_factory_token_shapes_are_redacted_without_key_names(tmp_path: Pat
     assert "Integration cfr_[redacted]" in result
     assert "Error near cfr_[redacted]" in result
     assert synthetic not in result
+
+
+@pytest.mark.parametrize(
+    "bad_rollup",
+    [
+        None,
+        [
+            None,
+            {"__typename": "StatusContext", "status": "COMPLETED", "conclusion": "FAILURE"},
+            {"__typename": "CheckRun", "status": "IN_PROGRESS", "conclusion": "FAILURE"},
+            {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"},
+            {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "FAILURE"},
+        ],
+    ],
+)
+async def test_invalid_rollups_make_no_job_requests(tmp_path: Path, bad_rollup: object) -> None:
+    gh = Github()
+    gh.rollup = bad_rollup
+
+    assert await hosted_failure(gh, tmp_path, URL, HEAD) is None
+    assert len(gh.calls) == 1
+
+
+async def test_duplicate_checks_and_jobs_over_the_lookup_budget_are_ignored(tmp_path: Path) -> None:
+    gh = Github()
+    later_ids = (913, 914, 915)
+    missing = [
+        {**gh.entry, "detailsUrl": JOB.rsplit("/", 1)[0] + f"/{job_id}"} for job_id in later_ids
+    ]
+    gh.rollup = [gh.entry, gh.entry, *missing]
+    for job_id in later_ids:
+        gh.jobs[f"repos/{REPO}/actions/jobs/{job_id}"] = None
+
+    result = await hosted_failure(gh, tmp_path, URL, HEAD)
+
+    assert result is not None
+    assert result.count(JOB) == 1
+    requests = [argv[-1] for argv in gh.calls if "/actions/jobs/" in argv[-1]]
+    assert requests == [
+        JOB_PATH,
+        f"repos/{REPO}/actions/jobs/913",
+        f"repos/{REPO}/actions/jobs/914",
+    ]
+
+
+async def test_overall_timeout_discards_unconfirmed_head(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class SlowFinalRead(Github):
+        @override
+        async def run_json(self, root: Path, argv: Sequence[str]) -> object:
+            if argv[-1] == "url,headRefOid":
+                await asyncio.Event().wait()
+            return await super().run_json(root, argv)
+
+    monkeypatch.setattr(diagnostics, "_DEADLINE_S", 0)
+    gh = SlowFinalRead()
+
+    assert await hosted_failure(gh, tmp_path, URL, HEAD) is None
+    assert any(argv[-1].startswith(CHECK) for argv in gh.calls)
+
+
+async def test_untrusted_annotation_link_is_never_fetched(tmp_path: Path) -> None:
+    gh = Github()
+    gh.job.update(
+        name=None,
+        steps=[None, {"name": "Setup", "conclusion": "success"}, {"conclusion": "failure"}],
+        check_run_url="https://api.github.com/repos/unknown/repo/check-runs/912",
+    )
+    gh.log = TimeoutError("job log did not respond")
+
+    result = await hosted_failure(gh, tmp_path, URL, HEAD)
+
+    assert result is not None
+    assert "Rollup Tests (failure)" in result
+    assert "Setup" not in result
+    assert "job log did not respond" not in result
+    assert all("annotations?" not in argv[-1] for argv in gh.calls)
+
+
+async def test_malformed_warning_and_over_budget_annotations_are_ignored(tmp_path: Path) -> None:
+    gh = Github()
+    gh.job.update(name=None, steps=None)
+    gh.entry["name"] = ""
+    gh.annotations = [
+        None,
+        {"annotation_level": "warning", "message": "warning must not be repair evidence"},
+        {"annotation_level": "failure", "message": None},
+        {"annotation_level": "failure", "message": ""},
+        {"annotation_level": "failure", "message": "Process completed with exit code 1."},
+        {"annotation_level": "failure", "message": "failure outside the annotation budget"},
+    ]
+
+    result = await hosted_failure(gh, tmp_path, URL, HEAD)
+
+    assert result is not None
+    assert "Job 912 (failure)" in result
+    assert "Process completed with exit code 1." in result
+    assert "warning must not" not in result
+    assert "outside the annotation budget" not in result
+
+
+async def test_small_logs_skip_markers_credentials_and_repeated_errors(tmp_path: Path) -> None:
+    gh = Github()
+    gh.annotations = []
+    gh.log = GhResult(
+        ok=True,
+        stdout=(
+            "non-diagnostic line\n"
+            "Failure: one dependency reports a problem\n"
+            "Failure: one dependency reports a problem\n"
+            "Process completed with exit code 1.\n"
+            "Error: github_pat_" + "q" * 22 + "\n"
+        ),
+        stderr="",
+    )
+
+    result = await hosted_failure(gh, tmp_path, URL, HEAD)
+
+    assert result is not None
+    assert result.count("one dependency reports a problem") == 1
+    assert "github_pat_" not in result
+    assert "Process completed" not in result
+    assert "non-diagnostic" not in result

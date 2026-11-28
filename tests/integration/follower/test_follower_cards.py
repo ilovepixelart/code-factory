@@ -320,6 +320,7 @@ async def test_the_board_selects_a_fast_failure_and_holds_the_next_conflict_at_t
     conflict = await _card(board, in_review)
     assert conflict.repair is not None
     assert (conflict.repair.head, conflict.repair.reason) == ("h2", "conflict")
+    assert await work._current_repair(in_review.id, conflict.repair) == conflict.repair
     assert conflict.repair_hold == "Fix rounds exhausted (1) on h2"
     assert len((await stages.ledger(in_review.id)).halts) == 1
 
