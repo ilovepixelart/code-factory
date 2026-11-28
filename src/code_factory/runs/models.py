@@ -118,6 +118,7 @@ class StartOptions(_Frozen):
     nudge: str | None = None
     tree: str | None = None
     repair: Repair | None = None
+    expected_head: str = ""
 
 
 class Started(_Frozen):

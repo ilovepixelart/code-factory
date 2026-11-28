@@ -3,6 +3,7 @@
 Real tickets, stages and runs services on the test database; git facts and run ports are fakes.
 """
 
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ from code_factory.delivery.models import PullReading
 from code_factory.delivery.service import DeliveryService
 from code_factory.follower.models import Card
 from code_factory.follower.rules.queue import ready
+from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.neighbours import BoardAdapter, WorkAdapter
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
@@ -29,6 +31,7 @@ from code_factory.runs.ports import TicketFacts
 from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import RunService
 from code_factory.runs.service.flow import FlowAdapter
+from code_factory.runs.service.neighbours import TicketsAdapter
 from code_factory.settings.service import SettingsService
 from code_factory.stages.service import Ports, StageService
 from code_factory.talk.models import Reply
@@ -395,3 +398,92 @@ async def test_unavailable_hosted_evidence_preserves_the_generic_repair(
     card = await _card(BoardAdapter(repair_board), in_review)
     assert card.repair is not None
     assert await WorkAdapter(repair_board)._current_repair(in_review.id, card.repair) == card.repair
+
+
+@pytest.mark.usefixtures("checkout")
+@pytest.mark.parametrize(
+    "on_retry",
+    ["exhausted", "owner-skip", "moved-head", "foreign-actor", "other-refusal", "stale-review"],
+)
+async def test_missing_review_submission_can_retry_only_once_and_on_the_same_head(  # noqa: PLR0913
+    *,
+    repair_board: Services,
+    repair_agents: Fakes,
+    in_review: Ticket,
+    branch_facts: FakeFacts,
+    uow: UnitOfWork,
+    monkeypatch: pytest.MonkeyPatch,
+    on_retry: str,
+) -> None:
+    before = datetime.now(UTC) - timedelta(seconds=30)
+    stage = repair_board.get(StageService)
+    activity = repair_board.get(ActivityService)
+    follower = repair_board.get(FollowerService)
+    runs = repair_board.get(RunService)
+    monkeypatch.setattr(runs, "_ports", replace(runs._ports, tickets=TicketsAdapter(repair_board)))
+    branch_facts.give(in_review.id, head="h1", local=True, pushed=True, has_commits=True)
+    await stage.observe([in_review.id])
+    first_id = "d00000000001"
+    await _ended(
+        uow,
+        in_review,
+        first_id,
+        stage="review",
+        head="old" if on_retry == "stale-review" else "h1",
+        started_at=before,
+        settled_at=before,
+    )
+    reason = f"{in_review.id} has no review submitted by run {first_id}: submit one"
+    if on_retry == "other-refusal":
+        reason = "The review handoff encountered a different conflict."
+    await activity.append(
+        in_review.id,
+        NewActivity(
+            kind="run.handoff_refused",
+            data={
+                "run": first_id,
+                "stage": "review",
+                "reason": reason,
+            },
+        ),
+        by="run:reviewer" if on_retry == "foreign-actor" else "board",
+    )
+    if on_retry == "owner-skip":
+        await stage.record_review_skipped(in_review.id, "h1", "owner", "Owner skipped Review.")
+    if on_retry in {"owner-skip", "foreign-actor", "other-refusal", "stale-review"}:
+        assert (await follower.run_pass(("start_queued",))).steps == {
+            "start_queued": "0 started of 0 planned"
+        }
+        return
+
+    repair_agents.trees.heads = ["h2" if on_retry == "moved-head" else "h1"]
+    repair_agents.agents.script = "exit 0"
+    await follower.run_pass(("start_queued",))
+    if on_retry == "moved-head":
+        assert not repair_agents.agents.plans
+        notes = await repair_board.get(QueueService).plan()
+        assert notes[in_review.id].endswith("the review head changed before the retry could start")
+        return
+
+    newest, first = await runs.runs_on_ticket(in_review.id)
+    assert (first.id, newest.stage, newest.head) == (first_id, "review", "h1")
+    async with asyncio.timeout(10):
+        for _ in range(1_000):
+            if runs.exit_path(newest.id).is_file():
+                break
+            await asyncio.sleep(0.01)
+    await runs.collect()
+    assert not await stage.review_verdicts(in_review.id)
+    records = await activity.list_activity(in_review.id, kinds=["run.handoff_refused"])
+    assert any(
+        a.data.get("run") == newest.id and a.data.get("code") == "missing_review_submission"
+        for a in records.items
+    )
+    monkeypatch.setattr(follower, "_clock", lambda: datetime.now(UTC) + timedelta(minutes=1))
+    assert (await follower.run_pass(("start_queued",))).steps == {
+        "start_queued": "0 started of 0 planned"
+    }
+    assert len(await runs.runs_on_ticket(in_review.id)) == 2
+    held = await stage.review_hold(in_review.id, "h1", ["h1"], review_active=False)
+    assert held is not None
+    assert held.owner

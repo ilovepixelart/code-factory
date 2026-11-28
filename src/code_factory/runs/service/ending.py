@@ -25,6 +25,7 @@ from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules.budget import limit_until
 from code_factory.runs.rules.records import state_of
 from code_factory.runs.service.reading import Reading
+from code_factory.stages.models import MissingReviewSubmissionError
 
 logger = logging.getLogger(__name__)
 
@@ -374,11 +375,14 @@ class Ending(Reading):
             raise
         except CodeFactoryError as refused:
             reason = masked(str(refused))
+            data: dict[str, object] = {"run": run.id, "stage": run.stage, "reason": reason}
+            if isinstance(refused, MissingReviewSubmissionError):
+                data.update(code=refused.code, head=run.head)
             await self._ports.tickets.record_event(
                 run.ticket_key,
                 "run.handoff_refused",
                 run.id,
-                {"run": run.id, "stage": run.stage, "reason": reason},
+                data,
                 self._clock(),
             )
             logger.warning("the end of run %s set nothing off: %s", run.id, reason)

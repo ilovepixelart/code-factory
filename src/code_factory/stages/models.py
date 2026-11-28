@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from code_factory.platform.errors import BadRequestError
+from code_factory.platform.errors import BadRequestError, ConflictError
 
 
 class Stage(StrEnum):
@@ -272,6 +272,15 @@ class ReviewOutcome(_Value):
     decision: ReviewDecision
     returned: int = 0
     sentence: str = ""
+
+
+class MissingReviewSubmissionError(ConflictError):
+    """The completed Review did not submit its own verdict."""
+
+    code = "missing_review_submission"
+
+    def __init__(self, ticket: str, run: str) -> None:
+        super().__init__(f"{ticket} has no review submitted by run {run}: submit one")
 
 
 class MoveRefusedError(BadRequestError):
