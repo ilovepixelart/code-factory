@@ -578,3 +578,12 @@ async def test_discovery_reports_only_persisted_pulls_and_retries(
     pull = await delivery.pull(ticket.id)
     assert pull is not None
     assert pull.url == URL
+
+    clock.now += timedelta(minutes=1)
+    gh.calls.clear()
+    other_url = URL + "1"
+    gh.answer(("pr", "list"), [{"url": other_url, "headRefName": ticket.branch}])
+    existing = await delivery.run_pass(("record_opened",))
+    assert existing.steps == {"record_opened": "0 recorded"}
+    assert await delivery.pull(ticket.id) == pull
+    assert all(call[:2] != ["pr", "view"] for call in gh.calls)
