@@ -250,11 +250,14 @@ class MergingMixin(Collaborators):
         open_ids = {pull.ticket_id for pull in pulls}
         self._owner_holds = {i: held for i, held in self._owner_holds.items() if i in open_ids}
         for pull in pulls:
-            switches = await self._ports.places.switches(pull.repository)
-            if switches.merge_waits or not pull.shipped_head:
-                continue
             try:
+                switches = await self._ports.places.switches(pull.repository)
+                if switches.merge_waits or not pull.shipped_head:
+                    continue
                 await self.merge(pull.ticket_id)
+            except UnavailableError as error:
+                logger.warning("delivery: merge deferred for %s: %s", pull.ticket_id, error)
+                continue
             except (NotReadyError, MergeRefusedError, NotFoundError) as refused:
                 logger.debug("delivery: %s not merged: %s", pull.ticket_id, refused)
                 continue
