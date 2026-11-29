@@ -260,7 +260,8 @@ class ShippingMixin(Collaborators):
                 if unrecorded is None:
                     continue
                 ticket, url = unrecorded
-                if await self._pull_of(ticket.id) is None:
-                    await self._read_pull(ticket.id, repository, url)
+                if await self._pull_of(ticket.id) is not None:
+                    continue
+                if await self._read_pull(ticket.id, repository, url) is not None:
                     recorded += 1
         return recorded
