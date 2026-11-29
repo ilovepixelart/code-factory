@@ -244,24 +244,31 @@ class ShippingMixin(Collaborators):
 
     async def record_opened(self, candidates: list[Candidate]) -> int:
         """Record pull requests opened by hand for ticket branches, once a minute per repository."""
+        branches: dict[str, dict[str, Candidate]] = {}
+        for ticket in candidates:
+            branches.setdefault(ticket.repository, {})[ticket.branch] = ticket
         recorded = 0
-        for repository in {c.repository for c in candidates}:
-            async with self._uow() as session:
-                repo = DeliveryRepository(session)
-                if not await repo.claim_poll(f"pulls:{repository}", self._clock()):
-                    continue
-                known = await repo.known_urls(repository)
-            listed = await self._gh_json(
-                repository, ["pr", "list", "--state", "open", "--json", LIST_FIELDS]
-            )
-            by_branch = {c.branch: c for c in candidates if c.repository == repository}
-            for pull in listed if isinstance(listed, list) else []:
-                unrecorded = _unrecorded(pull, by_branch, known)
-                if unrecorded is None:
-                    continue
-                ticket, url = unrecorded
-                if await self._pull_of(ticket.id) is not None:
-                    continue
-                if await self._read_pull(ticket.id, repository, url) is not None:
-                    recorded += 1
+        for repository, by_branch in branches.items():
+            recorded += await self._discover_pulls(repository, by_branch)
+        return recorded
+
+    async def _discover_pulls(self, repository: str, by_branch: dict[str, Candidate]) -> int:
+        async with self._uow() as session:
+            repo = DeliveryRepository(session)
+            if not await repo.claim_poll(f"pulls:{repository}", self._clock()):
+                return 0
+            known = await repo.known_urls(repository)
+        listed = await self._gh_json(
+            repository, ["pr", "list", "--state", "open", "--json", LIST_FIELDS]
+        )
+        recorded = 0
+        for pull in listed if isinstance(listed, list) else []:
+            unrecorded = _unrecorded(pull, by_branch, known)
+            if unrecorded is None:
+                continue
+            ticket, url = unrecorded
+            if await self._pull_of(ticket.id) is not None:
+                continue
+            if await self._read_pull(ticket.id, repository, url) is not None:
+                recorded += 1
         return recorded
