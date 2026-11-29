@@ -558,3 +558,32 @@ async def test_refresh_recovers_an_existing_open_pull_without_a_saved_shipped_he
     pull = await delivery.pull(ticket)
     assert pull is not None
     assert pull.shipped_head == TIP
+
+
+async def test_discovery_reports_only_persisted_pulls_and_retries(
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, clock: Clock
+) -> None:
+    ticket = fakes.ticket
+    gh.answer(("pr", "list"), [{"url": URL, "headRefName": ticket.branch}])
+    gh.answer(("pr", "view"), pull_answer() | {"url": URL + "0"})
+
+    first = await delivery.run_pass(("record_opened",))
+    assert first.steps == {"record_opened": "0 recorded"}
+    assert await delivery.pull(ticket.id) is None
+
+    clock.now += timedelta(minutes=1)
+    gh.answer(("pr", "view"), pull_answer())
+    retry = await delivery.run_pass(("record_opened",))
+    assert retry.steps == {"record_opened": "1 recorded"}
+    pull = await delivery.pull(ticket.id)
+    assert pull is not None
+    assert pull.url == URL
+
+    clock.now += timedelta(minutes=1)
+    gh.calls.clear()
+    other_url = URL + "1"
+    gh.answer(("pr", "list"), [{"url": other_url, "headRefName": ticket.branch}])
+    existing = await delivery.run_pass(("record_opened",))
+    assert existing.steps == {"record_opened": "0 recorded"}
+    assert await delivery.pull(ticket.id) == pull
+    assert all(call[:2] != ["pr", "view"] for call in gh.calls)
