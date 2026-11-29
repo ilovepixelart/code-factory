@@ -1,6 +1,7 @@
 """Refresh the real PR ledger against a timed, scripted GitHub."""
 
 import asyncio
+import json
 from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -14,6 +15,7 @@ from code_factory.delivery.ports import Candidate, DeliveryPorts
 from code_factory.delivery.rules import reduce_pull
 from code_factory.delivery.service import DeliveryService
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import UnavailableError
 from code_factory.tickets.models import NewTicket, Ticket
 from code_factory.tickets.service import TicketService
 from delivery_fakes import START, TIP, URL, Clock, Fakes, Places, ScriptedGh, pull_answer
@@ -220,3 +222,29 @@ async def test_merge_passes_skip_cached_red_and_check_the_exact_head_after_refre
         "merge_finished": "1 merged",
     }
     assert gh.calls == [list(live_view), list(merge)]
+
+
+async def test_refresh_continues_when_first_lookup_is_unavailable(
+    pushed: AfterPush, tickets: TicketService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delivery, gh, clock, _ = pushed
+    other = await tickets.create(NewTicket(repository="sample", title="Second"), by="owner:owner")
+    other_url = URL + "0"
+    await delivery.record_reading(other.id, "sample", other_url, reduce_pull(pull_answer()))
+    clock.now += timedelta(minutes=2)
+    before = await delivery.open_pulls()
+    calls: list[str] = []
+
+    async def view(_root: Path, argv: Sequence[str]) -> GhResult:
+        calls.append(argv[2])
+        if len(calls) == 1:
+            raise UnavailableError("lookup timed out")
+        return GhResult(ok=True, stdout=json.dumps(pull_answer() | {"url": argv[2]}), stderr="")
+
+    monkeypatch.setattr(gh, "run", view)
+    report = await delivery.run_pass(("refresh_pulls",))
+    assert report.steps == {"refresh_pulls": "1 read"}
+    after = {pull.url: pull for pull in await delivery.open_pulls()}
+    assert set(calls) == {pull.url for pull in before}
+    assert after[calls[0]].read_at != clock.now
+    assert after[calls[1]].read_at == clock.now

@@ -6,7 +6,7 @@ from code_factory.delivery.models import DeliveryEvent, PullView, ShipOutcome
 from code_factory.delivery.ports import Candidate
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import attempts, next_retry, open_match, pull_body, ship_due
-from code_factory.delivery.service.base import Collaborators, logger
+from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
 from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.text import screen_secrets
 
@@ -238,8 +238,11 @@ class ShippingMixin(Collaborators):
                     "interval_s": int(interval.total_seconds()),
                 },
             )
-            await self._read_pull(pull.ticket_id, pull.repository, pull.url, expected_head=expected)
-            count += 1
+            with delivery_attempt("refresh", pull.repository, pull.ticket_id):
+                await self._read_pull(
+                    pull.ticket_id, pull.repository, pull.url, expected_head=expected
+                )
+                count += 1
         return count
 
     async def record_opened(self, candidates: list[Candidate]) -> int:
@@ -249,7 +252,8 @@ class ShippingMixin(Collaborators):
             branches.setdefault(ticket.repository, {})[ticket.branch] = ticket
         recorded = 0
         for repository, by_branch in branches.items():
-            recorded += await self._discover_pulls(repository, by_branch)
+            with delivery_attempt("discovery", repository):
+                recorded += await self._discover_pulls(repository, by_branch)
         return recorded
 
     async def _discover_pulls(self, repository: str, by_branch: dict[str, Candidate]) -> int:
@@ -269,6 +273,7 @@ class ShippingMixin(Collaborators):
             ticket, url = unrecorded
             if await self._pull_of(ticket.id) is not None:
                 continue
-            if await self._read_pull(ticket.id, repository, url) is not None:
-                recorded += 1
+            with delivery_attempt("discovery", repository, ticket.id):
+                if await self._read_pull(ticket.id, repository, url) is not None:
+                    recorded += 1
         return recorded
