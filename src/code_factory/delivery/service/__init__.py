@@ -1,5 +1,8 @@
 """The delivery module's public API: `DeliveryService`."""
 
+from collections.abc import Generator
+from contextlib import contextmanager
+
 from code_factory.delivery.models import PassReport
 from code_factory.delivery.ports import Candidate
 from code_factory.delivery.service.base import logger
@@ -8,9 +11,26 @@ from code_factory.delivery.service.intake import IntakeMixin
 from code_factory.delivery.service.merging import MergingMixin
 from code_factory.delivery.service.reading import ReadingMixin
 from code_factory.delivery.service.shipping import ShippingMixin
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
 
 STEPS = ("record_opened", "ship_finished", "refresh_pulls", "ship_added", "merge_finished")
+
+
+@contextmanager
+def _shipping_attempt(ticket: Candidate) -> Generator[None]:
+    try:
+        yield
+    except DatabaseBusyError, DatabaseUnavailableError:
+        raise
+    except UnavailableError as error:
+        logger.warning(
+            "delivery: shipping deferred for %s in %s: %s", ticket.id, ticket.repository, error
+        )
 
 
 class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
@@ -44,10 +64,11 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
         for ticket in candidates:
             if ticket.archived or ticket.column not in {"build", "review"} or not ticket.branch:
                 continue
-            if not (await self._ports.places.switches(ticket.repository)).ship:
-                continue
-            if (await self.ship(ticket.id)).shipped:
-                shipped.append(ticket.id)
+            with _shipping_attempt(ticket):
+                if not (await self._ports.places.switches(ticket.repository)).ship:
+                    continue
+                if (await self.ship(ticket.id)).shipped:
+                    shipped.append(ticket.id)
         return shipped
 
     async def _ship_added_all(self, candidates: list[Candidate]) -> int:
@@ -55,10 +76,13 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
         pushed = 0
         for pull in await self.open_pulls():
             ticket = by_id.get(pull.ticket_id)
-            if ticket is None or not (await self._ports.places.switches(ticket.repository)).ship:
+            if ticket is None:
                 continue
-            if await self.ship_added(pull, ticket):
-                pushed += 1
+            with _shipping_attempt(ticket):
+                if not (await self._ports.places.switches(ticket.repository)).ship:
+                    continue
+                if await self.ship_added(pull, ticket):
+                    pushed += 1
         return pushed
 
 

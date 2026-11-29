@@ -6,8 +6,9 @@ import pytest
 
 from code_factory.delivery.adapters.gh import ForbiddenCallError, guard
 from code_factory.delivery.models import PullView
+from code_factory.delivery.ports import Candidate, Switches
 from code_factory.delivery.service import DeliveryService
-from code_factory.platform.errors import UnavailableError
+from code_factory.platform.errors import DatabaseUnavailableError, UnavailableError
 from delivery_fakes import (
     START,
     TIP,
@@ -46,3 +47,46 @@ async def test_unavailable_repository_does_not_starve_next_pull(failure_at: str)
 
     assert await DeliveryService.merge_finished(service) == ["CF-2"]
     assert service.merge.await_args.args == ("CF-2",)
+
+
+@pytest.mark.parametrize("step", ["ship_finished", "ship_added"])
+@pytest.mark.parametrize("failure_at", ["settings", "operation"])
+async def test_shipping_continues_after_unavailable_ticket(step: str, failure_at: str) -> None:
+    candidates = [
+        Candidate(id=name, repository=name, title=name, branch=name, column="build")
+        for name in ("CF-1", "CF-2")
+    ]
+    ports = Mock()
+    ports.tickets.candidates = AsyncMock(return_value=candidates)
+    service = DeliveryService(Mock(), ports, Mock())
+    enabled = Switches(ship=True)
+    unavailable = UnavailableError("repository offline")
+    ports.places.switches = AsyncMock(
+        side_effect=[unavailable if failure_at == "settings" else enabled, enabled]
+    )
+    service.open_pulls = AsyncMock(return_value=[Mock(ticket_id=t.id) for t in candidates])
+    operation = AsyncMock(return_value=Mock(shipped=True) if step == "ship_finished" else True)
+    if failure_at == "operation":
+        operation.side_effect = [unavailable, operation.return_value]
+    if step == "ship_finished":
+        service.ship = operation
+    else:
+        service.ship_added = operation
+
+    report = await service.run_pass((step,))
+
+    assert report.steps[step] == ("1 shipped" if step == "ship_finished" else "1 pushed")
+    assert operation.await_args is not None
+    assert operation.await_args.args[-1] in ("CF-2", candidates[1])
+
+
+async def test_shipping_reports_shared_database_outage() -> None:
+    ports = Mock()
+    ticket = Candidate(id="CF-1", repository="sample", title="x", branch="topic", column="build")
+    ports.tickets.candidates = AsyncMock(return_value=[ticket])
+    ports.places.switches = AsyncMock(side_effect=DatabaseUnavailableError("database offline"))
+    service = DeliveryService(Mock(), ports, Mock())
+
+    report = await service.run_pass(("ship_finished",))
+
+    assert report.steps == {"ship_finished": "failed: database offline"}
