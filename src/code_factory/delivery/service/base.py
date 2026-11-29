@@ -2,7 +2,8 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,6 +13,11 @@ from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import reduce_pull
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import (
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +31,23 @@ SHIELD_S = 5.0
 def utc_now() -> datetime:
     """Now, in UTC."""
     return datetime.now(UTC)
+
+
+@contextmanager
+def delivery_attempt(operation: str, repository: str, ticket: str = "") -> Generator[None]:
+    """Defer an unavailable item while letting a shared database failure reach the pass."""
+    try:
+        yield
+    except DatabaseBusyError, DatabaseUnavailableError:
+        raise
+    except UnavailableError as error:
+        logger.warning(
+            "delivery: %s deferred for %s: %s",
+            operation,
+            ticket or repository,
+            error,
+            extra={"ticket_id": ticket, "repository": repository},
+        )
 
 
 class Collaborators:

@@ -1,6 +1,8 @@
 """The delivery service over a real database, with a scripted gh and fake neighbours."""
 
+from collections.abc import Sequence
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
@@ -12,7 +14,7 @@ from code_factory.delivery.ports import Candidate, DeliveryPorts, Switches
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.service import DeliveryForge, DeliveryService
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.services import Services
 from code_factory.stages.models import Hold
 from code_factory.tickets.models import Ticket
@@ -587,3 +589,44 @@ async def test_discovery_reports_only_persisted_pulls_and_retries(
     assert existing.steps == {"record_opened": "0 recorded"}
     assert await delivery.pull(ticket.id) == pull
     assert all(call[:2] != ["pr", "view"] for call in gh.calls)
+
+
+@pytest.mark.parametrize("failure_at", ["list", "view"])
+async def test_discovery_continues_after_unavailable_lookup(
+    delivery: DeliveryService,
+    fakes: Fakes,
+    gh: ScriptedGh,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_at: str,
+) -> None:
+    healthy = fakes.ticket
+    first = healthy.model_copy(
+        update={
+            "branch": "other",
+            "id": "CF-999",
+            "repository": "offline" if failure_at == "list" else healthy.repository,
+        }
+    )
+    other_url = URL + "0"
+    gh.answer(
+        ("pr", "list"),
+        [
+            {"url": other_url, "headRefName": first.branch},
+            {"url": URL, "headRefName": healthy.branch},
+        ],
+    )
+    gh.answer(("pr", "view", URL), pull_answer())
+    original = gh.run_json
+    failed = False
+
+    async def lookup(root: Path, argv: Sequence[str]) -> object:
+        nonlocal failed
+        if not failed and argv[1] == failure_at:
+            failed = True
+            raise UnavailableError("lookup timed out")
+        return await original(root, argv)
+
+    monkeypatch.setattr(gh, "run_json", lookup)
+    assert await delivery.record_opened([first, healthy]) == 1
+    assert failed
+    assert await delivery.pull(healthy.id) is not None
