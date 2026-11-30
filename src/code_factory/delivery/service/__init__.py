@@ -18,6 +18,10 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
 
     async def run_pass(self, steps: tuple[str, ...] = STEPS) -> PassReport:
         """One pass, steps in their fixed order; a failing step is logged and the rest run."""
+        for step in steps:
+            if step not in STEPS:
+                msg = f"Unknown delivery step: {step}"
+                raise ValueError(msg)
         done: dict[str, str] = {}
         candidates = await self._ports.tickets.candidates()
         for step in steps:
