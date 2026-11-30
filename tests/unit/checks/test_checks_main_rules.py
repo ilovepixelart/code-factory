@@ -80,10 +80,7 @@ def test_a_failure_before_any_step_is_named_by_the_last_line_of_the_log() -> Non
         "code-factory checks timing: 0.5s total\n"
         "code-factory checks phases: head abc, scope none"
     )
-    assert (
-        cause_before_any_step(log)
-        == "before any step: Could not read package.json: ENOENT"
-    )
+    assert cause_before_any_step(log) == "before any step: Could not read package.json: ENOENT"
     assert cause_before_any_step("") == "before any step"
     assert cause_before_any_step("x" * 300) == "before any step: " + "x" * 120
 

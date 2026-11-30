@@ -30,7 +30,7 @@ function headline(main: NonNullable<InboxItem['main']>): string {
   if (main.step.startsWith(prefix)) {
     return `${main.repository}: ${main.step.slice(prefix.length)} (${short(main.commit)})`
   }
-  return `${main.repository}: ${main.step || 'the run'} ${main.reason || 'failed'} at ${short(main.commit)}`
+  return `${main.repository}: ${main.step || 'the run'} ${main.reason?.trim() ? main.reason : 'failed'} at ${short(main.commit)}`
 }
 </script>
 
