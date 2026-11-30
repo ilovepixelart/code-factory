@@ -18,6 +18,7 @@ async def test_the_document_lists_the_platform_routes_with_their_schemas(
     assert document["paths"].keys() >= {
         "/api/health",
         "/api/ready",
+        "/api/health/workers",
         "/api/about",
         "/api/factory/dashboard",
         "/api/factory/runs",
@@ -33,6 +34,7 @@ async def test_the_document_lists_the_platform_routes_with_their_schemas(
         return str(content[media]["schema"]["$ref"])
 
     assert schema_ref("/api/health", "200") == "#/components/schemas/Health"
+    assert schema_ref("/api/health/workers", "200") == "#/components/schemas/Workers"
     assert schema_ref("/api/ready", "200") == "#/components/schemas/Ready"
     assert schema_ref("/api/about", "200") == "#/components/schemas/About"
     assert schema_ref("/api/ready", "503") == "#/components/schemas/Problem"
