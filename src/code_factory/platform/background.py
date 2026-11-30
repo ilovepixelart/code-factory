@@ -12,9 +12,27 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable, Coroutine
 from contextlib import asynccontextmanager
-from typing import Any
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
+
+
+type PassObserver = Callable[[tuple[str, ...]], None]
+
+
+@dataclass(frozen=True)
+class WorkerStatus:
+    """The process-local activity of one lifespan task."""
+
+    name: str
+    state: Literal["not_started", "running", "stopped"] = "not_started"
+    started_at: datetime | None = None
+    stopped_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_failure_at: datetime | None = None
+    last_failure: tuple[str, ...] = ()
 
 
 class BackgroundTasks:
@@ -23,6 +41,25 @@ class BackgroundTasks:
     def __init__(self) -> None:
         self._group: asyncio.TaskGroup | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._statuses: dict[str, WorkerStatus] = {}
+
+    def status(self, name: str) -> WorkerStatus:
+        """Read the named worker without starting it."""
+        return self._statuses.get(name, WorkerStatus(name=name))
+
+    def report(self, name: str) -> PassObserver:
+        """Return the recorder a scheduled worker calls after each attempted pass."""
+
+        def completed(failure: tuple[str, ...]) -> None:
+            now = datetime.now(UTC)
+            current = self._statuses[name]
+            self._statuses[name] = (
+                replace(current, last_failure_at=now, last_failure=failure)
+                if failure
+                else replace(current, last_success_at=now)
+            )
+
+        return completed
 
     @property
     def names(self) -> list[str]:
@@ -42,9 +79,19 @@ class BackgroundTasks:
         if name in self.names:
             msg = f"background task {name} is already running"
             raise ValueError(msg)
+        self._statuses[name] = replace(
+            self.status(name), state="running", started_at=datetime.now(UTC), stopped_at=None
+        )
         task = self._group.create_task(self._supervise(name, work), name=name)
         self._tasks[name] = task
+        task.add_done_callback(lambda finished: self._stopped(name, finished))
         return task
+
+    def _stopped(self, name: str, task: asyncio.Task[None]) -> None:
+        if self._tasks[name] is task:
+            self._statuses[name] = replace(
+                self._statuses[name], state="stopped", stopped_at=datetime.now(UTC)
+            )
 
     def cancel_all(self) -> None:
         """Ask every running task to stop."""
@@ -62,11 +109,11 @@ class BackgroundTasks:
                 self.cancel_all()
                 self._group = None
 
-    @staticmethod
-    async def _supervise(name: str, work: Callable[[], Coroutine[Any, Any, None]]) -> None:
+    async def _supervise(self, name: str, work: Callable[[], Coroutine[Any, Any, None]]) -> None:
         try:
             await work()
-        except Exception:
+        except Exception as error:
+            self.report(name)((type(error).__name__,))
             logger.exception("background task %s failed", name)
 
 

@@ -125,3 +125,23 @@ async def test_the_link_value_is_in_no_log_record(
     ours = [r for r in caplog.records if r.name.startswith("code_factory")]
     assert any(r.getMessage() == "request" for r in ours)
     assert nonce not in "".join(f"{r.getMessage()} {r.__dict__}" for r in ours)
+
+
+async def test_worker_diagnostics_require_owner_sign_in(
+    guarded_client: httpx.AsyncClient, auth: AuthService
+) -> None:
+    path = "/api/health/workers"
+    assert (await guarded_client.get("/api/health")).status_code == 200
+    assert (await guarded_client.get(path)).status_code == 403
+    signed = await guarded_client.get(f"/owner/{await _nonce(auth)}")
+    assert signed.status_code == 303
+
+    response = await guarded_client.get(path)
+
+    assert response.status_code == 200
+    workers = response.json()["workers"]
+    assert {worker["name"]: worker["state"] for worker in workers} == {
+        "follower": "not_started",
+        "delivery-pass": "not_started",
+        "delivery-intake": "not_started",
+    }

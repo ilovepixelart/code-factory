@@ -277,6 +277,7 @@ async def test_a_failing_step_does_not_stop_the_pass(
         "observe": "failed: stages could not be read",
         "file_recurring": "0 filed",
     }
+    assert report.failed_steps == ("observe",)
 
 
 async def test_the_follower_retries_leadership_after_a_connection_error(

@@ -73,3 +73,4 @@ class PassReport(Frozen):
     """What each step of a pass did, or the error it ended with."""
 
     steps: dict[str, str]
+    failed_steps: tuple[str, ...] = ()

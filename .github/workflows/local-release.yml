@@ -1,0 +1,48 @@
+name: macOS Local release smoke
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/local-release.yml'
+      - 'scripts/check_local.py'
+      - 'scripts/start.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          version: '0.13.9'
+      - uses: ./.github/actions/setup-web
+      - name: Start a disposable loopback PostgreSQL 18 instance
+        run: |
+          brew list postgresql@18 >/dev/null 2>&1 || brew install postgresql@18
+          pg="$(brew --prefix postgresql@18)/bin"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          "$pg/initdb" -D "$RUNNER_TEMP/pgdata" --auth-local=trust --auth-host=scram-sha-256 --pwfile=<(echo "$password")
+          "$pg/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -o "-h 127.0.0.1 -p 55432" -w start
+          PGPASSWORD="$password" "$pg/createdb" -h 127.0.0.1 -p 55432 code_factory_local_test
+          echo "CODE_FACTORY_DATABASE_URL=postgresql+asyncpg://$(id -un):$password@127.0.0.1:55432/code_factory_local_test" >> "$GITHUB_ENV"
+      - name: Migrate and exercise the native launcher
+        run: |
+          uv sync --locked
+          uv run --no-sync code-factory db upgrade
+          python3 scripts/check_local.py --existing-test-database
+      - name: Stop the disposable database
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/pgdata/postmaster.pid"; then
+            "$(brew --prefix postgresql@18)/bin/pg_ctl" -D "$RUNNER_TEMP/pgdata" -m fast -w stop
+          fi

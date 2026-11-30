@@ -23,7 +23,8 @@ code-factory
 ├── health: The `health` module: liveness and readiness probes.
 │   └── routes
 │       ├── GET /api/health
-│       └── GET /api/ready
+│       ├── GET /api/ready
+│       └── GET /api/health/workers
 ├── settings: Reads and validates the configuration a tracked repository keeps in `.code-factory/`.
 │   ├── commands
 │   │   ├── config: check or show a repository's .code-factory/config.toml

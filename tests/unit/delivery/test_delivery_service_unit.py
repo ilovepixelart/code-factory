@@ -90,3 +90,18 @@ async def test_shipping_reports_shared_database_outage() -> None:
     report = await service.run_pass(("ship_finished",))
 
     assert report.steps == {"ship_finished": "failed: database offline"}
+    assert report.failed_steps == ("ship_finished",)
+
+
+@pytest.mark.parametrize("steps", [("refresh_pull",), ("ship_finished", "refresh_pull")])
+async def test_unknown_step_rejects_entire_pass_before_work(steps: tuple[str, ...]) -> None:
+    ports = Mock()
+    ports.tickets.candidates = AsyncMock(return_value=[])
+    service = DeliveryService(Mock(), ports, Mock())
+    service.merge_finished = AsyncMock(return_value=[])
+
+    with pytest.raises(ValueError, match="refresh_pull"):
+        await service.run_pass(steps)
+
+    ports.tickets.candidates.assert_not_awaited()
+    service.merge_finished.assert_not_awaited()

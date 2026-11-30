@@ -12,7 +12,7 @@ from code_factory.board.service import CardDelivery
 from code_factory.checks.models import PullHead
 from code_factory.delivery import tables  # noqa: F401  # puts the tables on Base.metadata
 from code_factory.delivery.cli import delivery_command
-from code_factory.delivery.models import DeliveryEvent
+from code_factory.delivery.models import DeliveryEvent, PassReport
 from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.routes import router
 from code_factory.delivery.service import DeliveryForge, DeliveryService
@@ -165,20 +165,28 @@ def _provide(services: Services, resources: Resources) -> None:
     services.add(CardDelivery, CardDeliveryAdapter(delivery))
 
 
-async def _loop(name: str, every: float, work: Callable[[], Awaitable[object]]) -> None:
+async def _loop(
+    name: str, every: float, work: Callable[[], Awaitable[object]], tasks: BackgroundTasks
+) -> None:
+    report = tasks.report(name)
     while True:
         try:
             async with asyncio.timeout(PASS_LIMIT_S):
-                await work()
+                result = await work()
         except (CodeFactoryError, OSError) as error:
-            logger.warning("delivery: %s failed: %s", name, error)
+            logger.warning("delivery: %s failed: %s", name.removeprefix("delivery-"), error)
+            report((type(error).__name__,))
+        else:
+            report(result.failed_steps if isinstance(result, PassReport) else ())
         await asyncio.sleep(max(every, 2.0))
 
 
 def _background(services: Services, tasks: BackgroundTasks) -> None:
     delivery = services.get(DeliveryService)
-    tasks.start("delivery-pass", lambda: _loop("pass", PASS_S, delivery.run_pass))
-    tasks.start("delivery-intake", lambda: _loop("intake", INTAKE_S, delivery.poll_intake))
+    tasks.start("delivery-pass", lambda: _loop("delivery-pass", PASS_S, delivery.run_pass, tasks))
+    tasks.start(
+        "delivery-intake", lambda: _loop("delivery-intake", INTAKE_S, delivery.poll_intake, tasks)
+    )
 
 
 module = Module(
