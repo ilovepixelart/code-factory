@@ -35,7 +35,8 @@ def _provide(services: Services, resources: Resources) -> None:
 
 def _background(services: Services, tasks: BackgroundTasks) -> None:
     follower, leader = services.get(FollowerService), services.get(Leader)
-    tasks.start("follower", lambda: follower.run(PASS_S, leader.lead))
+    report = tasks.report("follower")
+    tasks.start("follower", lambda: follower.run(PASS_S, leader.lead, report=report))
 
 
 module = Module(

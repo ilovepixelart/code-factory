@@ -23,6 +23,7 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
                 msg = f"Unknown delivery step: {step}"
                 raise ValueError(msg)
         done: dict[str, str] = {}
+        failed: list[str] = []
         candidates = await self._ports.tickets.candidates()
         for step in steps:
             try:
@@ -30,7 +31,8 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
             except CodeFactoryError as error:
                 logger.warning("delivery: step %s failed: %s", step, error)
                 done[step] = f"failed: {error}"
-        return PassReport(steps=done)
+                failed.append(step)
+        return PassReport(steps=done, failed_steps=tuple(failed))
 
     async def _step(self, step: str, candidates: list[Candidate]) -> str:
         if step == "record_opened":

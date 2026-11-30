@@ -9,6 +9,7 @@ from code_factory.follower.models import Card, PassReport, Planned
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader, QueueRepository
 from code_factory.follower.rules import NOT_STARTED, plan_queue, recurring_due
+from code_factory.platform.background import PassObserver
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import CodeFactoryError
 
@@ -71,6 +72,7 @@ class FollowerService:
     async def run_pass(self, steps: tuple[str, ...] = STEPS) -> PassReport:
         """One pass, steps in order; a failing step is logged and the rest run."""
         report: dict[str, str] = {}
+        failed: list[str] = []
         for step in steps:
             work: Callable[[], Awaitable[str]] = getattr(self, f"_{step}")
             try:
@@ -79,7 +81,8 @@ class FollowerService:
             except (CodeFactoryError, OSError) as error:
                 logger.warning("follower: step %s failed: %s", step, error)
                 report[step] = f"failed: {error}"
-        return PassReport(steps=report)
+                failed.append(step)
+        return PassReport(steps=report, failed_steps=tuple(failed))
 
     async def _collect(self) -> str:
         return f"{await self._ports.work.collect()} ended"
@@ -159,7 +162,13 @@ class FollowerService:
                 filed += 1
         return f"{filed} filed"
 
-    async def run(self, every: float, lead: Callable[[], Awaitable[bool]]) -> None:
+    async def run(
+        self,
+        every: float,
+        lead: Callable[[], Awaitable[bool]],
+        *,
+        report: PassObserver | None = None,
+    ) -> None:
         """The long task: lead, pass, wait `every` seconds or a wake; never ends on its own."""
         while True:
             try:
@@ -167,9 +176,13 @@ class FollowerService:
                     leading = await lead()
             except (CodeFactoryError, OSError) as error:
                 logger.warning("follower: leadership check failed: %s", error)
+                if report is not None:
+                    report(("leadership",))
             else:
                 if leading:
-                    await self.run_pass()
+                    outcome = await self.run_pass()
+                    if report is not None:
+                        report(outcome.failed_steps)
             try:
                 async with asyncio.timeout(max(every, 2.0)):
                     await self._wake.wait()
