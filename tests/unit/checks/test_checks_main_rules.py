@@ -74,6 +74,16 @@ def test_the_failing_step_is_the_first_the_log_leaves_failed() -> None:
 def test_a_failure_before_any_step_is_named_by_the_last_line_of_the_log() -> None:
     log = "pulling image\ndocker: image not found\n\n"
     assert cause_before_any_step(log) == "before any step: docker: image not found"
+    log = (
+        "npm error enoent Could not read package.json: ENOENT\n"
+        "npm error A complete log can be found in /tmp/npm.log\n"
+        "code-factory checks timing: 0.5s total\n"
+        "code-factory checks phases: head abc, scope none"
+    )
+    assert (
+        cause_before_any_step(log)
+        == "before any step: Could not read package.json: ENOENT"
+    )
     assert cause_before_any_step("") == "before any step"
     assert cause_before_any_step("x" * 300) == "before any step: " + "x" * 120
 

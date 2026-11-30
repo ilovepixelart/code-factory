@@ -23,9 +23,22 @@ def failed_step(reported: Sequence[tuple[str, str]]) -> str:
 
 
 def cause_before_any_step(log: str) -> str:
-    """What a run that failed before any step is recorded as: the log's last line, cut."""
+    """Use command output before Factory timing trailers, keeping the diagnostic short."""
     lines = [line.strip() for line in log.splitlines() if line.strip()]
-    last = lines[-1][:CAUSE_CHARS] if lines else ""
+    output = [
+        line
+        for line in lines
+        if not line.startswith(("code-factory checks timing:", "code-factory checks phases:"))
+    ]
+    # npm appends generic advice and its own log location after the actual diagnostic.
+    cause = next(
+        (line for line in reversed(output) if line.startswith("npm error enoent Could not read ")),
+        "",
+    )
+    last = (
+        cause.removeprefix("npm error enoent ").partition(": Error:")[0]
+        or (output[-1] if output else "")
+    )[:CAUSE_CHARS]
     return f"{BEFORE_ANY_STEP}: {last}" if last else BEFORE_ANY_STEP
 
 
