@@ -10,6 +10,7 @@ from typing import override
 from code_factory.delivery.adapters.gh import GhResult, GhRunner, guard
 from code_factory.delivery.ports import Candidate, NewIssueTicket, Switches
 from code_factory.stages.models import Hold
+from code_factory.tickets.models import IntakeLink
 
 TIP = "a" * 40
 URL = "https://github.com/o/r/pull/9"
@@ -56,6 +57,7 @@ class Fakes:
     checks_verdict: str = "passed"
     switches: Switches = field(default_factory=lambda: Switches(ship=True, merge_waits=False))
     created: list[NewIssueTicket] = field(default_factory=list)
+    intake_links: list[IntakeLink] = field(default_factory=list)
     caught_up: list[str] = field(default_factory=list)
     local_tip: str = TIP
     queued: list[tuple[str, str]] = field(default_factory=list)
@@ -81,6 +83,22 @@ class Fakes:
     async def create(self, new: NewIssueTicket) -> str:
         self.created.append(new)
         return f"CF-{900 + len(self.created)}"
+
+    async def source_id(self, repository: str, source: str) -> str | None:
+        return next(
+            (
+                f"CF-{900 + i}"
+                for i, issue in enumerate(self.created, 1)
+                if issue.repository == repository and issue.source == source
+            ),
+            None,
+        )
+
+    async def remember_intake_links(self, repository: str, edges: list[IntakeLink]) -> None:  # noqa: ARG002
+        self.intake_links.extend(edges)
+
+    async def reconcile_intake_links(self, repository: str) -> None:
+        pass
 
     async def behaviour(self, ticket_id: str) -> str:  # noqa: ARG002
         return self.behaviour_text

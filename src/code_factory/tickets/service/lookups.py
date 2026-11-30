@@ -1,17 +1,19 @@
 """What other modules ask of the ticket service: references, lookups, flow facts, scratch."""
 
 import builtins
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import BadRequestError
 from code_factory.tickets.models import (
     Activity,
     Column,
     Diagnosis,
     DocHit,
     DocumentName,
+    IntakeLink,
     NewActivity,
     NoteKind,
     StageMove,
@@ -19,10 +21,12 @@ from code_factory.tickets.models import (
     TicketAddress,
     TicketCandidate,
     TicketCore,
+    TicketFields,
     TicketFlow,
     TicketRef,
 )
 from code_factory.tickets.repository import TicketRepository
+from code_factory.tickets.repository.intake import IntakeLinks
 from code_factory.tickets.rules import MAX_NUMBER, ticket_id, ticket_number
 from code_factory.tickets.service.activity import ActivityService
 from code_factory.tickets.service.common import to_ticket, utc_now
@@ -41,6 +45,14 @@ def to_ref(ticket: Ticket) -> TicketRef:
         rank=ticket.rank,
         branch=ticket.branch,
     )
+
+
+def _intake_fields(current: TicketCore, kind: str, target: str) -> TicketFields | None:
+    if kind == "parent":
+        return None if current.parent else TicketFields(parent=target)
+    if target in current.blocked_by:
+        return None
+    return TicketFields(blocked_by=[*current.blocked_by, target])
 
 
 class TicketLookups:
@@ -98,6 +110,52 @@ class TicketLookups:
             )
             for row in rows
         ]
+
+    async def intake_source_id(self, repository: str, source: str) -> str | None:
+        """The durable id for this non-empty source, including a trashed ticket."""
+        if not source:
+            return None
+        async with self._uow() as session:
+            number = await TicketRepository(session).intake_source_number(repository, source)
+        return ticket_id(number) if number is not None else None
+
+    async def remember_intake_links(self, repository: str, edges: Sequence[IntakeLink]) -> None:
+        """Store tracker links before any ticket sourced from the batch can start."""
+        async with self._uow() as session:
+            await IntakeLinks(session).remember(repository, edges)
+
+    async def unresolved_intake_blockers(self, ids: Sequence[str]) -> dict[str, list[str]]:
+        """The imported tickets waiting on tracker links that have yet to be written."""
+        if not ids:
+            return {}
+        async with self._uow() as session:
+            numbers = [number for i in ids if (number := ticket_number(i)) <= MAX_NUMBER]
+            blocked = await IntakeLinks(session).blockers(numbers)
+        return {ticket_id(number): targets for number, targets in blocked.items()}
+
+    async def reconcile_intake_links(self, repository: str) -> None:
+        """Add newly resolved links without replacing an owner's parent or blockers.
+
+        Settling an edge and writing its local link share the transaction, so a restart or a
+        repeated listing cannot reopen a completed edge or restore links the owner later removed.
+        """
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            await tickets.lock_repositories([repository], 2)
+            unit = TicketUnit(tickets, self._clock)
+            for edge, child, target in await IntakeLinks(session).ready(repository):
+                address = TicketAddress(repository=repository, id=ticket_id(child))
+                if current := await unit.get(address):
+                    fields = _intake_fields(current, edge.kind, ticket_id(target))
+                    if fields is not None:
+                        try:
+                            changed = await unit.save_fields(address, fields)
+                        except BadRequestError:
+                            # Invalid local relations, such as a parent cycle, do not retry.
+                            changed = []
+                        if changed:
+                            await unit.record(address, "edited", {"fields": changed}, by="intake")
+                edge.settled = True
 
     async def find_by_source(self, repository: str, source: str) -> Ticket | None:
         """The ticket of `repository` filed from `source`, or `None`."""

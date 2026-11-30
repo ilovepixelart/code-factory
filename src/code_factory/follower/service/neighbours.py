@@ -140,7 +140,7 @@ class BoardAdapter(_Neighbour):
         declared: str,
     ) -> Card:
         """Check repair or first-Build prerequisites only for a card eligible to queue."""
-        if not ready(card):
+        if card.intake_hold or not ready(card):
             return card
         if card.repair is not None:
             hold = await self._services.get(RunService).repair_refusal(ticket.id, card.repair)
@@ -163,12 +163,14 @@ class BoardAdapter(_Neighbour):
 
     async def cards(self) -> list[Card]:
         """Every live ticket as a queue card."""
-        tickets = await self._services.get(TicketService).list()
+        ticket_service = self._services.get(TicketService)
+        tickets = await ticket_service.list()
         if not tickets:
             return []
         ids = [ticket.id for ticket in tickets]
         assessed = await self._assess(tickets, set(ids))
         landed = {i for i, facts in assessed.items() if facts.derived in {"merged", "released"}}
+        intake_holds = await ticket_service.unresolved_intake_blockers(ids)
         unanswered = await self._services.get(TalkService).open_counts(ids)
         runs = self._services.get(RunService)
         running = {a.run.ticket_key for a in await runs.active_runs()}
@@ -197,6 +199,7 @@ class BoardAdapter(_Neighbour):
                 await self._roles_due(ticket, views, roles) if review_due and not retry_head else []
             )
             budget = _budget(ticket.budget)
+            pending = intake_holds.get(ticket.id, ())
             card = Card(
                 id=ticket.id,
                 repository=ticket.repository,
@@ -205,6 +208,9 @@ class BoardAdapter(_Neighbour):
                 rank=ticket.rank,
                 archived=ticket.archived,
                 blocked=ticket.blocked,
+                intake_hold=f"waiting for tracker blockers: {', '.join(pending)}"
+                if pending
+                else "",
                 work_done=bool(facts and facts.work_done),
                 runs=1 if ticket.id in running else 0,
                 unanswered=unanswered.get(ticket.id, 0),

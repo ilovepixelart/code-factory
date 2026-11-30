@@ -112,6 +112,8 @@ class Starting(Reading):
         facts = await self._ports.tickets.facts(ticket_id)
         if await self._halted():
             return HALTED
+        if (why := blocked_refusal(facts.blockers)) is not None:
+            return why
         async with self._uow() as session:
             held = await RunRepository(session).for_ticket(facts.number)
         if any(run.exit_code is None for run in held):

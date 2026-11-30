@@ -37,6 +37,7 @@ from code_factory.tickets.models.reviews import (
 from code_factory.tickets.models.tickets import (
     Column,
     Edited,
+    IntakeLink,
     LinkGraph,
     NewTicket,
     Priority,
@@ -77,6 +78,7 @@ __all__ = [
     "FindingId",
     "FindingState",
     "FindingStatus",
+    "IntakeLink",
     "LinkGraph",
     "MockFile",
     "MockFileInfo",

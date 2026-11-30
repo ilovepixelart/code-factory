@@ -15,7 +15,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `undo` | Undo: a stored inverse of a change, claimed once within 30 seconds. | `undo` |  |  | `undo_entries` |
 | `repositories` | Repositories: the checkouts the board tracks, addressed by folder name. |  |  |  | `repositories` |
 | `talk` | Questions, answers, comments, owner messages and news for a running agent. |  | tools |  | `talk_news_marks`<br>`talk_posts`<br>`talk_question_answers`<br>`talk_questions` |
-| `tickets` | Tickets: their fields, the facts their column is read from, documents and activity. |  | tools |  | `ticket_activity`<br>`ticket_documents`<br>`ticket_links`<br>`ticket_mock_files`<br>`ticket_pull_requests`<br>`tickets` |
+| `tickets` | Tickets: their fields, the facts their column is read from, documents and activity. |  | tools |  | `ticket_activity`<br>`ticket_documents`<br>`ticket_intake_links`<br>`ticket_links`<br>`ticket_mock_files`<br>`ticket_pull_requests`<br>`tickets` |
 | `timeline` | A ticket's merged timeline: its history and its talk as one feed. |  |  |  |  |
 | `git` | Git: facts, diffs, run clones, worktrees, saving and landing, behind one runner. | `start`<br>`land`<br>`save`<br>`worktrees`<br>`git` |  | yes | `git_merge_checks`<br>`git_trees` |
 | `memory` | Memory: the owner's standing rules, decisions and lessons, and the agents' proposals. |  | tools |  | `memory_entries` |

@@ -39,6 +39,7 @@ class Card(Frozen):
     fix_due: bool = False
     repair: Repair | None = None
     repair_hold: str = ""
+    intake_hold: str = ""
     kind: str = "feature"
     labels: str = ""
     failures: int = 0

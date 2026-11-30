@@ -1,12 +1,13 @@
 """GitHub issues of tracked repositories coming in as tickets, once each, ever."""
 
 from code_factory.delivery.adapters.trackers import read_tracker
-from code_factory.delivery.models import Tracker
+from code_factory.delivery.models import Tracker, TrackerItem
 from code_factory.delivery.ports import NewIssueTicket, Switches
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import intake_description, issue_of, triage
 from code_factory.delivery.service.base import Collaborators, logger
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import CodeFactoryError, ConflictError
+from code_factory.tickets.models import IntakeLink
 
 ISSUE_FIELDS = "number,title,body,url,labels,author"
 WRITERS = {"admin", "maintain", "write"}
@@ -17,6 +18,13 @@ def _issue_list(switches: Switches) -> list[str]:
     if switches.github_label_required and switches.github_label:
         argv += ["--label", switches.github_label]
     return argv
+
+
+def _tracker_links(item: TrackerItem) -> list[IntakeLink]:
+    edges = [IntakeLink(item.url, "blocked_by", target) for target in item.blocked_by]
+    if item.parent:
+        edges.append(IntakeLink(item.url, "parent", item.parent))
+    return edges
 
 
 class IntakeMixin(Collaborators):
@@ -34,6 +42,7 @@ class IntakeMixin(Collaborators):
         return made
 
     async def _intake_one(self, repository: str) -> list[str]:
+        await self._recover_intake(repository)
         switches = await self._ports.places.switches(repository)
         made = [] if not switches.github_issues else await self._github_intake(repository, switches)
         for tracker in switches.trackers:
@@ -43,38 +52,70 @@ class IntakeMixin(Collaborators):
                 logger.warning(
                     "delivery: %s intake of %s failed: %s", tracker.kind, repository, error
                 )
+        if switches.trackers:
+            await self._ports.tickets.reconcile_intake_links(repository)
         return made
+
+    async def _recover_intake(self, repository: str) -> None:
+        """Recover committed tickets even if the next upstream listing no longer has them."""
+        async with self._uow() as session:
+            pending = await DeliveryRepository(session).pending_intake(repository)
+        for source, tracker in pending.items():
+            if (ticket := await self._ports.tickets.source_id(repository, source)) is not None:
+                await self._complete_intake(repository, source, tracker, ticket)
+
+    async def _complete_intake(
+        self, repository: str, source: str, tracker: str, ticket: str
+    ) -> None:
+        async with self._uow() as session:
+            await DeliveryRepository(session).record_intake(
+                repository, source, tracker, ticket, self._clock()
+            )
+
+    async def _file_issue(self, issue: NewIssueTicket, tracker: str) -> str | None:
+        """Reserve admission, file once, and recover an existing source on a winning race."""
+        async with self._uow() as session:
+            await DeliveryRepository(session).reserve_intake(
+                issue.repository, issue.source, tracker, self._clock()
+            )
+        try:
+            ticket = await self._ports.tickets.create(issue)
+        except ConflictError:
+            existing = await self._ports.tickets.source_id(issue.repository, issue.source)
+            if existing is None:
+                raise
+            await self._complete_intake(issue.repository, issue.source, tracker, existing)
+            return None
+        await self._complete_intake(issue.repository, issue.source, tracker, ticket)
+        return ticket
 
     async def _tracker_intake(self, repository: str, tracker: Tracker) -> list[str]:
         async with self._uow() as session:
             repo = DeliveryRepository(session)
             if not await repo.claim_poll(f"{tracker.kind}:{repository}", self._clock()):
                 return []
-            imported = await repo.imported_tickets(repository)
-        made = []
-        for item in await read_tracker(tracker):
+            imported = set(await repo.imported_tickets(repository))
+        listing = await read_tracker(tracker)
+        await self._ports.tickets.remember_intake_links(
+            repository, [edge for item in listing for edge in _tracker_links(item)]
+        )
+        made: list[str] = []
+        for item in listing:
             if item.url in imported:
                 continue
-            ticket = await self._ports.tickets.create(
-                NewIssueTicket(
-                    repository=repository,
-                    title=item.title,
-                    description=intake_description(item.url, item.body),
-                    source=item.url,
-                    type=item.kind,
-                    priority=item.priority,
-                    labels=item.labels,
-                    due=item.due,
-                    parent=imported.get(item.parent, ""),
-                    blocked_by=[imported[url] for url in item.blocked_by if url in imported],
-                )
+            new = NewIssueTicket(
+                repository=repository,
+                title=item.title,
+                description=intake_description(item.url, item.body),
+                source=item.url,
+                type=item.kind,
+                priority=item.priority,
+                labels=item.labels,
+                due=item.due,
             )
-            imported[item.url] = ticket
-            async with self._uow() as session:
-                await DeliveryRepository(session).record_intake(
-                    repository, item.url, tracker.kind, ticket, self._clock()
-                )
-            made.append(ticket)
+            if (ticket := await self._file_issue(new, tracker.kind)) is not None:
+                made.append(ticket)
+            imported.add(item.url)
         return made
 
     async def _github_intake(self, repository: str, switches: Switches) -> list[str]:
@@ -82,7 +123,7 @@ class IntakeMixin(Collaborators):
             repo = DeliveryRepository(session)
             if not await repo.claim_poll(f"github:{repository}", self._clock()):
                 return []
-            imported = await repo.imported(repository)
+            imported = set(await repo.imported_tickets(repository))
         listed = await self._gh_json(repository, _issue_list(switches))
         origin = (await self._ports.git.remote_url(repository) or "").removesuffix(".git")
         writers: dict[str, bool] = {}
@@ -96,7 +137,9 @@ class IntakeMixin(Collaborators):
                 writers[author] = await self._writes(repository, author)
             if not writers[author]:
                 continue
-            made.append(await self._import(repository, issue, url))
+            if (ticket := await self._import(repository, issue, url)) is not None:
+                made.append(ticket)
+            imported.add(url)
         return made
 
     async def _writes(self, repository: str, login: str) -> bool:
@@ -107,7 +150,7 @@ class IntakeMixin(Collaborators):
         )
         return isinstance(answer, dict) and answer.get("permission") in WRITERS
 
-    async def _import(self, repository: str, issue: dict[str, object], url: str) -> str:
+    async def _import(self, repository: str, issue: dict[str, object], url: str) -> str | None:
         listed = issue.get("labels")
         labels = [
             str(label.get("name") or "")
@@ -115,7 +158,7 @@ class IntakeMixin(Collaborators):
             if isinstance(label, dict)
         ]
         kind, priority = triage(labels)
-        ticket = await self._ports.tickets.create(
+        return await self._file_issue(
             NewIssueTicket(
                 repository=repository,
                 title=str(issue.get("title") or url),
@@ -123,10 +166,6 @@ class IntakeMixin(Collaborators):
                 source=url,
                 type=kind,
                 priority=priority,
-            )
+            ),
+            "github",
         )
-        async with self._uow() as session:
-            await DeliveryRepository(session).record_intake(
-                repository, url, "github", ticket, self._clock()
-            )
-        return ticket

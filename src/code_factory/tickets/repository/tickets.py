@@ -106,6 +106,14 @@ class TicketRepository(ActivityQueries):
             )
         )
 
+    async def intake_source_number(self, repository: str, source: str) -> int | None:
+        """The ticket that reserved this source, including a ticket since taken off the board."""
+        return await self._session.scalar(
+            select(TicketRow.number).where(
+                TicketRow.repository == repository, TicketRow.source == source
+            )
+        )
+
     async def sources_of(self, repository: str) -> list[str]:
         """Every source a ticket of the repository was filed from."""
         rows = await self._session.scalars(

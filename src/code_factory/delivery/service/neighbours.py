@@ -21,6 +21,7 @@ from code_factory.stages.models import Hold
 from code_factory.stages.service import StageService
 from code_factory.tickets.models import (
     DocumentName,
+    IntakeLink,
     NewTicket,
     PullRequest,
     PullRequestState,
@@ -70,11 +71,21 @@ class TicketsAdapter(_Neighbour):
                 "priority": new.priority or None,
                 "labels": new.labels or None,
                 "due": new.due or None,
-                "parent": new.parent or None,
-                "blocked_by": new.blocked_by or None,
             }
         )
         return (await self._services.get(TicketService).create(ticket, by="intake")).id
+
+    async def source_id(self, repository: str, source: str) -> str | None:
+        """Find an existing source-keyed ticket in the correct repository."""
+        return await self._services.get(TicketService).intake_source_id(repository, source)
+
+    async def remember_intake_links(self, repository: str, edges: list[IntakeLink]) -> None:
+        """Persist relations before the service can create their source ticket."""
+        await self._services.get(TicketService).remember_intake_links(repository, edges)
+
+    async def reconcile_intake_links(self, repository: str) -> None:
+        """Apply the links now that the intake batch may have supplied their targets."""
+        await self._services.get(TicketService).reconcile_intake_links(repository)
 
     async def behaviour(self, ticket_id: str) -> str:
         """The ticket's `## Behaviour` notes and what its screen captures are; empty for neither."""

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from code_factory.delivery.models import Tracker
 from code_factory.stages.models import Hold
+from code_factory.tickets.models import IntakeLink
 
 
 class _Frozen(BaseModel):
@@ -48,8 +49,6 @@ class NewIssueTicket(_Frozen):
     priority: str
     labels: list[str] = []
     due: str = ""
-    parent: str = ""
-    blocked_by: list[str] = []
 
 
 class Tickets(Protocol):
@@ -69,6 +68,18 @@ class Tickets(Protocol):
 
     async def create(self, new: NewIssueTicket) -> str:
         """File the ticket; its id."""
+        ...
+
+    async def source_id(self, repository: str, source: str) -> str | None:
+        """The existing ticket filed from the admitted source, if any."""
+        ...
+
+    async def remember_intake_links(self, repository: str, edges: list[IntakeLink]) -> None:
+        """Remember tracker links before their tickets are filed."""
+        ...
+
+    async def reconcile_intake_links(self, repository: str) -> None:
+        """Apply pending links whose corresponding tickets now exist."""
         ...
 
     async def behaviour(self, ticket_id: str) -> str:
