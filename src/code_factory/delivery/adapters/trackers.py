@@ -26,7 +26,11 @@ def _answer(kind: str, response: httpx.Response) -> object:
     if response.status_code != httpx.codes.OK:
         msg = f"{kind} answered {response.status_code}: check the key and its address in [intake]"
         raise TrackerError(msg)
-    answer = response.json()
+    try:
+        answer = response.json()
+    except ValueError as error:
+        msg = f"{kind} returned unreadable JSON"
+        raise TrackerError(msg) from error
     if kind == "slack" and not (isinstance(answer, dict) and answer.get("ok")):
         error = answer.get("error") if isinstance(answer, dict) else "no answer"
         raise TrackerError(f"slack refused: {error}")
