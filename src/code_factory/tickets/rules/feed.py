@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from code_factory.tickets.models import ActivityEntry
+from code_factory.tickets.rules.documents import BLOCKER_RELEASED, BLOCKER_WAITING
 
 
 def _text(data: dict[str, Any], key: str) -> str:
@@ -121,6 +122,10 @@ _SENTENCES: dict[str, Callable[[dict[str, Any]], str]] = {
     "capture": _capture,
     "capture_approved": lambda _: "Approved the screens",
     "capture_changes": lambda d: f"Sent the screens back: {_text(d, 'reason')}",
+    BLOCKER_WAITING: lambda d: f"Waiting for tracker blocker {_text(d, 'source')}",
+    BLOCKER_RELEASED: lambda d: (
+        f"Tracker blocker {_text(d, 'ticket')} completed ({_text(d, 'source')})"
+    ),
     "note": lambda d: _text(d, "text"),
     "diagnosis": lambda d: f"Diagnosis: {_text(d, 'text')}",
     "coordinator_edit": lambda d: (
