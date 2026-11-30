@@ -1,8 +1,10 @@
 """The metrics of the composed app read the real runs and checks: rows the test writes show."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_lifespan import IDLE_MODULES
@@ -14,11 +16,16 @@ from code_factory.metrics.service import MetricsService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
+from code_factory.platform.errors import DatabaseUnavailableError
 from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
+from code_factory.repositories.service import RepositoryService
 from code_factory.runs.repository import RunRepository
 from code_factory.tickets.models import Ticket
-from code_factory.tickets.service import TicketService
+from code_factory.tickets.service import ActivityService, TicketService
+from code_factory.tickets.tables import TicketActivityRow
+from git_support import git, make_repo
+from metrics_support import pull_request
 from runs_values import a_run
 from ticket_values import NOW as TICKETS_NOW
 
@@ -82,3 +89,79 @@ async def test_a_checks_record_is_read_as_the_verdict_and_the_step_times(
     assert await adapter.records("other", [ticket.id]) == []
     steps = {s.step: s.runs for s in await services.get(MetricsService).step_times()}
     assert steps == {"lint": 1, "tests": 1}
+
+
+async def test_an_imported_repository_keeps_merges_whose_tickets_are_missing_from_the_board(
+    services: Services,
+    tickets: TicketService,
+    ticket: Ticket,
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    await services.get(RepositoryService).track(root)
+    now = datetime.now(UTC).timestamp()
+    historical = pull_request(root, 1, "ticket/cf-900001", now - 7200)
+    current_branch = f"ticket/{ticket.id.lower()}"
+    current = pull_request(root, 2, current_branch, now - 3600)
+    head = git(root, "rev-parse", current_branch)
+    await tickets.record_activity(ticket.id, "checks", {"commit": head, "exit_code": 0}, by="board")
+
+    [result] = await services.get(MetricsService).refresh("sample")
+
+    assert (result.seen, result.inserted) == (2, 2)
+    rows = await db_session.execute(
+        text(
+            "select commit, ticket_id, checks from metrics_merges "
+            "where repository = 'sample' order by pull"
+        )
+    )
+    assert rows.all() == [(historical, "CF-900001", "none"), (current, ticket.id, "passed")]
+
+
+async def test_check_history_ignores_nonlocal_issue_refs_and_oversized_ticket_ids(
+    services: Services, tickets: TicketService, ticket: Ticket
+) -> None:
+    await tickets.record_activity(
+        ticket.id, "checks", {"commit": COMMIT, "exit_code": 0}, by="board"
+    )
+    adapter = ChecksAdapter(services.get(CheckService))
+    imported = ["TRACKER-12", "CF-0", "CF-9223372036854775808", "CF-900001"]
+
+    assert await adapter.records("sample", [*imported, ticket.id]) == [
+        CheckRecord(ticket_id=ticket.id, commit=COMMIT, exit_code=0, at=TICKETS_NOW)
+    ]
+    assert await adapter.records("sample", imported) == []
+    assert await adapter.records("sample", imported[:-1]) == []
+
+
+async def test_check_history_keeps_the_attempt_limit_before_filtering_fast_records(
+    services: Services, db_session: AsyncSession, ticket: Ticket
+) -> None:
+    data = {"ticket_number": ticket.number, "at": TICKETS_NOW, "kind": "checks", "by": "board"}
+    await db_session.execute(
+        insert(TicketActivityRow),
+        [
+            data | {"data": {"commit": "a" * 40, "exit_code": 0}},
+            *[data | {"data": {"scope": "fast", "exit_code": 0}} for _ in range(99)],
+            data | {"data": {"commit": COMMIT, "exit_code": 1}},
+        ],
+    )
+    adapter = ChecksAdapter(services.get(CheckService))
+
+    assert await adapter.records("sample", [ticket.id]) == [
+        CheckRecord(ticket_id=ticket.id, commit=COMMIT, exit_code=1, at=TICKETS_NOW)
+    ]
+
+
+async def test_unavailable_check_history_still_surfaces_its_database_error(
+    services: Services, monkeypatch: pytest.MonkeyPatch, ticket: Ticket
+) -> None:
+    async def unavailable(*_args: object, **_kwargs: object) -> None:
+        raise DatabaseUnavailableError("the test database is not reachable")
+
+    monkeypatch.setattr(services.get(ActivityService), "recent_repository_records", unavailable)
+    adapter = ChecksAdapter(services.get(CheckService))
+
+    with pytest.raises(DatabaseUnavailableError, match="test database is not reachable"):
+        await adapter.records("sample", [ticket.id])

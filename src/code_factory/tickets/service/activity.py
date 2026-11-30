@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import BadRequestError
 from code_factory.tickets.models import (
     Activity,
     ActivityEntry,
@@ -14,6 +15,7 @@ from code_factory.tickets.models import (
 )
 from code_factory.tickets.repository import TicketRepository
 from code_factory.tickets.rules import (
+    MAX_NUMBER,
     check_kind,
     check_note,
     describe,
@@ -176,6 +178,29 @@ class ActivityService:
         for row in rows:
             found.setdefault(ticket_id(row.ticket_number), []).append(to_activity(row))
         return found
+
+    async def recent_repository_records(
+        self, repository: str, tickets: Sequence[str], kind: str, *, limit: int
+    ) -> dict[str, list[Activity]]:
+        """The latest matching records per supplied ticket; unrecognised references are absent."""
+        numbers: dict[str, int] = {}
+        for ticket in tickets:
+            try:
+                number = ticket_number(ticket)
+            except BadRequestError:
+                continue
+            if number <= MAX_NUMBER:
+                numbers[ticket] = number
+        if not numbers:
+            return {}
+        async with self._uow() as session:
+            rows = await TicketRepository(session).recent_repository_records(
+                repository, sorted(set(numbers.values())), kind, limit
+            )
+        found: dict[int, list[Activity]] = {}
+        for row in rows:
+            found.setdefault(row.ticket_number, []).append(to_activity(row))
+        return {ticket: found[number] for ticket, number in numbers.items() if number in found}
 
     async def timed_checks(
         self, newest: int | None, *, repository: str | None = None
