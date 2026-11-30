@@ -4,8 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from code_factory.health.models import Health, Ready
-from code_factory.health.service import ReadinessService
+from code_factory.health.models import Health, Ready, Workers
+from code_factory.health.service import ReadinessService, WorkerDiagnostics
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 
@@ -29,3 +29,11 @@ async def ready(readiness: ReadinessDep) -> Ready:
     """Pings the database within the ready timeout."""
     await readiness.check()
     return Ready(status="ready")
+
+
+@router.get("/health/workers", summary="Owner diagnostics for Factory workers")
+async def worker_status(
+    diagnostics: Annotated[WorkerDiagnostics, Depends(service_of(WorkerDiagnostics))],
+) -> Workers:
+    """The process-local follower and delivery task history."""
+    return diagnostics.read()

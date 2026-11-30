@@ -476,5 +476,10 @@ PENDING_OWNERS: frozenset[str] = frozenset()
 
 # Served routes the web app does not call.
 NOT_CALLED = frozenset(
-    {("GET", "/api/health"), ("GET", "/api/ready"), ("GET", "/api/openapi.json")}
+    {
+        ("GET", "/api/health"),
+        ("GET", "/api/health/workers"),
+        ("GET", "/api/ready"),
+        ("GET", "/api/openapi.json"),
+    }
 )

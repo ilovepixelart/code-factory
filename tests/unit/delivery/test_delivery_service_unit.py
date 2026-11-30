@@ -90,6 +90,7 @@ async def test_shipping_reports_shared_database_outage() -> None:
     report = await service.run_pass(("ship_finished",))
 
     assert report.steps == {"ship_finished": "failed: database offline"}
+    assert report.failed_steps == ("ship_finished",)
 
 
 @pytest.mark.parametrize("steps", [("refresh_pull",), ("ship_finished", "refresh_pull")])

@@ -76,6 +76,16 @@ uv run code-factory serve 2>>~/.local/state/code-factory/serve.log   # the link 
 The password never appears in a log, an error or a `repr`: the database target in messages is
 `host:port/database`.
 
+## Inspecting background workers
+
+With the board open and signed in, visit `/api/health/workers` on the same address. The page
+reports whether follower, delivery and issue intake are running, stopped, or have yet to start.
+It retains the latest successful and failed scheduled passes in this process. A handled step
+failure names the step, and an uncaught failure names its exception class. The service log carries
+the details. A follower that is waiting for database leadership makes no pass. Deferred individual
+pull requests and issues still use their own delivery log records. The timestamps start fresh on
+process restart.
+
 ## Checking a repair after a restart
 
 Start Factory with the same database, state directory and repository checkout. Delivery resumes

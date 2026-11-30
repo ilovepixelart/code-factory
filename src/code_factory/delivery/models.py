@@ -175,6 +175,7 @@ class PassReport(Frozen):
     """What a delivery pass did, step by step."""
 
     steps: dict[str, str]
+    failed_steps: tuple[str, ...] = ()
 
 
 class NotReadyError(ConflictError):

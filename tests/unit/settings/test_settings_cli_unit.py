@@ -65,10 +65,11 @@ def test_docs_feature_map_is_a_tree_of_each_module_and_what_it_serves(tmp_path: 
     lines = (tmp_path / "feature-map.md").read_text().splitlines()
     assert "├── health: The `health` module: liveness and readiness probes." in lines
     health = lines.index("├── health: The `health` module: liveness and readiness probes.")
-    assert lines[health + 1 : health + 4] == [
+    assert lines[health + 1 : health + 5] == [
         "│   └── routes",
         "│       ├── GET /api/health",
-        "│       └── GET /api/ready",
+        "│       ├── GET /api/ready",
+        "│       └── GET /api/health/workers",
     ]
     assert "│   ├── commands" in lines
     assert (
