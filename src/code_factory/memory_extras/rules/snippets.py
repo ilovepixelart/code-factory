@@ -5,11 +5,12 @@ from collections.abc import Sequence
 from urllib.parse import quote
 
 from code_factory.memory.models import MemoryEntry
+from code_factory.platform.text.github import github_web  # noqa: F401  # Public rules export.
 
 TOKENS = 12
 ELLIPSIS = "..."
 _TOKEN = re.compile(r"[^\W_]+")
-_REMOTES = ("git@github.com:", "https://github.com/", "ssh://git@github.com/")
+
 _MARKS = ("- ", "* ", "+ ")
 
 
@@ -43,16 +44,6 @@ def plain_snippet(text: str) -> str:
         if not _is_syntax(line)
     ]
     return " ".join(" ".join(kept).split())
-
-
-def github_web(remote: str) -> str | None:
-    """The repository's address on GitHub from its `origin` remote over ssh or https."""
-    remote = remote.strip()
-    for prefix in _REMOTES:
-        if remote.startswith(prefix):
-            name = remote.removeprefix(prefix).removesuffix(".git")
-            return f"https://github.com/{name}" if name else None
-    return None
 
 
 def _component(text: str) -> str:

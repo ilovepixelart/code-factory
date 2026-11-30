@@ -49,6 +49,19 @@ class ScriptedGh(GhRunner):
         self.script[prefix] = GhResult(ok=ok, stdout=text if ok else "", stderr="" if ok else text)
 
 
+def github_issues_page(issues: list[dict[str, object]], cursor: str = "") -> dict[str, object]:
+    return {
+        "data": {
+            "repository": {
+                "issues": {
+                    "nodes": issues,
+                    "pageInfo": {"hasNextPage": bool(cursor), "endCursor": cursor or None},
+                }
+            }
+        }
+    }
+
+
 @dataclass
 class Fakes:
     ticket: Candidate

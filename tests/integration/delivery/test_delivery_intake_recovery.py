@@ -20,7 +20,7 @@ from code_factory.platform.services import Services
 from code_factory.runs.service import RunService
 from code_factory.tickets.models import NewTicket, TicketAddress, TicketFields
 from code_factory.tickets.service import TicketService
-from delivery_fakes import Clock, Fakes, Places, ScriptedGh
+from delivery_fakes import Clock, Fakes, Places, ScriptedGh, github_issues_page
 
 REPO = "sample"
 JIRA = "https://acme.atlassian.net"
@@ -56,6 +56,7 @@ def trial(uow: UnitOfWork, tickets: TicketService) -> tuple[DeliveryService, Clo
         policy=fakes,
     )
     clock, gh = Clock(), ScriptedGh()
+    gh.answer(("api", "graphql"), github_issues_page([]))
     return DeliveryService(uow, ports, gh, clock=clock), clock, gh
 
 
@@ -76,8 +77,11 @@ async def test_a_committed_ticket_is_recovered_when_the_issue_disappears(
     service, clock, gh = trial
     listing = [CHILD] if kind == "jira" else []
     source = ISSUE if kind == "jira" else "https://github.com/o/r/issues/4"
-    issue = {"url": source, "title": "Ship gift cards", "author": {"login": "dev"}}
-    gh.answer(("issue", "list"), [issue] if kind == "github" else [])
+    issue: dict[str, object] = {
+        "url": source, "title": "Ship gift cards", "body": "", "author": {"login": "dev"},
+        "labels": {"nodes": []},
+    }  # fmt: skip
+    gh.answer(("api", "graphql"), github_issues_page([issue] if kind == "github" else []))
     gh.answer(("api", "repos/{owner}/{repo}/collaborators/dev/permission"), {"permission": "write"})
 
     async def read(_: Tracker) -> list[TrackerItem]:
@@ -94,7 +98,7 @@ async def test_a_committed_ticket_is_recovered_when_the_issue_disappears(
 
     committed = await tickets.find_by_source(REPO, source)
     assert committed is not None
-    gh.answer(("issue", "list"), [])
+    gh.answer(("api", "graphql"), github_issues_page([]))
     listing.clear()
 
     assert await restart(service, clock).poll_intake(REPO) == []
@@ -172,3 +176,19 @@ async def test_legacy_source_conflict_recovers_a_trashed_ticket(
     async with uow() as session:
         assert (await DeliveryRepository(session).imported_tickets(REPO))[ISSUE] == old.id
     assert await tickets.find_by_source(REPO, ISSUE) is None
+
+
+async def test_failed_github_listing_still_imports_a_jira_issue(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    tickets: TicketService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _, gh = trial
+    gh.answer(("api", "graphql"), "temporary failure", ok=False)
+
+    async def read(_: Tracker) -> list[TrackerItem]:
+        return [PARENT]
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    (ticket_id,) = await service.poll_intake(REPO)
+    assert (await tickets.get(ticket_id)).source == BLOCKER

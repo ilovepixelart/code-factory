@@ -100,6 +100,31 @@ async def test_delivery_reports_a_partial_pass_failure_and_a_retryable_intake_fa
             assert worker["stopped_at"] is None
 
 
+def _repository_switches(
+    outage: UnavailableError,
+    healthy_repository: Switches,
+    healthy_cancelled: asyncio.Event,
+    *,
+    shared_outage: bool,
+) -> AsyncMock:
+    healthy_started = asyncio.Event()
+
+    async def switches(repository: str) -> Switches:
+        if repository == "down":
+            if shared_outage:
+                await healthy_started.wait()
+            raise outage
+        if shared_outage:
+            healthy_started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                healthy_cancelled.set()
+        return healthy_repository
+
+    return AsyncMock(side_effect=switches)
+
+
 @pytest.mark.parametrize(
     ("error", "failure"),
     [
@@ -125,9 +150,12 @@ async def test_scheduled_intake_reports_shared_database_failures_and_defers_prov
     healthy = Tracker.model_validate({"kind": "linear", "url": "https://linear.example", "key": ""})
     healthy_repository = Switches(trackers=(healthy,))
     outage = error("private backend detail")
+    healthy_cancelled = asyncio.Event()
     if failure_at == "repository":
         ports.places.names = AsyncMock(return_value=["down", "healthy"])
-        ports.places.switches = AsyncMock(side_effect=[outage, healthy_repository])
+        ports.places.switches = _repository_switches(
+            outage, healthy_repository, healthy_cancelled, shared_outage=bool(failure)
+        )
         intake_results = [["CF-2"]]
     else:
         ports.places.names = AsyncMock(return_value=["healthy"])
@@ -163,6 +191,8 @@ async def test_scheduled_intake_reports_shared_database_failures_and_defers_prov
         assert "private backend detail" not in response.text
         if failure:
             ports.tickets.reconcile_intake_links.assert_not_awaited()
+            if failure_at == "repository":
+                assert healthy_cancelled.is_set()
         else:
             delivery._tracker_intake.assert_awaited_with("healthy", healthy)
             ports.tickets.reconcile_intake_links.assert_awaited_once_with("healthy")
