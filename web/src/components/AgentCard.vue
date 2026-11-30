@@ -213,7 +213,7 @@ const restore = async (at: number): Promise<boolean> => {
       <CardContent class="grid min-w-0 gap-2">
         <p class="wrap-anywhere font-medium" :class="modelTone">{{ modelText }}</p>
         <p class="wrap-anywhere text-muted-foreground text-sm">
-          {{ agent.runtime }} harness · {{ agent.connection || 'no connection' }}
+          {{ agent.runtime }} harness · {{ agent.connection || 'harness login' }}
           <StatusBadge v-if="reach" :tone="reachTone">{{ statusWord(reach) }}</StatusBadge>
         </p>
         <p class="flex flex-wrap gap-1">

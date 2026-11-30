@@ -180,7 +180,7 @@ test.describe('the runs of a fixed sample', () => {
     ).toHaveText([
       'the default agent',
       'opus',
-      'no connection',
+      'harness login',
       '4',
       '3 75%',
       '1',

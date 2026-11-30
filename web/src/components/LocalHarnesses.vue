@@ -33,6 +33,10 @@ function setup(runtime: string): void {
   emit('prepare')
 }
 
+function configured(runtime: string): number {
+  return props.list.agents.filter((agent) => agent.runtime === runtime).length
+}
+
 const draft = computed(() => {
   const runtimes = props.list.runtimes
   const runtime =
@@ -84,6 +88,10 @@ const draft = computed(() => {
               installed[runtime] ? 'Installed' : 'Unavailable'
             }}</Badge>
           </div>
+          <p class="text-muted-foreground text-sm">
+            {{ configured(runtime) }}
+            {{ configured(runtime) === 1 ? 'agent' : 'agents' }} configured
+          </p>
           <p
             v-if="runtime === 'codex' && installed[runtime] && !installed.srt"
             class="text-muted-foreground text-sm"
@@ -98,8 +106,19 @@ const draft = computed(() => {
           size="sm"
           @click="setup(runtime)"
         >
-          Set up {{ harnessLabels[runtime] ?? runtime }} agent
+          {{ configured(runtime) ? 'Add another' : 'Set up' }}
+          {{ harnessLabels[runtime] ?? runtime }} agent
         </Button>
+      </div>
+      <div v-if="installed.pi" class="bg-card grid gap-1 rounded-lg p-4">
+        <h3 class="text-sm font-medium">Pi</h3>
+        <p class="text-muted-foreground text-sm">Installed. Factory has no Pi run adapter yet.</p>
+      </div>
+      <div v-if="installed.fm" class="bg-card grid gap-1 rounded-lg p-4">
+        <h3 class="text-sm font-medium">Apple Foundation Models</h3>
+        <p class="text-muted-foreground text-sm">
+          Local model CLI installed. Agent dispatch is unavailable.
+        </p>
       </div>
     </div>
   </SectionCard>

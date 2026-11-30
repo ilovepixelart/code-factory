@@ -12,14 +12,14 @@ async def test_local_harnesses_report_trusted_executables_only(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def find(name: str, _excluded: tuple[Path, ...]) -> Path | None:
-        return Path("/opt/homebrew/bin") / name if name in {"codex", "srt"} else None
+        return Path("/opt/homebrew/bin") / name if name in {"codex", "srt", "pi"} else None
 
     monkeypatch.setattr("code_factory.agents.service.roster.find_program", find)
 
     response = await client.get("/api/harnesses")
 
     assert response.status_code == 200
-    assert response.json() == {"claude": False, "codex": True, "srt": True}
+    assert response.json() == {"claude": False, "codex": True, "srt": True, "pi": True, "fm": False}
 
 
 async def test_an_added_agent_is_listed_with_the_rosters_live_facts(

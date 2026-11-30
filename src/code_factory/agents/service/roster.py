@@ -52,7 +52,7 @@ class RosterService(Shared):
     async def local_harnesses(state_dir: Path) -> dict[str, bool]:
         """Check for installed executables on the board's trusted PATH without running them."""
         places = (state_dir,)
-        programs = (*RUNTIMES, SANDBOX_PROGRAM)
+        programs = (*RUNTIMES, SANDBOX_PROGRAM, "pi", "fm")
         found = await asyncio.gather(*(find_program(name, places) for name in programs))
         return {name: binary is not None for name, binary in zip(programs, found, strict=True)}
 

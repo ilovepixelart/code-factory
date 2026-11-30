@@ -186,7 +186,7 @@ test('the_agents_page_lists_each_agent', async () => {
 
   const first = agent(wrapper, 'writer').text()
   const second = agent(wrapper, 'coder').text()
-  for (const shownText of ['claude', 'claude-sonnet-4-5', 'Spec', 'Spec', 'no connection']) {
+  for (const shownText of ['claude', 'claude-sonnet-4-5', 'Spec', 'Spec', 'harness login']) {
     expect(first).toContain(shownText)
   }
   expect(first).toContain('200,000 tokens')
@@ -195,7 +195,7 @@ test('the_agents_page_lists_each_agent', async () => {
     'opencode',
     'harness default',
     'Build',
-    'no connection',
+    'harness login',
     'no token or time limit',
   ]) {
     expect(second).toContain(shownText)
@@ -443,7 +443,7 @@ test('the_agents_page_says_harness_not_runtime', async () => {
   const empty = await shown()
 
   expect(card).toContain('harness default')
-  expect(card).toContain('claude harness · no connection')
+  expect(card).toContain('claude harness · harness login')
   expect(listedText).toContain(
     "A column with no agent runs each repository's default harness and model.",
   )
@@ -585,7 +585,7 @@ test('each_agent_is_a_card_with_the_same_rows', async () => {
     'spare',
     'Idle',
     'harness default',
-    'claude harness · no connection',
+    'claude harness · harness login',
     'no columns',
     'no token or time limit',
     'No runs yet',

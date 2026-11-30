@@ -326,7 +326,7 @@ test('e2e_a_card_says_whether_its_connection_answers', async ({ page }) => {
     await expect(card('gemma').getByText('does not answer', { exact: true })).toBeVisible()
     await expect(card('granite').getByText('key missing', { exact: true })).toBeVisible()
     await expect(
-      card('muse').getByText('claude harness · no connection', { exact: true }),
+      card('muse').getByText('claude harness · harness login', { exact: true }),
     ).toBeVisible()
     await expect(card('muse').getByRole('button', { name: 'Check muse' })).toHaveCount(0)
     const order = await agentCards(page)
