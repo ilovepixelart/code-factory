@@ -112,7 +112,8 @@ class MainMixin(RemoteMixin):
                     commit=record.commit,
                     step=(
                         cause_before_any_step(text)
-                        if text and record.step.startswith("before any step: code-factory checks ")
+                        if text is not None
+                        and record.step.startswith("before any step: code-factory checks ")
                         else record.step
                     ),
                     reason=record.reason,
