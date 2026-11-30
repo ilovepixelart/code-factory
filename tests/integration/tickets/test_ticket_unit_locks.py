@@ -13,9 +13,18 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from code_factory.platform.config import Settings
-from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory, lock_key
-from code_factory.platform.errors import UnavailableError
-from code_factory.tickets.service import TicketService
+from code_factory.platform.db import (
+    UnitOfWork,
+    create_engine,
+    create_schema,
+    create_session_factory,
+    drop_schema,
+    lock_key,
+)
+from code_factory.platform.db.migrate import upgrade
+from code_factory.platform.errors import BadRequestError, UnavailableError
+from code_factory.tickets.models import IntakeLink, NewActivity, NewTicket
+from code_factory.tickets.service import ActivityService, TicketService
 
 # How long a test lets a lock holder or a waiter take before it gives up: far above any load, since
 # only a hang reaches it, and below pytest's own timeout (pyproject.toml) so this one fails first.
@@ -104,3 +113,56 @@ async def _enter(committed: TicketService, repository: str, holder_finished: asy
     """Take the repository's lock; whether the holder had finished by then."""
     async with committed.unit([repository], wait=GIVE_UP_S):
         return holder_finished.is_set()
+
+
+@pytest.fixture
+async def isolated_board(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[UnitOfWork]:
+    schema = f"test_intake_{uuid.uuid4().hex}"
+    isolated = settings.model_copy(update={"db_schema": schema})
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", schema)
+    await create_schema(isolated)
+    engine = create_engine(isolated)
+    try:
+        await asyncio.to_thread(upgrade)
+        yield UnitOfWork(create_session_factory(engine))
+    finally:
+        await engine.dispose()
+        await drop_schema(isolated)
+
+
+async def test_concurrent_intake_and_completion_write_each_blocker_event_once(
+    isolated_board: UnitOfWork,
+) -> None:
+    committed = TicketService(isolated_board)
+    repository = "sample"
+    issue, blocker = "https://tracker.example/APP-1", "https://tracker.example/APP-2"
+    edge = IntakeLink(issue, "blocked_by", blocker)
+    child = await committed.create(
+        NewTicket(repository=repository, title="Gift cards", source=issue), by="intake"
+    )
+    target = await committed.create(
+        NewTicket(repository=repository, title="Issue codes", source=blocker), by="intake"
+    )
+
+    async with asyncio.TaskGroup() as group:
+        for _ in range(2):
+            group.create_task(committed.remember_intake_links(repository, [edge]))
+    async with asyncio.TaskGroup() as group:
+        group.create_task(committed.reconcile_intake_links(repository))
+        for _ in range(2):
+            group.create_task(committed.set_merged(target.id, True, by="delivery"))
+
+    assert (await committed.get(child.id)).blocked_by == [target.id]
+    activity = ActivityService(isolated_board)
+    events = await activity.list_activity(
+        child.id, kinds=["intake.blocker_waiting", "intake.blocker_released"]
+    )
+    assert [event.kind for event in events.items] == [
+        "intake.blocker_waiting",
+        "intake.blocker_released",
+    ]
+    assert events.items[-1].data == {"source": blocker, "ticket": target.id}
+    with pytest.raises(BadRequestError, match="written when an imported blocker changes"):
+        await activity.append(child.id, NewActivity(kind="intake.blocker_released"), by="owner")

@@ -1,8 +1,9 @@
 """Recover intake and tracker links with real ticket and delivery storage after a restart."""
 
 from datetime import timedelta
-from typing import cast
+from typing import Any, cast
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
@@ -153,6 +154,62 @@ async def test_child_first_links_a_parent_and_blocker_even_when_the_child_disapp
     edited = await tickets.get(child_id)
     assert edited.parent == other.id
     assert edited.blocked_by == [other.id]
+
+
+@pytest.mark.parametrize("merge_first", [False, True], ids=["linked", "still-pending"])
+async def test_a_finished_ticket_retains_each_tracker_blocker_transition_once(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    tickets: TicketService,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    merge_first: bool,
+) -> None:
+    service, clock, _ = trial
+    listing = [CHILD]
+
+    async def read(_: Tracker) -> list[TrackerItem]:
+        return listing
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    (child,) = await service.poll_intake(REPO)
+
+    async def activity() -> list[dict[str, Any]]:
+        response = await client.get(f"/api/tickets/{REPO}/{child}")
+        assert response.status_code == 200
+        return [a for a in response.json()["activity"] if a["kind"].startswith("intake.blocker_")]
+
+    waiting = await activity()
+    assert [(a["kind"], a["sentence"]) for a in waiting] == [
+        ("intake.blocker_waiting", f"Waiting for tracker blocker {BLOCKER}")
+    ]
+
+    listing = [PARENT]
+    if merge_first:
+        blocker = (
+            await tickets.create(
+                NewTicket(repository=REPO, title="Issue codes", source=BLOCKER), by="intake"
+            )
+        ).id
+        await tickets.set_merged(blocker, True, by="delivery")
+        assert await activity() == waiting
+        assert await restart(service, clock).poll_intake(REPO) == []
+    else:
+        (blocker,) = await restart(service, clock).poll_intake(REPO)
+        assert await activity() == waiting
+    assert (await tickets.get(child)).blocked_by == [blocker]
+
+    await tickets.set_merged(blocker, True, by="delivery")
+    await tickets.set_merged(blocker, True, by="delivery")
+    await tickets.set_merged(child, True, by="delivery")
+    listing = [CHILD, PARENT]
+    assert await restart(service, clock).poll_intake(REPO) == []
+
+    released, original_wait = await activity()
+    assert original_wait == waiting[0]
+    assert released["kind"] == "intake.blocker_released"
+    assert released["sentence"] == f"Tracker blocker {blocker} completed ({BLOCKER})"
+    assert released["at"] >= original_wait["at"]
 
 
 async def test_legacy_source_conflict_recovers_a_trashed_ticket(

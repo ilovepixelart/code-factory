@@ -10,6 +10,8 @@ _WORD = r"[a-z][a-z0-9]*(_[a-z0-9]+)*"
 _KIND = re.compile(rf"{_WORD}(\.{_WORD})*")
 NOTE_LIMIT = 4000
 COORDINATOR_EDIT = "coordinator_edit"
+BLOCKER_WAITING = "intake.blocker_waiting"
+BLOCKER_RELEASED = "intake.blocker_released"
 
 
 def check_kind(kind: str) -> str:
@@ -31,6 +33,8 @@ def check_kind(kind: str) -> str:
         )
     if kind == COORDINATOR_EDIT:
         raise BadRequestError(f"{kind} is written by a coordinator's edit of the ticket")
+    if kind in (BLOCKER_WAITING, BLOCKER_RELEASED):
+        raise BadRequestError(f"{kind} is written when an imported blocker changes")
     return kind
 
 

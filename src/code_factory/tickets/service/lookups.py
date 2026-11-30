@@ -121,8 +121,14 @@ class TicketLookups:
 
     async def remember_intake_links(self, repository: str, edges: Sequence[IntakeLink]) -> None:
         """Store tracker links before any ticket sourced from the batch can start."""
+        sources = {edge.source for edge in edges if edge.kind == "blocked_by"}
         async with self._uow() as session:
-            await IntakeLinks(session).remember(repository, edges)
+            if sources:
+                await TicketRepository(session).lock_repositories([repository], 2)
+            intake = IntakeLinks(session)
+            await intake.remember(repository, edges)
+            if sources:
+                await intake.record_waits(repository, sources, self._clock())
 
     async def unresolved_intake_blockers(self, ids: Sequence[str]) -> dict[str, list[str]]:
         """The imported tickets waiting on tracker links that have yet to be written."""
@@ -143,7 +149,9 @@ class TicketLookups:
             tickets = TicketRepository(session)
             await tickets.lock_repositories([repository], 2)
             unit = TicketUnit(tickets, self._clock)
-            for edge, child, target in await IntakeLinks(session).ready(repository):
+            intake = IntakeLinks(session)
+            completed: dict[int, str] = {}
+            for edge, child, target, merged in await intake.ready(repository):
                 address = TicketAddress(repository=repository, id=ticket_id(child))
                 if current := await unit.get(address):
                     fields = _intake_fields(current, edge.kind, ticket_id(target))
@@ -156,6 +164,12 @@ class TicketLookups:
                         if changed:
                             await unit.record(address, "edited", {"fields": changed}, by="intake")
                 edge.settled = True
+                if merged and edge.kind == "blocked_by":
+                    completed[target] = edge.target
+            if completed:
+                await tickets.flush()
+                for number, source in completed.items():
+                    await intake.record_releases(repository, number, source, self._clock())
 
     async def find_by_source(self, repository: str, source: str) -> Ticket | None:
         """The ticket of `repository` filed from `source`, or `None`."""

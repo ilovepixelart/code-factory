@@ -17,6 +17,7 @@ from code_factory.tickets.models import (
     TicketView,
 )
 from code_factory.tickets.repository import DocumentRepository, TicketRepository
+from code_factory.tickets.repository.intake import IntakeLinks
 from code_factory.tickets.rules import (
     MAX_NUMBER,
     check_branch,
@@ -92,8 +93,13 @@ class TicketService(TicketLookups):
         now = self._clock()
         async with self._uow() as session:
             tickets = TicketRepository(session)
+            source = (new.source or "").strip()
+            if source:
+                await tickets.lock_repositories([new.repository.strip()], 2)
             row = await insert_ticket(tickets, new, now, extra)
             await tickets.append_activity(row.number, (now, "created", by), {"type": row.type})
+            if source:
+                await IntakeLinks(session).record_waits(row.repository, (source,), now)
             return await read_ticket(tickets, row)
 
     async def get(self, ticket: str) -> Ticket:
@@ -286,7 +292,7 @@ class TicketService(TicketLookups):
         def edit(row: TicketRow) -> None:
             row.merged = merged
 
-        return await self._change(ticket, by, edit=edit)
+        return await self._change(ticket, by, edit=edit, completing=merged)
 
     async def archive(self, ticket: str, *, by: str) -> Ticket:
         """Take the ticket off the board; records `archived`."""
@@ -304,7 +310,7 @@ class TicketService(TicketLookups):
 
         return await self._change(ticket, by, edit=edit, record="restored")
 
-    async def _change(
+    async def _change(  # noqa: PLR0913  # share a transaction for edits and merge completion
         self,
         ticket: str,
         by: str,
@@ -312,6 +318,7 @@ class TicketService(TicketLookups):
         edit: Edit | None = None,
         change: Change | None = None,
         record: str | None = None,
+        completing: bool = False,
     ) -> Ticket:
         """Apply `edit` to the locked ticket's row, or `change` through its repository.
 
@@ -321,6 +328,9 @@ class TicketService(TicketLookups):
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
+            intake = IntakeLinks(session)
+            if completing and (repo := await intake.source_repository(number)) is not None:
+                await tickets.lock_repositories([repo], 2)
             row = await tickets.find(number, for_update=True)
             if row is None:
                 raise not_found(number)
@@ -340,4 +350,6 @@ class TicketService(TicketLookups):
             if after.column is not before.column:
                 moved = {"from": before.column.value, "to": after.column.value}
                 await tickets.append_activity(number, (now, "stage", by), moved)
+            if completing and not before.merged and row.source:
+                await intake.record_releases(row.repository, number, row.source, now)
             return await read_ticket(tickets, row)
