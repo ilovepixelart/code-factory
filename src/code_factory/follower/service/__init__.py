@@ -20,10 +20,10 @@ STEPS = (
     "collect",
     "keep_leases",
     "observe",
+    "file_failures",
     "start_queued",
     "file_recurring",
     "file_scorers",
-    "file_failures",
 )
 
 
@@ -154,6 +154,8 @@ class FollowerService:
         filing, filed = self._ports.filing, 0
         for repository in await filing.repositories():
             known = await filing.sources(repository)
+            if any(source.startswith("main:") for source in known):
+                await filing.retire_recovered(repository)
             for fields in await filing.failures(repository):
                 if fields["source"] in known:
                     continue

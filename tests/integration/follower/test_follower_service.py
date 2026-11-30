@@ -105,6 +105,9 @@ class Fakes:
     async def scorer_firings(self, repository: str) -> list[Mapping[str, object]]:  # noqa: ARG002
         return []
 
+    async def retire_recovered(self, repository: str) -> None:
+        pass
+
     async def failures(self, repository: str) -> list[Mapping[str, object]]:  # noqa: ARG002
         return self.failing
 
