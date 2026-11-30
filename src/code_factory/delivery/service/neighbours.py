@@ -20,31 +20,16 @@ from code_factory.settings.service import SettingsService
 from code_factory.stages.models import Hold
 from code_factory.stages.service import StageService
 from code_factory.tickets.models import (
-    Column,
     DocumentName,
     NewTicket,
     PullRequest,
     PullRequestState,
-    Ticket,
 )
 from code_factory.tickets.service import ActivityService, DocumentService, TicketService
 
 logger = logging.getLogger(__name__)
-SHIPPABLE = {Column.BUILD, Column.REVIEW}
 BY = "board"
 _NUMBER = re.compile(r"/pull/(\d+)$")
-
-
-def _candidate(ticket: Ticket) -> Candidate:
-    return Candidate(
-        id=ticket.id,
-        repository=ticket.repository,
-        title=ticket.title,
-        branch=ticket.branch,
-        column=str(ticket.column),
-        archived=ticket.archived,
-        source=ticket.source,
-    )
 
 
 CAPTURE_KINDS = (CAPTURED, APPROVED, CHANGES, BEFORE)
@@ -65,12 +50,13 @@ class TicketsAdapter(_Neighbour):
 
     async def candidates(self) -> list[Candidate]:
         """Tickets in Build or Review with a branch."""
-        found = await self._services.get(TicketService).list()
-        return [_candidate(t) for t in found if t.column in SHIPPABLE and t.branch]
+        found = await self._services.get(TicketService).delivery_candidates()
+        return [Candidate.model_validate(ticket, from_attributes=True) for ticket in found]
 
     async def get(self, ticket_id: str) -> Candidate:
         """One ticket."""
-        return _candidate(await self._services.get(TicketService).get(ticket_id))
+        ticket = await self._services.get(TicketService).get(ticket_id)
+        return Candidate.model_validate(ticket, from_attributes=True)
 
     async def create(self, new: NewIssueTicket) -> str:
         """File an imported issue."""
