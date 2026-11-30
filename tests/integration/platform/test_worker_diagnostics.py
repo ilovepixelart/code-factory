@@ -2,19 +2,26 @@
 
 import asyncio
 from typing import cast
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
+import pytest
 from fastapi import FastAPI
 
 from code_factory.delivery.models import PassReport as DeliveryReport
+from code_factory.delivery.models import Tracker
 from code_factory.delivery.module import module as delivery_module
+from code_factory.delivery.ports import Switches
 from code_factory.delivery.service import DeliveryService
 from code_factory.follower.models import PassReport as FollowerReport
 from code_factory.follower.module import module as follower_module
 from code_factory.follower.service import FollowerService, Leader
 from code_factory.platform.background import BackgroundTasks
-from code_factory.platform.errors import UnavailableError
+from code_factory.platform.errors import (
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
 from code_factory.platform.services import Services
 
 PATH = "/api/health/workers"
@@ -91,6 +98,74 @@ async def test_delivery_reports_a_partial_pass_failure_and_a_retryable_intake_fa
             assert worker["last_failure_at"] == stopped[name]["last_failure_at"]
             assert worker["last_success_at"] is not None
             assert worker["stopped_at"] is None
+
+
+@pytest.mark.parametrize(
+    ("error", "failure"),
+    [
+        (DatabaseBusyError, ["DatabaseBusyError"]),
+        (DatabaseUnavailableError, ["DatabaseUnavailableError"]),
+        (UnavailableError, []),
+    ],
+)
+@pytest.mark.parametrize("failure_at", ["repository", "tracker"])
+async def test_scheduled_intake_reports_shared_database_failures_and_defers_provider_errors(
+    offline_app: FastAPI,
+    offline_client: httpx.AsyncClient,
+    error: type[UnavailableError],
+    failure: list[str],
+    failure_at: str,
+) -> None:
+    tasks = cast("BackgroundTasks", offline_app.state.resources.tasks)
+    services = cast("Services", offline_app.state.services)
+    ports = Mock()
+    ports.tickets.candidates = AsyncMock(return_value=[])
+    ports.tickets.reconcile_intake_links = AsyncMock()
+    down = Tracker.model_validate({"kind": "jira", "url": "https://jira.example", "key": ""})
+    healthy = Tracker.model_validate({"kind": "linear", "url": "https://linear.example", "key": ""})
+    healthy_repository = Switches(trackers=(healthy,))
+    outage = error("private backend detail")
+    if failure_at == "repository":
+        ports.places.names = AsyncMock(return_value=["down", "healthy"])
+        ports.places.switches = AsyncMock(side_effect=[outage, healthy_repository])
+        intake_results = [["CF-2"]]
+    else:
+        ports.places.names = AsyncMock(return_value=["healthy"])
+        ports.places.switches = AsyncMock(return_value=Switches(trackers=(down, healthy)))
+        intake_results = [outage, ["CF-2"]]
+
+    delivery = DeliveryService(Mock(), ports, Mock())
+    delivery.run_pass = AsyncMock(return_value=DeliveryReport(steps={}))
+    delivery._recover_intake = AsyncMock()
+    delivery._tracker_intake = AsyncMock(side_effect=intake_results)
+    poll = delivery.poll_intake
+    completed = asyncio.Event()
+
+    async def intake_(repository: str | None = None) -> list[str]:
+        try:
+            return await poll(repository)
+        finally:
+            completed.set()
+
+    delivery.poll_intake = intake_
+    services.add(DeliveryService, delivery)
+    assert delivery_module.background is not None
+
+    async with tasks.run(), asyncio.timeout(2):
+        delivery_module.background(services, tasks)
+        await completed.wait()
+        response = await offline_client.get(PATH)
+        worker = _workers(response)["delivery-intake"]
+        assert worker["state"] == "running"
+        assert worker["last_failure"] == failure
+        assert (worker["last_failure_at"] is not None) == bool(failure)
+        assert (worker["last_success_at"] is None) == bool(failure)
+        assert "private backend detail" not in response.text
+        if failure:
+            ports.tickets.reconcile_intake_links.assert_not_awaited()
+        else:
+            delivery._tracker_intake.assert_awaited_with("healthy", healthy)
+            ports.tickets.reconcile_intake_links.assert_awaited_once_with("healthy")
 
 
 async def test_follower_distinguishes_standby_leadership_errors_and_completed_passes(
