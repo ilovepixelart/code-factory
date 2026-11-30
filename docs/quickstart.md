@@ -166,6 +166,22 @@ ship = false
 command = "python3 -m pytest -q"
 ```
 
+For an npm project with a committed `package-lock.json`, install dependencies when Factory creates
+the worktree. Checks run without network access. Keep the install command out of the check itself:
+
+```toml
+[agents]
+review = true
+ship = false
+setup = "npm ci --no-audit --no-fund"
+
+[checks]
+command = "npm test"
+```
+
+Commit this configuration before filing the first ticket. Setup runs when a worktree is created.
+Use your repository's existing test command in place of `npm test` if it differs.
+
 File a small ticket. Set its test pattern before starting Spec if the repository puts tests
 outside `tests/`. Read the requirements and spec, and answer any questions in Inbox. When the
 ticket reaches Build and the Spec agent has finished, start the Build agent. Once checks pass, use
