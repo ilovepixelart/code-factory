@@ -98,6 +98,33 @@ class ActivityQueries:
         )
         return list(rows)
 
+    async def recent_repository_records(
+        self, repository: str, numbers: list[int], kind: str, limit: int
+    ) -> list[TicketActivityRow]:
+        """Each requested ticket's newest records of one kind, scoped to its repository."""
+        row = TicketActivityRow
+        newest = (
+            select(row)
+            .where(row.ticket_number == TicketRow.number, row.kind == kind)
+            .order_by(row.id.desc())
+            .limit(limit)
+            .correlate(TicketRow)
+            .lateral()
+        )
+        entry = aliased(row, newest)
+        query = (
+            select(entry)
+            .select_from(TicketRow)
+            .join(newest, true())
+            .where(
+                TicketRow.number.in_(numbers),
+                TicketRow.repository == repository,
+                TicketRow.trashed.is_(False),
+            )
+            .order_by(entry.id.desc())
+        )
+        return list(await self._session.scalars(query))
+
     async def timed_checks(
         self, newest: int | None, *, repository: str | None = None
     ) -> list[TicketActivityRow]:

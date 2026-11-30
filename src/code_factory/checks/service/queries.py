@@ -224,17 +224,16 @@ class QueryMixin(ConcludeMixin):
         return {t: [_record(t, item.at, item.data) for item in items] for t, items in found.items()}
 
     async def records(self, repository: str, ticket_ids: Sequence[str]) -> list[CheckRecord]:
-        """Every `checks` record of the tickets of `repository` among `ticket_ids`, oldest first."""
-        found: list[CheckRecord] = []
-        for ticket_id in ticket_ids:
-            ticket = await self._ticket(ticket_id)
-            if ticket.repository != repository:
-                continue
-            found.extend(
-                _record(ticket_id, item.at, item.data)
-                for item in await self._newest_records(ticket_id, 100)
-                if item.data.get("scope") != Scope.FAST
-            )
+        """Full checks among each known ticket's latest 100 attempts, oldest first."""
+        recent = await self._deps.activity.recent_repository_records(
+            repository, ticket_ids, "checks", limit=100
+        )
+        found = [
+            _record(ticket, item.at, item.data)
+            for ticket in ticket_ids
+            for item in recent.get(ticket, ())
+            if item.data.get("scope") != Scope.FAST
+        ]
         return sorted(found, key=lambda record: record.at)
 
     async def step_runs(
