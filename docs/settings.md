@@ -70,6 +70,11 @@ Only `tickets.prefix` (`CF`) is defaulted here.
 - A tracker key may go only to its tracker's own host or this machine (`tracker_allowed`), is named
   only under `CODE_FACTORY_INTAKE_`, and serves only the repository and address its grant names.
   The check compares the repository as text, as the caller passes it.
+- GitHub issue intake reads one page of up to 100 open issues per repository per poll, oldest
+  first. It saves the next cursor after processing the page and resumes from it after restart.
+  At the end it starts a fresh sweep so reopened issues and permission changes are picked up.
+  Changing the origin or required label selects a separate checkpoint. Up to four repositories
+  poll concurrently. An issue is filed only once per source and only for an eligible writer.
 - `[intake]` takes tickets from Linear, Jira and Slack besides GitHub issues
   (`delivery/adapters/trackers.py`), each read only with a key this machine granted to that
   repository at that address (`code-factory secret set <name> --repository --url`),

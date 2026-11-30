@@ -27,6 +27,7 @@ from delivery_fakes import (
     Fakes,
     Places,
     ScriptedGh,
+    github_issues_page,
     pull_answer,
 )
 
@@ -397,13 +398,15 @@ async def test_a_repository_that_waits_for_the_owner_is_not_merged_by_the_pass(
 async def test_a_writers_issue_comes_in_once(
     delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, clock: Clock
 ) -> None:
-    fakes.switches = Switches(github_issues=True)
-    issue = {
+    fakes.switches = Switches(github_issues=True, github_label_required=True, github_label="intake")
+    issue: dict[str, object] = {
         "url": "https://github.com/o/r/issues/4", "title": "Crash on save", "body": "It crashes.",
-        "labels": [{"name": "bug"}, {"name": "P1"}], "author": {"login": "dev"},
+        "labels": {"nodes": [{"name": "intake"}, {"name": "bug"}, {"name": "P1"}]},
+        "author": {"login": "dev"},
     }  # fmt: skip
     stranger = issue | {"url": "https://github.com/o/r/issues/5", "author": {"login": "x"}}
-    gh.answer(("issue", "list"), [issue, stranger])
+    external = issue | {"url": "https://github.com/o/elsewhere/issues/6"}
+    gh.answer(("api", "graphql"), github_issues_page([issue, stranger, external]))
     gh.answer(("api", "repos/{owner}/{repo}/collaborators/dev/permission"), {"permission": "write"})
     gh.answer(("api", "repos/{owner}/{repo}/collaborators/x/permission"), {"permission": "read"})
 
@@ -416,6 +419,9 @@ async def test_a_writers_issue_comes_in_once(
     made = fakes.created[0]
     assert (made.type, made.priority, made.source) == ("bug", "high", issue["url"])
     assert made.description.startswith("From https://github.com/o/r/issues/4")
+    requests = [call for call in gh.calls if call[:2] == ["api", "graphql"]]
+    assert len(requests) == 2
+    assert all("labels[]=intake" in call for call in requests)
 
 
 async def test_a_trackers_items_come_in_once_linked_to_the_parent_and_blocker_already_in(

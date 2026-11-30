@@ -24,6 +24,17 @@ class IntakeRepository:
         )
         return dict(rows.all())
 
+    async def completed_sources(self, repository: str, sources: list[str]) -> set[str]:
+        """Look up completed receipts for one page without loading the repository history."""
+        rows = await self._session.scalars(
+            select(IntakeRow.source).where(
+                IntakeRow.repository == repository,
+                IntakeRow.source.in_(sources),
+                IntakeRow.ticket_id != "",
+            )
+        )
+        return set(rows)
+
     async def pending_intake(self, repository: str) -> dict[str, str]:
         """The admitted sources whose intake has no completed receipt, by tracker."""
         rows = await self._session.execute(

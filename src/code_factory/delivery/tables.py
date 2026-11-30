@@ -172,12 +172,13 @@ class IntakeRow(Base):
 
 
 class PollRow(Base):
-    """When a listing was last claimed; one claim a minute per key."""
+    """Listing claims by key, with a checkpoint for GitHub issue pagination."""
 
     __tablename__ = "delivery_polls"
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    issue_cursor: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
 
 
 class IssueStatusRow(Base):

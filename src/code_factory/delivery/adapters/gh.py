@@ -38,6 +38,7 @@ class GhResult:
     ok: bool
     stdout: str
     stderr: str
+    truncated: bool = False
 
     @property
     def reason(self) -> str:
@@ -91,7 +92,12 @@ class GhRunner:
             raise UnavailableError(msg)
         out = result.stdout.decode(errors="replace")
         err = result.stderr.decode(errors="replace")
-        return GhResult(ok=result.code == 0 and not result.truncated, stdout=out, stderr=err)
+        return GhResult(
+            ok=result.code == 0 and not result.truncated,
+            stdout=out,
+            stderr=err,
+            truncated=result.truncated,
+        )
 
     async def run_json(self, root: Path, argv: Sequence[str]) -> Any:  # noqa: ANN401  # gh's JSON
         """The parsed answer, or `None` when gh failed or answered something else."""

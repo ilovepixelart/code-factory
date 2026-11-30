@@ -351,3 +351,24 @@ class DeliveryRepository(IntakeRepository):
             .returning(PollRow.key)
         )
         return claimed.scalar_one_or_none() is not None
+
+    async def issue_cursor(self, key: str) -> str:
+        """Read the next GitHub issue page, or start a fresh listing."""
+        cursor = await self._session.scalar(select(PollRow.issue_cursor).where(PollRow.key == key))
+        return cursor or ""
+
+    async def advance_issue_cursor(
+        self, key: str, previous: str, following: str, claimed_at: datetime
+    ) -> bool:
+        """Checkpoint a completed page while this poll still owns the saved cursor."""
+        advanced = await self._session.execute(
+            update(PollRow)
+            .where(
+                PollRow.key == key,
+                PollRow.listed_at == claimed_at,
+                PollRow.issue_cursor == previous,
+            )
+            .values(issue_cursor=following)
+            .returning(PollRow.key)
+        )
+        return advanced.scalar_one_or_none() is not None

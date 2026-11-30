@@ -1,28 +1,27 @@
 """GitHub issues of tracked repositories coming in as tickets, once each, ever."""
 
+import asyncio
+import hashlib
+import json
+
+from code_factory.delivery.adapters.github_issues import Issue, issue_page
 from code_factory.delivery.adapters.trackers import read_tracker
 from code_factory.delivery.models import Tracker, TrackerItem
 from code_factory.delivery.ports import NewIssueTicket, Switches
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import intake_description, issue_of, triage
-from code_factory.delivery.service.base import Collaborators, logger
+from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
 from code_factory.platform.errors import (
     CodeFactoryError,
     ConflictError,
     DatabaseBusyError,
     DatabaseUnavailableError,
 )
+from code_factory.platform.text.github import github_web
 from code_factory.tickets.models import IntakeLink
 
-ISSUE_FIELDS = "number,title,body,url,labels,author"
+CONCURRENT_REPOSITORIES = 4
 WRITERS = {"admin", "maintain", "write"}
-
-
-def _issue_list(switches: Switches) -> list[str]:
-    argv = ["issue", "list", "--state", "open", "--limit", "100", "--json", ISSUE_FIELDS]
-    if switches.github_label_required and switches.github_label:
-        argv += ["--label", switches.github_label]
-    return argv
 
 
 def _tracker_links(item: TrackerItem) -> list[IntakeLink]:
@@ -37,21 +36,34 @@ class IntakeMixin(Collaborators):
 
     async def poll_intake(self, repository: str | None = None) -> list[str]:
         """Import the open issues the repositories admit; the new ticket ids."""
-        names = [repository] if repository is not None else await self._ports.places.names()
-        made: list[str] = []
-        for name in names:
+        slots = asyncio.Semaphore(CONCURRENT_REPOSITORIES)
+        if repository is not None:
+            return await self._poll_repository(repository, slots)
+        names = await self._ports.places.names()
+        try:
+            async with asyncio.TaskGroup() as group:
+                polls = [group.create_task(self._poll_repository(name, slots)) for name in names]
+        except* (DatabaseBusyError, DatabaseUnavailableError) as errors:
+            raise errors.exceptions[0] from None
+        return [ticket for poll in polls for ticket in poll.result()]
+
+    async def _poll_repository(self, name: str, slots: asyncio.Semaphore) -> list[str]:
+        async with slots:
             try:
-                made += await self._intake_one(name)
+                return await self._intake_one(name)
             except DatabaseBusyError, DatabaseUnavailableError:
                 raise
             except CodeFactoryError as error:
                 logger.warning("delivery: intake of %s failed: %s", name, error)
-        return made
+                return []
 
     async def _intake_one(self, repository: str) -> list[str]:
         await self._recover_intake(repository)
         switches = await self._ports.places.switches(repository)
-        made = [] if not switches.github_issues else await self._github_intake(repository, switches)
+        made: list[str] = []
+        if switches.github_issues:
+            with delivery_attempt("GitHub issue intake", repository):
+                made.extend(await self._github_intake(repository, switches))
         for tracker in switches.trackers:
             try:
                 made += await self._tracker_intake(repository, tracker)
@@ -128,27 +140,38 @@ class IntakeMixin(Collaborators):
         return made
 
     async def _github_intake(self, repository: str, switches: Switches) -> list[str]:
+        origin = github_web((await self._ports.git.remote_url(repository) or "").rstrip("/"))
+        if origin is None:
+            return []
+        label = switches.github_label if switches.github_label_required else ""
+        scope = json.dumps([repository, origin, label]).encode()
+        key = "github:" + hashlib.sha256(scope).hexdigest()
+        now = self._clock()
         async with self._uow() as session:
             repo = DeliveryRepository(session)
-            if not await repo.claim_poll(f"github:{repository}", self._clock()):
+            if not await repo.claim_poll(key, now):
                 return []
-            imported = set(await repo.imported_tickets(repository))
-        listed = await self._gh_json(repository, _issue_list(switches))
-        origin = (await self._ports.git.remote_url(repository) or "").removesuffix(".git")
+            cursor = await repo.issue_cursor(key)
+        page = await issue_page(self._gh, await self._ports.places.root(repository), cursor, label)
+        async with self._uow() as session:
+            imported = await DeliveryRepository(session).completed_sources(
+                repository, [issue.url for issue in page.issues]
+            )
         writers: dict[str, bool] = {}
         made: list[str] = []
-        for issue in listed if isinstance(listed, list) else []:
-            url = str(issue.get("url") or "")
-            if url in imported or not issue_of(url, origin):
+        for issue in page.issues:
+            if issue.url in imported or not issue_of(issue.url, origin):
                 continue
-            author = str((issue.get("author") or {}).get("login") or "")
+            author = issue.author.login if issue.author else ""
             if author not in writers:
                 writers[author] = await self._writes(repository, author)
             if not writers[author]:
                 continue
-            if (ticket := await self._import(repository, issue, url)) is not None:
+            if (ticket := await self._import(repository, issue)) is not None:
                 made.append(ticket)
-            imported.add(url)
+            imported.add(issue.url)
+        async with self._uow() as session:
+            await DeliveryRepository(session).advance_issue_cursor(key, cursor, page.following, now)
         return made
 
     async def _writes(self, repository: str, login: str) -> bool:
@@ -159,20 +182,15 @@ class IntakeMixin(Collaborators):
         )
         return isinstance(answer, dict) and answer.get("permission") in WRITERS
 
-    async def _import(self, repository: str, issue: dict[str, object], url: str) -> str | None:
-        listed = issue.get("labels")
-        labels = [
-            str(label.get("name") or "")
-            for label in (listed if isinstance(listed, list) else [])
-            if isinstance(label, dict)
-        ]
+    async def _import(self, repository: str, issue: Issue) -> str | None:
+        labels = [label.name for label in issue.labels.nodes]
         kind, priority = triage(labels)
         return await self._file_issue(
             NewIssueTicket(
                 repository=repository,
-                title=str(issue.get("title") or url),
-                description=intake_description(url, str(issue.get("body") or "")),
-                source=url,
+                title=issue.title or issue.url,
+                description=intake_description(issue.url, issue.body),
+                source=issue.url,
                 type=kind,
                 priority=priority,
             ),

@@ -1000,12 +1000,13 @@ An intake intent until a ticket id is recorded, then a permanent receipt.
 
 ### delivery_polls
 
-When a listing was last claimed; one claim a minute per key.
+Listing claims by key, with a checkpoint for GitHub issue pagination.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `key` | `TEXT` | no |  | primary key |
 | `listed_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
+| `issue_cursor` | `TEXT` | no | `''` |  |
 
 ### delivery_issue_status
 

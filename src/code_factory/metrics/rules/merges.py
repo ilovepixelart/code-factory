@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from code_factory.metrics.models import Autonomy, CheckRecord, ChecksVerdict, Merge
+from code_factory.platform.text.github import github_web  # noqa: F401  # Public rules export.
 
 FIELD = "\x1f"
 RECORD = "\x1e"
@@ -66,16 +67,6 @@ def ticket_of(branch: str) -> str | None:
     """The ticket the last part of a branch names: `ticket/cf-12` and `cf-12-code` are `CF-12`."""
     found = _TICKET.match(branch.rsplit("/", 1)[-1])
     return f"{found['prefix'].upper()}-{found['digits']}" if found else None
-
-
-def github_web(remote: str) -> str | None:
-    """The repository's address on GitHub from an ssh or https remote, `.git` stripped."""
-    remote = remote.strip()
-    for prefix in ("git@github.com:", "https://github.com/", "ssh://git@github.com/"):
-        if remote.startswith(prefix):
-            name = remote.removeprefix(prefix).removesuffix(".git")
-            return f"https://github.com/{name}" if name else None
-    return None
 
 
 def _merged_from(subject: str) -> tuple[int | None, str] | None:
