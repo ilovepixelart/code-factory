@@ -1,5 +1,5 @@
 import random
-import time
+from typing import override
 
 import pytest
 
@@ -113,14 +113,32 @@ def test_the_one_pass_timeline_agrees_with_the_naive_scan_of_each_call(seed: int
 
 
 def test_a_long_turns_timeline_is_built_in_linear_time() -> None:
-    events = []
-    for n in range(2500):
-        events.append(call(2 * n + 1, f"t{n}"))
-        events.append(event(2 * n + 2, "PostToolUse", tool_use_id=f"t{n}"))
-    started = time.perf_counter()
+    reads = 0
+
+    class ObservedEvent(Event):
+        __slots__ = ()
+
+        @override
+        def __getattribute__(self, name: str) -> object:
+            nonlocal reads
+            if name in {"agent_id", "name", "payload"}:
+                reads += 1
+            return super().__getattribute__(name)
+
+    def observed(seq: int, name: str, tool_id: str) -> Event:
+        payload: dict[str, object] = {"tool_name": "Bash", "tool_use_id": tool_id}
+        return ObservedEvent(seq, "s", None, name, float(seq), "s.jsonl", seq, payload)
+
+    # All results follow all calls, so a forward search must inspect many events for every call.
+    calls = 2500
+    events = [observed(n + 1, "PreToolUse", f"t{n}") for n in range(calls)]
+    events.extend(observed(calls + n + 1, "PostToolUse", f"t{n}") for n in range(calls))
+
     entries = rules.timeline(events)
-    assert time.perf_counter() - started < 0.1
-    assert len(entries) == 2500
+
+    assert reads <= 24 * len(events)
+    assert len(entries) == calls
+    assert all(entry.status == "done" and entry.duration_seconds == calls for entry in entries)
 
 
 def test_a_window_keeps_the_last_entries_and_counts_the_earlier_prompts() -> None:
