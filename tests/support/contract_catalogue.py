@@ -397,7 +397,7 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         "/api/harnesses",
         "agents",
-        _hand({"claude": bool, "codex": bool, "srt": bool}),
+        _hand({"claude": bool, "codex": bool, "srt": bool, "pi": bool, "fm": bool}),
         "/api/harnesses",
     ),
     Route("POST", "/api/agent-definitions", "agents", _hand(CHANGED)),

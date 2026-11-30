@@ -120,3 +120,11 @@ test('the_evidence_strip_and_its_fold_are_gone', async () => {
   expect(page.find('#checklist-heading').text()).toBe('Checks')
   page.unmount()
 })
+
+test('the first running check is visible before a result exists', async () => {
+  const { page } = await form({ ...unchecked('build'), checking: true, checks_configured: true })
+  const checks = page.get('[aria-label="Checks"]')
+  expect(checks.text()).toContain('Checks running')
+  expect(checks.text()).not.toContain('not run yet')
+  page.unmount()
+})

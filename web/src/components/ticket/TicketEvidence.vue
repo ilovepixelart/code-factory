@@ -26,6 +26,7 @@ async function runChecks(): Promise<void> {
 const settled = computed(() => ['merged', 'released'].includes(view.current_stage))
 const checksShown = computed(
   () =>
+    view.checking ||
     view.check !== null ||
     (!settled.value && (view.checks_configured || view.current_stage !== 'spec')),
 )
@@ -46,16 +47,19 @@ const shown = computed(() => checksShown.value || summaryShown.value || Boolean(
       class="flex flex-wrap items-start gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-sm"
       aria-label="Checks"
     >
+      <span v-if="view.checking" role="status" class="inline-flex items-center gap-2"
+        ><Spinner /> Checks running</span
+      >
       <TestResults
         v-if="view.check"
         :check="view.check"
         :log="view.check_log"
         class="min-w-0 flex-1"
       />
-      <span v-else-if="view.checks_configured" class="text-muted-foreground"
+      <span v-else-if="!view.checking && view.checks_configured" class="text-muted-foreground"
         >Checks not run yet. Build is done when they pass on the branch head.</span
       >
-      <span v-else class="text-muted-foreground"
+      <span v-else-if="!view.checking" class="text-muted-foreground"
         >No checks command. Add <span class="font-mono text-sm">[checks] command = "..."</span> to
         <span class="font-mono text-sm">.code-factory/config.toml</span> so Build is verified.</span
       >
