@@ -17,6 +17,7 @@ from code_factory.tickets.models import (
     StageMove,
     Ticket,
     TicketAddress,
+    TicketCandidate,
     TicketCore,
     TicketFlow,
     TicketRef,
@@ -73,6 +74,11 @@ class TicketLookups:
                 return None
             ticket = await read_ticket(tickets, row)
             return TicketCore(**ticket.model_dump(), trashed=False)
+
+    async def delivery_candidates(self) -> builtins.list[TicketCandidate]:
+        """The branched tickets eligible for delivery, in board order."""
+        async with self._uow() as session:
+            return await TicketRepository(session).delivery_candidates()
 
     async def list_repositories(self) -> builtins.list[str]:
         """The repositories that hold a ticket on the board, by name."""

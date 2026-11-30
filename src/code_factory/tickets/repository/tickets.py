@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError, UnavailableError
-from code_factory.tickets.models import PullRequest, PullRequestState, TicketFilter
+from code_factory.tickets.models import PullRequest, PullRequestState, TicketCandidate, TicketFilter
 from code_factory.tickets.repository.activity import ActivityQueries
+from code_factory.tickets.rules import column_of, ticket_id
 from code_factory.tickets.tables import (
     VISIBLE,
     TicketActivityRow,
@@ -23,6 +24,7 @@ from code_factory.tickets.tables import (
 
 Links = dict[str, list[int]]
 SOURCE_INDEX = "uq_tickets_repository_source"
+_BOARD_ORDER = (case((TicketRow.rank == 0, 1), else_=0), TicketRow.rank, TicketRow.number)
 
 
 def _source_conflict(error: IntegrityError, source: str) -> ConflictError | None:
@@ -326,6 +328,40 @@ class TicketRepository(ActivityQueries):
             delete(TicketPullRequestRow).where(TicketPullRequestRow.ticket_number == number)
         )
 
+    async def delivery_candidates(self) -> list[TicketCandidate]:
+        """Visible non-archived tickets with a branch and unmerged work, in board order."""
+        ticket, pull = TicketRow, TicketPullRequestRow
+        rows = await self._session.execute(
+            select(
+                ticket.number,
+                ticket.repository,
+                ticket.title,
+                ticket.branch,
+                ticket.source,
+                pull.state,
+            )
+            .outerjoin(pull, pull.ticket_number == ticket.number)
+            .where(
+                VISIBLE,
+                ticket.archived.is_(False),
+                ticket.branch != "",
+                ticket.merged.is_(False),
+                pull.state.is_distinct_from(PullRequestState.MERGED),
+            )
+            .order_by(*_BOARD_ORDER)
+        )
+        return [
+            TicketCandidate(
+                id=ticket_id(number),
+                repository=repository,
+                title=title,
+                branch=branch,
+                column=column_of(branch, PullRequestState(state) if state else None, merged=False),
+                source=source,
+            )
+            for number, repository, title, branch, source, state in rows
+        ]
+
     async def select(
         self, where: TicketFilter, parent: int | None, numbers: list[int] | None = None
     ) -> list[TicketRow]:
@@ -351,6 +387,4 @@ class TicketRepository(ActivityQueries):
                     )
                 )
             )
-        unranked_last = case((TicketRow.rank == 0, 1), else_=0)
-        query = query.order_by(unranked_last, TicketRow.rank, TicketRow.number)
-        return list(await self._session.scalars(query))
+        return list(await self._session.scalars(query.order_by(*_BOARD_ORDER)))

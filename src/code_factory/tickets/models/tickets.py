@@ -140,6 +140,17 @@ class TicketView(BaseModel):
     recent_activity: list[Activity]
 
 
+class TicketCandidate(BaseModel):
+    """The visible, branched Build or Review ticket facts used for delivery."""
+
+    id: str
+    repository: str
+    title: str
+    branch: str
+    column: Column
+    source: str
+
+
 class TicketRef(BaseModel):
     """What another module needs to name a ticket: where it stands on the board."""
 
