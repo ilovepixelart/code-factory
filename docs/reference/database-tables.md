@@ -995,7 +995,7 @@ An intake intent until a ticket id is recorded, then a permanent receipt.
 | `repository` | `TEXT` | no |  | primary key |
 | `source` | `TEXT` | no |  | primary key |
 | `tracker` | `TEXT` | no |  |  |
-| `ticket_id` | `TEXT` | yes |  |  |
+| `ticket_id` | `TEXT` | no |  |  |
 | `imported_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 
 ### delivery_polls

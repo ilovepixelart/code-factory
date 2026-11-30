@@ -78,6 +78,7 @@ LEFT_EMPTY = {
     "talk_news_marks": "news is read by a running agent",
     "team_lease_runs": "a lease run belongs to a run",
     "undo_entries": "written by the owner's edits in the web app",
+    "ticket_intake_links": "requires a tracker; the demo uses local ticket links",
     "ticket_mock_files": "mock files are uploaded by an agent's spec run",
 }
 

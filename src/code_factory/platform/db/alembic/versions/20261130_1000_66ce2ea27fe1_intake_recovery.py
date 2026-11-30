@@ -15,12 +15,11 @@ _LINKS = "ticket_intake_links"
 
 def upgrade() -> None:
     """Existing completed intake receipts stay intact."""
-    op.alter_column("delivery_intake", "ticket_id", existing_type=sa.Text(), nullable=True)
     op.create_index(
         "ix_delivery_intake_pending",
         "delivery_intake",
         ["repository"],
-        postgresql_where=sa.text("ticket_id IS NULL"),
+        postgresql_where=sa.text("ticket_id = ''"),
     )
     op.create_table(
         _LINKS,
@@ -45,5 +44,4 @@ def downgrade() -> None:
     """Keep completed receipts and existing local ticket links."""
     op.drop_table(_LINKS)
     op.drop_index("ix_delivery_intake_pending", table_name="delivery_intake")
-    op.execute("DELETE FROM delivery_intake WHERE ticket_id IS NULL")
-    op.alter_column("delivery_intake", "ticket_id", existing_type=sa.Text(), nullable=False)
+    op.execute("DELETE FROM delivery_intake WHERE ticket_id = ''")

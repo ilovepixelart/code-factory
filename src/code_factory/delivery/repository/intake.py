@@ -19,16 +19,16 @@ class IntakeRepository:
         """The completed intake receipts, by source."""
         rows = await self._session.execute(
             select(IntakeRow.source, IntakeRow.ticket_id).where(
-                IntakeRow.repository == repository, IntakeRow.ticket_id.is_not(None)
+                IntakeRow.repository == repository, IntakeRow.ticket_id != ""
             )
         )
-        return {source: ticket for source, ticket in rows if ticket is not None}
+        return dict(rows.all())
 
     async def pending_intake(self, repository: str) -> dict[str, str]:
         """The admitted sources whose intake has no completed receipt, by tracker."""
         rows = await self._session.execute(
             select(IntakeRow.source, IntakeRow.tracker).where(
-                IntakeRow.repository == repository, IntakeRow.ticket_id.is_(None)
+                IntakeRow.repository == repository, IntakeRow.ticket_id == ""
             )
         )
         return dict(rows.all())
@@ -39,7 +39,9 @@ class IntakeRepository:
         """Persist admission before creating a ticket in the other module."""
         await self._session.execute(
             pg_insert(IntakeRow)
-            .values(repository=repository, source=source, tracker=tracker, imported_at=now)
+            .values(
+                repository=repository, source=source, tracker=tracker, ticket_id="", imported_at=now
+            )
             .on_conflict_do_nothing()
         )
 
@@ -59,7 +61,7 @@ class IntakeRepository:
             .on_conflict_do_update(
                 index_elements=[IntakeRow.repository, IntakeRow.source],
                 set_={"ticket_id": ticket, "imported_at": now},
-                where=IntakeRow.ticket_id.is_(None),
+                where=IntakeRow.ticket_id == "",
             )
             .returning(IntakeRow.source)
         )
