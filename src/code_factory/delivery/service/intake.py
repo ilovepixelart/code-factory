@@ -6,7 +6,12 @@ from code_factory.delivery.ports import NewIssueTicket, Switches
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import intake_description, issue_of, triage
 from code_factory.delivery.service.base import Collaborators, logger
-from code_factory.platform.errors import CodeFactoryError, ConflictError
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    ConflictError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+)
 from code_factory.tickets.models import IntakeLink
 
 ISSUE_FIELDS = "number,title,body,url,labels,author"
@@ -37,6 +42,8 @@ class IntakeMixin(Collaborators):
         for name in names:
             try:
                 made += await self._intake_one(name)
+            except DatabaseBusyError, DatabaseUnavailableError:
+                raise
             except CodeFactoryError as error:
                 logger.warning("delivery: intake of %s failed: %s", name, error)
         return made
@@ -48,6 +55,8 @@ class IntakeMixin(Collaborators):
         for tracker in switches.trackers:
             try:
                 made += await self._tracker_intake(repository, tracker)
+            except DatabaseBusyError, DatabaseUnavailableError:
+                raise
             except CodeFactoryError as error:
                 logger.warning(
                     "delivery: %s intake of %s failed: %s", tracker.kind, repository, error

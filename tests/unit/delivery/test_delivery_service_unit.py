@@ -5,10 +5,14 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from code_factory.delivery.adapters.gh import ForbiddenCallError, guard
-from code_factory.delivery.models import PullView
+from code_factory.delivery.models import LiveRead, MergeFacts, PullView
 from code_factory.delivery.ports import Candidate, Switches
 from code_factory.delivery.service import DeliveryService
-from code_factory.platform.errors import DatabaseUnavailableError, UnavailableError
+from code_factory.platform.errors import (
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
 from delivery_fakes import (
     START,
     TIP,
@@ -47,6 +51,81 @@ async def test_unavailable_repository_does_not_starve_next_pull(failure_at: str)
 
     assert await DeliveryService.merge_finished(service) == ["CF-2"]
     assert service.merge.await_args.args == ("CF-2",)
+
+
+@pytest.mark.parametrize("error", [DatabaseBusyError, DatabaseUnavailableError])
+@pytest.mark.parametrize("failure_at", ["switches", "merge"])
+async def test_merge_pass_reports_shared_database_failure(
+    error: type[UnavailableError], failure_at: str
+) -> None:
+    ports = Mock()
+    ports.tickets.candidates = AsyncMock(return_value=[])
+    ports.places.switches = AsyncMock(return_value=Switches(merge_waits=False))
+    service = DeliveryService(Mock(), ports, Mock())
+    service._finish_pending_merges = AsyncMock()
+    service._open_pulls = AsyncMock(
+        return_value=[
+            PullView(
+                ticket_id="CF-1",
+                repository="sample",
+                url=URL,
+                shipped_head=TIP,
+                since=START,
+                read_at=START,
+            )
+        ]
+    )
+    service.merge = AsyncMock()
+    failing_call = ports.places.switches if failure_at == "switches" else service.merge
+    failing_call.side_effect = error("database offline")
+    service.record_opened = AsyncMock(return_value=0)
+
+    report = await service.run_pass(("merge_finished", "record_opened"))
+
+    assert report.steps == {
+        "merge_finished": "failed: database offline",
+        "record_opened": "0 recorded",
+    }
+    assert report.failed_steps == ("merge_finished",)
+
+
+@pytest.mark.parametrize("error", [DatabaseBusyError, DatabaseUnavailableError])
+async def test_merge_pass_reports_database_failure_resolving_checkout(
+    error: type[UnavailableError],
+) -> None:
+    ports = Mock()
+    ports.tickets.candidates = AsyncMock(return_value=[])
+    ports.places.switches = AsyncMock(return_value=Switches(merge_waits=False))
+    ports.places.root = AsyncMock(side_effect=error("database offline"))
+    host = Mock(run=AsyncMock())
+    service = DeliveryService(Mock(), ports, host)
+    pull = PullView(
+        ticket_id="CF-1",
+        repository="sample",
+        url=URL,
+        shipped_head=TIP,
+        head=TIP,
+        base="main",
+        state="open",
+        since=START,
+        read_at=START,
+    )
+    facts = MergeFacts(pull=pull, default_branch="main", checks_configured=False, checked="missing")
+    live = LiveRead(state="open", base="main", head=TIP, merge_state="CLEAN")
+    service._finish_pending_merges = AsyncMock()
+    service._open_pulls = AsyncMock(return_value=[pull])
+    service._facts = AsyncMock(return_value=("sample", facts))
+    service._live = AsyncMock(return_value=live)
+    service._check_automatic_policy = AsyncMock()
+    service._record = AsyncMock()
+    service._merged_meanwhile = AsyncMock(return_value=False)
+
+    report = await service.run_pass(("merge_finished",))
+
+    assert report.steps == {"merge_finished": "failed: database offline"}
+    assert report.failed_steps == ("merge_finished",)
+    host.run.assert_not_awaited()
+    service._merged_meanwhile.assert_not_awaited()
 
 
 @pytest.mark.parametrize("step", ["ship_finished", "ship_added"])

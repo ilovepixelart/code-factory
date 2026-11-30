@@ -20,8 +20,14 @@ from code_factory.delivery.rules import (
     next_retry,
     recorded_merge_refusal,
 )
-from code_factory.delivery.service.base import Collaborators, logger
-from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
+from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    NotFoundError,
+    UnavailableError,
+)
 
 LIVE_FIELDS = "state,baseRefName,headRefOid,mergeStateStatus,isDraft"
 NO_TICKET = "no such ticket"
@@ -157,6 +163,8 @@ class MergingMixin(Collaborators):
         )
         try:
             answer = await self._gh_in(repository, list(verdict.argv))
+        except DatabaseBusyError, DatabaseUnavailableError:
+            raise
         except UnavailableError:
             answer = None
         if answer is None or not answer.ok or "was already merged" in answer.stderr.lower():
@@ -251,15 +259,12 @@ class MergingMixin(Collaborators):
         self._owner_holds = {i: held for i, held in self._owner_holds.items() if i in open_ids}
         for pull in pulls:
             try:
-                switches = await self._ports.places.switches(pull.repository)
-                if switches.merge_waits or not pull.shipped_head:
-                    continue
-                await self.merge(pull.ticket_id)
-            except UnavailableError as error:
-                logger.warning("delivery: merge deferred for %s: %s", pull.ticket_id, error)
-                continue
+                with delivery_attempt("merge", pull.repository, pull.ticket_id):
+                    switches = await self._ports.places.switches(pull.repository)
+                    if switches.merge_waits or not pull.shipped_head:
+                        continue
+                    await self.merge(pull.ticket_id)
+                    merged.append(pull.ticket_id)
             except (NotReadyError, MergeRefusedError, NotFoundError) as refused:
                 logger.debug("delivery: %s not merged: %s", pull.ticket_id, refused)
-                continue
-            merged.append(pull.ticket_id)
         return merged
