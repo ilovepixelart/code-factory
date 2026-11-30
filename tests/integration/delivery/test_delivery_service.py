@@ -17,7 +17,7 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.services import Services
 from code_factory.stages.models import Hold
-from code_factory.tickets.models import Ticket
+from code_factory.tickets.models import IntakeLink, Ticket
 from delivery_fakes import (
     AWS_KEY,
     START,
@@ -443,7 +443,12 @@ async def test_a_trackers_items_come_in_once_linked_to_the_parent_and_blocker_al
 
     assert first == ["CF-901", "CF-902"]
     made = fakes.created[1]
-    assert (made.parent, made.blocked_by, made.source) == ("CF-901", ["CF-901"], base + "S-2")
+    assert made.source == base + "S-2"
+    assert fakes.intake_links == [
+        IntakeLink(base + "S-2", "blocked_by", base + "S-1"),
+        IntakeLink(base + "S-2", "blocked_by", base + "S-9"),
+        IntakeLink(base + "S-2", "parent", base + "S-1"),
+    ]
 
 
 async def test_the_forge_screen_holds_a_secret_push(

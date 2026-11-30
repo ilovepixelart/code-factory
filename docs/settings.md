@@ -80,4 +80,7 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   Slack: the messages of `slack_channel` carrying `slack_reaction`, each linked by its permalink.
   A Bug type or label files a bug, anything else a feature; Linear's priority 1 to 4 and Jira's
   Highest to Lowest (or Blocker to Trivial) become urgent to low, a due date carries over, a Jira description is
-  converted to markdown. Parent and blocking links are not carried.
+  converted to markdown. Factory remembers tracker parent and blocking links even when the issues
+  arrive in different polls. A child waits for unresolved blockers to be imported, then for their
+  tickets to merge. A parent link alone does not hold an agent. A completed import keeps its source
+  receipt if the tracker stops listing it, and reconciled links respect later owner edits.

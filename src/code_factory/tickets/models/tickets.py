@@ -6,7 +6,7 @@ An optional text field is the empty string when unset, as the app reads it; an o
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -15,6 +15,14 @@ from code_factory.tickets.models.documents import DocumentInfo
 
 TicketType = Literal["feature", "bug", "refactor", "upgrade", "hotfix", "docs"]
 Priority = Literal["", "urgent", "high", "medium", "low"]
+
+
+class IntakeLink(NamedTuple):
+    """An admitted tracker relation, identified by the two source URLs."""
+
+    source: str
+    kind: Literal["parent", "blocked_by"]
+    target: str
 
 
 class Column(StrEnum):

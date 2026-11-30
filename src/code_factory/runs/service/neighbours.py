@@ -84,6 +84,7 @@ class TicketsAdapter:
     async def facts(self, ticket_id: str) -> TicketFacts:
         """The ticket with the ids of its blockers that are not merged."""
         tickets = self._services.get(TicketService)
+        pending = await tickets.unresolved_intake_blockers([ticket_id])
         ticket = await tickets.get(ticket_id)
         blockers = [(b, await tickets.get(b)) for b in ticket.blocked_by]
         waiting = tuple(b for b, blocker in blockers if not blocker.merged)
@@ -99,7 +100,7 @@ class TicketsAdapter:
             source=ticket.source,
             budget=ticket.budget,
             parallel=ticket.parallel,
-            blockers=waiting,
+            blockers=(*waiting, *pending.get(ticket_id, ())),
         )
 
     async def record_event(

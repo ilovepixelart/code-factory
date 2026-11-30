@@ -5,17 +5,17 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from code_factory.delivery.models import DeliveryEvent, PullHistory, PullReading, PullView
+from code_factory.delivery.repository.intake import IntakeRepository
 from code_factory.delivery.repository.merges import (
     finalize_merge_row,
     observed_merge,
     pending_merge_rows,
 )
 from code_factory.delivery.rules import entered_since, ticket_id, ticket_number
-from code_factory.delivery.tables import EventRow, IntakeRow, PollRow, PullHistoryRow, PullRow
+from code_factory.delivery.tables import EventRow, PollRow, PullHistoryRow, PullRow
 
 POLL_EVERY = timedelta(seconds=60)
 
@@ -65,11 +65,8 @@ def _event(row: EventRow) -> DeliveryEvent:
     )
 
 
-class DeliveryRepository:
+class DeliveryRepository(IntakeRepository):
     """Pull requests, events, polls and intake."""
-
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
 
     async def pulls(self, ids: Iterable[str]) -> dict[str, PullView]:
         """The recorded pull requests of the tickets, by id."""
@@ -354,35 +351,3 @@ class DeliveryRepository:
             .returning(PollRow.key)
         )
         return claimed.scalar_one_or_none() is not None
-
-    async def imported(self, repository: str) -> set[str]:
-        """The sources already imported into the repository."""
-        rows = await self._session.scalars(
-            select(IntakeRow.source).where(IntakeRow.repository == repository)
-        )
-        return set(rows)
-
-    async def imported_tickets(self, repository: str) -> dict[str, str]:
-        """The ticket each source imported into the repository became, by source."""
-        rows = await self._session.execute(
-            select(IntakeRow.source, IntakeRow.ticket_id).where(IntakeRow.repository == repository)
-        )
-        return dict(rows.all())
-
-    async def record_intake(
-        self, repository: str, source: str, tracker: str, ticket: str, now: datetime
-    ) -> bool:
-        """Remember that the source became the ticket; false when it was already imported."""
-        done = await self._session.execute(
-            pg_insert(IntakeRow)
-            .values(
-                repository=repository,
-                source=source,
-                tracker=tracker,
-                ticket_id=ticket,
-                imported_at=now,
-            )
-            .on_conflict_do_nothing()
-            .returning(IntakeRow.source)
-        )
-        return done.scalar_one_or_none() is not None

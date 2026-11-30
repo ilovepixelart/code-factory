@@ -212,3 +212,24 @@ class TicketActivityRow(Base):
     # Who wrote it: the actor's subject (the owner, a run); '' for the board itself.
     by: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+
+class IntakeLinkRow(Base):
+    """A tracker link awaiting local ticket ids, or one already considered."""
+
+    __tablename__ = "ticket_intake_links"
+    __table_args__ = (
+        CheckConstraint("kind IN ('parent', 'blocked_by')", name="known_kind"),
+        Index(
+            "ix_ticket_intake_links_pending",
+            "repository",
+            "source",
+            postgresql_where=text("NOT settled"),
+        ),
+    )
+
+    repository: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    target: Mapped[str] = mapped_column(Text, primary_key=True)
+    settled: Mapped[bool] = mapped_column(server_default=text("false"))

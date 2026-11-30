@@ -1,0 +1,174 @@
+"""Recover intake and tracker links with real ticket and delivery storage after a restart."""
+
+from datetime import timedelta
+from typing import cast
+
+import pytest
+from fastapi import FastAPI
+from pydantic import SecretStr
+
+from code_factory.delivery.models import Tracker, TrackerItem
+from code_factory.delivery.ports import Candidate, DeliveryPorts, Switches
+from code_factory.delivery.repository import DeliveryRepository
+from code_factory.delivery.service import DeliveryService
+from code_factory.delivery.service.neighbours import TicketsAdapter
+from code_factory.follower.rules.queue import plan_queue
+from code_factory.follower.service.neighbours import BoardAdapter
+from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import ConflictError
+from code_factory.platform.services import Services
+from code_factory.runs.service import RunService
+from code_factory.tickets.models import NewTicket, TicketAddress, TicketFields
+from code_factory.tickets.service import TicketService
+from delivery_fakes import Clock, Fakes, Places, ScriptedGh
+
+REPO = "sample"
+JIRA = "https://acme.atlassian.net"
+ISSUE = JIRA + "/browse/APP-1"
+BLOCKER = JIRA + "/browse/APP-2"
+CHILD = TrackerItem(
+    url=ISSUE, title="Ship gift cards", body="", labels=[], kind="feature", priority="", due="",
+    parent=BLOCKER, blocked_by=[BLOCKER],
+)  # fmt: skip
+PARENT = CHILD.model_copy(
+    update={"url": BLOCKER, "title": "Issue codes", "parent": "", "blocked_by": []}
+)
+TRACKER = Tracker(kind="jira", url=JIRA, key=SecretStr("k"))
+
+
+class CrashError(RuntimeError):
+    """Stop after the ticket commits, before delivery can record its id."""
+
+
+@pytest.fixture
+def trial(uow: UnitOfWork, tickets: TicketService) -> tuple[DeliveryService, Clock, ScriptedGh]:
+    neighbours = Services()
+    neighbours.add(TicketService, tickets)
+    fakes = Fakes(
+        ticket=Candidate(id="CF-1", repository=REPO, title="", branch="", column="spec"),
+        switches=Switches(github_issues=True, trackers=(TRACKER,)),
+    )
+    ports = DeliveryPorts(
+        tickets=TicketsAdapter(neighbours),
+        git=fakes,
+        places=Places(fakes),
+        checks=fakes,
+        policy=fakes,
+    )
+    clock, gh = Clock(), ScriptedGh()
+    return DeliveryService(uow, ports, gh, clock=clock), clock, gh
+
+
+def restart(service: DeliveryService, clock: Clock) -> DeliveryService:
+    """Use a fresh service and a later poll over the existing committed facts."""
+    clock.now += timedelta(seconds=61)
+    return DeliveryService(service._uow, service._ports, service._gh, clock=clock)
+
+
+@pytest.mark.parametrize("kind", ["github", "jira"])
+async def test_a_committed_ticket_is_recovered_when_the_issue_disappears(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    uow: UnitOfWork,
+    tickets: TicketService,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+) -> None:
+    service, clock, gh = trial
+    listing = [CHILD] if kind == "jira" else []
+    source = ISSUE if kind == "jira" else "https://github.com/o/r/issues/4"
+    issue = {"url": source, "title": "Ship gift cards", "author": {"login": "dev"}}
+    gh.answer(("issue", "list"), [issue] if kind == "github" else [])
+    gh.answer(("api", "repos/{owner}/{repo}/collaborators/dev/permission"), {"permission": "write"})
+
+    async def read(_: Tracker) -> list[TrackerItem]:
+        return listing
+
+    async def crash(*_args: object) -> bool:
+        raise CrashError
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(DeliveryRepository, "record_intake", crash)
+        with pytest.raises(CrashError):
+            await service.poll_intake(REPO)
+
+    committed = await tickets.find_by_source(REPO, source)
+    assert committed is not None
+    gh.answer(("issue", "list"), [])
+    listing.clear()
+
+    assert await restart(service, clock).poll_intake(REPO) == []
+    async with uow() as session:
+        assert (await DeliveryRepository(session).imported_tickets(REPO))[source] == committed.id
+    assert [t.id for t in await tickets.list() if t.source == source] == [committed.id]
+
+
+@pytest.mark.parametrize("later", [False, True])
+async def test_child_first_links_a_parent_and_blocker_even_when_the_child_disappears(
+    app: FastAPI,
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    tickets: TicketService,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    later: bool,
+) -> None:
+    service, clock, _ = trial
+    listing = [CHILD] if later else [CHILD, PARENT]
+
+    async def read(_: Tracker) -> list[TrackerItem]:
+        return listing
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    child_id, *rest = await service.poll_intake(REPO)
+    if later:
+        child = await tickets.get(child_id)
+        assert not child.parent
+        assert not child.blocked_by
+        listing = [PARENT]
+        service = restart(service, clock)
+        services = cast("Services", app.state.services)
+        cards = await BoardAdapter(services).cards()
+        (decision,) = plan_queue(cards, [], slots={REPO: 1}, overall=None, limits={})
+        assert decision.id == child_id
+        assert decision.reason == f"waiting for tracker blockers: {BLOCKER}"
+        runs = services.get(RunService)
+        assert await runs.start_refusal(child_id) == f"blocked by {BLOCKER}, which is not done"
+        with pytest.raises(ConflictError, match="blocked by https://acme"):
+            await runs.start(child_id)
+        rest = await service.poll_intake(REPO)
+
+    (parent_id,) = rest
+    child = await tickets.get(child_id)
+    assert child.parent == parent_id
+    assert child.blocked_by == [parent_id]
+
+    other = await tickets.create(NewTicket(repository=REPO, title="Owner dependency"), by="owner")
+    await tickets.update(child_id, TicketFields(parent=other.id, blocked_by=[other.id]), by="owner")
+    listing = [CHILD, PARENT]
+    assert await restart(service, clock).poll_intake(REPO) == []
+    edited = await tickets.get(child_id)
+    assert edited.parent == other.id
+    assert edited.blocked_by == [other.id]
+
+
+async def test_legacy_source_conflict_recovers_a_trashed_ticket(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    uow: UnitOfWork,
+    tickets: TicketService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _, _ = trial
+    old = await tickets.create(
+        NewTicket(repository=REPO, title="Legacy orphan", source=ISSUE), by="intake"
+    )
+    async with tickets.unit([REPO], wait=2) as unit:
+        assert await unit.trash(TicketAddress(repository=REPO, id=old.id))
+
+    async def read(_: Tracker) -> list[TrackerItem]:
+        return [CHILD]
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    assert await service.poll_intake(REPO) == []
+    async with uow() as session:
+        assert (await DeliveryRepository(session).imported_tickets(REPO))[ISSUE] == old.id
+    assert await tickets.find_by_source(REPO, ISSUE) is None

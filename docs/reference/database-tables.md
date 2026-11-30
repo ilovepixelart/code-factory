@@ -341,6 +341,18 @@ One record of a ticket's history. Append-only: a trigger refuses UPDATE and DELE
 | `by` | `TEXT` | no | `''` |  |
 | `data` | `JSONB` | no | `'{}'::jsonb` |  |
 
+### ticket_intake_links
+
+A tracker link awaiting local ticket ids, or one already considered.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `repository` | `TEXT` | no |  | primary key |
+| `source` | `TEXT` | no |  | primary key |
+| `kind` | `TEXT` | no |  | primary key |
+| `target` | `TEXT` | no |  | primary key |
+| `settled` | `BOOLEAN` | no | `false` |  |
+
 ## git
 
 ### git_trees
@@ -976,14 +988,14 @@ What delivery did, append only; the partial unique indexes make each record once
 
 ### delivery_intake
 
-An issue imported as a ticket, once for ever; no foreign key on purpose.
+An intake intent until a ticket id is recorded, then a permanent receipt.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `repository` | `TEXT` | no |  | primary key |
 | `source` | `TEXT` | no |  | primary key |
 | `tracker` | `TEXT` | no |  |  |
-| `ticket_id` | `TEXT` | no |  |  |
+| `ticket_id` | `TEXT` | yes |  |  |
 | `imported_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 
 ### delivery_polls

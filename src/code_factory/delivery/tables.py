@@ -155,18 +155,21 @@ class EventRow(Base):
 
 
 class IntakeRow(Base):
-    """An issue imported as a ticket, once for ever; no foreign key on purpose."""
+    """An intake intent until a ticket id is recorded, then a permanent receipt."""
 
     __tablename__ = "delivery_intake"
     __table_args__ = (
         CheckConstraint(f"tracker IN ({_quoted(TRACKERS)})", name="known_tracker"),
         Index("ix_delivery_intake_ticket", "ticket_id"),
+        Index(
+            "ix_delivery_intake_pending", "repository", postgresql_where=text("ticket_id IS NULL")
+        ),
     )
 
     repository: Mapped[str] = mapped_column(Text, primary_key=True)
     source: Mapped[str] = mapped_column(Text, primary_key=True)
     tracker: Mapped[str] = mapped_column(Text)
-    ticket_id: Mapped[str] = mapped_column(Text)
+    ticket_id: Mapped[str | None] = mapped_column(Text)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
