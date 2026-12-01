@@ -25,8 +25,10 @@ def unknown_fields(names: Iterable[str], known: Collection[str]) -> str | None:
 
 
 def one_line(fields: Iterable[tuple[str, str]]) -> str | None:
-    """The refusal for the first field but `description` that holds a line break."""
+    """Reject null characters in text and line breaks in single-line fields."""
     for name, value in fields:
+        if "\x00" in value:
+            return f"{name} holds a null character"
         if name != "description" and any(char in _LINE_BREAKS for char in value):
             return f"{name} holds a line break"
     return None

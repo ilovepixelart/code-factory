@@ -58,6 +58,7 @@ async def test_an_edit_that_changes_nothing_records_nothing(
         ({"budget": "-1"}, "budget must be a number of dollars"),
         ({"budget": "1__0"}, "budget must be a number of dollars"),
         ({"blocked_by": "CF-999999"}, "no ticket CF-999999"),
+        ({"description": "bad\x00description"}, "description holds a null character"),
         ({"priority": "soon"}, "unknown priority soon"),
         ({"archived": "maybe"}, "bad archived maybe"),
         ({"title": "   "}, "a ticket needs a title"),
