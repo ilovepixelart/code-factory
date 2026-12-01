@@ -22,6 +22,10 @@ answer in separate units of work, so one answer may combine states a few millise
 next poll (3 s) corrects it. `board()` is an ETag over the compact body (`rules/etag.py`); the 304
 is the route's.
 
+Card assembly matches live sessions and subagents in one pass over each list. A session can
+match a ticket by worktree or branch. When both match, the card shows one chip. Tickets sharing
+a branch can each show the same session. The order on every card follows the source list.
+
 ## Ports
 
 At startup, `board_sources` in `board/module.py` resolves the registered queue, run, check,

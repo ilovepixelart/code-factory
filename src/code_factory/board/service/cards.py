@@ -35,6 +35,11 @@ async def card_facts(
     events = await sources.delivery.events(ids)
     holders = await sources.queue.holders(ids)
     relations = world.relations()
+    sessions = session_chips(world.sessions, {t.id: t.branch for t in tickets}, DEFAULT_BRANCH)
+    subagents: dict[str, list[dict[str, Any]]] = {}
+    for agent in world.at_work:
+        if agent.ticket in sessions:
+            subagents.setdefault(agent.ticket, []).append(agent.model_dump())
     found = []
     for ticket in tickets:
         repository = world.repositories.get(ticket.repository)
@@ -54,8 +59,8 @@ async def card_facts(
                 check=latest_check(checks.get(ticket.id, []), head, pull),
                 runs=runs.get(ticket.id, TicketRuns()),
                 repository_budget=repository.budget_usd if repository else None,
-                sessions=session_chips(world.sessions, ticket.id, ticket.branch, DEFAULT_BRANCH),
-                subagents=[a.model_dump() for a in world.at_work if a.ticket == ticket.id],
+                sessions=sessions[ticket.id],
+                subagents=subagents.get(ticket.id, []),
                 delivery_event=delivery_event(events.get(ticket.id, []), pull, head),
                 checks_configured=bool(repository and repository.checks_configured),
                 queue=queue_fields(world.queue_plan.get(ticket.id), holders.get(ticket.id)),

@@ -73,25 +73,26 @@ def delivery_event(
     return None
 
 
-def _in_worktree(cwd: str, ticket_id: str) -> bool:
-    parts = PurePosixPath(cwd).parts
-    wanted = (*_WORKTREES, ticket_id)
-    return any(parts[i : i + len(wanted)] == wanted for i in range(len(parts)))
-
-
 def session_chips(
-    sessions: list[SessionFacts], ticket_id: str, branch: str, default_branch: str
-) -> list[dict[str, str]]:
-    """The live sessions that work on a ticket: in its worktree, or on its own branch.
-
-    The default branch belongs to no ticket, so a session on it never matches by branch.
-    """
-    own_branch = branch if branch and branch != default_branch else ""
-    return [
-        {"session_id": s.session_id, "state": s.state}
-        for s in sessions
-        if _in_worktree(s.cwd, ticket_id) or (own_branch and s.branch == own_branch)
-    ]
+    sessions: list[SessionFacts], branches: dict[str, str], default_branch: str
+) -> dict[str, list[dict[str, str]]]:
+    """Match sessions to requested tickets once, preserving their input order on every card."""
+    chips: dict[str, list[dict[str, str]]] = {ticket: [] for ticket in branches}
+    if not sessions or not branches:
+        return chips
+    by_branch: dict[str, list[str]] = {}
+    for ticket, branch in branches.items():
+        if branch and branch != default_branch:
+            by_branch.setdefault(branch, []).append(ticket)
+    for session in sessions:
+        matched = set(by_branch.get(session.branch, ()))
+        parts = PurePosixPath(session.cwd).parts
+        for i in range(2, len(parts)):
+            if parts[i - 2 : i] == _WORKTREES and parts[i] in branches:
+                matched.add(parts[i])
+        for ticket in matched:
+            chips[ticket].append({"session_id": session.session_id, "state": session.state})
+    return chips
 
 
 def queue_fields(reason: str | None, holder: str | None) -> dict[str, str]:

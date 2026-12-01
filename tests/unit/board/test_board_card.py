@@ -112,10 +112,9 @@ def in_flight() -> CardFacts:
                     state="idle",
                 )
             ],
-            "CF-2",
-            "feat/CF-2",
+            {"CF-2": "feat/CF-2"},
             "main",
-        ),
+        )["CF-2"],
     )
 
 
