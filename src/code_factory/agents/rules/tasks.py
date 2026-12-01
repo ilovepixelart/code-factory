@@ -43,7 +43,8 @@ _SPEC = (
 
 _BUILD = (
     "Read ticket activity with `list_activity` for reader and critic notes. Apply each correction "
-    "consistent with the approved requirements and record the evidence or explain any disagreement. "
+    "consistent with the approved requirements and record the evidence or explain any "
+    "disagreement. "
     "Develop the ticket, tests first: write the tests the spec names. "
     + _TEST_LAYOUT
     + "Watch the new tests fail; then implement the smallest code that makes them pass. "

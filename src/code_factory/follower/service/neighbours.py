@@ -14,6 +14,7 @@ from code_factory.follower.rules import due_for_fix, due_for_review, failure_str
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
+from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
@@ -30,7 +31,7 @@ from code_factory.talk.service import TalkService
 from code_factory.team.service import TeamService
 from code_factory.ticket_writes.service import TicketWriteService
 from code_factory.tickets.models import NewTicket, Ticket, TicketFilter
-from code_factory.tickets.service import ActivityService, DocumentService, TicketService
+from code_factory.tickets.service import DocumentService, TicketService
 
 DEFAULT_SLOTS = 1
 
@@ -337,33 +338,8 @@ class FilingAdapter(_Neighbour):
         return (await self._services.get(TicketService).create(new, by="board")).id
 
     async def retire_recovered(self, repository: str) -> None:
-        """Keep repair history while taking obsolete incidents out of dispatch."""
-        checks = await self._services.get(CheckService).main_records()
-        green = next((r for r in checks if r.repository == repository and not r.failed), None)
-        if green is None:
-            return
-        tickets = self._services.get(TicketService)
-        candidates = [
-            t
-            for t in await tickets.list(TicketFilter(repository=repository))
-            if t.source.startswith("main:")
-            and t.created_at <= green.at
-            and not t.merged
-            and t.pull_request is None
-        ]
-        if not candidates:
-            return
-        created = await self._services.get(ActivityService).records_of(
-            [t.id for t in candidates], "created"
-        )
-        busy = {
-            active.run.ticket_key for active in await self._services.get(RunService).active_runs()
-        }
-        for ticket in candidates:
-            if ticket.id not in busy and any(
-                event.by == "board" for event in created.get(ticket.id, [])
-            ):
-                await tickets.archive(ticket.id, by=f"board:main-passed:{green.commit}")
+        """Archive idle incidents resolved by a passing main check."""
+        await retire_recovered(self._services, repository)
 
     async def failures(self, repository: str) -> list[Mapping[str, object]]:
         """The bug tickets a failing default branch and the reverted merges file, as fields."""
