@@ -37,7 +37,7 @@ def _counts(record: Record, *, tracked: bool) -> bool:
     if record.data.get("outcome") == "killed" or record.text("scope") == "fast":
         return False
     code = exit_code_of(record)
-    if code is not None and no_verdict(code):
+    if code is None or no_verdict(code):
         return False
     failed = code != 0
     asleep = record.data.get("slept") is True
@@ -47,7 +47,12 @@ def _counts(record: Record, *, tracked: bool) -> bool:
 def flaky_reason(records: Sequence[Record], ticket_id: str, tree: str, failed: str) -> str:
     """Why the bug of the log `failed` is filed: one of three forms."""
     run = next(
-        (r for r in reversed(records) if r.kind == "checks" and r.text("log") == failed), None
+        (
+            r
+            for r in reversed(records)
+            if r.kind == "checks" and r.text("tree") == tree and r.text("log") == failed
+        ),
+        None,
     )
     retried = run.data.get("retried") if run is not None else None
     steps = [str(step) for step in retried] if isinstance(retried, list) else []
