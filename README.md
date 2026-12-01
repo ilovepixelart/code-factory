@@ -53,10 +53,11 @@ sequenceDiagram
         Agent->>Board: Ask a question or request a permission
         Owner->>Board: Answer in the Inbox
     end
+    Board->>GitHub: Push the branch and open the pull request
     Board->>Checks: Run the repository's checks on the commit
     Board->>Agent: Start a review run
-    Agent->>Board: Approve, or send findings back to Build
-    Board->>GitHub: Open the pull request, merge when policy allows
+    Agent->>Board: Pass, or send findings back to Build
+    Board->>GitHub: Merge when the checks, review and policy allow
 ```
 
 1. **Spec.** File a ticket with the behavior you want. The agent records requirements and
