@@ -222,3 +222,14 @@ def test_an_exhausted_repair_keeps_its_note_without_holding_a_queue_slot() -> No
         ("CF-1", "Fix rounds exhausted"),
         ("CF-2", ""),
     ]
+
+
+@pytest.mark.parametrize(("column", "role"), [("build", "read"), ("review", "qa")])
+def test_an_active_role_keeps_its_column_slot_on_the_next_pass(column: str, role: str) -> None:
+    cards = [
+        Card(id="CF-1", repository="r", stage=column, run_stage=role),
+        Card(id="CF-2", repository="r", stage=column, review_due=column == "review"),
+    ]
+    active = [ActiveRunFact(repository="r", ticket_id="CF-1", stage=role, active=True)]
+    plan = plan_queue(cards, active, slots={"r": 2}, overall=None, limits={column: 1})
+    assert [(p.id, p.reason) for p in plan] == [("CF-2", f"{column.capitalize()} 1 of 1")]

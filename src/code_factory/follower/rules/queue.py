@@ -180,9 +180,11 @@ def plan_queue(  # noqa: PLR0913  # the board's facts, all named
     running = {run.ticket_id for run in going}
     used: dict[str, int] = {}
     columns: dict[str, int] = {}
+    card_columns = {card.id: card.stage for card in cards if card.id in running}
     for run in going:
         used[run.repository] = used.get(run.repository, 0) + 1
-        columns[run.stage] = columns.get(run.stage, 0) + 1
+        column = card_columns.get(run.ticket_id, run.stage)
+        columns[column] = columns.get(column, 0) + 1
     total = len(going)
     candidates = [
         c for c in cards if slots.get(c.repository, 0) > 0 and ready(c) and c.id not in running
