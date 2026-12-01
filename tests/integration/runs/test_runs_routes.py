@@ -1,11 +1,14 @@
 """The runs routes over HTTP: holding agents, a run's stop and log, usage, starts and previews."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
 
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.service import RunService
+from code_factory.stages.service import StageService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
 
@@ -118,3 +121,18 @@ async def test_a_configured_preview_explains_why_it_cannot_start(
         503,
         status.json()["unavailable_reason"],
     )
+
+
+async def test_manual_start_uses_declared_board_stage(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    services = app.state.services
+    ticket = await services.get(TicketService).create(
+        NewTicket(repository="sample", title="Repair the candidate"), by="owner"
+    )
+    await services.get(StageService).declare(ticket.id, "build", "owner")
+    with patch.object(RunService, "start", new_callable=AsyncMock) as start:
+        response = await client.post(f"/api/tickets/sample/{ticket.id}/runs")
+    assert response.status_code == 201, response.text
+    assert start.await_args is not None
+    assert start.await_args.kwargs["stage"] == "build"

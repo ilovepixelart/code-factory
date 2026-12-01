@@ -30,6 +30,22 @@ CODEX_CONNECTION = "choose a connection in Agents before starting a codex run"
 RUNNER = ("-m", "code_factory.runs.adapters.runner")
 
 
+# Executed inside srt. An isolated interpreter keeps ticket files off its import path.
+_OUTPUT_RELAY = """\
+import os
+import subprocess
+import sys
+
+with subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+    os.set_blocking(1, True)
+    while chunk := child.stdout.read1(65536):
+        sys.stdout.buffer.write(chunk)
+        sys.stdout.buffer.flush()
+    status = child.wait()
+sys.exit(status if status >= 0 else 128 - status)
+"""
+
+
 def run_folder(state: Path, run_id: str) -> Path:
     """The isolated configuration and scratch directory of a run."""
     return state / "runs" / f"{run_id}.codex"
@@ -90,7 +106,11 @@ class CodexLauncher:
         # srt already applies the filesystem and network policy to the whole process.
         # Nesting Codex's sandbox inside it blocks commands on macOS.
         _, entry = agents.kit.shell_words(agents.kit.runtime_template("codex"))
+        # srt can leave the inherited output descriptors nonblocking on macOS. Rust's
+        # stdout then panics on EAGAIN in the middle of a large JSON event.
         command = [
+            sys.executable, "-I", "-S", "-c",
+            _OUTPUT_RELAY,
             str(codex), entry, "--json", "--ephemeral", "--ignore-rules",
             "--sandbox", "danger-full-access",
             "-c", "features.default_mode_request_user_input=false",
