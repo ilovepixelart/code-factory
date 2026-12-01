@@ -19,7 +19,7 @@ def _header(line: str) -> tuple[bool, str] | None:
 
 def _names(line: str, key: str) -> bool:
     name, separator, _ = line.partition("=")
-    return bool(separator) and name.strip() == key
+    return bool(separator) and name.strip() in (key, f'"{key}"', f"'{key}'")
 
 
 def key_line(text: str, table: str, key: str) -> int:
