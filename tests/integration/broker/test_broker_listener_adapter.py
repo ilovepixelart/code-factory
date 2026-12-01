@@ -142,3 +142,17 @@ async def test_startup_failure_releases_the_bound_socket(monkeypatch: pytest.Mon
     with pytest.raises(RuntimeError, match="startup failed"):
         await RunListener(hello, shutdown_timeout_s=1).start()
     assert [sock.fileno() for sock in bound] == [-1]
+
+
+async def test_server_exit_before_readiness_is_reported_immediately(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def exits(*_: object, **__: object) -> None:
+        return
+
+    monkeypatch.setattr("uvicorn.Server.serve", exits)
+    listener = RunListener(hello, shutdown_timeout_s=1, start_timeout_s=30)
+    async with asyncio.timeout(2):
+        with pytest.raises(UnavailableError, match="exited before"):
+            await listener.start()
+    assert listener.address is None

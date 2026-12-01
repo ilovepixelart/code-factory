@@ -70,6 +70,8 @@ class RunListener:
                 while not server.started:
                     if self._task.done():
                         self._task.result()
+                        msg = "the key broker listener exited before accepting connections"
+                        raise UnavailableError(msg)
                     await asyncio.sleep(_POLL_S)
             serving = True
         except TimeoutError:
