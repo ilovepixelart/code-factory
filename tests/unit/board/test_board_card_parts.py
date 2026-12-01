@@ -149,28 +149,52 @@ def view(cwd: str, branch: str = "other", sid: str = "s1") -> SessionFacts:
 
 def test_a_session_in_the_tickets_worktree_is_its_chip() -> None:
     sessions = [view("/x/.code-factory/worktrees/CF-1/src")]
-    assert session_chips(sessions, "CF-1", "", "main") == [{"session_id": "s1", "state": "idle"}]
+    assert session_chips(sessions, {"CF-1": ""}, "main")["CF-1"] == [
+        {"session_id": "s1", "state": "idle"}
+    ]
 
 
 def test_a_worktree_of_a_ticket_with_the_same_prefix_is_not_a_match() -> None:
-    assert session_chips([view("/x/.code-factory/worktrees/CF-10")], "CF-1", "", "main") == []
+    assert (
+        session_chips([view("/x/.code-factory/worktrees/CF-10")], {"CF-1": ""}, "main")["CF-1"]
+        == []
+    )
 
 
 def test_the_worktree_must_be_whole_path_components() -> None:
-    assert session_chips([view("/x/.code-factory/worktrees-CF-1")], "CF-1", "", "main") == []
+    assert (
+        session_chips([view("/x/.code-factory/worktrees-CF-1")], {"CF-1": ""}, "main")["CF-1"] == []
+    )
 
 
 def test_a_session_on_the_tickets_own_branch_is_its_chip() -> None:
     sessions = [view("/elsewhere", branch="feat/CF-2")]
-    assert len(session_chips(sessions, "CF-2", "feat/CF-2", "main")) == 1
+    assert len(session_chips(sessions, {"CF-2": "feat/CF-2"}, "main")["CF-2"]) == 1
 
 
 def test_the_default_branch_belongs_to_no_ticket() -> None:
-    assert session_chips([view("/elsewhere", branch="main")], "CF-3", "main", "main") == []
+    assert (
+        session_chips([view("/elsewhere", branch="main")], {"CF-3": "main"}, "main")["CF-3"] == []
+    )
 
 
 def test_a_ticket_without_a_branch_matches_no_session_by_branch() -> None:
-    assert session_chips([view("/elsewhere", branch="")], "CF-3", "", "main") == []
+    assert session_chips([view("/elsewhere", branch="")], {"CF-3": ""}, "main")["CF-3"] == []
+
+
+def test_shared_branches_and_nested_worktrees_keep_each_matching_row_once_in_source_order() -> None:
+    nested = "/.code-factory/worktrees/CF-1/.code-factory/worktrees/CF-2"
+    sessions = [
+        view("/elsewhere", "topic", "first"),
+        view(nested, "topic", "both"),
+        view(nested, "main", "last"),
+    ]
+    chips = session_chips(sessions, {"CF-1": "topic", "CF-2": "topic", "CF-3": "main"}, "main")
+    assert {key: [chip["session_id"] for chip in rows] for key, rows in chips.items()} == {
+        "CF-1": ["first", "both", "last"],
+        "CF-2": ["first", "both", "last"],
+        "CF-3": [],
+    }
 
 
 def test_an_overlap_reason_is_next_with_the_overlap() -> None:
