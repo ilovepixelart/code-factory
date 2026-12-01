@@ -78,6 +78,18 @@ class ActivityService:
             row = await tickets.append_activity(number, (at, kind, by), record.data)
             return to_activity(row)
 
+    async def append_counted(self, ticket: str, record: NewActivity, *, by: str) -> int:
+        """Append one record and return the ticket's new count for its kind."""
+        number, kind = ticket_number(ticket), check_kind(record.kind)
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            if await tickets.find(number, for_update=True) is None:
+                raise not_found(number)
+            await tickets.append_activity(
+                number, (record.at or self._clock(), kind, by), record.data
+            )
+            return await tickets.count_kind(number, kind)
+
     async def list_activity(
         self,
         ticket: str,

@@ -150,8 +150,8 @@ class Tickets(Protocol):
         """The ticket of the repository filed from the source."""
         ...
 
-    async def reports(self, ticket_id: str) -> int:
-        """How many `reported` records the ticket's history holds."""
+    async def record_report(self, ticket_id: str, message: str, by: str) -> int:
+        """Record a repeat and return the number of repeats recorded for this ticket."""
         ...
 
     async def create_bug(self, bug: NewBug) -> str:
