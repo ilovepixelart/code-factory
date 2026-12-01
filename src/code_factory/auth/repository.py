@@ -96,7 +96,8 @@ class TokenRepository:
 
     async def revoke_run(self, run_id: str, now: datetime) -> int:
         """Revoke every token of the run that is still live; how many."""
-        revoked = await self._session.scalars(
+        connection = await self._session.connection()
+        revoked = await connection.execute(
             update(AuthToken)
             .where(
                 AuthToken.run_id == run_id,
@@ -104,9 +105,8 @@ class TokenRepository:
                 AuthToken.expires_at > now,
             )
             .values(revoked_at=now)
-            .returning(AuthToken.id)
         )
-        return len(revoked.all())
+        return revoked.rowcount
 
     async def spend_nonce(self, digest: str, now: datetime) -> TokenInfo | None:
         """Revoke a live nonce and return it, in one statement, so two redeemers cannot both win."""
@@ -137,7 +137,6 @@ class TokenRepository:
         ended = func.least(
             AuthToken.expires_at, func.coalesce(AuthToken.revoked_at, AuthToken.expires_at)
         )
-        deleted = await self._session.scalars(
-            delete(AuthToken).where(ended < cutoff).returning(AuthToken.id)
-        )
-        return len(deleted.all())
+        connection = await self._session.connection()
+        deleted = await connection.execute(delete(AuthToken).where(ended < cutoff))
+        return deleted.rowcount

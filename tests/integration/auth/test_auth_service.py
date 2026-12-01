@@ -341,3 +341,27 @@ async def test_listing_and_revoking_can_be_limited_to_some_kinds_of_token(
     assert await auth.revoke(run.id, kinds=only_owners) is False
     assert await auth.verify_token(run.token.get_secret_value()) is not None
     assert await auth.revoke(owner.id, kinds=only_owners) is True
+
+
+async def test_bulk_token_cleanup_reports_counts_without_returning_each_id(
+    auth: AuthService, clock: Clock, connection: AsyncConnection
+) -> None:
+    for _ in range(3):
+        await _issue_run(auth)
+    statements: list[str] = []
+
+    def observe(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        if statement.startswith(("UPDATE auth_tokens", "DELETE FROM auth_tokens")):
+            statements.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", observe)
+    try:
+        assert await auth.revoke_run("run-1") == 3
+        assert await auth.revoke_run("run-1") == 0
+        clock.advance(timedelta(days=2))
+        assert await auth.sweep_expired() == 3
+        assert await auth.sweep_expired() == 0
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", observe)
+    assert len(statements) == 4
+    assert all("RETURNING" not in statement for statement in statements)
