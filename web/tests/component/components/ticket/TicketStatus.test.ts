@@ -73,7 +73,7 @@ test('a waiting ticket shows its capacity hold and the scheduler pass time', asy
   })
   expect(row(page, 'stage')).toContain('Held: sample 1 of 1')
   expect(page.text()).toContain('Waiting for a slot')
-  expect(page.get(`time[datetime="${at}"]`).exists()).toBe(true)
+  expect(page.find(`time[datetime="${at}"]`).exists()).toBe(true)
   page.unmount()
 })
 
