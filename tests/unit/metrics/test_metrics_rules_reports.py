@@ -325,3 +325,17 @@ def test_failed_durations_do_not_shift_the_successful_step_median() -> None:
     summary = summarize_steps(runs, 2)[0]
     assert summary.median == 20
     assert summarize_steps(runs[1:], 1)[0].median is None
+
+
+def test_column_report_uses_only_moves_observed_by_its_clock() -> None:
+    tickets = [
+        ("CF-1", timeline([(0, "spec"), (60, "build"), (300, "review")])),
+        ("CF-2", timeline([(0, "spec"), (300, "build")])),
+        ("CF-3", timeline([(300, "spec")])),
+    ]
+    assert column_times(tickets, START + 60, START + 180) == [row("CF-1", (1, 2, None), "build")]
+    assert column_times(tickets, START + 300, START + 300) == [
+        row("CF-1", (1, 4, 0), "review"),
+        row("CF-2", (5, 0, None), "build"),
+        row("CF-3", (0, None, None), "spec"),
+    ]
