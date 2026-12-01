@@ -22,16 +22,13 @@ def records(lines: Sequence[str]) -> list[dict[str, Any]]:
 
 def amount(value: object) -> float | None:
     """A dollar amount a record states: a number or a numeric text, 0 or more, finite."""
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
         return None
-    if isinstance(value, str):
-        try:
-            value = float(value)
-        except ValueError:
-            return None
-    if isinstance(value, int | float) and 0 <= value < float("inf"):
-        return float(value)
-    return None
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return number if 0 <= number < float("inf") else None
 
 
 def _count(value: object) -> int | None:
