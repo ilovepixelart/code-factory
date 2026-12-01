@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import ScalarSelect, extract, func, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -147,7 +147,10 @@ class TalkRepository:
         if not question_ids:
             return {}
         rows = await self._session.scalars(
-            select(AnswerRow).where(AnswerRow.question_id.in_(question_ids)).order_by(AnswerRow.id)
+            select(AnswerRow)
+            .where(AnswerRow.question_id.in_(question_ids))
+            .ext(distinct_on(AnswerRow.question_id))
+            .order_by(AnswerRow.question_id, AnswerRow.id.desc())
         )
         return {row.question_id: row for row in rows}
 
