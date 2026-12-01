@@ -277,3 +277,16 @@ def test_a_title_like_no_open_ticket_asks_nothing() -> None:
         == []
     )
     assert duplicate_questions("Anything at all", []) == []
+
+
+def test_shared_terms_at_the_frequency_limit_emit_every_pair_in_id_order() -> None:
+    ids = [f"2026-10-01-{n}" for n in range(5)]
+    entries = [
+        entry(id_, "shared queue shard bucket" if n < 4 else "shared") for n, id_ in enumerate(ids)
+    ]
+    found = pairs(entries[::-1], frozenset(), NOW, excluded=frozenset())
+    assert [(p.one, p.other, p.terms) for p in found] == [
+        (one, other, ("bucket", "queue", "shard"))
+        for at, one in enumerate(ids[:4])
+        for other in ids[at + 1 : 4]
+    ]
