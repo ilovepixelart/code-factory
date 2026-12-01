@@ -39,9 +39,8 @@ from code_factory.talk.rules import (
     check_topic,
     comment_text,
     document_name,
-    fitting,
     message_text,
-    news_lines,
+    news_page,
     ticket_number,
 )
 from code_factory.talk.service.common import (
@@ -332,18 +331,7 @@ class TalkService:
             (a.created_at, 0, a.id, NewsEntry(kind="answer", text=a.text, question=words))
             for a, words in answers
         ]
-        if not dated:
-            return None
-        dated.sort(key=lambda item: item[:3])
-        entries = [item[3] for item in dated]
-        text, whole = news_lines(entries, ticket)
-        given = dated[: fitting(entries, ticket)]
-        return News(
-            text=text,
-            through_post=max((i for _, rank, i, _ in given if rank == 1), default=post_mark),
-            through_answer=max((i for _, rank, i, _ in given if rank == 0), default=answer_mark),
-            message_ids=whole,
-        )
+        return news_page(dated, ticket, post_mark, answer_mark)
 
     async def confirm_news(self, ticket: str, session_id: str, news: News) -> None:
         """Move the session's mark past `news` and mark the whole messages in it delivered."""
@@ -357,7 +345,7 @@ class TalkService:
             if news.message_ids:
                 await repository.mark_delivered(number, news.message_ids, session_id, now)
 
-    async def activity_entries(
+    async def activity_entries(  # noqa: PLR0913  # public paging options and timeline tie order
         self,
         ticket: str,
         kinds: builtins.list[EntryKind] | None = None,
@@ -365,6 +353,7 @@ class TalkService:
         cursor: str | None = None,
         *,
         newest_first: bool = False,
+        stable_ties: bool = False,
     ) -> TalkEntryPage:
         """The ticket's talk in the requested order; `kinds` narrows it."""
         number = ticket_number(ticket)
@@ -378,10 +367,19 @@ class TalkService:
             repository = TalkRepository(session)
             for kind in wanted:
                 rows = await repository.entries(
-                    number, kind, limit=size + 1, cursor=after, newest_first=newest_first
+                    number,
+                    kind,
+                    limit=size + 1,
+                    cursor=after,
+                    newest_first=newest_first,
+                    stable_ties=stable_ties,
                 )
                 entries += entries_of(ticket, kind, rows)
-        entries.sort(key=lambda item: item[0], reverse=newest_first)
+        if newest_first and stable_ties:
+            entries.sort(key=lambda item: item[0][1:])
+            entries.sort(key=lambda item: item[0][0], reverse=True)
+        else:
+            entries.sort(key=lambda item: item[0], reverse=newest_first)
         page = [entry for _, entry in entries[:size]]
         last = entries[size - 1][0] if len(entries) > size else None
         return TalkEntryPage(items=page, next_cursor=entry_cursor_text(last))

@@ -14,11 +14,14 @@ holds in both directions: newest first reverses the moments, not the order insid
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import event
 
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.talk.service import TalkService
+from code_factory.talk.tables import PostRow
 from code_factory.tickets.models import NewActivity, Ticket
 from code_factory.tickets.service import ActivityService
+from code_factory.tickets.tables import TicketActivityRow
 from code_factory.timeline.service import TimelineService
 from talk_values import Clock
 from ticket_values import NOW, OWNER
@@ -212,6 +215,7 @@ async def test_an_unknown_ticket_does_not_exist(timeline: TimelineService) -> No
         "2026-11-23T09:30:00+00:00|1|4|1",
         "2026-11-23T09:30:00+00:00|0|1|1",
         "2026-11-23T09:30:00+00:00|0|0|-1",
+        "2026-11-23T09:30:00+00:00|0|0|9223372036854775808",
     ],
 )
 async def test_a_cursor_this_feed_did_not_give_is_refused(
@@ -239,3 +243,55 @@ async def test_a_limit_of_zero_is_held_to_one_entry(
 ) -> None:
     page = await timeline.list_activity(written.id, limit=0)
     assert [e.kind for e in page.items] == ["created"]
+
+
+async def test_history_page_loads_only_visible_rows_and_one_lookahead(
+    activity: ActivityService, timeline: TimelineService, ticket: Ticket
+) -> None:
+    for _ in range(8):
+        await activity.append(ticket.id, NewActivity(kind="note", data={"text": "event"}), by=OWNER)
+    loaded: list[int] = []
+
+    def record(row: TicketActivityRow, _context: object) -> None:
+        loaded.append(row.id)
+
+    event.listen(TicketActivityRow, "load", record)
+    try:
+        page = await timeline.list_activity(ticket.id, kinds=["note"], limit=2)
+    finally:
+        event.remove(TicketActivityRow, "load", record)
+    assert len(page.items) == 2
+    assert page.next_cursor is not None
+    assert len(loaded) == 3
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+async def test_small_talk_page_bounds_database_reads(
+    timeline: TimelineService, talk: TalkService, ticket: Ticket, newest_first: bool
+) -> None:
+    for n in range(12):
+        await talk.add_comment(ticket.id, f"comment {n}", OWNER)
+    loaded: list[int] = []
+
+    def record(row: PostRow, _context: object) -> None:
+        loaded.append(row.id)
+
+    event.listen(PostRow, "load", record)
+    try:
+        page = await timeline.list_activity(
+            ticket.id, kinds=["comment"], limit=2, newest_first=newest_first
+        )
+        assert page.next_cursor is not None
+        more = await timeline.list_activity(
+            ticket.id,
+            kinds=["comment"],
+            limit=2,
+            cursor=page.next_cursor,
+            newest_first=newest_first,
+        )
+    finally:
+        event.remove(PostRow, "load", record)
+    assert [entry.sentence for entry in [*page.items, *more.items]] == [
+        f"comment {n}" for n in range(4)
+    ]
+    assert len(loaded) <= 8

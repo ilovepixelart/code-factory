@@ -193,3 +193,24 @@ async def test_confirming_an_older_news_after_a_newer_one_does_not_move_the_mark
     await talk.confirm_news(ticket.id, "s1", newer)
     await talk.confirm_news(ticket.id, "s1", older)
     assert await talk.peek_news(ticket.id, "s1", START) is None
+
+
+@pytest.mark.parametrize("kind", ["comment", "answer"])
+async def test_confirming_news_after_a_clock_correction_keeps_unread_entries(
+    talk: TalkService, ticket: Ticket, clock: Clock, kind: str
+) -> None:
+    for delta, letter in [(10, "a"), (-5, "b")]:
+        clock.advance(seconds=delta)
+        if kind == "answer":
+            asked = await talk.ask(ticket.id, f"Question {letter}?", [], by=RUN)
+            await talk.answer(
+                asked.question_id, Reply(text=letter * 6000), by=OWNER, channel="http"
+            )
+        else:
+            await talk.add_comment(ticket.id, letter * 6000, OWNER)
+    for expected in ("a", "b"):
+        page = await talk.peek_news(ticket.id, "s1", START)
+        assert page is not None
+        assert page.text.endswith(expected * 6000)
+        await talk.confirm_news(ticket.id, "s1", page)
+    assert await talk.peek_news(ticket.id, "s1", START) is None

@@ -1,6 +1,7 @@
 """A ticket's id as the team module names it, `CF-<n>`, and the number its tables hold."""
 
 from code_factory.platform.errors import BadRequestError
+from code_factory.platform.text.numbers import positive_bigint
 
 PREFIX = "CF-"
 
@@ -16,13 +17,8 @@ def claim_number(ticket_id: str) -> int:
     `CF-0001` is refused, not read as 1: claims are keyed by the written id, so a second spelling
     would miss a held claim.
     """
-    digits = ticket_id.removeprefix(PREFIX)
-    if (
-        digits == ticket_id
-        or not (digits.isascii() and digits.isdigit())
-        or digits != str(int(digits))
-        or int(digits) == 0
-    ):
+    number = positive_bigint(ticket_id[len(PREFIX) :]) if ticket_id.startswith(PREFIX) else None
+    if number is None:
         msg = f"{ticket_id!r} is not a ticket id CF-<n>: write CF and a number from 1, as in CF-12"
         raise BadRequestError(msg)
-    return int(digits)
+    return number
