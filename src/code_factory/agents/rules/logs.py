@@ -26,7 +26,7 @@ def amount(value: object) -> float | None:
         return None
     try:
         number = float(value)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         return None
     return number if 0 <= number < float("inf") else None
 
