@@ -11,6 +11,7 @@ from checks_support import write_config
 from code_factory.delivery.models import PullReading
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.service import DeliveryService
+from code_factory.follower.service import QueueService
 from code_factory.inbox.service import InboxService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
@@ -293,3 +294,23 @@ async def test_untracking_a_green_pulls_checkout_keeps_other_inbox_items_availab
     assert [item["ticket"]["id"] for item in page["questions"]] == [asked.id]
     assert (await inbox.count())["count"] == page["count"] == 1
     assert await inbox.waiting_ticket_ids() == {asked.id}
+
+
+async def test_run_failure_and_queue_refusal_share_one_restart_action(
+    app: FastAPI, uow: UnitOfWork
+) -> None:
+    services = app.state.services
+    ticket = await _refused_by_the_halt(app, uow, "agent failed (exit 1)")
+    await services.get(QueueService).write(
+        {ticket: "not started: no agent takes build"}, datetime.now(UTC)
+    )
+    inbox = services.get(InboxService)
+    page = await inbox.page()
+    [item] = page["stopped"]
+    assert (item["ticket"]["id"], item["reason"], item["note"]) == (
+        ticket,
+        "no agent takes build",
+        "agent failed (exit 1)",
+    )
+    assert item["since"] is not None
+    assert (await inbox.count())["count"] == page["count"] == 1
