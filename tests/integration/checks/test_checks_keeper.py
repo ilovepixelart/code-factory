@@ -55,7 +55,7 @@ async def test_release_verification_waits_for_check_capacity_then_admits_one_rep
         started_checks.put_nowait(row.id)
         await finish_check.get()
         async with uow() as session:
-            await CheckStore(session).runs.lose(row.id, clock.now)
+            await CheckStore(session).runs.lose(row.id, row.owner, clock.now)
 
     async def tracked() -> list[RepositoryRecord]:
         return [RepositoryRecord(name=name, path=str(root)) for name in ("sample", "second")]

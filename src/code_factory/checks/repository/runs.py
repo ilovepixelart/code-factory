@@ -102,26 +102,34 @@ class RunStore:
         rows = await self._session.execute(statement.order_by(CheckRunRow.id))
         return [to_run(row) for row in rows.scalars()]
 
-    async def queued(self, owner: str, admitted: set[int], limit: int) -> list[int]:
+    async def queued(self, owner: str, admitted: set[int], limit: int, now: datetime) -> list[int]:
         """The oldest queued ids the process has space to admit."""
         row = CheckRunRow
         rows = await self._session.scalars(
             select(row.id)
-            .where(row.owner == owner, row.state == RunState.QUEUED.value, row.id.not_in(admitted))
+            .where(
+                row.state == RunState.QUEUED.value,
+                row.started_at.is_(None),
+                or_(row.owner == owner, row.beat_at < now - LAPSE),
+                row.id.not_in(admitted),
+            )
             .order_by(row.id)
             .limit(limit)
         )
         return list(rows)
 
     async def adopt(self, check_id: int, owner: str, now: datetime) -> bool:
-        """Make `owner` the process that runs a queued or running row and beat it.
-
-        False when the row is gone or ended.
-        """
+        """Claim a waiting check once, including one whose previous owner expired."""
+        row = CheckRunRow
         statement = (
-            update(CheckRunRow)
-            .where(CheckRunRow.id == check_id, CheckRunRow.state.in_(_ACTIVE))
-            .values(owner=owner, beat_at=now)
+            update(row)
+            .where(
+                row.id == check_id,
+                row.state == RunState.QUEUED.value,
+                row.started_at.is_(None),
+                or_(row.owner == owner, row.beat_at < now - LAPSE),
+            )
+            .values(owner=owner, started_at=now, beat_at=now)
             .returning(CheckRunRow.id)
         )
         return (await self._session.execute(statement)).first() is not None
@@ -179,21 +187,31 @@ class RunStore:
             )
         )
 
-    async def lose(self, check_id: int, now: datetime) -> bool:
+    async def lose(self, check_id: int, owner: str, now: datetime) -> bool:
         """End a run that has no verdict because its process went away."""
         statement = (
             update(CheckRunRow)
-            .where(CheckRunRow.id == check_id, CheckRunRow.state.in_(_ACTIVE))
+            .where(
+                CheckRunRow.id == check_id,
+                CheckRunRow.owner == owner,
+                CheckRunRow.state.in_(_ACTIVE),
+            )
             .values(state=RunState.LOST.value, finished_at=now)
             .returning(CheckRunRow.id)
         )
         return (await self._session.execute(statement)).first() is not None
 
     async def reconcile(self, now: datetime) -> list[int]:
-        """Mark runs unbeaten for 60 s lost; the ids."""
+        """Return the ids of expired execution claims marked lost."""
         statement = (
             update(CheckRunRow)
-            .where(CheckRunRow.state.in_(_ACTIVE), CheckRunRow.beat_at < now - LAPSE)
+            .where(
+                CheckRunRow.state.in_(_ACTIVE),
+                CheckRunRow.beat_at < now - LAPSE,
+                or_(
+                    CheckRunRow.started_at.is_not(None), CheckRunRow.state == RunState.RUNNING.value
+                ),
+            )
             .values(state=RunState.LOST.value, finished_at=now)
             .returning(CheckRunRow.id)
         )

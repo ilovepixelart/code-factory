@@ -17,6 +17,7 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.tickets.models import NewTicket, Ticket
 from code_factory.tickets.service import ActivityService, TicketService
+from git_support import git
 from ticket_values import OWNER
 
 PLAIN = "[checks]\ncommand = 'true'\n[agents]\nsandbox = false\n"
@@ -47,6 +48,8 @@ async def test_a_run_unbeaten_for_a_minute_is_lost_and_one_beaten_59_seconds_ago
     checks: CheckService, uow: UnitOfWork, clock: Clock
 ) -> None:
     quiet = await insert(uow, "CF-1", clock)
+    async with uow() as session:
+        assert await CheckStore(session).runs.adopt(quiet, "me", clock.now)
     clock.after(seconds=59)
     assert await checks.reconcile() == 0
     assert (await checks.get(quiet)).state is RunState.QUEUED
@@ -76,7 +79,8 @@ async def test_heartbeat_batch_refreshes_only_active_rows_of_its_owner(
     refreshed = clock.now
     async with uow() as session:
         runs = CheckStore(session).runs
-        await runs.lose(stopped, refreshed)
+        assert await runs.adopt(foreign, "elsewhere", original)
+        await runs.lose(stopped, "me", refreshed)
         assert await runs.beat([first, second, foreign, stopped], "me", refreshed)
     clock.after(seconds=31)
 
@@ -98,12 +102,18 @@ async def test_a_live_supervisor_keeps_its_waiting_rows_alive_until_it_disappear
     async with uow() as session:
         assert await CheckStore(session).runs.beat([], "me", clock.now, queued=True)
     clock.after(seconds=11)
-    assert await checks.reconcile() == 1
-    assert (await checks.get(waiting)).state is RunState.QUEUED
-    assert (await checks.get(abandoned)).state is RunState.LOST
+    assert await checks.reconcile() == 0
+    async with uow() as session:
+        runs = CheckStore(session).runs
+        assert await runs.queued("replacement", set(), 2, clock.now) == [abandoned]
+        assert await runs.adopt(abandoned, "replacement", clock.now)
+        assert not await runs.adopt(abandoned, "dead-process", clock.now)
+        assert not await runs.lose(abandoned, "dead-process", clock.now)
     clock.after(seconds=50)
-    assert await checks.reconcile() == 1
-    assert (await checks.get(waiting)).state is RunState.LOST
+    async with uow() as session:
+        assert await CheckStore(session).runs.queued("replacement", set(), 2, clock.now) == [
+            waiting
+        ]
 
 
 async def test_the_supervisor_batches_a_burst_into_one_heartbeat(
@@ -275,3 +285,22 @@ async def test_a_ticket_that_is_not_a_bug_or_a_ticket_without_a_check_is_refused
         await checks.attach_flaky(started.id, other.id, "alex")
     with pytest.raises(NotFoundError, match="has no recorded check"):
         await checks.attach_flaky(started.id, bug.id, "alex")
+
+
+async def test_restarted_service_can_finish_the_committed_head_after_its_owner_disappears(
+    checks: CheckService, started: Ticket, root: Path, clock: Clock
+) -> None:
+
+    write_config(root, PLAIN)
+    head = git(root, "rev-parse", "ticket/cf-1")
+    original = await checks.queue_head(started.id, head)
+    assert original is not None
+
+    restarted = CheckService(checks._uow, checks._deps, checks._opts, clock)
+    assert restarted._owner != checks._owner
+    assert await restarted.queue_head(started.id, head) is None
+    clock.after(seconds=61)
+    assert await restarted.reconcile() == 0
+    await restarted.run_now(original)
+    assert await restarted.verdict(REPO, started.id, head) == "passed"
+    assert await restarted.queue_head(started.id, head) is None

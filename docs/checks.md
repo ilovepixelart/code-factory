@@ -67,8 +67,9 @@ short units of work.
 
 ## Rules worth knowing
 
-- The keeper ticks every 30 seconds: it marks runs whose heartbeat stopped for 60 seconds as
-  lost, removes trees no live run names, starts due runs of the default branch and sweeps old
+- The keeper ticks every 30 seconds: after a heartbeat expires (60 seconds), a supervisor can claim a
+  queued check that no process started. It uses the same check ID, commit and scope. A check
+  already claimed for execution is marked lost on expiry. The keeper removes trees no live run names, starts due runs of the default branch and sweeps old
   runner offers (`service/upkeep.py`).
 - The tree is read through its Git folder named on the command line, never through the `.git`
   file inside it. The checks run in that tree and could rewrite the file.
