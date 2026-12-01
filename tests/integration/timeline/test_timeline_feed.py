@@ -18,6 +18,7 @@ from sqlalchemy import event
 
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.talk.service import TalkService
+from code_factory.talk.tables import PostRow
 from code_factory.tickets.models import NewActivity, Ticket
 from code_factory.tickets.service import ActivityService
 from code_factory.tickets.tables import TicketActivityRow
@@ -262,3 +263,35 @@ async def test_history_page_loads_only_visible_rows_and_one_lookahead(
     assert len(page.items) == 2
     assert page.next_cursor is not None
     assert len(loaded) == 3
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+async def test_small_talk_page_bounds_database_reads(
+    timeline: TimelineService, talk: TalkService, ticket: Ticket, newest_first: bool
+) -> None:
+    for n in range(12):
+        await talk.add_comment(ticket.id, f"comment {n}", OWNER)
+    loaded: list[int] = []
+
+    def record(row: PostRow, _context: object) -> None:
+        loaded.append(row.id)
+
+    event.listen(PostRow, "load", record)
+    try:
+        page = await timeline.list_activity(
+            ticket.id, kinds=["comment"], limit=2, newest_first=newest_first
+        )
+        assert page.next_cursor
+        more = await timeline.list_activity(
+            ticket.id,
+            kinds=["comment"],
+            limit=2,
+            cursor=page.next_cursor,
+            newest_first=newest_first,
+        )
+    finally:
+        event.remove(PostRow, "load", record)
+    assert [entry.sentence for entry in [*page.items, *more.items]] == [
+        f"comment {n}" for n in range(4)
+    ]
+    assert len(loaded) <= 8
