@@ -36,7 +36,7 @@ from code_factory.factory.ports import (
     ScorerPort,
 )
 from code_factory.factory.repository import OwnerTimeRepository
-from code_factory.factory.rules.cohort import autonomy, cohort, is_merged
+from code_factory.factory.rules.cohort import autonomy, cohort, is_merged, opening_members
 from code_factory.factory.rules.cost import (
     cost_summary,
     expensive,
@@ -114,13 +114,12 @@ class FactoryService:
         ports = self._ports
         runs = await ports.runs.runs(span.from_, span.to)
         pulls = await ports.pulls.in_range(span.from_, span.to)
-        opened = [p for p in pulls if span.from_ <= p.opened_at < span.to]
         merged = [
             p for p in pulls if p.merged_at is not None and span.from_ <= p.merged_at < span.to
         ]
         scorers = await ports.scorers.cards(span.from_, span.to)
         improvements = await ports.improvements.newest(IMPROVEMENTS_DEFAULT)
-        group = cohort(opened, merged, span.from_, span.to, span.now)
+        group = cohort(pulls, merged, span.from_, span.to, span.now)
         merged_in_period = {p.url: p for p in merged if is_merged(p, span.now)}
         ledger = await self._ledger(
             [*group.members, *merged_in_period.values()] if ports.owner_time else group.members,
@@ -169,8 +168,8 @@ class FactoryService:
     async def pull_series(self, from_: Instant, to: Instant) -> Series:
         """Opening-cohort chart from Delivery, without loading the dashboard providers."""
         span = period(from_, to, self._now())
-        opened = await self._ports.pulls.in_range(span.from_, span.to)
-        return series(opened, span.from_, span.to, span.now)
+        pulls = await self._ports.pulls.in_range(span.from_, span.to)
+        return series(opening_members(pulls, span.from_, span.to), span.from_, span.to, span.now)
 
     async def record_owner_time(self, ticket: str, entry: OwnerTime) -> None:
         """Replace the owner's active time for one merged pull request."""

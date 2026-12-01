@@ -1,7 +1,10 @@
 """Claim rules; expected values are the hand-worked cases of the team spec."""
 
+from unittest.mock import MagicMock
+
 import pytest
 
+from code_factory.team.models import TeamRun
 from code_factory.team.rules import ClaimHeld, busy, claim, holds, kept, who
 from team_values import NOW, ended, lease, run
 
@@ -73,3 +76,12 @@ def test_busy_names_the_defined_agents_with_a_holding_claim() -> None:
         "CF-3": lease("coder", (), 61),
     }
     assert busy(leases, [], NOW) == {"writer": "CF-1"}
+
+
+@pytest.mark.parametrize("summarize", [kept, busy])
+def test_bulk_claim_decisions_read_run_history_once(summarize) -> None:  # noqa: ANN001
+    leases = {str(i): lease(str(i), (str(i),), beat_ago=90) for i in range(20)}
+    history = MagicMock(spec=list[TeamRun])
+    history.__iter__.side_effect = lambda: iter(run(key) for key in leases)
+    assert len(summarize(leases, history, NOW)) == len(leases)
+    assert history.__iter__.call_count == 1
