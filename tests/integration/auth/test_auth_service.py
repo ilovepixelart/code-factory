@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Any, override
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 
 from auth_clock import START, Clock
@@ -250,6 +250,26 @@ async def test_verifying_records_the_last_use_at_most_once_a_minute(
     clock.advance(timedelta(seconds=1))
     await auth.verify_token(token)
     assert (await auth.list_tokens())[0].last_used_at == START + timedelta(seconds=60)
+
+
+async def test_repeated_verification_skips_the_last_use_update_until_due(
+    auth: AuthService, clock: Clock, connection: AsyncConnection
+) -> None:
+    token = await _issue_run(auth)
+    updates = []
+
+    def observe(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        if statement.startswith("UPDATE auth_tokens"):
+            updates.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", observe)
+    try:
+        for seconds in (0, 59, 1):
+            clock.advance(timedelta(seconds=seconds))
+            assert await auth.verify_token(token) is not None
+        assert len(updates) == 2
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", observe)
 
 
 async def test_listing_shows_live_tokens_without_values_and_can_include_ended_ones(
