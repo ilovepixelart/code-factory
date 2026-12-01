@@ -14,7 +14,8 @@ from sqlalchemy import text
 
 from code_factory.platform.config import DATABASE_URL_VARIABLE, Settings
 from code_factory.platform.db import create_engine
-from code_factory.sample.service import prepare
+from code_factory.platform.errors import BadRequestError
+from code_factory.sample.service import drop, prepare
 
 COMMAND = str(Path(sys.executable).parent / "code-factory")
 # What the browser tests send as the owner's cookie: `cfs_` and the url-safe base64 of 32 bytes
@@ -152,3 +153,8 @@ async def test_prepare_migrates_the_schema_it_validated(
     schema = sample_env["CODE_FACTORY_DB_SCHEMA"]
     await prepare(settings.model_copy(update={"db_schema": schema}))
     assert await _digests(settings, schema) == []
+
+
+async def test_sample_drop_rejects_a_postgres_internal_schema(settings: Settings) -> None:
+    with pytest.raises(BadRequestError, match="pg_toast is a PostgreSQL system schema"):
+        await drop(settings.model_copy(update={"db_schema": "pg_toast"}))
