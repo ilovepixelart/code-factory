@@ -164,3 +164,32 @@ async def test_a_log_is_paged_by_byte_offset(tmp_path: Path) -> None:
     assert await logs.page(path, 4, 4) == ("4567", 10, 8)
     assert await logs.page(path, 8, 4) == ("89", 10, 10)
     assert await logs.page(path, 50, 4) == ("", 10, 10)
+
+
+def test_existing_snapshot_artifacts_survive_cache_adoption(tmp_path: Path) -> None:
+    state, tree = tmp_path / "state", tmp_path / "tree"
+    cached = make(state / "check-cache" / "CF-1" / "linux-target" / "cached")
+    place = tree / cache.LINUX_TARGET
+    existing = make(place / "existing")
+    cache.adopt(state, "CF-1", "linux-target", tree, place)
+    assert list(place.iterdir()) == [existing]
+    assert cached.exists()
+
+
+def test_lost_cache_source_leaves_another_snapshots_destination_intact(tmp_path: Path) -> None:
+    existing = make(tmp_path / "winner" / "artifact")
+    cache.move_dir(tmp_path / "already-moved", existing.parent)
+    assert existing.exists()
+
+
+def test_cross_volume_copy_publishes_only_when_destination_is_available(tmp_path: Path) -> None:
+    source = make(tmp_path / "source" / "cached")
+    target = make(tmp_path / "destination" / "existing")
+    cache._clone(source.parent, target.parent)
+    assert source.exists()
+    assert list(target.parent.iterdir()) == [target]
+
+    available = tmp_path / "available"
+    cache._clone(source.parent, available)
+    assert (available / "cached").read_text() == "x"
+    assert not source.parent.exists()
