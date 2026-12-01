@@ -158,7 +158,7 @@ class Fakes:
     async def configured(self, repository: str) -> bool:  # noqa: ARG002
         return True
 
-    async def retry_displaced(self, repository: str, ticket_id: str, head: str) -> None:
+    async def recover_shipped_check(self, repository: str, ticket_id: str, head: str) -> None:
         """This fake never holds a ticket slot."""
 
     async def queue(self, ticket_id: str, head: str) -> None:

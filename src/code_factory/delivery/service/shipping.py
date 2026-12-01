@@ -162,7 +162,7 @@ class ShippingMixin(Collaborators):
         if pull.state != "open" or not pull.shipped_head or not tip:
             return False
         if tip == pull.shipped_head == pull.head:
-            await self._ports.checks.retry_displaced(repository, ticket.id, tip)
+            await self._ports.checks.recover_shipped_check(repository, ticket.id, tip)
         if tip == pull.shipped_head or await self._ports.tickets.is_spec_head(ticket.id, tip):
             return False
         if not await git.descends(repository, pull.shipped_head, tip) or (

@@ -150,8 +150,8 @@ class Checks(Protocol):
         """Whether a checks command is set."""
         ...
 
-    async def retry_displaced(self, repository: str, ticket_id: str, head: str) -> None:
-        """Retry the shipped head after an older check releases the ticket slot."""
+    async def recover_shipped_check(self, repository: str, ticket_id: str, head: str) -> None:
+        """Recover a displaced check or an interrupted fast-to-required handoff."""
         ...
 
     async def queue(self, ticket_id: str, head: str) -> None:

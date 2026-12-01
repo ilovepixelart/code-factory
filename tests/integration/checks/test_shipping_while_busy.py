@@ -1,8 +1,12 @@
 """A shipped head is eventually checked if the previous head occupied its ticket slot."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from checks_support import write_config
+from code_factory.checks.models import Scope
 from code_factory.checks.service import CheckService
 from code_factory.delivery.ports import Candidate, DeliveryPorts
 from code_factory.delivery.service import DeliveryService
@@ -59,3 +63,33 @@ async def test_delivery_recovers_a_check_displaced_by_an_older_commit(
     assert await checks.verdict(started.repository, ticket.id, newer) == "passed"
     await restarted.run_pass(("ship_added",))
     assert len(await checks.recent_runs(subject=ticket.id)) == 2
+
+
+@pytest.mark.parametrize(
+    ("fast", "automatic", "retry"),
+    [("true", True, True), ("false", True, False), ("true", False, False)],
+)
+async def test_shipped_head_after_interrupted_fast_handoff(
+    checks: CheckService, started: Ticket, root: Path, fast: str, automatic: bool, retry: bool
+) -> None:
+    write_config(root, f'[checks]\ncommand = "false"\nfast = "{fast}"\n[agents]\nsandbox = false\n')
+    head = git(root, "rev-parse", started.branch)
+    if automatic:
+        run_id = await checks.queue_head(started.id, head, review_fix=True)
+    else:
+        run_id = await checks.start(started.id, scope=Scope.FAST)
+    assert run_id is not None
+    with patch.object(checks, "queue_head", new_callable=AsyncMock) as interrupted:
+        await checks.run_now(run_id)
+        assert interrupted.await_count == int(retry)
+    assert await checks.verdict(started.repository, started.id, head) == "missing"
+    services = Services()
+    services.add(CheckService, checks)
+    adapter = ChecksAdapter(services)
+    for _ in range(2):
+        await adapter.recover_shipped_check(started.repository, started.id, head)
+    runs = await checks.recent_runs(subject=started.id)
+    assert [r.scope for r in runs] == ([Scope.REACHED, Scope.FAST] if retry else [Scope.FAST])
+    if retry:
+        await checks.run_now(runs[0].id)
+        assert await checks.verdict(started.repository, started.id, head) == "failed"
