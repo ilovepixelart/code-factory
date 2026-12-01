@@ -14,7 +14,7 @@ from datetime import datetime
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.releases import rules
-from code_factory.releases.models import ReleaseNaming, ReleaseState, ReleaseTicket, ReleaseView
+from code_factory.releases.models import ReleaseNaming, ReleaseTicket, ReleaseView
 from code_factory.releases.repository import ReleaseRepository
 from code_factory.releases.tables import ReleaseRow
 from code_factory.tickets.models import Column, TicketFilter
@@ -143,12 +143,9 @@ class ReleaseService:
 
     async def newest(self, repository: str) -> ReleaseView | None:
         """The tagged release with the highest version; drafts and untagged ones never count."""
-        tagged = [
-            release
-            for release in await self.list(repository)
-            if release.state is ReleaseState.TAGGED
-        ]
-        return tagged[0] if tagged else None
+        async with self._uow() as session:
+            found = await ReleaseRepository(session).with_tickets(repository, newest_tagged=True)
+        return _view(*found[0]) if found else None
 
     async def naming(self, refs: Sequence[tuple[str, str]]) -> dict[tuple[str, str], ReleaseNaming]:
         """The release that named each `(repository, ticket id)`, for published releases only.
