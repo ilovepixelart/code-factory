@@ -72,6 +72,8 @@ describe('the Inbox when a default branch fails its own run', () => {
     expect(page.find('#inbox-main').text()).toBe('Failing main, 1')
     const trigger = row.get('[data-slot="trace-collapsible-trigger"]')
     expect(trigger.text()).toBe('sample: rust-test failed at a5a09a9f')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    await trigger.trigger('click')
     expect(trigger.attributes('aria-expanded')).toBe('true')
     expect(row.text()).toContain('/state/checks/sample-main-1790000000.log')
     const lines = row.get('ol[aria-label="Last lines of the log"]').findAll('li')

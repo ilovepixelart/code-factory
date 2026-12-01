@@ -24,6 +24,14 @@ const { items } = defineProps<{ items: InboxItem[] }>()
 const { now, primary } = useInbox()
 const { paged, offset } = useSectionPage('main', () => items)
 const { rows } = paged
+
+function headline(main: NonNullable<InboxItem['main']>): string {
+  const prefix = 'before any step: '
+  if (main.step.startsWith(prefix)) {
+    return `${main.repository}: ${main.step.slice(prefix.length)} (${short(main.commit)})`
+  }
+  return `${main.repository}: ${main.step || 'the run'} ${main.reason?.trim() ? main.reason : 'failed'} at ${short(main.commit)}`
+}
 </script>
 
 <template>
@@ -40,7 +48,8 @@ const { rows } = paged
           <Item class="py-3">
             <ItemContent>
               <StackTrace
-                :error="`${item.main?.repository}: ${item.main?.step || 'the run'} ${item.main?.reason || 'failed'} at ${short(item.main?.commit ?? '')}`"
+                v-if="item.main"
+                :error="headline(item.main)"
                 :frames="item.main?.tail ? item.main.tail.split('\n') : []"
                 label="Last lines of the log"
               />

@@ -110,7 +110,12 @@ class MainMixin(RemoteMixin):
                 MainFailure(
                     repository=record.repository,
                     commit=record.commit,
-                    step=record.step,
+                    step=(
+                        cause_before_any_step(text)
+                        if text is not None
+                        and record.step.startswith("before any step: code-factory checks ")
+                        else record.step
+                    ),
                     reason=record.reason,
                     exit_code=record.exit_code,
                     log=record.log,
