@@ -12,16 +12,33 @@ class ClaimHeld(Exception):  # noqa: N818  # a sentence for the person, not an e
     """The ticket's claim holds; `str(error)` says who holds it."""
 
 
-def _under(lease: Lease, runs: Sequence[TeamRun]) -> list[TeamRun]:
-    return [run for run in runs if run.id in lease.runs]
+class LeaseRuns:
+    """Run activity indexed once for the leases in one snapshot."""
+
+    def __init__(self, runs: Sequence[TeamRun]) -> None:
+        self._recorded: set[str] = set()
+        self._active: set[str] = set()
+        for run in runs:
+            self._recorded.add(run.id)
+            if run.active:
+                self._active.add(run.id)
+
+    def active(self, lease: Lease) -> bool:
+        """Whether any run attached to the lease is active."""
+        return not self._active.isdisjoint(lease.runs)
+
+    def fresh_without_run(self, lease: Lease, now: float) -> bool:
+        """Whether the heartbeat covers a lease with no recorded run."""
+        return now - lease.beat_at < LEASE_SECONDS and self._recorded.isdisjoint(lease.runs)
+
+    def holds(self, lease: Lease, now: float) -> bool:
+        """Whether the lease still reserves its ticket."""
+        return self.active(lease) or self.fresh_without_run(lease, now)
 
 
 def holds(lease: Lease, runs: Sequence[TeamRun], now: float) -> bool:
     """Whether the claim holds: a run of it is active, or none is recorded and its beat is fresh."""
-    recorded = _under(lease, runs)
-    if any(run.active for run in recorded):
-        return True
-    return not recorded and now - lease.beat_at < LEASE_SECONDS
+    return LeaseRuns(runs).holds(lease, now)
 
 
 def who(agent: str) -> str:
@@ -43,16 +60,20 @@ def claim(
 def kept(leases: Mapping[str, Lease], runs: Sequence[TeamRun], now: float) -> dict[str, Lease]:
     """The claims that hold, each beaten to `now` while one of its runs is active."""
     result: dict[str, Lease] = {}
+    history = LeaseRuns(runs)
     for key, lease in leases.items():
-        if not holds(lease, runs, now):
-            continue
-        active = any(run.active for run in _under(lease, runs))
-        result[key] = replace(lease, beat_at=now) if active else lease
+        if history.active(lease):
+            result[key] = replace(lease, beat_at=now)
+        elif history.fresh_without_run(lease, now):
+            result[key] = lease
     return result
 
 
 def busy(leases: Mapping[str, Lease], runs: Sequence[TeamRun], now: float) -> dict[str, str]:
     """The defined agents whose claim holds, each to the key of its ticket."""
+    history = LeaseRuns(runs)
     return {
-        lease.agent: key for key, lease in leases.items() if lease.agent and holds(lease, runs, now)
+        lease.agent: key
+        for key, lease in leases.items()
+        if lease.agent and history.holds(lease, now)
     }
