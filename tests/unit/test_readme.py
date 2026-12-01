@@ -8,11 +8,14 @@ from code_factory.platform.config import Settings
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 QUICKSTART = (ROOT / "docs" / "quickstart.md").read_text(encoding="utf-8")
+ENVIRONMENT = (ROOT / "docs" / "reference" / "environment.md").read_text(encoding="utf-8")
 ENV_PREFIX = Settings.model_config["env_prefix"]
 
 
 def test_the_configuration_table_lists_every_setting_and_only_those() -> None:
-    documented = set(re.findall(rf"^\| `({ENV_PREFIX}[A-Z_]+)` \|", README, flags=re.MULTILINE))
+    documented = set(
+        re.findall(rf"^\| `({ENV_PREFIX}[A-Z_]+)` \|", ENVIRONMENT, flags=re.MULTILINE)
+    )
     declared = {ENV_PREFIX + name.upper() for name in Settings.model_fields}
     assert documented == declared
 
@@ -24,8 +27,8 @@ def test_the_configuration_table_gives_each_default() -> None:
         if not field.is_required()
     }
     for variable, default in defaults.items():
-        row = re.search(rf"^\| `{variable}` \| `([^`]*)` \|", README, flags=re.MULTILINE)
-        assert row, f"{variable} has no default in the README table"
+        row = re.search(rf"^\| `{variable}` \| `([^`]*)` \|", ENVIRONMENT, flags=re.MULTILINE)
+        assert row, f"{variable} has no default in the environment table"
         if default is not PydanticUndefined:  # a computed default is described, not compared
             assert row.group(1) == str(default)
 

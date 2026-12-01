@@ -6,16 +6,15 @@ From the repository root, one command rebuilds the stylesheet and serves the pag
     sh scripts/site.sh             # PORT=8101 for another port
     sh scripts/site.sh build [BASE]
 
-The steps it runs, one by one:
-
-The page is static HTML, built from the templates in `web/templates`:
+To run individual steps, change into `site/` first. Build static HTML from the templates in
+`web/templates` with:
 
     uv run python build_static.py [BASE]    # writes dist/; BASE is the path it is served under
 
-The build fails on a local link that resolves to no file it wrote. The same templates render live
-while you edit them, which is the only reason this is a FastAPI app rather than a folder of files:
+The build fails on a local link that resolves to no file it wrote. To serve the same templates
+during development, run:
 
-    uv run uvicorn web.app:app --port 8100
+    uv run uvicorn web.app:app --port 8100 --reload
 
 The htmx example switcher only ever does a GET for HTML, which a file on disk answers as well as a
 route, so it works in both renders.

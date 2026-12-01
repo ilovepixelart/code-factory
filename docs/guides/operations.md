@@ -169,7 +169,7 @@ These are read from the process environment only, not from the env files
 | `CODE_FACTORY_HEAVY_WAIT` | `1800` | seconds a checks run waits for the gate's heavy-step lock (`gate-heavy.lock`) | `checks/service/command.py` |
 
 The database pool (`CODE_FACTORY_DB_POOL_*`) and the timeouts are ordinary settings, listed in the
-[README](../../README.md#configuration).
+[environment settings](../reference/environment.md).
 
 Scheduled and manual release verification for a repository share a PostgreSQL session lock.
 PostgreSQL releases the claim when the session ends. An abrupt Factory process exit can leave

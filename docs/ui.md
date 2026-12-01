@@ -21,7 +21,7 @@ page has data on it there ([quickstart.md](quickstart.md#sample-boards)).
 | Stale is its own state, distinct from idle, listed after the live sessions; a working or idle session, or a subagent, with no event for an hour (`sessions::ENDED_AFTER_SECONDS`) has ended (CF-1193) | A working session that has gone quiet for longer than the threshold may have crashed; idle is a session waiting for a prompt. A session that ends without its `SessionEnd` or `Stop` would read as working forever |
 | A row is compact (CF-1204): state, its ticket (else `<repository> on <branch>`), the open tool call or last prompt, age and cost, the tool line and subagents under an expander (a subagent that stopped counts as finished and draws no tool call; one running with a call open and no event for 600 s reads `stale` and draws none, CF-1281); Waiting on you are cards, longest wait first, each with Open session (the first one `btn-primary`), and the rest filter by state (`All`, `waiting`, `working`, `idle`, `stale`, `?state=` in the address, counted over the rows the page reads) | The branch is what people recognise a piece of work by; five rows of the same badges and a wide tool line read as a log, not an overview |
 | A session belongs to a ticket only through its worktree (`.code-factory/worktrees/<ID>`) or a branch that is not the repository's default branch, so a session on `main` is on no ticket that declares `main` (CF-1204) | A ticket naming `main` put every session on main under it |
-| The tab title names the page (`(6) Tickets · code-factory`, the route's title; a ticket or a session, whose route has none, is named by its id, `(6) CF-12 · code-factory`), and it and the sidebar's Inbox link carry the count of what waits on you: a default branch failing its own run (CF-1251), open agent questions, permission requests, screens to approve, waiting sessions, stopped agents (a run refused because agents are stopped only until they resume; with them a queued ticket whose start was refused: its model's connection giving no answer, refusing, not listing the model or holding it with too little context, or any other refusal of the start; it reads `not started: <refusal>`, the words its card's queue line carries, until a start goes through, CF-1214, CF-1273), failing checks and pull requests ready to merge (`inbox::REPLIES`); a stopped agent or a failing check on a ticket that also has a question, a screen, a pull request ready to merge or a memory proposal is hidden, and listed again once that item is gone (CF-1299); the review queue is listed but not counted, each ticket with its age since it reached Review, the earliest of its branch's first appearance on the remote (the main repository's reflog of `origin/<branch>`), its pull request's opening and its recorded move (CF-418), none when no start is recorded (those lead the queue in board order, CF-412); an item of any other section whose moment cannot be read shows no age either and leads its section (CF-419) | The board is usually a background tab; a queue that is always long would make the count mean nothing |
+| The tab title and sidebar Inbox link show the attention count. Idle pull requests contribute to it. The badge uses a compact read of counted sections. See the [Inbox diagram](diagrams/inbox.md) for section membership and deduplication. | The badge lets the owner monitor the board from another tab. |
 | Attention is cleared by a state change in the ledger, never by opening the page | "Seen" is not "handled". A dismissed attention item is the most common way tools lose work |
 | Ended sessions are hidden by default, one toggle away | They pile up within a day and bury the live ones |
 | Blocked sessions is whole; the rest come a page at a time (50, `page` and `size` in the address), grouped by repository in the server's order (`GET /api/sessions?page&size`, `ended=1` with Show ended); the state chip is `state` in the address and the request, applied before paging, and the chips and the repository headings read the answer's `counts` and `repositories` (over every page); costs fill in after the list shows | Drawing over a thousand rows held the page for a second, and the whole list was read at every poll; usage reads every changed transcript, seconds after a deploy; chips counted the page's rows only (CF-1086, CF-1194, CF-1265) |
@@ -171,7 +171,7 @@ no longer needs its place on its list, each entry with its reason. Line tabs are
 content panes; a Markdown field's Write and Preview (a ticket's Description, an agent's Context)
 are the default tabs, Write first.
 
-## From the trace viewers, to apply when cost arrives
+## Trace display and cost provenance
 
 | Rule | Reason |
 |---|---|
@@ -180,11 +180,10 @@ are the default tabs, Write first.
 | Cost is what the agent runtime reports (a run's `total_cost_usd`, a transcript's `cost-state`), never estimated from a price table the board ships; a ticket's cost is the sum its agent runs recorded, and an interactive session's cost stays on the session, since one session spans many tickets and reports one total (CF-157). A run that reported tokens and no cost is estimated at the price its agent's definition names (`input_price` and `output_price`, dollars per million tokens), 0 for an agent on a connection served on this machine or on the owner's codex login (CF-1320) that names none, and every amount holding such an estimate is led by `~` with a tooltip saying so: the card's and the ticket page's spend (`~$3.25 of $2.50`) and Flow's cost (`~$0.00` for a local agent's runs, the merged table's Cost column too, CF-1316); a run with neither a cost nor a price stays `not reported` (CF-1216) | Silent zeros and unlabelled estimates are the two ways cost displays lie; a day's session cost once showed on whichever ticket its branch matched; a week of local runs used 8 million tokens and showed no cost at all (CF-1216) |
 | Errors propagate to ancestors, and a "jump to error" selects the deepest failure | Failures buried in a long run are the ones that cost the most |
 
-## Not yet built, in priority order
+## Analytics navigation
 
-| Item | Why it matters |
-|---|---|
-| A "N new entries" jump while scrolled up, and virtualisation past a few hundred rows | Long sessions on the live page |
-| An unseen-activity marker per session, kept per browser | "What changed since I last looked" is what nobody shows well |
-| Cost and tokens per repository, with provenance labelled (per session they show on the session page) | Hooks carry no cost; it needs the transcripts. No tool rolls cost up across agents |
-| Change request and CI chips on the row | Slice 4 adds the feedback loop that produces them |
+Analytics opens on Flow. Factory and Scorers are available alongside it. The default range is
+seven days, and changing tabs preserves the selected range. The Benchmarks and
+Self-improvement routes redirect to Flow while those tabs are hidden. The tab list and range
+rules live in [analytics.ts](../web/src/lib/analytics.ts), and the redirects in
+[router.ts](../web/src/router.ts).
