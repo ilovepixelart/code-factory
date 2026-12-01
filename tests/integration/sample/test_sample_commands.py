@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from code_factory.platform.config import DATABASE_URL_VARIABLE, Settings
 from code_factory.platform.db import create_engine
+from code_factory.sample.service import prepare
 
 COMMAND = str(Path(sys.executable).parent / "code-factory")
 # What the browser tests send as the owner's cookie: `cfs_` and the url-safe base64 of 32 bytes
@@ -143,3 +144,11 @@ def test_sample_commands_refuse_postgres_system_schemas(command: list[str], sche
     refused = _run(env, *command)
     assert refused.returncode == 1
     assert "PostgreSQL system schema" in refused.stderr
+
+
+async def test_prepare_migrates_the_schema_it_validated(
+    settings: Settings, sample_env: dict[str, str]
+) -> None:
+    schema = sample_env["CODE_FACTORY_DB_SCHEMA"]
+    await prepare(settings.model_copy(update={"db_schema": schema}))
+    assert await _digests(settings, schema) == []
