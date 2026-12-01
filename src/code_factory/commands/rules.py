@@ -101,7 +101,16 @@ def add_hooks(settings: object, entries: Sequence[HookEntry]) -> dict[str, Any] 
         items = _event_list(hooks, entry.event)
         found = _present(items, entry)
         if found is not None:
-            changed = _widen(*found, entry) or changed
+            group, hook = found
+            if (
+                entry.matcher
+                and group.get("matcher", "") != entry.matcher
+                and len(group["hooks"]) > 1
+            ):
+                group["hooks"].remove(hook)
+                group = {**group, "hooks": [hook]}
+                items.append(group)
+            changed = _widen(group, hook, entry) or changed
             continue
         item: dict[str, Any] = {"hooks": [_hook(entry)]}
         if entry.matcher:

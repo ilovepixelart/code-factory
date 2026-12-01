@@ -12,9 +12,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 
+from code_factory.platform.background import background_tasks
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import ConflictError, GoneError
+from code_factory.platform.services import Services
 from code_factory.undo.models import Changed
+from code_factory.undo.module import module
 from code_factory.undo.service import UndoService
 
 START = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
@@ -277,12 +280,13 @@ async def test_the_sweeper_deletes_an_expired_entry(
         return gone
 
     undo.sweep = sweep_and_signal  # observe the sweeper's pass
-    task = asyncio.create_task(undo.run_sweeper(interval=60))
-    async with asyncio.timeout(5):
-        await swept.wait()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    services = Services()
+    services.add(UndoService, undo)
+    assert module.background is not None
+    async with background_tasks() as tasks:
+        module.background(services, tasks)
+        async with asyncio.timeout(5):
+            await swept.wait()
     async with uow() as session:
         assert await session.scalar(text("SELECT count(*) FROM undo_entries")) == 0
 
