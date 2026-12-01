@@ -63,6 +63,32 @@ test('ticket_status_shows_a_named_agent_and_a_pending_retry', async () => {
   interrupted.page.unmount()
 })
 
+test('a waiting ticket shows its capacity hold and the scheduler pass time', async () => {
+  const at = '2026-12-01T10:00:00.000Z'
+  const card = { ...golden.card, runs: [], holder: undefined, queue: 'sample 1 of 1' }
+  const { page } = await form(standing({ card }), false, {
+    '/api/health/workers': {
+      workers: [{ name: 'follower', last_success_at: at, last_failure_at: null }],
+    },
+  })
+  expect(row(page, 'stage')).toContain('Held: sample 1 of 1')
+  expect(page.text()).toContain('Waiting for a slot')
+  expect(page.get(`time[datetime="${at}"]`).exists()).toBe(true)
+  page.unmount()
+})
+
+test.each([
+  [{ links: { open_blockers: ['CF-7'] } }, 'Waiting for CF-7 to land'],
+  [{ queue: 'spec not ready: missing Blast radius' }, 'spec not ready: missing Blast radius'],
+  [{ queue: 'not started: no agent takes build' }, 'not started: no agent takes build'],
+])('a waiting ticket exposes the cause of the hold', async (reason, text) => {
+  const { page } = await form(
+    standing({ card: { ...golden.card, runs: [], holder: undefined, ...reason } }),
+  )
+  expect(page.text()).toContain(text)
+  page.unmount()
+})
+
 // CF-1200-R1, R2: nothing holds it, so no `needs` clause, no queue; an hour in Spec, 30 minutes in
 // Build now.
 test('ticket_status_says_what_holds_it_and_time_in_each_column', async () => {

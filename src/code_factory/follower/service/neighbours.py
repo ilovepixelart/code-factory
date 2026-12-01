@@ -14,6 +14,7 @@ from code_factory.follower.rules import due_for_fix, due_for_review, failure_str
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
+from code_factory.follower.service.readiness import prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import retry_reviews
@@ -132,36 +133,6 @@ class BoardAdapter(_Neighbour):
         runs = [(v.started_at, bool(v.commits)) for v in ended]
         return review, due_for_fix(facts.stage, returned_at, runs)
 
-    async def _prepare_card(
-        self,
-        card: Card,
-        ticket: Ticket,
-        views: list[RunView],
-        readers: dict[str, tuple[bool, bool]],
-        declared: str,
-    ) -> Card:
-        """Check repair or first-Build prerequisites only for a card eligible to queue."""
-        if card.intake_hold or not ready(card):
-            return card
-        if card.repair is not None:
-            hold = await self._services.get(RunService).repair_refusal(ticket.id, card.repair)
-            return card.model_copy(update={"repair_hold": hold})
-        if declared == "spec" and ticket.branch:
-            ended = next((v for v in views if v.state != "running"), None)
-            if (
-                ended
-                and ended.stage == "spec"
-                and ended.state == "finished"
-                and not await self._services.get(DocumentService).build_gaps(ticket.id)
-            ):
-                note = "Spec is ready. Move the ticket to Build to continue."
-                return card.model_copy(update={"spec_pin_hold": note})
-        if card.stage != "build" or card.fix_due:
-            return card
-        gaps = await self._services.get(DocumentService).build_gaps(ticket.id)
-        reader = "" if gaps else await self._reader_due(ticket, views, readers)
-        return card.model_copy(update={"build_gaps": tuple(gaps), "run_stage": reader})
-
     async def cards(self) -> list[Card]:
         """Every live ticket as a queue card."""
         ticket_service = self._services.get(TicketService)
@@ -180,8 +151,8 @@ class BoardAdapter(_Neighbour):
         repairs = await repairs_for(self._services, assessed, running)
         known: dict[str, bool] = {}
         roles: dict[str, list[str]] = {}
-        readers: dict[str, tuple[bool, bool]] = {}
-        cards = []
+        cards: list[Card] = []
+        pending_docs: list[tuple[int, Ticket, bool]] = []
         for ticket in tickets:
             facts = assessed.get(ticket.id)
             views = history.get(ticket.id, [])
@@ -232,7 +203,30 @@ class BoardAdapter(_Neighbour):
                 run_stage=due_roles[0] if due_roles else "",
             )
             declared = facts.declared if facts else ""
-            cards.append(await self._prepare_card(card, ticket, views, readers, declared))
+            if not card.intake_hold and ready(card):
+                if repair is not None:
+                    hold = await runs.repair_refusal(ticket.id, repair)
+                    card = card.model_copy(update={"repair_hold": hold})
+                else:
+                    ended = next((v for v in views if v.state != "running"), None)
+                    pinned = bool(
+                        declared == "spec"
+                        and ticket.branch
+                        and ended
+                        and ended.stage == "spec"
+                        and ended.state == "finished"
+                    )
+                    if pinned or (card.stage == "build" and not card.fix_due):
+                        pending_docs.append((len(cards), ticket, pinned))
+            cards.append(card)
+        if pending_docs:
+            await prepare_documents(
+                cards,
+                pending_docs,
+                history,
+                self._services.get(DocumentService),
+                self._reader_due,
+            )
         return cards
 
     async def active(self) -> list[ActiveRunFact]:

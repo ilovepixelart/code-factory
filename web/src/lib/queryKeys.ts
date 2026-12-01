@@ -17,6 +17,7 @@ export const keys = {
   /** One timeline a session: how many entries it asks for is read inside its read. */
   session: (id: string) => ['sessions', 'timeline', id] as const,
   agents: ['agents', 'list'] as const,
+  workers: ['health', 'workers'] as const,
   harnesses: ['agents', 'harnesses'] as const,
   connections: ['agents', 'connections'] as const,
   claudeAgents: ['agents', 'claude'] as const,

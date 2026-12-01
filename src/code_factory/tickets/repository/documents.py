@@ -1,6 +1,7 @@
 """Queries over a ticket's documents and mock images."""
 
 from collections.abc import Sequence
+from itertools import batched
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,23 @@ class DocumentRepository:
             )
         )
         return dict(rows.all())
+
+    async def bodies_for(
+        self, numbers: Sequence[int], names: Sequence[str]
+    ) -> dict[int, dict[str, str]]:
+        """Group existing documents by ticket, keeping each query below the driver bind limit."""
+        found: dict[int, dict[str, str]] = {}
+        for batch in batched(numbers, 1000, strict=False):
+            rows = await self._session.execute(
+                select(
+                    TicketDocumentRow.ticket_number, TicketDocumentRow.name, TicketDocumentRow.body
+                ).where(
+                    TicketDocumentRow.ticket_number.in_(batch), TicketDocumentRow.name.in_(names)
+                )
+            )
+            for number, name, body in rows:
+                found.setdefault(number, {})[name] = body
+        return found
 
     async def save(self, row: TicketDocumentRow) -> None:
         """Insert or update the document."""

@@ -86,6 +86,12 @@ the details. A follower that is waiting for database leadership makes no pass. D
 pull requests and issues still use their own delivery log records. The timestamps start fresh on
 process restart.
 
+On a waiting ticket, the Status section shows the queue reason and the latest reported
+scheduler pass from this board process. A full slot counts running or newly planned work.
+The scheduler reconsiders the ticket on later passes. A blocker must land, a spec hold names
+the missing document evidence, and a refused launch reports its cause. The pass time is
+shared across tickets. It can be absent after restart or on a process that is not the leader.
+
 ## Checking a repair after a restart
 
 Start Factory with the same database, state directory and repository checkout. Delivery resumes
