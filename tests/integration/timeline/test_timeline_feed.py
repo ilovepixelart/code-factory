@@ -281,7 +281,7 @@ async def test_small_talk_page_bounds_database_reads(
         page = await timeline.list_activity(
             ticket.id, kinds=["comment"], limit=2, newest_first=newest_first
         )
-        assert page.next_cursor
+        assert page.next_cursor is not None
         more = await timeline.list_activity(
             ticket.id,
             kinds=["comment"],
