@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
-from code_factory.talk.models import Choice, News, NewsEntry, Question, Route
+from code_factory.talk.models import Choice, News, NewsEntry, Question, QuestionOptions, Route
 
 PREFIX = "CF-"
 MAX_ID = 2**63
@@ -116,7 +116,7 @@ def check_question(text: str, choices: list[Choice], *, several: bool) -> tuple[
     return words, checked
 
 
-def _chosen(question: Question, picked: list[str]) -> list[str]:
+def _chosen(question: Question | QuestionOptions, picked: list[str]) -> list[str]:
     """The picked choices in the question's order; refuses a stray or a second pick."""
     if any(has_line_break(pick) for pick in picked):
         raise BadRequestError("a choice holds a line break")
@@ -132,7 +132,9 @@ def _chosen(question: Question, picked: list[str]) -> list[str]:
     return chosen
 
 
-def check_reply(question: Question, picked: list[str], text: str) -> tuple[str, list[str]]:
+def check_reply(
+    question: Question | QuestionOptions, picked: list[str], text: str
+) -> tuple[str, list[str]]:
     """The words an answer records and the choices it picked, or `BadRequestError`."""
     if picked:
         chosen = _chosen(question, picked)
@@ -145,7 +147,7 @@ def check_reply(question: Question, picked: list[str], text: str) -> tuple[str, 
     return words, []
 
 
-def reply_gap(question: Question, picked: list[str], text: str) -> str | None:
+def reply_gap(question: Question | QuestionOptions, picked: list[str], text: str) -> str | None:
     """Why a reply link's answer cannot be taken, checked before the link is spent.
 
     It names the three link sentences and otherwise says what `check_reply` would refuse, so a
