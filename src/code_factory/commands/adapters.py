@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import anyio
+from filelock import FileLock, Timeout
 
 from code_factory.platform.errors import BadRequestError, ConflictError
 
@@ -30,7 +31,6 @@ def _write(path: Path, before: str | None, text: str) -> Path | None:
         ) as saved:
             backup = Path(saved.name)
             saved.write(before)
-    path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(
         mode="w", dir=path.parent, prefix=f".{path.name}.", delete=False
     ) as output:
@@ -43,6 +43,18 @@ def _write(path: Path, before: str | None, text: str) -> Path | None:
     finally:
         temporary.unlink(missing_ok=True)
     return backup
+
+
+def _replace(path: Path, before: str | None, text: str) -> Path | None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    msg = f"{path} changed while it was being edited; run the command again"
+    try:
+        with FileLock(path.with_name(f".{path.name}.lock"), timeout=0):
+            if _text_or_none(path) != before:
+                raise ConflictError(msg)
+            return _write(path, before, text)
+    except Timeout as error:
+        raise ConflictError(msg) from error
 
 
 class SettingsFile:
@@ -65,12 +77,8 @@ class SettingsFile:
 
     async def replace(self, settings: object) -> Path | None:
         """Write the settings after backing the old file up; the backup's path."""
-        now = await anyio.to_thread.run_sync(_text_or_none, self.path)
-        if now != self._read:
-            msg = f"{self.path} changed while it was being edited; run the command again"
-            raise ConflictError(msg)
         text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
-        return await anyio.to_thread.run_sync(_write, self.path, self._read, text)
+        return await anyio.to_thread.run_sync(_replace, self.path, self._read, text)
 
 
 async def folder_problem(path: Path) -> str | None:

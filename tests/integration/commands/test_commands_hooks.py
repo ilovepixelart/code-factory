@@ -1,5 +1,6 @@
 """Installing the board's hooks into a Claude Code settings file."""
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -123,3 +124,19 @@ def test_install_keeps_an_unrelated_hooks_matcher_when_updating_the_guard() -> N
     assert {"matcher": "Read", "hooks": [other]} in installed["hooks"]["PreToolUse"]
     assert GUARD in installed["hooks"]["PreToolUse"]
     assert add_hooks(installed, ENTRIES) is None
+
+
+async def test_concurrent_settings_writers_refuse_the_stale_edit(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text("{}")
+    writers = [SettingsFile(path), SettingsFile(path)]
+    await asyncio.gather(*(writer.load() for writer in writers))
+    results = await asyncio.gather(
+        *(writer.replace({"writer": index}) for index, writer in enumerate(writers)),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(result, ConflictError) for result in results) == 1
+    winner = json.loads(path.read_text())["writer"]
+    backup = results[winner]
+    assert isinstance(backup, Path)
+    assert backup.read_text() == "{}"
