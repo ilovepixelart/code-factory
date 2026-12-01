@@ -70,6 +70,8 @@ class RunListener:
                 while not server.started:
                     if self._task.done():
                         self._task.result()
+                        msg = "the key broker listener exited before accepting connections"
+                        raise UnavailableError(msg)
                     await asyncio.sleep(_POLL_S)
             serving = True
         except TimeoutError:
@@ -89,15 +91,17 @@ class RunListener:
         server, task, sock = self._server, self._task, self._socket
         self._server = self._task = self._socket = None
         self.address = None
-        if server is not None and task is not None:
-            server.should_exit = True
-            try:
-                async with asyncio.timeout(self._shutdown_timeout_s):
-                    await task
-            except TimeoutError:
-                server.force_exit = True
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
-        if sock is not None:
-            sock.close()
+        try:
+            if server is not None and task is not None:
+                server.should_exit = True
+                try:
+                    async with asyncio.timeout(self._shutdown_timeout_s):
+                        await task
+                except TimeoutError:
+                    server.force_exit = True
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
+        finally:
+            if sock is not None:
+                sock.close()

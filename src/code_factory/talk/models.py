@@ -51,6 +51,13 @@ class Answer(BaseModel):
     created_at: datetime
 
 
+class QuestionOptions(BaseModel):
+    """The part of a question needed to validate a reply from any channel."""
+
+    several: bool
+    choices: list[Choice]
+
+
 class Question(BaseModel):
     """A question an agent asked the owner.
 

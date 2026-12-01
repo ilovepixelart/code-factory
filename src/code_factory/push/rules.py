@@ -175,18 +175,6 @@ def ntfy_headers(link: str, reply: str) -> dict[str, str]:
     return headers
 
 
-def bad_reply(question: Item, choices: Sequence[str], answer: str) -> str | None:
-    """Why `choices` or `answer` cannot answer `question`: checked before the link is spent."""
-    offered = {c.get("text") for c in question.get("choices", [])}
-    if not choices and not answer.strip():
-        return "pick a choice or write an answer"
-    if any(choice not in offered for choice in choices):
-        return "that is not one of the question's choices"
-    if len(choices) > 1 and question.get("several") is not True:
-        return "pick one choice"
-    return None
-
-
 def still_answers(kept_request: str, minted_at: float, now: float) -> bool:
     """Whether a token minted at `minted_at` answers now: a request's or a question's wait."""
     wait = PERMISSION_WAIT_S if kept_request else QUESTION_WAIT_S
