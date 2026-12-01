@@ -1,6 +1,7 @@
 """A run that ended on its runtime's usage limit, and when a codex limit resets."""
 
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 from code_factory.agents.models.usage import Limit
@@ -45,13 +46,28 @@ def _codex_limited(found: list[dict[str, Any]]) -> bool:
     return False
 
 
+def _reset_time(value: object) -> float | None:
+    """A numeric epoch the scheduler can turn into a UTC datetime."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        seconds = float(value)
+        datetime.fromtimestamp(seconds, UTC)
+    except OverflowError, OSError, ValueError:
+        return None
+    return seconds
+
+
 def _rejected_reset(found: list[dict[str, Any]]) -> float | None:
     for record in reversed(found):
         info = record.get("rate_limit_info")
-        if record.get("type") == "rate_limit_event" and isinstance(info, dict):
-            at = info.get("resetsAt")
-            if info.get("status") == "rejected" and isinstance(at, int | float):
-                return float(at)
+        if (
+            record.get("type") == "rate_limit_event"
+            and isinstance(info, dict)
+            and info.get("status") == "rejected"
+            and (at := _reset_time(info.get("resetsAt"))) is not None
+        ):
+            return at
     return None
 
 
@@ -81,11 +97,11 @@ def codex_reset(line: str) -> float | None:
     if not isinstance(limits, dict):
         return None
     resets = [
-        float(window["resetsAt"])
+        reset
         for name in ("primary", "secondary")
         if isinstance(window := limits.get(name), dict)
         and isinstance(used := window.get("usedPercent"), int | float)
         and used >= _FULL
-        and isinstance(window.get("resetsAt"), int | float)
+        and (reset := _reset_time(window.get("resetsAt"))) is not None
     ]
     return min(resets) if resets else None
