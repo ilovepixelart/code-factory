@@ -15,6 +15,7 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.releases.models import ReleaseState
 from code_factory.releases.service import ReleaseService
+from code_factory.releases.tables import ReleaseRow
 from code_factory.tickets.models import NewTicket, Ticket, TicketType
 from code_factory.tickets.service import TicketService
 from ticket_values import NOW, OWNER
@@ -348,7 +349,17 @@ async def test_the_newest_release_is_the_highest_tagged_version(
         await releases.record_tag_commit(REPO, version, COMMIT, by=OWNER)
         await releases.record_tagged(REPO, version, by=OWNER)
     await releases.draft(REPO, "2.0.0", by=OWNER)
-    newest = await releases.newest(REPO)
+    loaded: list[str] = []
+
+    def record_load(row: ReleaseRow, _context: object) -> None:
+        loaded.append(row.version)
+
+    event.listen(ReleaseRow, "load", record_load)
+    try:
+        newest = await releases.newest(REPO)
+    finally:
+        event.remove(ReleaseRow, "load", record_load)
+    assert loaded == ["0.10.0"]
     assert newest is not None
     assert newest.version == "0.10.0"
 
