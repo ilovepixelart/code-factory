@@ -130,3 +130,16 @@ def test_the_default_schema_is_never_prepared_dropped_or_loaded(command: list[st
     refused = _run(env, *command)
     assert refused.returncode == 1
     assert "set CODE_FACTORY_DB_SCHEMA to a schema of its own" in refused.stderr
+
+
+@pytest.mark.parametrize("command", [["sample-prepare"], ["sample-drop"], ["sample-load", "empty"]])
+@pytest.mark.parametrize("schema", ["information_schema", "pg_catalog", "pg_temp"])
+def test_sample_commands_refuse_postgres_system_schemas(command: list[str], schema: str) -> None:
+    env = {
+        **os.environ,
+        DATABASE_URL_VARIABLE: "postgresql+asyncpg://nobody:pw@127.0.0.1:1/sample_test",
+        "CODE_FACTORY_DB_SCHEMA": schema,
+    }
+    refused = _run(env, *command)
+    assert refused.returncode == 1
+    assert "PostgreSQL system schema" in refused.stderr
