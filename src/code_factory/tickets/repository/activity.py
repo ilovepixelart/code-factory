@@ -319,6 +319,17 @@ class ActivityQueries:
             .limit(1)
         )
 
+    async def count_kind(self, number: int, kind: str) -> int:
+        """Count one ticket's records of the given kind."""
+        return (
+            await self._session.scalar(
+                select(func.count())
+                .select_from(TicketActivityRow)
+                .where(TicketActivityRow.ticket_number == number, TicketActivityRow.kind == kind)
+            )
+            or 0
+        )
+
     async def count_activity(self, by: str, kind: str) -> int:
         """How many records of `kind` the actor `by` wrote."""
         count = await self._session.scalar(
