@@ -196,7 +196,7 @@ async def test_checks_link_only_runs_that_produced_this_tickets_commit(
                        ('other-ticket','sample','CF-999','build',now(),0,'base',ARRAY['built'])"""),
         {"ticket": ticket},
     )
-    for commit, expected in (("built", ["first", "second"]), ("unlinked", [])):
+    for commit, expected in (("built", ["first", "second"]), ("unlinked", []), ("", [])):
         checks = FakeChecks({ticket: [CheckRecord(commit=commit, exit_code=1)]})
         page = await with_ports(sources, uow, checks=checks).ticket_page("sample", ticket)
         assert page["check"]["producer_run_ids"] == expected

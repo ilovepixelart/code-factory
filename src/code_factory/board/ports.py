@@ -21,8 +21,7 @@ class CardRuns(Protocol):
         ...
 
     async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:
-        """The runs that produced the checked commit."""
-        ...
+        """Return the runs that produced this checked commit."""
 
     async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
         """What each run received, for the runs that recorded it."""
