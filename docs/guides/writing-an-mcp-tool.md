@@ -24,8 +24,10 @@ Rules the surface tests hold (`tests/integration/platform/test_mcp_surface.py`):
 
 Access: add the tool to `TOOLS` in `platform/mcp/policy.py` with who may call it, and scope its
 ticket with `scope.scope_ticket` (which also holds a coordinator to its repository), never
-`policy.scope_ticket` directly. `tests/unit/platform/test_mcp_policy.py` holds the access matrix by hand.
+`policy.scope_ticket` directly. `tests/unit/platform/test_mcp_policy.py` holds the access matrix by
+hand.
 
-The tool lists each caller sees are pinned in `tests/support/golden/mcp/`. After a change, read the failing
-diff, then bless it: `CODE_FACTORY_BLESS=1 uv run pytest --no-cov tests/integration/platform/test_mcp_surface.py`.
-A build run's list stays under 15,000 bytes of what the model reads.
+The tool lists each caller sees are pinned in `tests/support/golden/mcp/`. After a change, read the
+failing diff, then bless it: `CODE_FACTORY_BLESS=1 uv run pytest --no-cov
+tests/integration/platform/test_mcp_surface.py`. A build run's list stays under 15,000 bytes of what
+the model reads.

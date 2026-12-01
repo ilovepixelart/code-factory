@@ -4,16 +4,16 @@ The `settings` module reads and checks what a tracked repository keeps in `.code
 `config.toml`, `exceptions.toml`, `templates/*.md` and `agents/<stage>.md`. Its one table,
 `intake_key_grants`, records which repository and address a tracker key may serve; a second,
 `board_settings`, holds the two board-wide whole numbers, `agent_slots` (the cap on agent runs over
-all repositories) and `prune_days` (the days a prune keeps). Every other
-module asks `SettingsService` (`src/code_factory/settings/service/__init__.py`); none parses TOML itself.
+all repositories) and `prune_days` (the days a prune keeps). Every other module asks
+`SettingsService` (`src/code_factory/settings/service/__init__.py`); none parses TOML itself.
 
 The keys and what each takes are in [reference/config.md](reference/config.md), generated from the
-models in `settings/models/config.py`. The commands are in [reference/commands.md](reference/commands.md).
-The module map, the [feature map](reference/feature-map.md) and the
-[database tables](reference/database-tables.md) come from `app.MODULES` and the tables on
-`platform.db.Base`. Every page is rewritten by `code-factory docs --out docs/reference` and a test
-fails when a committed copy differs from what the code produces. A module that adds a command, a
-route or a table changes these pages: regenerate them after merging.
+models in `settings/models/config.py`. The commands are in
+[reference/commands.md](reference/commands.md). The module map, the [feature
+map](reference/feature-map.md) and the [database tables](reference/database-tables.md) come from
+`app.MODULES` and the tables on `platform.db.Base`. Every page is rewritten by `code-factory docs
+--out docs/reference` and a test fails when a committed copy differs from what the code produces. A
+module that adds a command, a route or a table changes these pages: regenerate them after merging.
 
 ## Two readings of one file
 
@@ -39,18 +39,18 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   shared.
 - A checks container mount is held away from the secret folders under `~/` read as a synthetic
   `/home` and as the real home folder, so an absolute spelling of either is refused too. Mounts
-  compare by the folder they reach: `//` is folded and links are followed only below the real
-  home folder and the repository (never into the synthetic `/home` elsewhere, which can be an automount
+  compare by the folder they reach: `//` is folded and links are followed only below the real home
+  folder and the repository (never into the synthetic `/home` elsewhere, which can be an automount
   map: a link there is refused before it is touched, and an explicit host in `/home` outside the
-  real home is refused), by `lstat` and `readlink` one component at a time (a component or
-  link target on `/net`, `/Volumes`, `/mnt` or `/Network` is refused before it is touched; so is a
-  host path that starts there, or holds a control character). A resolution gets 2 s and one of 4
+  real home is refused), by `lstat` and `readlink` one component at a time (a component or link
+  target on `/net`, `/Volumes`, `/mnt` or `/Network` is refused before it is touched; so is a host
+  path that starts there, or holds a control character). A resolution gets 2 s and one of 4
   process-wide workers; one that fails, loops, times out or finds no worker counts as reaching a
   secret. Each path resolves once per scan, and a scan has a 6 s deadline: past it `check_config`
   reports one problem naming `config.toml` and the mounts it could not judge, and `load` raises
   `ConfigUnjudgedError` with the same sentence instead of returning an empty config; so does a
-  `stat` or read of the file that times out (5 s), since it may hold mounts. A config with
-  mounts is re-judged on every load.
+  `stat` or read of the file that times out (5 s), since it may hold mounts. A config with mounts is
+  re-judged on every load.
 - Files are read below the root with no link followed (every folder and the file open with
   `O_NOFOLLOW`), at most 256 KiB for config and exceptions and 64 KiB for a template, valid UTF-8
   or the file reads as missing. A file that is present but cannot be read is a problem in a check,
@@ -63,10 +63,12 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   it is a note. The fork point is `origin/HEAD`,
   then `main`, then `master`.
 - `review_guide(root)` is `.code-factory/REVIEW.md` as the base branch commits it (the first of
-  `origin/HEAD`, `main`, `master` that holds a commit, as branches, never tags), stripped, with the ref it came from; a guide
-  edited on a ticket's branch or not committed is not read, and an empty one is None.
+  `origin/HEAD`, `main`, `master` that holds a commit, as branches, never tags), stripped, with the
+  ref it came from; a guide edited on a ticket's branch or not committed is not read, and an empty
+  one is None.
 - `board_settings()` reads and `set_board_setting(key, value)` writes the board-wide numbers; None
-  clears a key, 0 is a value, and an unset key reads None. Column limits belong to the tickets module.
+  clears a key, 0 is a value, and an unset key reads None. Column limits belong to the tickets
+  module.
 - A tracker key may go only to its tracker's own host or this machine (`tracker_allowed`), is named
   only under `CODE_FACTORY_INTAKE_`, and serves only the repository and address its grant names.
   The check compares the repository as text, as the caller passes it.
@@ -77,15 +79,15 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   poll concurrently. An issue is filed only once per source and only for an eligible writer.
 - `[intake]` takes tickets from Linear, Jira and Slack besides GitHub issues
   (`delivery/adapters/trackers.py`), each read only with a key this machine granted to that
-  repository at that address (`code-factory secret set <name> --repository --url`),
-  the key the `*_token_env` field names, from the credential store, else the environment. Linear: open issues (state type not completed, canceled or
-  duplicate) with `linear_label`, and only the key's own with `linear_assigned`. Jira: the issues
-  of `jira_jql` whose status category is not done, page after page up to 1,000 a poll; Jira
-  refuses a JQL with no search restriction.
-  Slack: the messages of `slack_channel` carrying `slack_reaction`, each linked by its permalink.
-  A Bug type or label files a bug, anything else a feature; Linear's priority 1 to 4 and Jira's
-  Highest to Lowest (or Blocker to Trivial) become urgent to low, a due date carries over, a Jira description is
-  converted to markdown. Factory remembers tracker parent and blocking links even when the issues
-  arrive in different polls. A child waits for unresolved blockers to be imported, then for their
-  tickets to merge. A parent link alone does not hold an agent. A completed import keeps its source
-  receipt if the tracker stops listing it, and reconciled links respect later owner edits.
+  repository at that address (`code-factory secret set <name> --repository --url`), the key the
+  `*_token_env` field names, from the credential store, else the environment. Linear: open issues
+  (state type not completed, canceled or duplicate) with `linear_label`, and only the key's own with
+  `linear_assigned`. Jira: the issues of `jira_jql` whose status category is not done, page after
+  page up to 1,000 a poll; Jira refuses a JQL with no search restriction. Slack: the messages of
+  `slack_channel` carrying `slack_reaction`, each linked by its permalink. A Bug type or label files
+  a bug, anything else a feature; Linear's priority 1 to 4 and Jira's Highest to Lowest (or Blocker
+  to Trivial) become urgent to low, a due date carries over, a Jira description is converted to
+  markdown. Factory remembers tracker parent and blocking links even when the issues arrive in
+  different polls. A child waits for unresolved blockers to be imported, then for their tickets to
+  merge. A parent link alone does not hold an agent. A completed import keeps its source receipt if
+  the tracker stops listing it, and reconciled links respect later owner edits.

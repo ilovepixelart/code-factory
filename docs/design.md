@@ -1,10 +1,10 @@
 # Design language
 
 The web app is shadcn-vue and nothing else: style `reka-vega` on the `zinc` base colour with the
-`indigo` theme, hugeicons, Inter (`web/components.json`). shadcn-vue's documentation decides how a screen is built;
-this page names the choices made inside it, the rules the guard tests hold, and the few parts that
-are the board's own. The `/design` page (`web/src/pages/DesignPage.vue`) shows every component the
-board uses as it renders here, in both themes.
+`indigo` theme, hugeicons, Inter (`web/components.json`). shadcn-vue's documentation decides how a
+screen is built; this page names the choices made inside it, the rules the guard tests hold, and the
+few parts that are the board's own. The `/design` page (`web/src/pages/DesignPage.vue`) shows every
+component the board uses as it renders here, in both themes.
 
 ## Where the rules are
 
@@ -64,7 +64,8 @@ before it sends them keeps them in VeeValidate field rules (`AgentForm`, `Connec
 
 ## Page anatomy
 
-Every page is built in one order; `web/tests/unit/anatomy.test.ts` and `web/tests/unit/design.test.ts` hold it.
+Every page is built in one order; `web/tests/unit/anatomy.test.ts` and
+`web/tests/unit/design.test.ts` hold it.
 
 | Part | How it is built |
 |---|---|
@@ -92,8 +93,8 @@ hugeicons (preset code `aAxkum`; the owner's choice, 2026-11-24). From `web/`:
 The board's own values sit in the same `:root` and `.dark` blocks, as the guide adds a colour (one
 CSS file, never a second): the status colours, the eight categorical colours, the 6 px radius, and
 the contrast fixes WCAG asks where the preset falls short (listed below). A preset switch rewrites
-the preset's own names, so `web/tests/unit/theme.test.ts` measures each again. In the dark theme no one
-step of the preset's indigo holds both white text at 4.5:1 and a ring at 3:1 on a card, so the
+the preset's own names, so `web/tests/unit/theme.test.ts` measures each again. In the dark theme no
+one step of the preset's indigo holds both white text at 4.5:1 and a ring at 3:1 on a card, so the
 primary takes its `0.511` step and the ring its `0.585` step.
 
 The sidebar uses deep slate in both themes, with labeled navigation groups. A soft fill marks
@@ -124,10 +125,10 @@ a colour:
 
 ## Type scale
 
-One size per role. A size is set only together with its role's classes; `web/tests/unit/design.test.ts`
-(`every_text_size_a_screen_sets_is_a_role`, with the roles in `web/tests/support/typeRoles.ts`) fails
-on any other size, or a size with a line height, outside the generated `components/ui` files and
-the `/design` samples.
+One size per role. A size is set only together with its role's classes;
+`web/tests/unit/design.test.ts` (`every_text_size_a_screen_sets_is_a_role`, with the roles in
+`web/tests/support/typeRoles.ts`) fails on any other size, or a size with a line height, outside the
+generated `components/ui` files and the `/design` samples.
 
 | Role | Size |
 |---|---|

@@ -9,7 +9,7 @@ Runtimes are `claude` and `codex`.
 Start [Local mode](quickstart.md#local-mode), then open **Agents → Local harnesses** to see which
 coding executables Factory can find on your machine.
 For Claude Code and Codex, the page shows how many agents use each harness. Its setup button
-opens an agent form with the harness selected. Discovery looks for executables on the server’s
+opens an agent form with the harness selected. Discovery looks for executables on the server's
 trusted PATH. It also detects `srt`, Pi (`pi`) and the Apple Foundation Models CLI (`fm`).
 Pi and Apple Foundation Models appear for information when installed. Factory can dispatch
 tickets to Claude Code and Codex. Account sign-in and model selection are separate steps.
@@ -42,11 +42,11 @@ held-back cases can use the existing private QA files.
 
 ## Fix-round cap trial
 
-Use the pipeline evaluation runner to compare two and three CI or conflict repair rounds on the
-same cases. The runner checks out the same commit twice, disables shipping, and sets each arm's
-repository `[agents] fix_rounds`. The review round cap and all selected pipeline steps stay the same.
-Exercise both caps through the follower in the isolated driver.
-Save the following as a TOML manifest:
+Use the pipeline evaluation runner to compare two and three CI or conflict repair rounds on the same
+cases. The runner checks out the same commit twice, disables shipping, and sets each arm's
+repository `[agents] fix_rounds`. The review round cap and all selected pipeline steps stay the
+same. Exercise both caps through the follower in the isolated driver. Save the following as a TOML
+manifest:
 
 ```toml
 [fix_round_trial]
@@ -148,7 +148,11 @@ The import reads completed results; it does not start an evaluation or run a jud
 | `agent_model_checks` | one current result per agent, valid while its runtime, connection and model are unchanged |
 
 Columns and constraints: `src/code_factory/agents/tables.py`. Every roster write runs in one
-transaction under one advisory lock; probes and model checks run outside any transaction. A rename first enters each rename guard's `frozen(name)` (the lock its own writers take, so a claim that read the roster finishes its lease first), then asks `holds(name)` inside the roster lock, and leaves `frozen` after the commit; each step runs under a 10 s timeout. The claims module must take that same lock around its read of the roster and its lease, and register a guard whose `frozen` takes it.
+transaction under one advisory lock; probes and model checks run outside any transaction. A rename
+first enters each rename guard's `frozen(name)` (the lock its own writers take, so a claim that read
+the roster finishes its lease first), then asks `holds(name)` inside the roster lock, and leaves
+`frozen` after the commit; each step runs under a 10 s timeout. The claims module must take that
+same lock around its read of the roster and its lease, and register a guard whose `frozen` takes it.
 
 ## Keys
 
@@ -197,8 +201,8 @@ Before dispatch, a subsequent passing main check retires an idle board-filed mai
 Tickets with a pull request, a merged change or an active run stay on the board. The archive
 activity identifies the passing commit and the ticket keeps its original run history.
 
-The tasks and prompts name only tools of the run-build tool list (`tests/support/golden/mcp`); a test
-compares them. The settings and hook output is checked against the golden files in
+The tasks and prompts name only tools of the run-build tool list (`tests/support/golden/mcp`); a
+test compares them. The settings and hook output is checked against the golden files in
 `tests/support/golden/agents`.
 
 Only the runtimes `claude` and `codex` exist. The previous implementation's builders for omp, pi,

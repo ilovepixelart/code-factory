@@ -15,15 +15,15 @@ and the MCP server at `/mcp`. Layers and file roles are in [architecture.md](arc
 
 `web/` builds into `src/code_factory/platform/web/dist` (`pnpm --dir web build`): package data under
 the module root, ignored by git, so a wheel carries it. The server reads the folder once when it is
-built (`platform/web/webapp.py`) and answers from memory; with no build, `/` answers `503` naming the
-build command and the API still works. Every answer carries `X-Code-Factory-Build`, the SHA-256 of
-the sorted `shasum -a 256` listing of the build; an open tab compares it with the first it saw.
+built (`platform/web/webapp.py`) and answers from memory; with no build, `/` answers `503` naming
+the build command and the API still works. Every answer carries `X-Code-Factory-Build`, the SHA-256
+of the sorted `shasum -a 256` listing of the build; an open tab compares it with the first it saw.
 
 Development: `pnpm --dir web dev` runs Vite on `localhost:5173` and proxies `/api` and `/owner` to
 `127.0.0.1:4000` (`web/vite.config.ts`; `CODE_FACTORY_PORT` names another port). The proxy rewrites
 `Host` and `Origin` to the server's own, which the host guard and the same-origin rule require. Open
-the sign-in link with Vite's address (`http://localhost:5173/owner/<value>`) so the cookie belongs to
-the host the page is loaded from.
+the sign-in link with Vite's address (`http://localhost:5173/owner/<value>`) so the cookie belongs
+to the host the page is loaded from.
 
 Every response carries the platform's Content-Security-Policy (`script-src 'self'`, no inline
 script; `style-src 'self' 'unsafe-inline'`, since the chart sets its colours as inline styles); the
@@ -31,26 +31,30 @@ build satisfies it (`assetsInlineLimit: 0`, `theme-early.js` is a file).
 
 ## Sign-in
 
-`code-factory serve` prints `serving on http://127.0.0.1:<port>` and then a link,
-`sign in: http://127.0.0.1:<port>/owner/cfn_...`. The link carries a one-time value (60 seconds);
-opening it swaps it for a session and answers `303` to `/` (or to `?to=<path of the board>`) with
-`code_factory_owner=cfs_...; HttpOnly; SameSite=Strict; Path=/`. On a terminal `serve` also opens that link in the default browser (not with `--no-open` or
-`CODE_FACTORY_OPEN=false`); `code-factory open` does the same for a server that already runs, and
-`code-factory sign-in` prints a new link. Every link names `127.0.0.1`, and the session cookie belongs to that one host name: a page asked on `localhost` or `[::1]` (a `GET` or `HEAD` outside `/api` and `/mcp`) answers `308` to the same path on `127.0.0.1`, so a sign-in link or a bookmark on another loopback name lands where the session is (`HostGuard`, `platform/web/middleware.py`). The tokens are the auth module's (`auth/service.py`); a session is never accepted as an
-MCP bearer, nor an MCP token as the cookie.
+`code-factory serve` prints `serving on http://127.0.0.1:<port>` and then a link, `sign in:
+http://127.0.0.1:<port>/owner/cfn_...`. The link carries a one-time value (60 seconds); opening it
+swaps it for a session and answers `303` to `/` (or to `?to=<path of the board>`) with
+`code_factory_owner=cfs_...; HttpOnly; SameSite=Strict; Path=/`. On a terminal `serve` also opens
+that link in the default browser (not with `--no-open` or `CODE_FACTORY_OPEN=false`); `code-factory
+open` does the same for a server that already runs, and `code-factory sign-in` prints a new link.
+Every link names `127.0.0.1`, and the session cookie belongs to that one host name: a page asked on
+`localhost` or `[::1]` (a `GET` or `HEAD` outside `/api` and `/mcp`) answers `308` to the same path
+on `127.0.0.1`, so a sign-in link or a bookmark on another loopback name lands where the session is
+(`HostGuard`, `platform/web/middleware.py`). The tokens are the auth module's (`auth/service.py`); a
+session is never accepted as an MCP bearer, nor an MCP token as the cookie.
 
 Guard (`platform/web/guard.py`, outermost first): every `/api` path except `/api/health`,
-`/api/ready` and a pushed reply link (GET and POST of `/api/reply/` and 64 lowercase hex
-characters, whose token is its only credential, `push/routes.py`) and an agent's hooks
-(`/api/hooks/`, which take a run's or the owner's bearer token, `hooks/routes.py`) needs a live
-session, `403` with the sentence naming the link (reads and writes have
-their own). A change (any method but GET, HEAD, OPTIONS) from another origin (`Origin` or
-`Sec-Fetch-Site`) is `403`, a body that is not JSON is `415`, and changes under
-`/api/agent-definitions`, `/api/agent-context` and `/api/connections` also need an `Origin`.
-Swagger and the OpenAPI document are behind the guard. `/mcp` is outside it: it takes the auth
-module's bearer tokens (an owner's, or a run's bound to its ticket and stage), checked on every
-request, with host and origin protection; `tests/integration/auth/test_auth_mcp_http.py` holds both protocol
-revisions, 2025-11-25 and 2026-07-28, to it.
+`/api/ready` and a pushed reply link (GET and POST of `/api/reply/` and 64 lowercase hex characters,
+whose token is its only credential, `push/routes.py`) and an agent's hooks (`/api/hooks/`, which
+take a run's or the owner's bearer token, `hooks/routes.py`) needs a live session, `403` with the
+sentence naming the link (reads and writes have their own). A change (any method but GET, HEAD,
+OPTIONS) from another origin (`Origin` or `Sec-Fetch-Site`) is `403`, a body that is not JSON is
+`415`, and changes under `/api/agent-definitions`, `/api/agent-context` and `/api/connections` also
+need an `Origin`. Swagger and the OpenAPI document are behind the guard. `/mcp` is outside it: it
+takes the auth module's bearer tokens (an owner's, or a run's bound to its ticket and stage),
+checked on every request, with host and origin protection;
+`tests/integration/auth/test_auth_mcp_http.py` holds both protocol revisions, 2025-11-25 and
+2026-07-28, to it.
 
 MCP tokens are opaque and issued by the board itself, not through the specification's OAuth
 flow: the owner creates one with `code-factory token create --label <machine>`, a run gets its own
@@ -121,11 +125,11 @@ once, and the median uses PRs with both an owner entry and complete priced runs.
 ## The contract harness
 
 `tests/support/contract_catalogue.py` lists every route the web app calls with the module that
-answers it and the golden (`tests/support/golden/formats`) or hand spec its answer is judged against.
-`contract_shapes.py` compares shape (keys, their order, types, nullability, optional keys across list
-elements), never values. `test_contract_catalogue.py` fails for a call in `web/src` missing from the
-catalogue, and for a route served before its module left `PENDING_OWNERS` (or the reverse);
-`test_contract_answers.py` holds each served route to its shape.
+answers it and the golden (`tests/support/golden/formats`) or hand spec its answer is judged
+against. `contract_shapes.py` compares shape (keys, their order, types, nullability, optional keys
+across list elements), never values. `test_contract_catalogue.py` fails for a call in `web/src`
+missing from the catalogue, and for a route served before its module left `PENDING_OWNERS` (or the
+reverse); `test_contract_answers.py` holds each served route to its shape.
 
 ## Browser tests
 

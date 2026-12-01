@@ -52,10 +52,10 @@ rules below remove the dependency; none of them is met by a retry, a skip or a l
    `/tmp` and ports belong to the whole database or machine: a name made with `uuid4` keeps two
    workers, and two runs on one database, apart.
 5. **No background task runs on the shared connection.** The `app` and `guarded_client` fixtures
-   build the app from `IDLE_MODULES` (`tests/conftest.py`): the modules without their
-   `background`. A task with an interval (the team keeper, 5 s) opens savepoints on the one
-   connection the fixture's sessions share, and a test that outlasts the interval under load has
-   them interleave. A test of a task builds it itself, as `tests/unit/team/test_team_module.py` does.
+   build the app from `IDLE_MODULES` (`tests/conftest.py`): the modules without their `background`.
+   A task with an interval (the team keeper, 5 s) opens savepoints on the one connection the
+   fixture's sessions share, and a test that outlasts the interval under load has them interleave. A
+   test of a task builds it itself, as `tests/unit/team/test_team_module.py` does.
 6. **Unit tests do not reach the network.** In the web app, `web/tests/support/unstubbed-fetch.ts`
    gives every test a `fetch` that records and refuses a call, and fails the test that made one.
    A test that sends requests installs `stubFetch`. A real request to the test origin would

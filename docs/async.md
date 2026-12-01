@@ -50,10 +50,11 @@ its source page.
     `CapacityLimiter` for each kind of blocking work so one kind cannot starve another.
 11. `to_thread` helps only IO-bound work (the GIL): CPU-heavy work (large diffs, parsing many
     documents) goes to a process pool, or is made incremental; measure before choosing.
-12. Debug mode logs callbacks slower than 100 ms (`loop.slow_callback_duration`; asyncio-dev).
-    The test suite runs without it: it made the suite about a fifth slower, and on loaded machines
-    only a threshold of seconds did not flake. Blocking calls are caught by the static checks (ruff
-    ASYNC rules and `tests/integration/test_event_loop_blocking.py`); turn debug mode on by hand to look for one.
+12. Debug mode logs callbacks slower than 100 ms (`loop.slow_callback_duration`; asyncio-dev). The
+    test suite runs without it: it made the suite about a fifth slower, and on loaded machines only
+    a threshold of seconds did not flake. Blocking calls are caught by the static checks (ruff ASYNC
+    rules and `tests/integration/test_event_loop_blocking.py`); turn debug mode on by hand to look
+    for one.
 
 ## Subprocesses
 
@@ -89,10 +90,10 @@ its source page.
 21. Context variables are copied into new tasks and propagated into `to_thread`
     (asyncio-task, contextvars): the request id and the acting user travel that way. Declare
     them at module level.
-22. The database is reached only through SQLAlchemy's asyncio API on asyncpg: one
-    `AsyncSession` per use case (the service opens the unit of work), never shared between tasks; the
-    engine is disposed by `platform.runtime.running`, which every entry point enters. A session is not used concurrently by
-    two tasks.
+22. The database is reached only through SQLAlchemy's asyncio API on asyncpg: one `AsyncSession` per
+    use case (the service opens the unit of work), never shared between tasks; the engine is
+    disposed by `platform.runtime.running`, which every entry point enters. A session is not used
+    concurrently by two tasks.
 23. "Network logging can block the event loop" (asyncio-dev): log handlers do no blocking IO in
     the loop (a `QueueHandler` with a listener thread).
 24. Async generators are closed explicitly (`contextlib.aclosing`) (asyncio-dev): this matters
@@ -112,10 +113,11 @@ its source page.
 
 ## Diagnosing a slow or stuck service
 
-- On Python 3.14, `python -m asyncio ps PID` lists tasks and their awaiters, and
-  `python -m asyncio pstree PID` shows their parent and child relationships. Use the interpreter
-  and attach permissions appropriate to the process. Name long-lived tasks and capture the tree
-  while the symptom is present. [Python 3.14 task introspection](https://docs.python.org/3.14/whatsnew/3.14.html#asyncio-introspection-capabilities)
+- On Python 3.14, `python -m asyncio ps PID` lists tasks and their awaiters, and `python -m asyncio
+  pstree PID` shows their parent and child relationships. Use the interpreter and attach permissions
+  appropriate to the process. Name long-lived tasks and capture the tree while the symptom is
+  present. [Python 3.14 task
+  introspection](https://docs.python.org/3.14/whatsnew/3.14.html#asyncio-introspection-capabilities)
 - Measure durable backlog, in-flight tasks, execution slots, and database pool wait separately.
   A bounded queue can still feed an unbounded number of tasks waiting on a semaphore. When
   changing admission or batching, prove the order for waiting work and verify cancellation,

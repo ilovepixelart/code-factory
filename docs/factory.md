@@ -18,7 +18,8 @@ opened. A provider failure returns HTTP 503 with the reason.
 
 ## Definitions that decide the numbers
 
-- The Analytics UI opens on seven days. When a client omits the range from a Factory API request, the API supplies its own default.
+- The Analytics UI opens on seven days. When a client omits the range from a Factory API request,
+  the API supplies its own default.
 - A range is half open `[from, to)` in UTC; default the 30 days up to now, at most 366 days.
 - The cohort is the pull requests opened in the range. Delivery keeps each URL's facts when its
   ticket changes to another pull request. A merge after `to` still counts as merged for its cohort.
