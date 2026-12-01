@@ -19,6 +19,7 @@ from code_factory.tickets.rules import (
     check_kind,
     check_note,
     describe,
+    lookup_numbers,
     ticket_id,
     ticket_number,
 )
@@ -50,10 +51,6 @@ def _cursor(text: str | None) -> int | None:
     except ValueError:
         return None
     return value if value <= MAX_NUMBER else None
-
-
-def _numbers(tickets: Sequence[str]) -> list[int]:
-    return [number for ticket in tickets if (number := ticket_number(ticket)) <= MAX_NUMBER]
 
 
 def _heads(heads: Mapping[str, str]) -> dict[int, str]:
@@ -187,7 +184,7 @@ class ActivityService:
         self, tickets: Sequence[str], *, kinds: frozenset[str], newest: int
     ) -> dict[str, list[ActivityEntry]]:
         """The requested kinds and recent entries for tickets the caller has read."""
-        numbers = _numbers(tickets)
+        numbers = lookup_numbers(tickets)
         if not numbers:
             return {}
         async with self._uow() as session:
@@ -211,7 +208,7 @@ class ActivityService:
 
         A ticket with none, or an id that names no ticket, is absent from the answer.
         """
-        numbers = _numbers(tickets)
+        numbers = lookup_numbers(tickets)
         if not numbers:
             return {}
         async with self._uow() as session:
@@ -277,7 +274,7 @@ class ActivityService:
 
         A ticket with no record is absent from the answer.
         """
-        numbers = _numbers(tickets)
+        numbers = lookup_numbers(tickets)
         if not numbers:
             return {}
         async with self._uow() as session:

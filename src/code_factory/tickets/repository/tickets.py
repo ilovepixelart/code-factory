@@ -257,12 +257,13 @@ class TicketRepository(ActivityQueries, FeedQueries):
     async def missing(self, numbers: Iterable[int]) -> list[int]:
         """The numbers among `numbers` that are no ticket, in the order given."""
         wanted = list(dict.fromkeys(numbers))
-        if not wanted:
-            return []
+        candidates = [number for number in wanted if number <= MAX_NUMBER]
+        if not candidates:
+            return wanted
         found = set(
             await self._session.scalars(
                 select(TicketRow.number).where(
-                    TicketRow.number.in_(wanted), TicketRow.trashed.is_(False)
+                    TicketRow.number.in_(candidates), TicketRow.trashed.is_(False)
                 )
             )
         )
