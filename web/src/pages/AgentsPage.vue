@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { BotIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, shallowRef, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, useTemplateRef, shallowRef, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AgentCard from '../components/AgentCard.vue'
 import ClaudeAgentsSection from '../components/ClaudeAgentsSection.vue'
 import ConnectionsSection from '../components/ConnectionsSection.vue'
@@ -26,7 +26,7 @@ import {
 } from '../lib/connections'
 import { ask } from '../lib/actions'
 import { latest } from '../lib/latest'
-import { usePaged } from '../lib/paging'
+import { linkTo, LIST_SIZE, usePaged } from '../lib/paging'
 import { refusalText, undone, useAction } from '../lib/notice'
 import { readAgain, useApplied, usePolledRead } from '../lib/queries'
 import { keys, POLL } from '../lib/queryKeys'
@@ -64,7 +64,6 @@ const said = ref('')
 const now = ref(Date.now() / 1000)
 const adding = ref(false)
 const { busy: addBusy, error: addError, send } = useAction()
-const names = computed(() => connections.value?.connections.map((c) => c.name) ?? [])
 const models = computed(() => (status.value ? modelsByConnection(status.value) : {}))
 // CF-480: the order cards had when the pointer entered the grid or focus moved into it, kept
 // until both leave so no card moves under the owner's pointer; null while nothing holds it.
@@ -96,6 +95,20 @@ const cards = computed(() => {
 })
 
 const paged = usePaged(() => (list.value ? cards.value : null), 'agents_')
+const router = useRouter()
+const agentCards = useTemplateRef<InstanceType<typeof AgentCard>[]>('agentCards')
+
+async function editConfigured(name: string): Promise<void> {
+  const index = cards.value.findIndex((agent) => agent.name === name)
+  if (index < 0) return
+  const size = paged.size.value
+  const page = Math.floor(index / size) + 1
+  if (page !== paged.page.value) {
+    await router.push({ query: linkTo(route.query, 'agents_', page, size, LIST_SIZE) })
+  }
+  await nextTick()
+  agentCards.value?.find((card) => card.$props.agent.name === name)?.open()
+}
 
 const agents = usePolledRead(
   keys.agents,
@@ -213,11 +226,11 @@ async function add(draft: AgentDraft): Promise<void> {
       :busy="addBusy"
       :error="addError"
       @prepare="open()"
+      @edit="editConfigured($event)"
       @save="add($event)"
     />
     <SectionCard
       v-if="!onConnections && list"
-      key="agents"
       heading="agents-heading"
       title="Agents"
       :count="list.agents.length"
@@ -251,25 +264,26 @@ async function add(draft: AgentDraft): Promise<void> {
           @focusin="hold('focus', true)"
           @focusout="focusLeft($event)"
         >
-          <template v-for="agent in paged.rows.value" :key="agent.name">
-            <AgentCard
-              :agent="agent"
-              :doing="list.doing[agent.name]"
-              :last="list.last[agent.name]"
-              :model-check="list.checks[agent.name]"
-              :local="runsHere(agent, connections)"
-              :now="now"
-              :runtimes="list.runtimes"
-              :gaps="list.gaps"
-              :roles="list.roles"
-              :connections="names"
-              :models="models"
-              :reach="reachOf(agent, connections, status, checking)"
-              :checking="checking"
-              @changed="refresh()"
-              @check="check()"
-            />
-          </template>
+          <AgentCard
+            v-for="agent in paged.rows.value"
+            :key="agent.name"
+            ref="agentCards"
+            :agent="agent"
+            :doing="list.doing[agent.name]"
+            :last="list.last[agent.name]"
+            :model-check="list.checks[agent.name]"
+            :local="runsHere(agent, connections)"
+            :now="now"
+            :runtimes="list.runtimes"
+            :gaps="list.gaps"
+            :roles="list.roles"
+            :connections="connections?.connections.map((c) => c.name) ?? []"
+            :models="models"
+            :reach="reachOf(agent, connections, status, checking)"
+            :checking="checking"
+            @changed="refresh()"
+            @check="check()"
+          />
         </ItemGroup>
         <PageNav
           label="agents"

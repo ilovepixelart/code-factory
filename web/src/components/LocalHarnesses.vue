@@ -15,7 +15,7 @@ const props = defineProps<{
   busy: boolean
   error: string
 }>()
-const emit = defineEmits<{ save: [draft: AgentDraft]; prepare: [] }>()
+const emit = defineEmits<{ save: [draft: AgentDraft]; prepare: []; edit: [name: string] }>()
 const adding = defineModel<boolean>('adding', { required: true })
 const installed = ref<Record<string, boolean> | null>(null)
 const requested = ref('')
@@ -33,9 +33,14 @@ function setup(runtime: string): void {
   emit('prepare')
 }
 
-function configured(runtime: string): number {
-  return props.list.agents.filter((agent) => agent.runtime === runtime).length
-}
+const configured = computed(() =>
+  Object.fromEntries(
+    props.list.runtimes.map(
+      (runtime) =>
+        [runtime, props.list.agents.filter((agent) => agent.runtime === runtime)] as const,
+    ),
+  ),
+)
 
 const draft = computed(() => {
   const runtimes = props.list.runtimes
@@ -89,8 +94,8 @@ const draft = computed(() => {
             }}</Badge>
           </div>
           <p class="text-muted-foreground text-sm">
-            {{ configured(runtime) }}
-            {{ configured(runtime) === 1 ? 'agent' : 'agents' }} configured
+            {{ configured[runtime]?.length ?? 0 }}
+            {{ configured[runtime]?.length === 1 ? 'agent' : 'agents' }} configured
           </p>
           <p
             v-if="runtime === 'codex' && installed[runtime] && !installed.srt"
@@ -106,9 +111,31 @@ const draft = computed(() => {
           size="sm"
           @click="setup(runtime)"
         >
-          {{ configured(runtime) ? 'Add another' : 'Set up' }}
+          {{ configured[runtime]?.length ? 'Add another' : 'Set up' }}
           {{ harnessLabels[runtime] ?? runtime }} agent
         </Button>
+        <ul v-if="configured[runtime]?.length" class="grid w-full gap-2">
+          <li
+            v-for="agent in configured[runtime]"
+            :key="agent.name"
+            class="flex items-center justify-between gap-3"
+          >
+            <div class="min-w-0">
+              <p class="break-words text-sm font-medium">{{ agent.name }}</p>
+              <p class="text-muted-foreground break-words text-sm">
+                {{ agent.model || 'Harness default' }} · {{ agent.connection || 'Harness login' }}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              :aria-label="`Edit ${agent.name}`"
+              @click="emit('edit', agent.name)"
+              >Edit</Button
+            >
+          </li>
+        </ul>
       </div>
       <div v-if="installed.pi" class="bg-card grid gap-1 rounded-lg p-4">
         <h3 class="text-sm font-medium">Pi</h3>
