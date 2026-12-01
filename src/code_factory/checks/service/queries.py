@@ -137,12 +137,19 @@ class QueryMixin(ConcludeMixin):
         self._wake.set()
         return row.id
 
-    async def displaced(self, repository: str, ticket: str, head: str) -> bool:
-        """Whether the ticket slot has finished checking a different commit."""
+    async def needs_shipped_check(self, repository: str, ticket: str, head: str) -> bool:
+        """Whether delivery owes this shipped head a required check."""
         async with self._db() as store:
             last = await store.runs.latest(repository, ticket)
-        return bool(
-            last and last.commit != head and last.state in {RunState.FINISHED, RunState.LOST}
+        if last is None or last.state not in {RunState.FINISHED, RunState.LOST}:
+            return False
+        if last.commit != head:
+            return True
+        return (
+            last.state is RunState.FINISHED
+            and last.scope is Scope.FAST
+            and last.requested_by == FIX_CHECK_REQUEST
+            and last.verdict is Verdict.PASSED
         )
 
     async def queue_head(
