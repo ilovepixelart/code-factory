@@ -22,7 +22,9 @@ def state_at(pull: PullFact, now: float) -> PullState:
     """Where the pull request stood at `now`: a merge stamped later has not happened yet."""
     if is_merged(pull, now):
         return PullState.MERGED
-    return PullState.CLOSED if pull.state == PullState.CLOSED else PullState.OPEN
+    if pull.state == PullState.CLOSED and (pull.closed_at is None or pull.closed_at <= now):
+        return PullState.CLOSED
+    return PullState.OPEN
 
 
 def cohort(
@@ -41,7 +43,11 @@ def cohort(
     for pull in pulls:
         first.setdefault(pull.url, pull)
     members = [p for p in first.values() if since <= p.opened_at < until]
-    in_period = {p.url for p in merged if p.merged_at is not None and since <= p.merged_at < until}
+    in_period = {
+        p.url
+        for p in merged
+        if p.merged_at is not None and since <= p.merged_at < until and p.merged_at <= now
+    }
     states = Counter(state_at(p, now) for p in members)
     done, closed = states[PullState.MERGED], states[PullState.CLOSED]
     counts = PrCounts(
