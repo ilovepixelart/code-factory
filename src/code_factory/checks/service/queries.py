@@ -276,8 +276,8 @@ class QueryMixin(ConcludeMixin):
     async def verdict(self, repository: str, ticket_id: str, head: str) -> str:
         """`passed`, `failed` or `missing` for `head`, on the tree it names."""
         tree_id = await self._deps.git.tree_id(repository, head)
-        items = await self._newest_records(ticket_id)
-        verdict = verdict_for([item.data for item in items], head, tree_id)
+        item = await self._deps.activity.latest_gate_check(ticket_id, head)
+        verdict = verdict_for([item.data] if item is not None else [], head, tree_id)
         if (
             verdict == "passed"
             and (await self._spec_refusal(repository, ticket_id, head)) is not None
