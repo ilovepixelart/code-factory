@@ -213,6 +213,29 @@ class ActivityQueries:
         order = TicketActivityRow.id.desc() if newest_first else TicketActivityRow.id
         return list(await self._session.scalars(query.order_by(order).limit(limit)))
 
+    async def timeline_rows(
+        self,
+        number: int,
+        kinds: list[str] | None,
+        limit: int,
+        after: tuple[datetime, int | None] | None,
+        *,
+        newest_first: bool,
+    ) -> list[TicketActivityRow]:
+        """A chronological page, with ascending IDs for ties in either direction."""
+        row = TicketActivityRow
+        query = select(row).where(row.ticket_number == number)
+        if kinds is not None:
+            query = query.where(row.kind.in_(kinds))
+        if after is not None:
+            moment, last_id = after
+            beyond = row.at < moment if newest_first else row.at > moment
+            if last_id is not None:
+                beyond = or_(beyond, and_(row.at == moment, row.id > last_id))
+            query = query.where(beyond)
+        order = row.at.desc() if newest_first else row.at
+        return list(await self._session.scalars(query.order_by(order, row.id).limit(limit)))
+
     async def selected_activity(
         self, numbers: list[int], kinds: frozenset[str], newest: int
     ) -> list[TicketActivityRow]:

@@ -34,12 +34,17 @@ class TimelineService:
 
         Entries of one moment keep the order of the sources (history, then talk) and their own
         order within each, in both directions. At most `limit` (25 by default, 100 at most) come
-        back; `next_cursor` continues after the last one. The feed is read whole and cut, so a
-        page costs the length of the ticket's history.
+        back; `next_cursor` continues after the last one. History includes one lookahead row.
         """
         size = page_size(limit)
         after = parse_cursor(cursor)
-        history = await self._activity.entries(ticket)
+        history_after = None
+        if after is not None:
+            moment, (source, _, entry_id) = after
+            history_after = (moment, entry_id if source == 0 else None)
+        history = await self._activity.timeline_entries(
+            ticket, kinds, size + 1, history_after, newest_first=newest_first
+        )
         talk = [talk_entry(e) for e in await self._talk_entries(ticket, kinds)]
         merged = merge_entries([history, talk], newest_first=newest_first)
         wanted = [e for e in merged if kinds is None or e.kind in kinds]
