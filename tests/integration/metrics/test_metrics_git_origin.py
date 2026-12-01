@@ -56,3 +56,23 @@ async def test_a_failed_lookup_of_the_address_is_asked_again_by_the_next_read(
     [second] = (await metrics.flow()).merged
 
     assert (first.url, second.url) == (None, "https://github.com/o/r/pull/7")
+
+
+async def test_retracking_a_name_at_a_new_checkout_reads_its_own_origin(
+    metrics: MetricsService, world: World, root: Path, tmp_path: Path
+) -> None:
+    pull_request(root, 7, "ticket/cf-1", NOW - HOUR)
+    git(root, "remote", "set-url", "origin", "git@github.com:o/first.git")
+    await metrics.refresh()
+    [first] = (await metrics.flow()).merged
+
+    replacement = tmp_path / "replacement" / root.name
+    replacement.parent.mkdir()
+    git(root, "clone", "-q", str(root), str(replacement))
+    git(replacement, "remote", "set-url", "origin", "git@github.com:o/second.git")
+    world.repositories.repos.clear()
+    world.track(replacement)
+    [second] = (await metrics.flow()).merged
+
+    assert first.url == "https://github.com/o/first/pull/7"
+    assert second.url == "https://github.com/o/second/pull/7"
