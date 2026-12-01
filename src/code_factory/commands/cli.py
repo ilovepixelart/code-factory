@@ -6,12 +6,11 @@ import sys
 from pathlib import Path
 
 from code_factory.commands.models import Scope
-from code_factory.commands.service import CommandService
+from code_factory.commands.service import CommandService, RepositoryTracker
 from code_factory.platform.commands import command_services
 from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.module import Command
 from code_factory.platform.services import Services
-from code_factory.repositories.service import RepositoryService
 
 
 def _configure_hooks(parser: argparse.ArgumentParser) -> None:
@@ -48,13 +47,13 @@ def _configure_track(parser: argparse.ArgumentParser) -> None:
 
 
 async def _track(args: argparse.Namespace, services: Services) -> int:
-    record = await services.get(RepositoryService).track((args.path or Path.cwd()).resolve())
+    record = await services.get(RepositoryTracker).track(str((args.path or Path.cwd()).resolve()))
     sys.stdout.write(f"tracking {record.name} at {record.path}\n")
     return 0
 
 
 async def _untrack(args: argparse.Namespace, services: Services) -> int:
-    gone = await services.get(RepositoryService).untrack((args.path or Path.cwd()).resolve())
+    gone = await services.get(RepositoryTracker).untrack((args.path or Path.cwd()).resolve())
     sys.stdout.write("untracked\n" if gone else "not tracked\n")
     return 0
 

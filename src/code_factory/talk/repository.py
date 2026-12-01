@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import ScalarSelect, extract, func, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -147,7 +147,10 @@ class TalkRepository:
         if not question_ids:
             return {}
         rows = await self._session.scalars(
-            select(AnswerRow).where(AnswerRow.question_id.in_(question_ids)).order_by(AnswerRow.id)
+            select(AnswerRow)
+            .where(AnswerRow.question_id.in_(question_ids))
+            .ext(distinct_on(AnswerRow.question_id))
+            .order_by(AnswerRow.question_id, AnswerRow.id.desc())
         )
         return {row.question_id: row for row in rows}
 
@@ -210,7 +213,7 @@ class TalkRepository:
                 PostRow.id > after,
                 PostRow.route != "next_run",
             )
-            .order_by(PostRow.created_at, PostRow.id)
+            .order_by(PostRow.id)
         )
         return list(rows)
 
@@ -226,7 +229,7 @@ class TalkRepository:
                 AnswerRow.created_at >= since,
                 AnswerRow.id > after,
             )
-            .order_by(AnswerRow.created_at, AnswerRow.id)
+            .order_by(AnswerRow.id)
         )
         return [(answer, words) for answer, words in rows.all()]
 
@@ -256,7 +259,7 @@ class TalkRepository:
             )
         )
 
-    async def entries(
+    async def entries(  # noqa: PLR0913  # independent paging and tie-order options
         self,
         number: int,
         kind: str,
@@ -264,8 +267,10 @@ class TalkRepository:
         limit: int,
         cursor: tuple[datetime, int, int] | None,
         newest_first: bool,
+        stable_ties: bool = False,
     ) -> list[Any]:
         """Rows of one kind of the ticket's talk after the cursor `(at, kind rank, id)`."""
+        reverse_ties = newest_first and not stable_ties
         rank = ENTRY_RANK[kind]
         if kind == "question":
             query = select(QuestionRow).where(QuestionRow.ticket_number == number)
@@ -283,14 +288,14 @@ class TalkRepository:
         if cursor is not None:
             when, cursor_rank, last = cursor
             later = at < when if newest_first else at > when
-            rank_follows = rank < cursor_rank if newest_first else rank > cursor_rank
+            rank_follows = rank < cursor_rank if reverse_ties else rank > cursor_rank
             if rank == cursor_rank:
-                key_follows = key < last if newest_first else key > last
+                key_follows = key < last if reverse_ties else key > last
                 later |= (at == when) & key_follows
             elif rank_follows:
                 later |= at == when
             query = query.where(later)
-        order = (at.desc(), key.desc()) if newest_first else (at.asc(), key.asc())
+        order = (at.desc() if newest_first else at.asc(), key.desc() if reverse_ties else key.asc())
         result = await self._session.execute(query.order_by(*order).limit(limit))
         return list(result.all()) if kind == "answer" else list(result.scalars())
 

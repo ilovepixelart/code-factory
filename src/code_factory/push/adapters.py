@@ -28,7 +28,7 @@ class HttpDelivery:
                 timeout=TIMEOUT, trust_env=False, follow_redirects=False
             ) as client:
                 response = await client.post(target.url, content=body.encode(), headers=headers)
-        except httpx.HTTPError:
+        except httpx.HTTPError, httpx.InvalidURL:
             return NO_ANSWER
         if response.is_success:
             return None

@@ -12,6 +12,7 @@ from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.tickets.models import PullRequest, PullRequestState, TicketCandidate, TicketFilter
 from code_factory.tickets.repository.activity import ActivityQueries
+from code_factory.tickets.repository.feed import FeedQueries
 from code_factory.tickets.rules import column_of, ticket_id
 from code_factory.tickets.tables import (
     VISIBLE,
@@ -54,7 +55,7 @@ _ANCESTORS = text(
 )
 
 
-class TicketRepository(ActivityQueries):
+class TicketRepository(ActivityQueries, FeedQueries):
     """Tickets, their links and their pull requests."""
 
     def __init__(self, session: AsyncSession) -> None:

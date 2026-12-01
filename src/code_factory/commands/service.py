@@ -77,3 +77,12 @@ class RepositoryTracker:
             )
             raise BadRequestError(msg)
         return await self._repositories.track(checkout)
+
+    async def untrack(self, path: Path) -> bool:
+        """Remove an exact registration, including a missing checkout, or resolve a worktree."""
+        if await self._repositories.untrack(path):
+            return True
+        checkout = (
+            await self._settings.checkout_of(path) if await folder_problem(path) is None else None
+        )
+        return bool(checkout and checkout != path and await self._repositories.untrack(checkout))

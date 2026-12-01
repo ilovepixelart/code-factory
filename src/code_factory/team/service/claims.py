@@ -9,6 +9,7 @@ from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.team import rules
 from code_factory.team.models import Ask, Claim, ClaimView, Lease, TeamRun
 from code_factory.team.repository import LeaseRepository
+from code_factory.team.rules.claims import LeaseRuns
 from code_factory.team.service.base import ServiceBase, together
 
 logger = logging.getLogger(__name__)
@@ -219,12 +220,12 @@ class Claims(ServiceBase):
     async def holders(self, ids: list[str]) -> dict[str, str]:
         """The agent holding each of these tickets, for defined agents whose claim holds."""
         leases = await self._claims(ids)
-        runs = await self._lease_runs(leases)
+        history = LeaseRuns(await self._lease_runs(leases))
         now = self._seconds(None)
         return {
             key: lease.agent
             for key, lease in leases.items()
-            if lease.agent and rules.holds(lease, runs, now)
+            if lease.agent and history.holds(lease, now)
         }
 
     async def holder(self, ticket_id: str) -> str | None:
@@ -244,7 +245,7 @@ class Claims(ServiceBase):
     async def list_claims(self) -> list[ClaimView]:
         """Every claim by ticket and whether it holds, for the command line."""
         leases = await self._claims(None)
-        runs = await self._lease_runs(leases)
+        history = LeaseRuns(await self._lease_runs(leases))
         now = self._seconds(None)
         ordered = sorted(leases.items(), key=lambda item: rules.claim_number(item[0]))
         return [
@@ -254,7 +255,7 @@ class Claims(ServiceBase):
                 runs=lease.runs,
                 claimed_at=lease.claimed_at,
                 beat_at=lease.beat_at,
-                holds=rules.holds(lease, runs, now),
+                holds=history.holds(lease, now),
             )
             for key, lease in ordered
         ]
