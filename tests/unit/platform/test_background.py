@@ -115,3 +115,18 @@ async def test_cancelling_before_the_worker_starts_still_reports_it_stopped() ->
     assert status.stopped_at is not None
     assert status.last_success_at is None
     assert status.last_failure_at is None
+
+
+async def test_overlapping_lifespan_cannot_cancel_the_active_owners_tasks() -> None:
+    async def wait() -> None:
+        await asyncio.Event().wait()
+
+    async with background_tasks() as tasks:
+        first = tasks.start("poller", wait)
+        with pytest.raises(RuntimeError, match="already running"):
+            async with tasks.run():
+                pass
+        assert not first.cancelling()
+        second = tasks.start("keeper", wait)
+    assert first.cancelled()
+    assert second.cancelled()
