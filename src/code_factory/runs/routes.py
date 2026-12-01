@@ -13,6 +13,7 @@ from code_factory.platform.web.errors import problem_doc
 from code_factory.runs.models import PreviewStatus, StartOptions
 from code_factory.runs.rules.split import BRIEF_LIMIT, STAGE, split_prompt
 from code_factory.runs.service import PermissionService, PreviewService, RunService
+from code_factory.stages.service import StageService
 from code_factory.tickets.service import TicketService
 from code_factory.undo.models import Changed
 
@@ -122,16 +123,20 @@ async def _ticket(tickets: TicketService, repository: str, ticket_id: str) -> st
     status_code=201,
     responses=NO_TICKET | {409: problem_doc("The start is refused, with why.")},
 )
-async def start_run(
+async def start_run(  # noqa: PLR0913 -- route parameters and injected services
+    *,
     repository: str,
     ticket_id: str,
     runs: RunsDep,
     tickets: TicketsDep,
+    stages: Annotated[StageService, Depends(service_of(StageService))],
     body: StartBody | None = None,
 ) -> Changed:
     """A refusal (held, claimed, no agent, over budget) is a 409 with its sentence."""
     options = (body or StartBody()).options()
-    await runs.start(await _ticket(tickets, repository, ticket_id), options=options)
+    found = await _ticket(tickets, repository, ticket_id)
+    assessment = await stages.assess(found)
+    await runs.start(found, stage=assessment.stage, options=options)
     return NOTHING
 
 
