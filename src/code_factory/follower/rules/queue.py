@@ -1,7 +1,7 @@
 """Who starts next: readiness, ordering and the caps that hold the rest."""
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 
 from code_factory.follower.models import ActiveRunFact, Card, Planned
@@ -176,6 +176,23 @@ def plan_queue(  # noqa: PLR0913  # the board's facts, all named
 
     Given `now`, a card waiting on a usage limit or after failed runs is held by that first.
     """
+    return list(
+        iter_queue(cards, active, slots=slots, overall=overall, limits=limits, rule=rule, now=now)
+    )
+
+
+def iter_queue(  # noqa: PLR0913
+    cards: Sequence[Card],
+    active: Sequence[ActiveRunFact],
+    *,
+    slots: Mapping[str, int],
+    overall: int | None,
+    limits: Mapping[str, int],
+    rule: Rule | None = None,
+    now: datetime | None = None,
+    occupies_slot: Callable[[str], bool] | None = None,
+) -> Iterator[Planned]:
+    """Yield each decision, then count its slot if dispatch confirmed it was occupied."""
     going = [run for run in active if run.active]
     running = {run.ticket_id for run in going}
     used: dict[str, int] = {}
@@ -189,7 +206,6 @@ def plan_queue(  # noqa: PLR0913  # the board's facts, all named
     candidates = [
         c for c in cards if slots.get(c.repository, 0) > 0 and ready(c) and c.id not in running
     ]
-    planned: list[Planned] = []
     for card in sorted(candidates, key=_order):
         reason = (
             card.intake_hold
@@ -208,9 +224,8 @@ def plan_queue(  # noqa: PLR0913  # the board's facts, all named
         )
         if not reason and rule is not None:
             reason = rule(card)
-        if not reason:
+        yield Planned(id=card.id, reason=reason)
+        if not reason and (occupies_slot is None or occupies_slot(card.id)):
             used[card.repository] = used.get(card.repository, 0) + 1
             columns[card.stage] = columns.get(card.stage, 0) + 1
             total += 1
-        planned.append(Planned(id=card.id, reason=reason))
-    return planned
