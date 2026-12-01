@@ -208,6 +208,26 @@ test('the_agents_page_lists_each_agent', async () => {
   })
 })
 
+test('a harness opens the configured agent editor across roster pages', async () => {
+  const roster = Array.from({ length: 12 }, (_, index) => ({
+    ...writer,
+    name: `writer-${String(index)}`,
+  }))
+  stubFetch((url) => (url === '/api/harnesses' ? answer({ claude: true }) : served(url, roster)))
+  const wrapper = await shown('/agents?agents_size=10')
+  const target = present(
+    roster.find(({ name }) => !wrapper.find(`[role="listitem"][aria-label="${name}"]`).exists()),
+    'agent on the next page',
+  )
+  const edit = wrapper.get(`button[aria-label="Edit ${target.name}"]`)
+  expect(edit.element.closest('li')?.textContent).toContain(writer.model)
+  await edit.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.agents_page).toBe('2')
+  const form = wrapper.get(`form[aria-label="Edit ${target.name}"]`)
+  expect(form.get('input').element.value).toBe(target.name)
+})
+
 test('the_agents_page_says_what_no_agents_means', async () => {
   stubFetch((url) => served(url, []))
 

@@ -140,7 +140,10 @@ function togglePause(): void {
   void send('PATCH', { paused: !paused.value })
 }
 
+defineExpose({ open })
+
 function open(): void {
+  if (locked.value) return
   error.value = ''
   editing.value = true
 }
