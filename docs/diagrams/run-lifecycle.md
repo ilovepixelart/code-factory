@@ -79,6 +79,7 @@ sequenceDiagram
 
 ## Notes
 
+- [Runs](../runs.md) describes the module in prose.
 - Claude Code and Codex launch on a served board. Codex requires an agent connection. The launcher
   checks these requirements before creating a tree or a run row.
 - Any failure after the claim undoes what the start made (`_abandon`): the process is stopped, the

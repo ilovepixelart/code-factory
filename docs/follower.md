@@ -1,0 +1,72 @@
+# The follower
+
+`src/code_factory/follower` is the board's loop. On every pass it ends finished runs, reads each
+ticket's stage, decides which queued ticket starts next and files the tickets the board files by
+itself. It owns one table, the queue plan, and no ticket data: everything else it reads and drives
+through other modules' services (`follower/ports.py`, `follower/service/neighbours.py`).
+The service is `follower/service/`; the pure rules are `follower/rules/` (tests in
+`tests/unit/follower/` and `tests/integration/follower/`).
+
+The [factory loop](diagrams/factory-loop.md) diagram shows the pass and the start decision.
+
+## The loop
+
+`FollowerService.run` never ends on its own. Each turn it asks whether this process leads, runs
+one pass when it does, then waits `CODE_FACTORY_FOLLOWER_SECONDS` (default 5, never under 2) or
+until `wake()` is called.
+
+- **One leader per schema.** `Leader` holds a PostgreSQL session advisory lock on one connection
+  for as long as it leads (`follower/repository.py`). A second process on the same database runs
+  no pass. The lock is released on shutdown before the connection goes back to the pool.
+- **Steps run in the order of `STEPS`.** A step that raises a platform error or an `OSError` is
+  logged, reported as failed and the rest still run. Each step is bounded by `STEP_S` (120 s).
+- **`code-factory follower pass`** runs one pass now and prints what each step did.
+  `code-factory follower plan` prints the stored queue plan.
+
+## What a pass does
+
+| Step | Does | Through |
+|---|---|---|
+| `collect` | ends the runs that finished and applies what each end sets off | `RunService.collect` |
+| `keep_leases` | keeps the team's claims alive | `TeamService.keep` |
+| `observe` | reads each ticket's stage from Git and ticket evidence | `StageService.observe` |
+| `file_failures` | files a bug for a failing default branch and for a reverted merge | `CheckService`, `MetricsService` |
+| `start_queued` | plans the queue, starts what may run, stores each ticket's note | `plan_queue`, `RunService.start` |
+| `file_recurring` | files the repository's `[[recurring]]` tickets once per period | `rules/filing.py` |
+| `file_scorers` | files the scorer tickets that are due | `JudgeService.scorer_firings` |
+
+`tests/unit/test_diagram_pages.py` fails when the diagram and `STEPS` name different steps.
+
+## The queue
+
+`start_queued` builds a `Card` per live ticket, sorts the ready ones and gives each a start or the
+reason it waits (`rules/queue.py`). The reasons are stored in `follower_queue_plan` and shown on
+the board cards and in the Inbox. Only notes that changed are written.
+
+- **Ready** means work is due (a first Spec or Build run, a review, or a fix after a review), no
+  run is active, no question is unanswered, the ticket is not halted, blocked or archived, and
+  its budget is not spent.
+- **Order** is priority, then reviews before other work, then rank, then the ticket number.
+- **Holds are read in a fixed order** and the first one wins: an intake hold, a repair hold, a
+  spec that is not ready, a usage limit or a wait after failed runs, then the caps (the
+  repository's `[agents] slots`, the board's cap over all repositories, the column limit), then
+  the team's rule on which agent takes the card.
+- **A start counts.** A ticket started in this pass uses a slot for the tickets sorted after it.
+- **A refused start** becomes the note `not started: <sentence>`.
+
+## Rules worth knowing
+
+- A ticket whose newest runs failed in a row waits `retry_wait` after the last end: 10 s,
+  doubling, at most 300 s. After `FAILURES_CAP` (5) failures in a row it waits for the owner.
+- A ticket whose last run ended on a usage limit waits until the limit lifts.
+- The first Build run waits until the requirements and spec are ready. A fix after a review and
+  a review are never held by that.
+- A repair run is planned for an idle ticket in Build or Review whose head has a merge conflict
+  in its open pull request, or failed checks on that same head (`service/repairs.py`). The
+  evidence is read again right before the start, since the ticket may have waited for a slot.
+- A review whose finished run submitted no verdict is started once more on the same head
+  (`service/review_retry.py`).
+- A recurring ticket is filed once per UTC day, week or month: its source
+  `recurring:<title>@<period>` is the key. A failing default branch files one bug per breakage,
+  not one per commit. Board-filed incidents are archived once the default branch passes again
+  (`service/recovery.py`).
