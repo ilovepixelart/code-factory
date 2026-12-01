@@ -336,3 +336,18 @@ async def test_delivery_verdict_survives_a_busy_ticket_history(
         started.id, NewActivity(kind="checks", data=data | {"exit_code": -1}), by=OWNER
     )
     assert await checks.verdict(REPO, started.id, head) == "missing"
+
+
+async def test_review_fix_after_manual_fast_pass_still_gets_required_check(
+    checks: CheckService, started: Ticket, root: Path
+) -> None:
+    write_config(root, plain("exit 3", "fast = 'true'"))
+    head = git(root, "rev-parse", started.branch)
+    manual = await checks.start(started.id, scope=Scope.FAST)
+    await checks.run_now(manual)
+    required = await checks.queue_head(started.id, head, review_fix=True)
+    assert required is not None
+    assert (await checks.get(required)).scope is Scope.REACHED
+    assert await checks.queue_head(started.id, head, review_fix=True) is None
+    await checks.run_now(required)
+    assert await checks.verdict(started.repository, started.id, head) == "failed"

@@ -164,23 +164,28 @@ class QueryMixin(ConcludeMixin):
             return None
         scope = Scope.REACHED
         if review_fix and config.commands[Scope.FAST] is not None:
-            if await self._fast_recorded(ticket.id, head):
+            fast_code = await self._fast_exit_code(ticket.id, head)
+            if fast_code is None:
+                scope, by = Scope.FAST, FIX_CHECK_REQUEST
+            elif fast_code != 0:
                 return None
-            scope, by = Scope.FAST, FIX_CHECK_REQUEST
         try:
             return await self.start(ticket.id, scope=scope, by=by, head=head)
         except ConflictError:
             return None
 
-    async def _fast_recorded(self, ticket: str, head: str) -> bool:
-        return any(
-            record.data.get("scope") == Scope.FAST
-            and record.data.get("commit") == head
-            and record.data.get("outcome") != "killed"
-            and (code := _code(record.data)) is not None
-            and code not in NO_VERDICT_CODES
-            for record in await self._newest_records(ticket)
-        )
+    async def _fast_exit_code(self, ticket: str, head: str) -> int | None:
+        for record in await self._newest_records(ticket):
+            data = record.data
+            if (
+                data.get("scope") == Scope.FAST
+                and data.get("commit") == head
+                and data.get("outcome") != "killed"
+                and (code := _code(data)) is not None
+                and code not in NO_VERDICT_CODES
+            ):
+                return code
+        return None
 
     async def _newest_records(self, ticket_id: str, limit: int = RECORDS_READ) -> list[Any]:
         page = await self._deps.activity.list_activity(
