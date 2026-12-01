@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import logging
 import secrets
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ from code_factory.inbox.service import InboxService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
     BadRequestError,
+    CodeFactoryError,
     ConflictError,
     NotFoundError,
 )
@@ -33,6 +35,7 @@ from code_factory.talk.service import TalkService
 
 OWNER = "owner:owner"
 TOKEN_BYTES = 32
+logger = logging.getLogger(__name__)
 
 
 class Delivery(Protocol):
@@ -100,7 +103,10 @@ class PushService:
         while True:
             board = base_url()
             if board:
-                await self.push_once(board)
+                try:
+                    await self.push_once(board)
+                except (CodeFactoryError, OSError) as error:
+                    logger.warning("push pass failed (%s)", type(error).__name__)
             await asyncio.sleep(every_s)
 
     async def push_once(self, board: str) -> None:
@@ -134,9 +140,10 @@ class PushService:
         self, target: Target, message: Message, board: str, now: datetime
     ) -> str | None:
         async with self._uow() as session:
-            if not await PushRepository(session).claim(message.digest, now):
+            repository = PushRepository(session)
+            if not await repository.claim(message.digest, now):
                 return None
-        reply = await self._mint(message, board, now)
+            reply = await self._mint(repository, message, board, now)
         problem = await self._delivery.deliver(
             target, message, f"{board}/inbox#{message.anchor}", reply
         )
@@ -145,13 +152,13 @@ class PushService:
                 await PushRepository(session).unclaim(message.digest)
         return problem
 
-    async def _mint(self, message: Message, board: str, now: datetime) -> str:
+    @staticmethod
+    async def _mint(repository: PushRepository, message: Message, board: str, now: datetime) -> str:
         if message.request is None and message.question is None:
             return ""
         token = secrets.token_hex(TOKEN_BYTES)
         kept = Kept(message.request or "", message.question or (), now.timestamp())
-        async with self._uow() as session:
-            await PushRepository(session).mint(_digest(token), kept, now)
+        await repository.mint(_digest(token), kept, now)
         return f"{board}/reply/{token}"
 
     async def _kept(self, token: str) -> Kept:
