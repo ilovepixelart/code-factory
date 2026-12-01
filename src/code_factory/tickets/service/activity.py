@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from typing import Any
 
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError
@@ -14,6 +15,7 @@ from code_factory.tickets.models import (
     NoteKind,
 )
 from code_factory.tickets.repository import TicketRepository
+from code_factory.tickets.repository.records import has_record, unanswered_latest
 from code_factory.tickets.rules import (
     MAX_NUMBER,
     check_kind,
@@ -127,6 +129,25 @@ class ActivityService:
             )
         return {ticket_id(number) for number in matched}
 
+    async def unanswered_latest(
+        self, tickets: Sequence[str], kind: str, answers: Sequence[str], field: str
+    ) -> dict[str, Activity]:
+        """The latest record per requested ticket when its field has no recorded answer."""
+        if not tickets:
+            return {}
+        async with self._uow() as session:
+            rows = await unanswered_latest(
+                session, [ticket_number(t) for t in tickets], kind, answers, field
+            )
+        return {ticket_id(row.ticket_number): to_activity(row) for row in rows}
+
+    async def has_record(
+        self, repository: str, ticket: str, kinds: Sequence[str], data: dict[str, Any]
+    ) -> bool:
+        """Whether a matching activity exists anywhere in this repository ticket's history."""
+        async with self._uow() as session:
+            return await has_record(session, repository, ticket_number(ticket), kinds, data)
+
     async def entries(self, ticket: str) -> list[ActivityEntry]:
         """Every record of the ticket as a feed entry, oldest first, to merge with other feeds."""
         number = ticket_number(ticket)
@@ -135,6 +156,26 @@ class ActivityService:
             if await tickets.find(number) is None:
                 raise not_found(number)
             rows = await tickets.activity_of(number, None, (_ALL, None, False))
+        return [_entry(row) for row in rows]
+
+    async def timeline_entries(
+        self,
+        ticket: str,
+        kinds: list[str] | None,
+        limit: int,
+        after: tuple[datetime, int | None] | None,
+        *,
+        newest_first: bool,
+    ) -> list[ActivityEntry]:
+        """The requested history window. A missing tie ID skips the cursor's entire moment."""
+        number = ticket_number(ticket)
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            if await tickets.find(number) is None:
+                raise not_found(number)
+            rows = await tickets.timeline_rows(
+                number, kinds, limit, after, newest_first=newest_first
+            )
         return [_entry(row) for row in rows]
 
     async def feed_entries(self, ticket: str, limit: int) -> list[ActivityEntry]:
