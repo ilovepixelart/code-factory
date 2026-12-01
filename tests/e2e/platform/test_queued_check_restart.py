@@ -2,7 +2,7 @@
 
 import asyncio
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -19,7 +19,7 @@ ROWS = """select id, state, "commit", verdict from check_runs where subject = 'C
 
 
 @contextmanager
-def board(env: dict[str, str], port: int) -> Iterator[subprocess.Popen[str]]:
+def board(env: dict[str, str], port: int) -> Generator[subprocess.Popen[str]]:
     with subprocess.Popen(  # noqa: S603  # project console script
         [COMMAND, "serve", "--no-open"],
         env=env,
@@ -38,6 +38,7 @@ async def queue_before_crash(env: dict[str, str], base: str) -> None:
     link = await asyncio.to_thread(
         subprocess.check_output, [COMMAND, "sign-in"], env=env, text=True
     )
+    assert isinstance(link, str)
     async with httpx.AsyncClient(base_url=base, headers={"Origin": base}) as client:
         assert (await client.get(link.splitlines()[0])).status_code == 303
         response = await client.post("/api/tickets/trial/CF-1/checks")
