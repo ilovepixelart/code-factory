@@ -312,3 +312,27 @@ async def test_a_passing_fast_run_says_nothing_to_the_merge_gate(
     assert record["scope"] == "fast"
     head = git(root, "rev-parse", "ticket/cf-1")
     assert await checks.verdict(REPO, started.id, head) == "missing"
+
+
+@pytest.mark.parametrize("exit_code", [0, 1], ids=["passed", "failed"])
+async def test_delivery_verdict_survives_a_busy_ticket_history(
+    checks: CheckService, activity: ActivityService, started: Ticket, root: Path, exit_code: int
+) -> None:
+    head = git(root, "rev-parse", started.branch)
+    tree = git(root, "rev-parse", f"{head}^{{tree}}")
+    data = {"commit": head, "tree_id": tree, "exit_code": exit_code}
+    await activity.append(started.id, NewActivity(kind="checks", data=data), by=OWNER)
+    for index in range(51):
+        later = ({"commit": "another-head"}, {"scope": "fast"}, {"outcome": "killed"})[index % 3]
+        await activity.append(started.id, NewActivity(kind="checks", data=data | later), by=OWNER)
+
+    assert await checks.verdict(REPO, started.id, head) == ("failed" if exit_code else "passed")
+    write_config(root, plain("true"))
+    assert await checks.queue_head(started.id, head) is None
+    assert await checks.recent_runs(subject=started.id) == []
+
+    # A newer matching attempt without a verdict must still supersede the old result.
+    await activity.append(
+        started.id, NewActivity(kind="checks", data=data | {"exit_code": -1}), by=OWNER
+    )
+    assert await checks.verdict(REPO, started.id, head) == "missing"

@@ -152,6 +152,23 @@ class ActivityQueries:
         )
         return list(rows)
 
+    async def latest_gate_check(self, number: int, head: str) -> TicketActivityRow | None:
+        """The newest non-killed reached check on the commit, including legacy unscoped checks."""
+        row = TicketActivityRow
+        statement = (
+            select(row)
+            .where(
+                row.ticket_number == number,
+                row.kind == "checks",
+                row.data["commit"].astext == head,
+                row.data["outcome"].astext.is_distinct_from("killed"),
+                or_(~row.data.bool_op("?")("scope"), row.data["scope"].astext == "reached"),
+            )
+            .order_by(row.id.desc())
+            .limit(1)
+        )
+        return await self._session.scalar(statement)
+
     async def latest_checks(
         self, heads: dict[int, str], excluded_codes: frozenset[int]
     ) -> list[TicketActivityRow]:

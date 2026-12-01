@@ -11,6 +11,10 @@ head. Its log and producer links come from that same attempt. A head awaiting it
 has an empty panel, and earlier results remain in ticket history. A ticket without a recorded
 pull request head shows its latest attempt.
 
+For a merge, delivery looks up the latest eligible gate attempt for the shipped commit across
+the ticket’s full check history. Its recorded tree must match the current Git tree. A newer
+eligible attempt with no verdict leaves the merge waiting.
+
 Only one local check can occupy a ticket’s slot. When a newer commit ships while that slot is
 busy, a later delivery pass queues the shipped head once the older check ends. The pass reads
 the stored run and pull request, so a board restart can resume this work.

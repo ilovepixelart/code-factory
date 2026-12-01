@@ -210,6 +210,12 @@ class ActivityService:
             rows = await TicketRepository(session).timed_checks(newest, repository=repository)
         return [to_activity(row) for row in rows]
 
+    async def latest_gate_check(self, ticket: str, head: str) -> Activity | None:
+        """The most recent attempt eligible to supply this commit's delivery verdict."""
+        async with self._uow() as session:
+            row = await TicketRepository(session).latest_gate_check(ticket_number(ticket), head)
+            return to_activity(row) if row is not None else None
+
     async def latest_checks(
         self, heads: Mapping[str, str], excluded_codes: frozenset[int]
     ) -> dict[str, Activity]:
