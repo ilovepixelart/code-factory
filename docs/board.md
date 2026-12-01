@@ -4,7 +4,7 @@
 the filtered ticket list, one ticket's page, the archive, the repositories and the saved views. It
 owns no ticket data: it assembles other modules' services and decides the words a card says.
 Routes are `board/routes.py`; the service is `board/service/`; the pure rules are `board/rules/`
-(tests in `tests/board/`).
+(tests in `tests/unit/board/` and `tests/integration/board/`).
 
 ## Reads
 
@@ -24,11 +24,11 @@ route's.
 
 ## Ports
 
-What the runs, checks and delivery modules will supply is read through the Protocols in
-`board/ports.py` (`CardRuns`, `CardChecks`, `CardDelivery`, `CardQueue`, `ColumnLimits`). Until a
-module registers a provider, `board/adapters.py` answers as a board with no runs, no check and no
-pull request record does. Claims come from the team module. `module.board_sources` is the one place
-that picks a provider: replace the null one there when its module lands.
+At startup, `board_sources` in `board/module.py` resolves the registered queue, run, check,
+delivery and column-limit providers. A board read combines their answers with ticket and stage
+records. A ticket in Build can have no active run. Its queue reason explains what the follower
+decided on its last pass. See [ticket stages](diagrams/ticket-stages.md) and the
+[run lifecycle](diagrams/run-lifecycle.md).
 
 ## Rules worth knowing
 

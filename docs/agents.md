@@ -8,8 +8,11 @@ Runtimes are `claude` and `codex`.
 
 Start [Local mode](quickstart.md#local-mode), then open **Agents → Local harnesses** to see which
 coding executables Factory can find on your machine.
-Use a harness's setup button to open an agent form with that harness selected. Availability
-checks the executable on the server's trusted PATH. Account sign-in and model setup are separate.
+For Claude Code and Codex, the page shows how many agents use each harness. Its setup button
+opens an agent form with the harness selected. Discovery looks for executables on the server’s
+trusted PATH. It also detects `srt`, Pi (`pi`) and the Apple Foundation Models CLI (`fm`).
+Pi and Apple Foundation Models appear for information when installed. Factory can dispatch
+tickets to Claude Code and Codex. Account sign-in and model selection are separate steps.
 
 In Agents, choose Claude Code and leave the connection unset to use the machine's Claude Code
 login. To use Codex with ChatGPT, sign in with `codex login`, create a `codex-login` connection in
@@ -184,7 +187,7 @@ concern:
 | Spec handoff | keeps a new ticket in Spec until a successful run has left a readable branch, the required documents are ready, and there are no unanswered questions. The next run reuses the Spec clone. A completed ticket pinned to Spec reports that it needs an owner move to Build | `runs/service/flow.py` `spec_ended` |
 | Build | waits in the queue until the requirements table names a check on every row and the spec's `## Blast radius` holds text, the reason shown as `spec not ready: ...`; a fix after a review does not wait; the code map; the run appends a `## Behaviour` section to `notes` (before and after, each row naming its test, then the changed files' coverage before and after where the project measures it), which opens the pull request's description with a line on the ticket's latest screen capture and its verdict, beside its capture of the same pages on the default branch (`code-factory shoot <repository> <ticket> --before`, taken while the board runs the default branch; it waits on no verdict) | `tickets/rules/documents.py` `build_gaps`, `follower/rules/queue.py` `spec_hold`, `delivery/rules/text.py` `behaviour_section` |
 | Before Build | with `[agents] spec_reader = true`, a `read` run checks the requirements, spec and acceptance cases against each other before the first Build run, again after a Spec run rewrites them; with `plan_critic = true`, a `critique` run reads the Build's plan in `notes` once, after the first Build run ends. Each asks its objections as questions, which hold the ticket until answered; it is taken by an agent that did not write what it reads, with the review roles' read-only tools | `follower/rules/queue.py` `reader_due` |
-| Review roles | each role of `[agents] review_roles` (`qa`, `security`, `tests`; another name is left out) runs as its own agent before the review, in the configured order, one at a time, taken by the review column's agents and never by the build's writer; a role is due until a run of it finishes after the latest Build run started. Its tools are read-only on the board (`whoami`, `get_ticket`, `list_activity`, `post_note`, `read_document`, `ask_question`, `list_questions`, `search_memory`, `get_checks`): it records findings as notes and writes no document | `REVIEW_ROLES`, `follower/rules/queue.py` `roles_due`, `platform/mcp/policy.py` `ROLE_STAGES` |
+| Review roles | each role of `[agents] review_roles` (`qa`, `security`, `tests`; another name is left out) runs as its own agent before the review, in the configured order, one at a time, taken by the review column's agents and never by the build's writer; a role is due until a run of it finishes after the latest Build run started. Its tools are read-only on the board (`whoami`, `get_ticket`, `list_activity`, `post_note`, `read_document`, `ask_question`, `list_questions`, `search_memory`, `get_checks`): QA can also call `get_qa_holdout`; each role records findings as notes and writes no document | `REVIEW_ROLES`, `follower/rules/queue.py` `roles_due`, `platform/mcp/policy.py` `ROLE_STAGES` |
 | Review | the roles that ran, whose notes it carries into the `review` document; then the guardrails `sensitive_paths` and `large_change`: crossing one the requirements do not ask for is a blocker, which returns the change to Build | `role_notes`, `guardrail_note` |
 
 The board also files bug tickets by itself (`follower` step `file_failures`): one per breakage
