@@ -132,3 +132,11 @@ def test_an_entry_is_searched_as_its_set_fields_then_its_statement() -> None:
         "kind: rule\ndate: 2026-10-02\nsource: CF-2\ncites: a.py, b_test\n"
         "The gate ran twice on one tree"
     )
+
+
+def test_repeated_query_word_contributes_each_time_to_the_score() -> None:
+    doc = Doc(path="a.md", text="gate test")
+    corpus = [doc, Doc(path="b.md", text="other")]
+    single = scores(corpus, ["gate", "test"])
+    repeated = scores(corpus, ["gate", "test", "gate"])
+    assert repeated == [(doc, pytest.approx(single[0][1] + scores(corpus, ["gate"])[0][1]))]

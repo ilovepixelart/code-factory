@@ -1,5 +1,7 @@
 """The Flow page: ledger rows, ticket facts, runs and branch cuts through the pure assembly."""
 
+from pathlib import Path
+
 from code_factory.metrics.models import FlowPage, MergeFact, TicketFlow, TrackedRepo
 from code_factory.metrics.repository import MetricsRepository
 from code_factory.metrics.rules.flow import InFlight, assemble_flow
@@ -15,16 +17,16 @@ class WebAddresses:
     """Each repository's GitHub address, asked of git once and kept."""
 
     def __init__(self) -> None:
-        self._known: dict[str, str | None] = {}
+        self._known: dict[Path, str | None] = {}
 
     async def of(self, deps: Deps, repo: TrackedRepo) -> str | None:
         """The address, or None when the repository has no GitHub origin."""
-        if repo.name not in self._known:
+        if repo.path not in self._known:
             try:
-                self._known[repo.name] = await deps.git.origin_web(repo.path)
+                self._known[repo.path] = await deps.git.origin_web(repo.path)
             except UnavailableError:
                 return None
-        return self._known[repo.name]
+        return self._known[repo.path]
 
 
 async def _facts(deps: Deps, repo: TrackedRepo, merges: list[MergeFact]) -> dict[str, TicketFlow]:

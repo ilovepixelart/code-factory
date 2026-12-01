@@ -68,6 +68,11 @@ def test_an_expires_line_with_a_comment_is_refused() -> None:
             "def test_flaky(",
             ("tests/test_a.py", "*/tests/test_a.py"),
         ),
+        (
+            "tests/test_a.py::TestBoard::test_flaky[crate::item > value]",
+            "def test_flaky(",
+            ("tests/test_a.py", "*/tests/test_a.py"),
+        ),
         ("crate::suite::a_flaky_test", "fn a_flaky_test(", ("*.rs",)),
         ("binary crate::a::b_test", "fn b_test(", ("*.rs",)),
     ],
