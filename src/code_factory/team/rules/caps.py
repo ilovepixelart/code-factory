@@ -36,6 +36,8 @@ def _spent(runs: Iterable[TeamRun], now: float) -> _Spent:
 
 def over_cap(agent: TeamAgent, ask: Ask) -> str | None:
     """The cap the agent reached with its runs on the ticket, tokens first; `None` within both."""
+    if agent.max_tokens is None and agent.max_seconds is None:
+        return None
     spent = _spent(mine(agent, ask), ask.now)
     if agent.max_tokens is not None and spent.tokens >= agent.max_tokens:
         return f"{agent.name} {spent.tokens:,} of {agent.max_tokens:,} tokens"
@@ -61,7 +63,11 @@ def over_day_cap(agent: TeamAgent, runs: Sequence[TeamRun], now: float) -> str |
 
 def at_cap(agent: TeamAgent, ask: Ask) -> str | None:
     """The cap that keeps the agent from a run on the ticket: its ticket's, else its day's."""
-    return over_cap(agent, ask) or over_day_cap(agent, ask.runs, ask.now)
+    return over_cap(agent, ask) or (
+        ask.agent_limits[agent.name].daily_cap
+        if ask.agent_limits is not None
+        else over_day_cap(agent, ask.runs, ask.now)
+    )
 
 
 def usage(agent: TeamAgent, ask: Ask) -> Usage:

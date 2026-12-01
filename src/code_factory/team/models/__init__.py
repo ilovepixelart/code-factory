@@ -1,6 +1,7 @@
 """DTOs of the team module: the shapes of its rules, its ports and its answers."""
 
 from code_factory.team.models.claims import (
+    AgentLimits,
     Ask,
     Chain,
     Claim,
@@ -58,6 +59,7 @@ __all__ = [
     "ActiveRun",
     "Actor",
     "ActorKind",
+    "AgentLimits",
     "Also",
     "Ask",
     "AtWork",

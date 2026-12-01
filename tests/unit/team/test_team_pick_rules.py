@@ -322,3 +322,25 @@ def test_the_queue_rule_gives_the_refusal_sentence_of_a_held_ticket() -> None:
     assert rule("CF-1", "build", "feature", "") == (
         "no agent of this column takes this ticket's type and labels"
     )
+
+
+def test_queue_preserves_cross_ticket_limits_and_ticket_cap_precedence() -> None:
+    capped = agent("builder", "build", max_tokens=10, max_daily_usd=5)
+    history = (
+        ended("here", "CF-1", "builder", tokens=10),
+        ended("other", "CF-2", "builder", cost=5),
+    )
+    rule = QueueRule(Team((capped,), history, {}, NOW))
+    assert rule("CF-1", "build", "", "") == "builder 10 of 10 tokens"
+    assert rule("CF-3", "build", "", "") == reason(
+        [capped], runs=history, key="CF-3", stage="build"
+    )
+
+
+def test_queue_preserves_the_later_usage_limit_record_at_equal_start_times() -> None:
+    limited = ended("limited", "CF-9", "coder", limited_until=NOW + 100)
+    reset = ended("reset", "CF-8", "coder")
+    assert QueueRule(Team((CODER,), (reset, limited), {}, NOW))("CF-1", "build", "", "") == (
+        "coder waits out a usage limit"
+    )
+    assert QueueRule(Team((CODER,), (limited, reset), {}, NOW))("CF-1", "build", "", "") == ""
