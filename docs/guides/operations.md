@@ -116,13 +116,13 @@ Incomplete ticket and checkout updates are retried after the remote pull request
 ## Agent worktree setup
 
 Set `[agents] setup` and optionally `setup_timeout` in the main checkout's
-`.code-factory/config.toml`. The command runs once when Factory creates a new agent clone.
-Its default time limit is 600 seconds. It uses the repository's agent sandbox policy and its permitted package hosts. It must exit
-successfully before the clone can be used. On failure Factory removes the incomplete clone
-and keeps the setup log. An owner's linked worktree is prepared by the owner. The follower
-budgets two minutes for a scheduling step, including the starts it attempts in that step.
-Use a short setup for repositories the follower starts automatically.
-The `[agents] teardown` key is reserved. Clone removal does not execute it.
+`.code-factory/config.toml`. The command runs once when Factory creates a new agent clone. Its
+default time limit is 600 seconds. It uses the repository's agent sandbox policy and its permitted
+package hosts. It must exit successfully before the clone can be used. On failure Factory removes
+the incomplete clone and keeps the setup log. An owner's linked worktree is prepared by the owner.
+The follower budgets two minutes for a scheduling step, including the starts it attempts in that
+step. Use a short setup for repositories the follower starts automatically. The `[agents] teardown`
+key is reserved. Clone removal does not execute it.
 
 ## Ticket previews
 

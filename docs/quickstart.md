@@ -12,12 +12,12 @@ sh scripts/compose.sh
 ```
 
 Open the printed one-time sign-in link in your browser. The script creates a database password,
-starts PostgreSQL, applies migrations, and waits for the board. Docker builds the image on the
-first run. If you have a prebuilt compatible image, set `CODE_FACTORY_IMAGE` to its name before
-launching. Use `CODE_FACTORY_COMPOSE_PORT=4010` if port 4000 is in use. PostgreSQL and the board
-state are stored in named volumes. `docker compose stop` stops the stack and retains the data.
-Run the script again for a fresh sign-in link. After updating the source, use `docker compose build factory`
-to rebuild the app image.
+starts PostgreSQL, applies migrations, and waits for the board. Docker builds the image on the first
+run. If you have a prebuilt compatible image, set `CODE_FACTORY_IMAGE` to its name before launching.
+Use `CODE_FACTORY_COMPOSE_PORT=4010` if port 4000 is in use. PostgreSQL and the board state are
+stored in named volumes. `docker compose stop` stops the stack and retains the data. Run the script
+again for a fresh sign-in link. After updating the source, use `docker compose build factory` to
+rebuild the app image.
 
 Clone a Git repository into the stack's repository volume, then track it:
 
@@ -221,15 +221,15 @@ page, served on its own port.
 sh scripts/demo.sh                    # http://127.0.0.1:4321, opens the browser signed in
 ```
 
-It rebuilds the schema `demo` of `code_factory_test` on every start and loads the `demo` sample
-into it through each module's own service: three git repositories with a dated history under
+It rebuilds the schema `demo` of `code_factory_test` on every start and loads the `demo` sample into
+it through each module's own service: three git repositories with a dated history under
 `~/.local/state/code-factory-demo` (`CODE_FACTORY_DEMO_STATE`), 25 tickets across the columns,
-documents, questions, a memory proposal, agents, claims, reviews, check runs, sessions recorded
-by the capture hook, releases and a capture. The board includes saved views and a Build limit.
-Inbox shows ready, failing and idle pull requests. Factory uses recorded run costs, pull request
-outcomes and review-role notes. Flow includes question waits and gate timing budgets. Agents are held,
-so the demo never starts a run. It never touches the `code_factory` database or a board on another
-port. Benchmarks and Self-improvement stay hidden until their data sources are available.
+documents, questions, a memory proposal, agents, claims, reviews, check runs, sessions recorded by
+the capture hook, releases and a capture. The board includes saved views and a Build limit. Inbox
+shows ready, failing and idle pull requests. Factory uses recorded run costs, pull request outcomes
+and review-role notes. Flow includes question waits and gate timing budgets. Agents are held, so the
+demo never starts a run. It never touches the `code_factory` database or a board on another port.
+Benchmarks and Self-improvement stay hidden until their data sources are available.
 `web/tests/e2e/demo_pages.spec.ts` visits each visible page over the sample.
 
 The browser tests load the smaller `board` sample (`sample-load board`) into a schema of their
