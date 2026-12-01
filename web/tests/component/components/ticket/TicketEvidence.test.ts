@@ -128,3 +128,25 @@ test('the first running check is visible before a result exists', async () => {
   expect(checks.text()).not.toContain('not run yet')
   page.unmount()
 })
+
+test('each producer links to its run log even when the check failed', async () => {
+  const { page } = await form({
+    ...unchecked('build'),
+    check: { ...check, exit_code: 1, producer_run_ids: ['build-1', 'build-2'] },
+  })
+  const checks = page.get('[aria-label="Checks"]')
+  expect(checks.text()).toContain('Commit produced by')
+  expect(checks.findAll('a').map((link) => link.attributes('href'))).toEqual([
+    '/api/runs/build-1/log',
+    '/api/runs/build-2/log',
+  ])
+  page.unmount()
+})
+
+test('an unattributed check shows unknown without a run link', async () => {
+  const { page } = await form({ ...unchecked('build'), check: { ...check, producer_run_ids: [] } })
+  const checks = page.get('[aria-label="Checks"]')
+  expect(checks.text()).toContain('Commit producer unknown')
+  expect(checks.find('a').exists()).toBe(false)
+  page.unmount()
+})

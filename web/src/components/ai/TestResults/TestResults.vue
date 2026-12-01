@@ -65,5 +65,19 @@ const title = computed(() => {
       <TraceIcon><HugeiconsIcon :icon="TestTube01Icon" /></TraceIcon>
       <TraceTitle>{{ title }}</TraceTitle>
     </TraceLine>
+    <div class="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+      <template v-if="check.producer_run_ids?.length">
+        <span>Commit produced by</span>
+        <a
+          v-for="id in check.producer_run_ids"
+          :key="id"
+          :href="`/api/runs/${encodeURIComponent(id)}/log`"
+          class="break-all font-mono underline underline-offset-2"
+          :aria-label="`Open log for run ${id}`"
+          >{{ id }}</a
+        >
+      </template>
+      <span v-else>Commit producer unknown</span>
+    </div>
   </Trace>
 </template>

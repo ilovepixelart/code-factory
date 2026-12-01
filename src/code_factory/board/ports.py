@@ -20,6 +20,9 @@ class CardRuns(Protocol):
         """The runs of each ticket that has any; a ticket with none is absent."""
         ...
 
+    async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:
+        """Return the runs that produced this checked commit."""
+
     async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
         """What each run received, for the runs that recorded it."""
         ...

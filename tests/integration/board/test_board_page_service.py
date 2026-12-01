@@ -10,7 +10,7 @@ from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from board_fakes import FakeChecks, FakeRuns
@@ -180,6 +180,26 @@ async def test_the_log_is_read_only_when_the_latest_check_failed(
     assert page["check"]["exit_code"] == exit_code
     assert page["check_log"] == ("boom\n" if log_shown else "")
     assert checks.log_asked == ([(bug, 40)] if log_shown else [])
+
+
+async def test_checks_link_only_runs_that_produced_this_tickets_commit(
+    sources: BoardSources, uow: UnitOfWork, board_ids: dict[str, str], connection: AsyncConnection
+) -> None:
+    ticket = board_ids["A bug in flight"]
+    await connection.execute(
+        text("""insert into runs (id, repository, ticket_key, stage, started_at, exit_code,
+                                  head, commits)
+                values ('first','sample',:ticket,'build',now(),0,'base',ARRAY['built']),
+                       ('second','sample',:ticket,'build',now(),0,'base',ARRAY['built']),
+                       ('reader','sample',:ticket,'review',now(),0,'built',null),
+                       ('other-repo','other',:ticket,'build',now(),0,'base',ARRAY['built']),
+                       ('other-ticket','sample','CF-999','build',now(),0,'base',ARRAY['built'])"""),
+        {"ticket": ticket},
+    )
+    for commit, expected in (("built", ["first", "second"]), ("unlinked", []), ("", [])):
+        checks = FakeChecks({ticket: [CheckRecord(commit=commit, exit_code=1)]})
+        page = await with_ports(sources, uow, checks=checks).ticket_page("sample", ticket)
+        assert page["check"]["producer_run_ids"] == expected
 
 
 async def test_a_running_check_marks_the_ticket_checking(

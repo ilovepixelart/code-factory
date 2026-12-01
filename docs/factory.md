@@ -39,3 +39,20 @@ opened. A provider failure returns HTTP 503 with the reason.
 - Medians, not means; stage medians do not add up to the total median.
 
 The numbers choose which runs to investigate; they do not prove a cause.
+
+## Inspect one ticket's evidence
+
+From the checkout, run `uv run python scripts/ticket_evidence.py REPOSITORY CF-1` using the
+board's database configuration. The command prints a local JSON report from one read-only
+database snapshot. It includes current intent, document versions, run attempts, produced
+commits, check states and verdicts, review findings and decisions, repair rounds, and recorded
+pull request history. Log paths identify local evidence files. The report can contain private
+ticket text and findings.
+
+A check names a producer only when the same repository and ticket record that commit as a run
+output. Multiple matching runs remain visible. A lost check has no verdict. A run exit code
+describes the agent process, while a check verdict describes the checked commit.
+
+The ticket's Checks panel links to the logs of every run on that ticket and repository that
+recorded the checked commit as output. It shows “Commit producer unknown” when there is no
+match. A run that only started from the commit does not qualify.

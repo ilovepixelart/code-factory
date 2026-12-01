@@ -1,0 +1,93 @@
+"""Print a read-only JSON evidence report for one repository and ticket."""
+
+import argparse
+import asyncio
+import json
+import re
+import sys
+from collections import defaultdict
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from code_factory.platform.config import load_settings
+from code_factory.platform.db import create_engine
+
+
+async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[str, Any]:
+    """Read source records and attribute checks only to recorded producers of their exact commit."""
+    if not re.fullmatch(r"CF-[1-9][0-9]{0,17}", ticket):
+        raise ValueError("Use a ticket ID such as CF-1")
+    params = {"repo": repository, "ticket": ticket, "number": int(ticket[3:])}
+
+    async def rows(query: str) -> list[dict[str, Any]]:
+        return [dict(row) for row in (await conn.execute(text(query), params)).mappings()]
+
+    tickets = await rows("""select number, repository, title, description, branch, merged
+        from tickets where number=:number and repository=:repo and not trashed and not scratch""")
+    if not tickets:
+        raise ValueError(f"No such ticket in {repository}: {ticket}")
+    runs = await rows("""select id, stage, agent, model, started_at, ended_at, settled_at,
+        exit_code, halted, uncommitted, head, commits, judged_head, log
+        from runs where repository=:repo and ticket_key=:ticket order by started_at,id""")
+    producers: dict[str, list[str]] = defaultdict(list)
+    for run in runs:
+        for commit in dict.fromkeys(run["commits"] or []):
+            producers[commit].append(run["id"])
+    checks = await rows("""select id, scope, "commit", state, verdict, exit_code, queued_at,
+        started_at, finished_at, log_path from check_runs
+        where repository=:repo and subject=:ticket order by queued_at,id""")
+    for check in checks:
+        matches = producers.get(check["commit"], [])
+        check["producer_run_ids"] = matches
+        check["attribution"] = "unknown"
+        if matches:
+            check["attribution"] = "exact_commit" if len(matches) == 1 else "multiple_producers"
+    return {
+        "ticket": tickets[0],
+        "documents": await rows("""select name, version, updated_at, updated_by
+            from ticket_documents where ticket_number=:number order by name"""),
+        "runs": runs,
+        "checks": checks,
+        "reviews": await rows("""select id, run_id, head, outcome, reason, at
+            from review_verdicts where ticket_number=:number order by at,id"""),
+        "findings": await rows("""select id, at, kind, data from ticket_activity
+            where ticket_number=:number and kind in ('finding','finding.kept','finding.closed')
+            order by at,id"""),
+        "repair_rounds": await rows("""select id, run_id, head, reason, at
+            from fix_rounds where ticket_number=:number order by at,id"""),
+        "pull_requests": await rows("""select url, state, opened_at, closed_at, merged_at
+            from delivery_pull_history where repository=:repo and ticket_number=:number
+            order by opened_at,url"""),
+    }
+
+
+async def read(repository: str, ticket: str) -> dict[str, Any]:
+    """Read a consistent snapshot without modifying factory state."""
+    engine = create_engine(load_settings())
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            return await report(conn, repository, ticket)
+    finally:
+        await engine.dispose()
+
+
+def main() -> int:
+    """Write the requested report to standard output."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository")
+    parser.add_argument("ticket")
+    args = parser.parse_args()
+    try:
+        result = asyncio.run(read(args.repository, args.ticket))
+    except ValueError as error:
+        parser.exit(2, f"{error}\n")
+    json.dump(result, sys.stdout, default=str, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

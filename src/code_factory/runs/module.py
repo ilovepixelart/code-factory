@@ -188,6 +188,10 @@ class CardRunsAdapter:
             None if config.agents is None else config.agents.max_iterations
         )
 
+    async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:
+        """The runs that produced the checked commit."""
+        return await self._runs.commit_producers(repository, ticket, commit)
+
     async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
         """The memory version and context time of each run that recorded either."""
         return {
