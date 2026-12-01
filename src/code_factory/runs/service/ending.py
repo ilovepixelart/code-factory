@@ -318,7 +318,7 @@ class Ending(Reading):
             data["reason"] = BUILD_UNVERIFIED_REASON
         elif run.halted:
             data["reason"] = run.halted
-        elif run.exit_code and not stopped:
+        elif run.exit_code is not None and run.exit_code != 0 and not stopped:
             tail = await files.read_tail(Path(run.log), LOG_WINDOW)
             data["reason"] = failure_context(tail or "", run.exit_code)
         await ports.tickets.record_event(run.ticket_key, "run.ended", run.id, data, self._clock())

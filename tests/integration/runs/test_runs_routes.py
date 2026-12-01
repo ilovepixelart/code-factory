@@ -134,4 +134,5 @@ async def test_manual_start_uses_declared_board_stage(
     with patch.object(RunService, "start", new_callable=AsyncMock) as start:
         response = await client.post(f"/api/tickets/sample/{ticket.id}/runs")
     assert response.status_code == 201, response.text
+    assert start.await_args is not None
     assert start.await_args.kwargs["stage"] == "build"

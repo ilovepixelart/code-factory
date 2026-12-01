@@ -31,3 +31,9 @@ def test_failed_tool_summary_survives_truncated_event() -> None:
         "Agent exited with code 101. Last recorded MCP tool: list_activity. "
         "failed printing to stdout: Resource temporarily unavailable"
     )
+
+
+def test_unknown_log_records_do_not_supply_failure_evidence() -> None:
+    assert failure_context(
+        '{"item":false}\n{"item":{"type":"mcp_tool_call","tool":"bad/name"}}', 1
+    ) == ("Agent exited with code 1.")
