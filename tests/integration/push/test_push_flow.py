@@ -21,6 +21,7 @@ from code_factory.push.service import PushService
 from code_factory.runs.models import PermissionRequest
 from code_factory.runs.repository.permissions import PermissionRepository
 from code_factory.runs.service import PermissionService
+from code_factory.talk.models import Choice
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
@@ -68,7 +69,9 @@ async def board(settings: Settings, connection: AsyncConnection) -> AsyncGenerat
         ticket = await services.get(TicketService).create(
             NewTicket(repository="sample", title="Pick a palette"), by="owner"
         )
-        await services.get(TalkService).ask(ticket.id, "Which colour?", [], by="agent")
+        await services.get(TalkService).ask(
+            ticket.id, "Which colour?", [Choice(text="Blue"), Choice(text="Red")], by="agent"
+        )
         clock = [datetime.now(UTC)]
         async with UnitOfWork(sessions)() as session:
             await PermissionRepository(session).add_request(
@@ -133,7 +136,12 @@ async def test_a_question_link_answers_the_question(board: Board) -> None:
 
     read = await board.client.get(path)
     empty = await board.client.post(path, json={"answer": " "})
-    answered = await board.client.post(path, json={"answer": "Blue"})
+    multiline = await board.client.post(path, json={"answer": "blue\nand red"})
+    assert (multiline.status_code, multiline.json()["detail"]) == (
+        400,
+        "the answer holds a line break",
+    )
+    answered = await board.client.post(path, json={"choices": ["Blue"]})
 
     assert (read.json()["kind"], read.json()["text"]) == ("question", "Which colour?")
     assert (empty.status_code, empty.json()["detail"]) == (400, "pick a choice or write an answer")

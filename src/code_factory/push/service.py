@@ -22,14 +22,13 @@ from code_factory.push.rules import (
     QUESTION_WAIT_S,
     REFUSAL,
     address_refusal,
-    bad_reply,
     identity,
     messages,
     still_answers,
 )
 from code_factory.runs.service import PermissionService
-from code_factory.talk.models import Reply
-from code_factory.talk.service import TalkService
+from code_factory.talk.models import QuestionOptions, Reply
+from code_factory.talk.service import TalkService, reply_gap
 
 OWNER = "owner:owner"
 TOKEN_BYTES = 32
@@ -217,7 +216,7 @@ class PushService:
         refusal = (
             "answer the question"
             if verdict is not None
-            else bad_reply(item["question"], choices, answer)
+            else reply_gap(QuestionOptions.model_validate(item["question"]), choices, answer)
         )
         if refusal is not None:
             raise BadRequestError(refusal)

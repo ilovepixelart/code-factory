@@ -51,7 +51,14 @@ class Answer(BaseModel):
     created_at: datetime
 
 
-class Question(BaseModel):
+class QuestionOptions(BaseModel):
+    """The part of a question needed to validate a reply from any channel."""
+
+    several: bool
+    choices: list[Choice]
+
+
+class Question(QuestionOptions):
     """A question an agent asked the owner.
 
     `index` is its position among the ticket's questions of the same document, which is how the
@@ -65,8 +72,6 @@ class Question(BaseModel):
     text: str
     topic: str = ""
     """A label of at most 12 characters naming what it is about, for scanning a list."""
-    several: bool
-    choices: list[Choice]
     asked_by: str
     run_id: str
     created_at: datetime
