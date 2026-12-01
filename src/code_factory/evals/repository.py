@@ -195,14 +195,15 @@ class EvalRepository:
         )
         await self._session.flush()
 
-    async def answers(self, repository: str, since: datetime) -> list[AnswerRow]:
-        """Scorer answers of the repository at or after `since`, oldest first."""
+    async def answers(self, repository: str, since: datetime, until: datetime) -> list[AnswerRow]:
+        """Scorer answers in the half-open reporting window, oldest first."""
         rows = await self._session.scalars(
             select(JudgementRow)
             .where(
                 JudgementRow.repository == repository,
                 JudgementRow.kind == "answer",
                 JudgementRow.at >= since,
+                JudgementRow.at < until,
             )
             .order_by(JudgementRow.at, JudgementRow.id)
         )
@@ -217,13 +218,14 @@ class EvalRepository:
             for r in rows
         ]
 
-    async def scheduled_spent(self, repository: str, since: datetime) -> float:
+    async def scheduled_spent(self, repository: str, since: datetime, now: datetime) -> float:
         """What scheduled judging of the repository cost since `since`."""
         spent = await self._session.scalar(
             select(func.coalesce(func.sum(JudgementRow.cost), 0.0)).where(
                 JudgementRow.repository == repository,
                 JudgementRow.started_by == "schedule",
                 JudgementRow.at >= since,
+                JudgementRow.at <= now,
             )
         )
         return float(spent or 0.0)

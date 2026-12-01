@@ -171,3 +171,18 @@ async def test_an_eval_receipt_is_idempotent_and_its_cost_is_counted_once(
     await judge.record_score("sample", "s2", 4, [])
     assert await evals.measurement_spend(start, end) == 1.25
     assert await evals.measurement_spend(start - timedelta(days=1), start) is None
+
+
+async def test_future_answers_do_not_change_current_rates_spend_or_ticket_firings(
+    judge: JudgeService,
+) -> None:
+    for session, days in [("current", 0), ("future", -1)]:
+        await judge.record_answer(
+            "sample", _answer(session, Answer.NO, days), cost=0.25, by=StartedBy.SCHEDULE
+        )
+    [row] = await judge.scorer_table()
+    assert (row.week.no, row.month.no) == (1, 1)
+    assert await judge.scheduled_spent("sample") == 0.25
+    assert await judge.scorer_firings("sample") == []
+    [(_, _, historical)] = await judge.scorer_counts(NOW, NOW + timedelta(days=1))
+    assert historical.no == 1
