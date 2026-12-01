@@ -117,7 +117,14 @@ class TicketsAdapter(_Neighbour):
 
     async def record_merged(self, ticket_id: str) -> None:
         """Record the merge on the ticket."""
-        await self._services.get(TicketService).set_merged(ticket_id, merged=True, by=BY)
+        tickets = self._services.get(TicketService)
+        if (await tickets.get(ticket_id)).merged:
+            return
+        stages = self._services.get(StageService)
+        pin = (await stages.assess(ticket_id)).declared
+        if pin in {"spec", "build", "review"}:
+            await stages.declare(ticket_id, "", BY, expect=pin)
+        await tickets.set_merged(ticket_id, merged=True, by=BY)
 
 
 class GitAdapter(_Neighbour):

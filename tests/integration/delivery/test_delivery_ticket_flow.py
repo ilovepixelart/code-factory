@@ -52,6 +52,7 @@ async def shipping(tickets: TicketService, ticket: Ticket) -> Ticket:
 def delivered(  # noqa: PLR0913, PLR0917  # every service shipping reads
     uow: UnitOfWork,
     tickets: TicketService,
+    stages: StageService,
     documents: DocumentService,
     activity: ActivityService,
     fakes: Fakes,
@@ -59,6 +60,7 @@ def delivered(  # noqa: PLR0913, PLR0917  # every service shipping reads
     clock: Clock,
 ) -> DeliveryService:
     services = Services()
+    services.add(StageService, stages)
     services.add(TicketService, tickets)
     services.add(DocumentService, documents)
     services.add(ActivityService, activity)
