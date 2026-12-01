@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 
-from sqlalchemy import Text, any_, func, literal, select, update
+from sqlalchemy import Numeric, Text, any_, func, literal, select, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,7 +41,7 @@ class ReleaseRepository:
         return await self._session.scalar(query)
 
     async def with_tickets(
-        self, repository: str | None, version: str | None = None
+        self, repository: str | None, version: str | None = None, *, newest_tagged: bool = False
     ) -> list[tuple[ReleaseRow, list[str]]]:
         """Releases with the ticket ids each names, read in one statement so they agree.
 
@@ -57,6 +57,17 @@ class ReleaseRepository:
         )
         if repository is not None:
             query = query.where(ReleaseRow.repository == repository)
+        if newest_tagged:
+            numeric_version = func.string_to_array(ReleaseRow.version, ".").cast(ARRAY(Numeric))
+            latest = (
+                select(ReleaseRow.id)
+                .where(ReleaseRow.repository == repository, ReleaseRow.tagged_at.is_not(None))
+                .order_by(numeric_version.desc(), ReleaseRow.id.desc())
+                .limit(1)
+                .correlate(None)
+                .scalar_subquery()
+            )
+            query = query.where(ReleaseRow.id == latest)
         if version is not None:
             query = query.where(ReleaseRow.version == version)
         return [(row, list(ids or [])) for row, ids in await self._session.execute(query)]
