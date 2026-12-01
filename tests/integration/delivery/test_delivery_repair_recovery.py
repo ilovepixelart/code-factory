@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import cast, override
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +12,8 @@ from fastapi import FastAPI
 from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.service import DeliveryService
 from code_factory.delivery.service.neighbours import GitAdapter, MergePolicyAdapter, TicketsAdapter
+from code_factory.follower.rules.queue import ready
+from code_factory.follower.service.neighbours import BoardAdapter
 from code_factory.git.service import GitService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
@@ -128,6 +131,10 @@ async def interrupted(
         await stages.begin_fix_round(ticket.id, before, "ci", run_id=REPAIR)
     ).outcome == "started"
     repair = commit(root, "Correct label", **{"sample.py": "label = 'new'\n"})
+    async with uow() as session:
+        await RunRepository(session).insert(
+            a_run(ticket.number, REPAIR, commits=[repair], exit_code=0, ended_at=clock())
+        )
     before_send = getattr(request, "param", "") == "before-send"
     transport.interrupt_before = before_send
     transport.interrupt = not before_send
@@ -156,6 +163,8 @@ async def test_restart_recovers_the_accepted_push_once_and_requires_a_new_review
     assert (
         await trial.services.get(GitService).remote_tip(ticket.repository, BRANCH) == trial.repair
     )
+    stages = trial.services.get(StageService)
+    await stages.declare(ticket.id, "build", "owner")
     await trial.approve(OLD_REVIEW, trial.before)
     restarted = DeliveryService(trial.uow, trial.ports, trial.gh, clock=trial.clock)
 
@@ -176,8 +185,18 @@ async def test_restart_recovers_the_accepted_push_once_and_requires_a_new_review
         assert (await restarted.run_pass(steps)).steps["merge_finished"] == "0 merged"
     assert not any(call[:2] == ["pr", "merge"] for call in trial.gh.calls)
     await trial.approve(NEW_REVIEW, trial.repair)
+    await stages.declare(ticket.id, "review", "owner")
     trial.gh.answer(("pr", "merge"), "")
-    assert (await restarted.run_pass(steps)).steps["merge_finished"] == "1 merged"
+    # The forge accepted the merge before the board persisted its ticket update.
+    with (
+        patch.object(TicketsAdapter, "record_merged", AsyncMock(side_effect=PowerLossError)),
+        pytest.raises(PowerLossError),
+    ):
+        await restarted.run_pass(steps)
+    trial.gh.answer(("pr", "view"), pull_answer(head=trial.repair, state="MERGED"))
+    trial.clock.now += timedelta(seconds=61)
+    restarted = DeliveryService(trial.uow, trial.ports, trial.gh, clock=trial.clock)
+    await restarted.run_pass(steps)
     assert (await restarted.run_pass(steps)).steps["merge_finished"] == "0 merged"
     assert [call for call in trial.gh.calls if call[:2] == ["pr", "merge"]] == [
         ["pr", "merge", URL, "--merge", "--match-head-commit", trial.repair]
@@ -195,6 +214,13 @@ async def test_restart_recovers_the_accepted_push_once_and_requires_a_new_review
         (trial.before, REPAIR)
     ]
     assert (await stages.assess(ticket.id)).stage == "merged"
+    [card] = await BoardAdapter(trial.services).cards()
+    assert card.stage == "merged"
+    assert not ready(card)
+    async with trial.uow() as session:
+        assert await RunRepository(session).commit_producers(
+            ticket.repository, ticket.id, trial.repair
+        ) == [REPAIR]
 
 
 async def test_a_pending_push_does_not_overwrite_an_unrelated_origin_head(
