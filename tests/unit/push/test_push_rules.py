@@ -21,6 +21,9 @@ TICKET = {"repository": "sample", "id": "CF-7", "title": "x"}
             "http://ntfy.sh/topic",
             "plain http goes only to localhost or 127.0.0.1; use https://",
         ),
+        ("webhook", "https://[broken", "a push address is an http or https URL"),
+        ("webhook", "https://localhost:bad/path", "a push address is an http or https URL"),
+        ("webhook", "https://localhost:65536/path", "a push address is an http or https URL"),
         ("ntfy", "ftp://ntfy.sh/topic", "a push address is an http or https URL"),
         (
             "ntfy",

@@ -75,9 +75,14 @@ def address_refusal(format_: str, url: str) -> str | None:
     """
     if format_ not in FORMATS:
         return f"a push format is {' or '.join(FORMATS)}"
-    parts = urlsplit(url)
+    invalid = "a push address is an http or https URL"
+    try:
+        parts = urlsplit(url)
+        _ = parts.port  # urllib validates the port on access
+    except ValueError:
+        return invalid
     if parts.scheme not in {"http", "https"} or parts.hostname in {None, ""}:
-        return "a push address is an http or https URL"
+        return invalid
     if parts.username is not None or parts.password is not None or parts.fragment != "":
         return "a push address carries no user, password or fragment"
     if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:

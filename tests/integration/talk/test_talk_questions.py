@@ -341,7 +341,7 @@ async def test_two_answers_at_once_leave_exactly_one_winner(
 
 
 async def test_a_cursor_that_is_not_an_id_is_refused(talk: TalkService, ticket: Ticket) -> None:
-    for bad in ("abc", "\u00b2", "99999999999999999999"):
+    for bad in ("abc", "\u00b2", str(2**63), "99999999999999999999", "9" * 5000):
         with pytest.raises(BadRequestError, match=r"^that cursor is not one this list gave"):
             await talk.list(QuestionFilter(ticket_id=ticket.id), cursor=bad)
     with pytest.raises(BadRequestError, match=r"^that cursor is not one this list gave"):

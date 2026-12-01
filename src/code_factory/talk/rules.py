@@ -1,7 +1,9 @@
 """The talk rules: pure functions over the models, with the sentences the owner reads."""
 
+from datetime import datetime
+
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
-from code_factory.talk.models import Choice, NewsEntry, Question, QuestionOptions, Route
+from code_factory.talk.models import Choice, News, NewsEntry, Question, QuestionOptions, Route
 
 PREFIX = "CF-"
 MAX_ID = 2**63
@@ -249,3 +251,27 @@ def news_lines(
     text = "\n".join(_fact(entry, ticket) for entry in given)[:limit]
     kept = entries[: _whole(entries, ticket, limit)]
     return text, [entry.message_id for entry in kept if entry.message_id is not None]
+
+
+def news_page(
+    dated: list[tuple[datetime, int, int, NewsEntry]], ticket: str, post_mark: int, answer_mark: int
+) -> News | None:
+    """Merge the unread entries and advance each source only through the entries that fit."""
+    if not dated:
+        return None
+    # Acknowledgements advance by ID within each source. A clock correction must
+    # never move a higher ID ahead of an unread lower ID in the same source.
+    latest = {}
+    for index, (moment, rank, entry_id, entry) in enumerate(dated):
+        latest[rank] = max(moment, latest.get(rank, moment))
+        dated[index] = (latest[rank], rank, entry_id, entry)
+    dated.sort(key=lambda item: item[:3])
+    entries = [item[3] for item in dated]
+    text, whole = news_lines(entries, ticket)
+    given = dated[: fitting(entries, ticket)]
+    return News(
+        text=text,
+        through_post=max((i for _, rank, i, _ in given if rank == 1), default=post_mark),
+        through_answer=max((i for _, rank, i, _ in given if rank == 0), default=answer_mark),
+        message_ids=whole,
+    )

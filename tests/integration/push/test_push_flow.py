@@ -1,5 +1,6 @@
 """Pushing what waits and answering it by its reply link, through the app with the sign-in on."""
 
+import asyncio
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -15,8 +16,9 @@ from code_factory.app import create_app
 from code_factory.inbox.service import InboxService
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import NotFoundError
+from code_factory.platform.errors import NotFoundError, UnavailableError
 from code_factory.push.models import Message, Target
+from code_factory.push.repository import PushRepository
 from code_factory.push.service import PushService
 from code_factory.runs.models import PermissionRequest
 from code_factory.runs.repository.permissions import PermissionRepository
@@ -180,3 +182,29 @@ async def test_a_path_that_is_not_a_whole_token_still_needs_the_sign_in(board: B
     paths = [f"/api/reply/{'a' * 63}", f"/api/reply/{'A' * 64}", f"/api/reply/{'a' * 65}",
              f"/api/reply/{'a' * 64}/more"]  # fmt: skip
     assert [(await board.client.get(p)).status_code for p in paths] == [403, 403, 403, 403]
+
+
+async def test_push_worker_resumes_after_transient_pass_failure(
+    board: Board, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = board.push._mint  # fail after the digest is claimed
+    attempts = 0
+
+    async def mint(repository: PushRepository, message: Message, url: str, now: datetime) -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise UnavailableError("database unavailable")
+        return await original(repository, message, url, now)
+
+    def board_url() -> str:
+        if board.recorder.sent:
+            raise asyncio.CancelledError
+        return BOARD
+
+    monkeypatch.setattr(board.push, "_mint", mint)
+    with pytest.raises(asyncio.CancelledError):
+        async with asyncio.timeout(5):
+            await board.push.run(0, board_url)
+    assert len(board.recorder.sent) == 2
+    assert attempts == 3
