@@ -43,3 +43,17 @@ def test_the_module_layers_diagram_names_the_contract_layers_in_their_order() ->
     layers = [layer.replace("(", "").replace(")", "") for layer in contract["layers"]]
     (block,) = _blocks("module-layers.md")
     assert re.findall(r'\["([^<"]+)<br>', block) == layers
+
+
+def test_no_sequence_diagram_line_holds_a_semicolon() -> None:
+    # Mermaid ends a sequence diagram statement at a semicolon, so one inside a message
+    # makes the rest of the line a second statement that fails to parse.
+    broken = [
+        f"{page.name}: {line.strip()}"
+        for page in sorted(DIAGRAMS.glob("*.md"))
+        for block in _blocks(page.name)
+        if block.lstrip().startswith("sequenceDiagram")
+        for line in block.splitlines()
+        if ";" in line
+    ]
+    assert not broken
