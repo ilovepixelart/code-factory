@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from code_factory.platform.errors import BadRequestError, UnavailableError
 from code_factory.platform.programs import find_program
-from code_factory.screens.rules import image_stem
+from code_factory.screens.rules import image_stems
 
 SCRIPT = Path(__file__).with_name("shoot.cjs")
 # The web app's packages, in the checkout this module runs from: Playwright lives there.
@@ -48,8 +48,8 @@ async def capture(board: str, folder: Path, pages: list[str], session: SecretStr
         msg = "the capture tool needs Node: install Node 26 or later"
         raise UnavailableError(msg)
     triples = [
-        word for page in pages
-        for word in (page.partition("#")[0], image_stem(page), page.partition("#")[2])
+        word for page, stem in zip(pages, image_stems(pages), strict=True)
+        for word in (page.partition("#")[0], stem, page.partition("#")[2])
     ]  # fmt: skip
     script = await anyio.to_thread.run_sync(SCRIPT.read_bytes)
     env = {

@@ -35,7 +35,7 @@ async def prepare(settings: Settings) -> None:
     check_target(settings)
     await create_schema(settings)
     # Alembic starts its own event loop, so it runs in a thread.
-    await asyncio.to_thread(upgrade)
+    await asyncio.to_thread(upgrade, settings=settings)
 
 
 async def drop(settings: Settings) -> None:

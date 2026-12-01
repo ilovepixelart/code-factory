@@ -1,7 +1,9 @@
 """The talk rules: pure functions over the models, with the sentences the owner reads."""
 
+from datetime import datetime
+
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
-from code_factory.talk.models import Choice, NewsEntry, Question, Route
+from code_factory.talk.models import Choice, News, NewsEntry, Question, QuestionOptions, Route
 
 PREFIX = "CF-"
 MAX_ID = 2**63
@@ -114,7 +116,7 @@ def check_question(text: str, choices: list[Choice], *, several: bool) -> tuple[
     return words, checked
 
 
-def _chosen(question: Question, picked: list[str]) -> list[str]:
+def _chosen(question: Question | QuestionOptions, picked: list[str]) -> list[str]:
     """The picked choices in the question's order; refuses a stray or a second pick."""
     if any(has_line_break(pick) for pick in picked):
         raise BadRequestError("a choice holds a line break")
@@ -130,7 +132,9 @@ def _chosen(question: Question, picked: list[str]) -> list[str]:
     return chosen
 
 
-def check_reply(question: Question, picked: list[str], text: str) -> tuple[str, list[str]]:
+def check_reply(
+    question: Question | QuestionOptions, picked: list[str], text: str
+) -> tuple[str, list[str]]:
     """The words an answer records and the choices it picked, or `BadRequestError`."""
     if picked:
         chosen = _chosen(question, picked)
@@ -143,7 +147,7 @@ def check_reply(question: Question, picked: list[str], text: str) -> tuple[str, 
     return words, []
 
 
-def reply_gap(question: Question, picked: list[str], text: str) -> str | None:
+def reply_gap(question: Question | QuestionOptions, picked: list[str], text: str) -> str | None:
     """Why a reply link's answer cannot be taken, checked before the link is spent.
 
     It names the three link sentences and otherwise says what `check_reply` would refuse, so a
@@ -247,3 +251,27 @@ def news_lines(
     text = "\n".join(_fact(entry, ticket) for entry in given)[:limit]
     kept = entries[: _whole(entries, ticket, limit)]
     return text, [entry.message_id for entry in kept if entry.message_id is not None]
+
+
+def news_page(
+    dated: list[tuple[datetime, int, int, NewsEntry]], ticket: str, post_mark: int, answer_mark: int
+) -> News | None:
+    """Merge the unread entries and advance each source only through the entries that fit."""
+    if not dated:
+        return None
+    # Acknowledgements advance by ID within each source. A clock correction must
+    # never move a higher ID ahead of an unread lower ID in the same source.
+    latest = {}
+    for index, (moment, rank, entry_id, entry) in enumerate(dated):
+        latest[rank] = max(moment, latest.get(rank, moment))
+        dated[index] = (latest[rank], rank, entry_id, entry)
+    dated.sort(key=lambda item: item[:3])
+    entries = [item[3] for item in dated]
+    text, whole = news_lines(entries, ticket)
+    given = dated[: fitting(entries, ticket)]
+    return News(
+        text=text,
+        through_post=max((i for _, rank, i, _ in given if rank == 1), default=post_mark),
+        through_answer=max((i for _, rank, i, _ in given if rank == 0), default=answer_mark),
+        message_ids=whole,
+    )
