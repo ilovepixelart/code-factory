@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, any_, func, literal, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,6 +70,19 @@ class RunRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:
+        """Runs that list this checked commit among their outputs on this ticket."""
+        statement = (
+            select(RunRow.id)
+            .where(
+                RunRow.repository == repository,
+                RunRow.ticket_key == ticket,
+                literal(commit) == any_(RunRow.commits),
+            )
+            .order_by(RunRow.id)
+        )
+        return list(await self._session.scalars(statement))
 
     async def insert(self, run: Run) -> Run:
         """Record a run.

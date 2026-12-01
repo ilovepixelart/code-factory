@@ -112,6 +112,13 @@ class Reading(ServiceBase):
         async with self._uow() as session:
             return await RunRepository(session).for_tickets(numbers)
 
+    async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:
+        """Return every recorded producer of the exact commit in this ticket's repository."""
+        if not commit:
+            return []
+        async with self._uow() as session:
+            return await RunRepository(session).commit_producers(repository, ticket, commit)
+
     async def runs_on_ticket(self, ticket_id: str) -> list[Run]:
         """Every run of the ticket, newest first."""
         number = ticket_number(ticket_id)

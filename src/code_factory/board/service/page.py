@@ -160,7 +160,12 @@ class PageReader:
         return {
             "check": None
             if latest is None
-            else latest.model_dump(include={"at", "commit", "exit_code", "log", "tree"}),
+            else {
+                **latest.model_dump(include={"at", "commit", "exit_code", "log", "tree"}),
+                "producer_run_ids": await self._sources.runs.commit_producers(
+                    ticket.repository, ticket.id, latest.commit
+                ),
+            },
             "check_log": await self._sources.checks.log_tail(ticket.id, LOG_LINES)
             if failed
             else "",

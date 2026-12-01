@@ -31,6 +31,10 @@ class FakeRuns:
         self.asked.extend(ticket_ids)
         return {i: self.runs[i] for i in ticket_ids if i in self.runs}
 
+    async def commit_producers(self, repository: str, ticket: str, commit: str) -> list[str]:  # noqa: ARG002
+        """The runs that produced the checked commit."""
+        return []
+
     async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
         return {i: self.records[i] for i in run_ids if i in self.records}
 

@@ -117,6 +117,7 @@ export interface TicketView {
   linked: Record<string, { repository: string; title: string; stage: Stage }>
   description_html: string
   check: {
+    producer_run_ids?: string[]
     at: string
     commit: string
     exit_code: number
