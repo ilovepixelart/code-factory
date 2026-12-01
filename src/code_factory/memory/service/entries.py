@@ -34,7 +34,13 @@ from code_factory.memory.rules import (
     recall,
     review_due,
 )
-from code_factory.memory.service.images import apply_patches, next_stamp, record_of, restore_images
+from code_factory.memory.service.images import (
+    apply_patches,
+    image_of,
+    next_stamp,
+    record_of,
+    restore_images,
+)
 from code_factory.memory.tables import MemoryEntryRow
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
@@ -196,9 +202,7 @@ class Entries:
                     "updated_at": self._clock(),
                 }
             )
-            inserted = EntryImage(
-                repository=new.repository, id=name, before=None, updated_at=row.updated_at
-            )
+            inserted = image_of(new.repository, name, None, record_of(row))
             return to_entry(row, today), [inserted, *images]
 
     async def _supersede(
@@ -228,11 +232,7 @@ class Entries:
                     f"superseded by {by_name}",
                     next_stamp(self._clock(), row.updated_at),
                 )
-                images.append(
-                    EntryImage(
-                        repository=repository, id=name, before=before, updated_at=row.updated_at
-                    )
-                )
+                images.append(image_of(repository, name, before, record_of(row)))
         return images
 
     async def get(self, repository: str, name: str) -> MemoryEntry:
@@ -299,9 +299,7 @@ class Entries:
             row = await self._active(MemoryRepository(session), repository, name)
             before = record_of(row)
             row.retired, row.updated_at = why, next_stamp(self._clock(), row.updated_at)
-            image = EntryImage(
-                repository=repository, id=name, before=before, updated_at=row.updated_at
-            )
+            image = image_of(repository, name, before, record_of(row))
             return to_entry(row, self._today()), image
 
     async def approve(self, repository: str, name: str) -> MemoryEntry:

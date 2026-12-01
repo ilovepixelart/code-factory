@@ -176,3 +176,17 @@ async def test_same_clock_tick_does_not_let_stale_undo_erase_a_later_write(
     with pytest.raises(ConflictError, match="changed since"):
         await memory.restore(images)
     assert await memory.get(REPO, OLD) == current
+
+
+async def test_undo_refuses_a_different_edit_after_history_diverges(uow: UnitOfWork) -> None:
+    memory = MemoryService(uow, clock=lambda: NOW)
+    original = await memory.apply([explicit(OLD)], by=OWNER)
+    first = await memory.apply([explicit(OLD, statement="First revision")], by=OWNER)
+    await memory.restore(first)
+    second = await memory.apply([explicit(OLD, statement="Second revision")], by=OWNER)
+    with pytest.raises(ConflictError, match=f"{OLD} changed since"):
+        await memory.restore(first)
+    assert (await memory.get(REPO, OLD)).statement == "Second revision"
+    await memory.restore(second)
+    await memory.restore(original)
+    assert await memory.list_entries(REPO) == []
