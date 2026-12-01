@@ -199,7 +199,7 @@ async def test_a_build_needing_a_reader_can_start_with_only_a_spec_agent(
 
 
 @pytest.mark.parametrize("already_running", [False, True])
-async def test_a_refused_start_only_holds_the_slot_if_a_run_is_active(
+async def test_a_refused_start_becomes_the_tickets_note(
     follower: FollowerService,
     fakes: Fakes,
     uow: UnitOfWork,
