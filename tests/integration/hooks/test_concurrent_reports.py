@@ -1,7 +1,6 @@
 """Repeat reports arriving on independent database connections."""
 
 import asyncio
-from uuid import uuid4
 
 import pytest
 
@@ -13,12 +12,14 @@ from code_factory.tickets.service import ActivityService, TicketService
 from hooks_fakes import NOW, Fakes
 
 
-@pytest.mark.usefixtures("migrated")
 async def test_each_concurrent_repeat_gets_its_own_count(
     settings: Settings,
+    serve_env: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    engine = create_engine(settings)
+    engine = create_engine(
+        settings.model_copy(update={"db_schema": serve_env["CODE_FACTORY_DB_SCHEMA"]})
+    )
     try:
         uow = UnitOfWork(create_session_factory(engine))
         services = Services()
@@ -26,13 +27,11 @@ async def test_each_concurrent_repeat_gets_its_own_count(
         services.add(TicketService, TicketService(uow))
         fakes = Fakes()
         monkeypatch.setattr(fakes, "tickets", TicketsAdapter(services))
-        repository = f"reports-{uuid4().hex}"
-        fakes.repositories.names.add(repository)
         hooks = fakes.service()
         report = {"fingerprint": "checkout"}
-        first = await hooks.report_error(repository, report, NOW)
+        first = await hooks.report_error("sample", report, NOW)
         repeats = await asyncio.gather(
-            *(hooks.report_error(repository, report, NOW) for _ in range(6))
+            *(hooks.report_error("sample", report, NOW) for _ in range(6))
         )
         assert {r.ticket_id for r in repeats} == {first.ticket_id}
         assert sorted(r.count for r in repeats) == list(range(2, 8))
