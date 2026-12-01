@@ -1,5 +1,6 @@
 """The evals services over a real database with fake repositories and tickets."""
 
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -17,7 +18,8 @@ from code_factory.evals.models import (
     TaskRun,
 )
 from code_factory.evals.service import EvalService, JudgeService
-from code_factory.platform.db import UnitOfWork
+from code_factory.platform.config import Settings
+from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import BadRequestError, ConflictError
 
 NOW = datetime(2026, 11, 20, 12, tzinfo=UTC)
@@ -186,3 +188,60 @@ async def test_future_answers_do_not_change_current_rates_spend_or_ticket_firing
     assert await judge.scorer_firings("sample") == []
     [(_, _, historical)] = await judge.scorer_counts(NOW, NOW + timedelta(days=1))
     assert historical.no == 1
+
+
+async def test_backfilled_eval_does_not_replace_a_newer_agent_result(uow: UnitOfWork) -> None:
+    evals = EvalService(uow)
+    latest = EvalRecord(
+        repository="sample",
+        set_name="smoke",
+        kind=Kind.BUILD,
+        recorded_at=NOW,
+        setup=Setup(agent="builder", model="latest"),
+        runs=1,
+        pass_at_1=1,
+        pass_k=1,
+        pass_at_k=1,
+    )
+    older = latest.model_copy(
+        update={
+            "recorded_at": NOW - timedelta(days=1),
+            "setup": Setup(agent="builder", model="old"),
+        }
+    )
+    await evals.record(latest)
+    await evals.record(older)
+    [line] = await evals.report("sample", "smoke")
+    assert "latest" in line
+
+
+async def test_concurrent_receipt_retries_store_one_run_and_one_cost(
+    settings: Settings,
+    serve_env: dict[str, str],
+) -> None:
+    engine = create_engine(
+        settings.model_copy(update={"db_schema": serve_env["CODE_FACTORY_DB_SCHEMA"]})
+    )
+    try:
+        evals = EvalService(UnitOfWork(create_session_factory(engine)))
+        record = EvalRecord(
+            repository="sample",
+            set_name="smoke",
+            kind=Kind.BUILD,
+            recorded_at=NOW,
+            setup=Setup(runtime="codex"),
+            runs=1,
+            pass_at_1=1,
+            pass_k=1,
+            pass_at_k=1,
+            cost=1.25,
+            receipt="same-run",
+            task_runs=(TaskRun(task_id="t", run_no=1, role=Role.BUILD, passed=True),),
+        )
+        ids = await asyncio.gather(*(evals.record(record) for _ in range(4)))
+        assert len(set(ids)) == 1
+        [stored] = await evals.records("sample", "smoke")
+        assert stored.task_runs == record.task_runs
+        assert await evals.measurement_spend(NOW, NOW + timedelta(seconds=1)) == 1.25
+    finally:
+        await engine.dispose()

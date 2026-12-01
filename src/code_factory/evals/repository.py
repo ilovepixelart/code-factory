@@ -134,7 +134,7 @@ class EvalRepository:
             await self._session.scalars(
                 select(EvalRecordRow)
                 .where(EvalRecordRow.repository == repository, EvalRecordRow.set_name == set_name)
-                .order_by(EvalRecordRow.id)
+                .order_by(EvalRecordRow.recorded_at, EvalRecordRow.id)
             )
         )
         runs = await self._session.scalars(
