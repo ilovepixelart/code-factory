@@ -93,10 +93,8 @@ class ScreensService:
         """The file of an image a recorded capture of `tree` lists; 404 for anything else."""
         if not plain_names(tree, image):
             raise NotFoundError(NO_CAPTURE)
-        records = await self._records(ticket)
-        listed = any(
-            kind == CAPTURED and data.get("tree") == tree and image in data.get("images", [])
-            for kind, data in records
+        listed = await self._activity.has_record(
+            repository, ticket, (CAPTURED, BEFORE), {"tree": tree, "images": [image]}
         )
         path = self.folder_of(repository, ticket, tree) / image
         if not listed or not await anyio.Path(path).is_file():
