@@ -14,6 +14,7 @@ from code_factory.follower.rules import due_for_fix, due_for_review, failure_str
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
+from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
@@ -329,13 +330,16 @@ class FilingAdapter(_Neighbour):
 
     async def sources(self, repository: str) -> set[str]:
         """The sources of the repository's tickets, archived ones too."""
-        tickets = await self._services.get(TicketService).list()
-        return {t.source for t in tickets if t.repository == repository and t.source}
+        return set(await self._services.get(TicketService).existing_sources(repository))
 
     async def file(self, repository: str, fields: Mapping[str, object]) -> str:
         """File a ticket from fields."""
         new = NewTicket.model_validate({"repository": repository, **fields})
         return (await self._services.get(TicketService).create(new, by="board")).id
+
+    async def retire_recovered(self, repository: str) -> None:
+        """Archive idle incidents resolved by a passing main check."""
+        await retire_recovered(self._services, repository)
 
     async def failures(self, repository: str) -> list[Mapping[str, object]]:
         """The bug tickets a failing default branch and the reverted merges file, as fields."""

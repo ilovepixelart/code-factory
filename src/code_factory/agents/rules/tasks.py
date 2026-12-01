@@ -42,6 +42,9 @@ _SPEC = (
 )
 
 _BUILD = (
+    "Read ticket activity with `list_activity` for reader and critic notes. Apply each correction "
+    "consistent with the approved requirements and record the evidence or explain any "
+    "disagreement. "
     "Develop the ticket, tests first: write the tests the spec names. "
     + _TEST_LAYOUT
     + "Watch the new tests fail; then implement the smallest code that makes them pass. "
@@ -73,23 +76,26 @@ _REVIEW = (
     "never lower the severity of, or suppress, a security finding. Change no other file." + _LIMITS
 )
 
+_SECOND_READER_FEEDBACK = (
+    "For routine engineering decisions such as test placement, fixture design or reproducing "
+    "a check, use `post_note` with the affected item, recommended correction and verification. "
+    "Use `ask_question` only for an unresolved owner decision that materially changes promised "
+    "behavior, scope or authorization. Name the conflicting evidence and alternatives. "
+    "When there are no objections, finish without posting. Change no files."
+)
+
 _CRITIQUE = (
     "Read this ticket's plan as one who did not write it: the ticket from `get_ticket` and its "
     "`notes` document from `read_document`, and nothing else. Look for a step that is missing, "
     "out of order or too large to check, a step no test could show done, and a part of the "
-    "ticket's requirements that the plan leaves uncovered. Ask each objection with "
-    "`ask_question`, naming the plan item, with two to four choices, each a short label with a "
-    "description, the one you recommend marked. Write nothing when the plan holds. Change no "
-    "other file."
+    "ticket's requirements that the plan leaves uncovered. " + _SECOND_READER_FEEDBACK
 )
 
 _READ = (
     "Read this ticket's documents as one who did not write them: `requirements`, `spec` and "
     "`uat`, and the `mock` when there is one, each with `read_document`. Look for where they "
     "contradict each other, a requirement no test could hold, and a requirement no acceptance "
-    "case covers. Ask each with `ask_question` about that document, naming its line, with two "
-    "to four choices, each a short label with a description, the one you recommend marked. "
-    "Write nothing when they agree. Change no other file."
+    "case covers. Cite the document and line in your feedback. " + _SECOND_READER_FEEDBACK
 )
 
 # The roles a repository adds before its review (`[agents] review_roles`): each runs as its own
