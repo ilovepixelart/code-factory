@@ -1,6 +1,5 @@
 """Queries over a ticket's history, which `TicketRepository` carries as well."""
 
-from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -212,67 +211,6 @@ class ActivityQueries:
             query = query.where(beyond)
         order = TicketActivityRow.id.desc() if newest_first else TicketActivityRow.id
         return list(await self._session.scalars(query.order_by(order).limit(limit)))
-
-    async def selected_activity(
-        self, numbers: list[int], kinds: frozenset[str], newest: int
-    ) -> list[TicketActivityRow]:
-        """Each ticket's selected kinds and newest entries in write order."""
-        row = TicketActivityRow
-        recency = func.row_number().over(
-            partition_by=row.ticket_number, order_by=(row.at.desc(), row.id.desc())
-        )
-        ranked = (
-            select(row, recency.label("recency")).where(row.ticket_number.in_(numbers)).subquery()
-        )
-        entry = aliased(row, ranked)
-        rows = await self._session.scalars(
-            select(entry)
-            .where(or_(entry.kind.in_(sorted(kinds)), ranked.c.recency <= newest))
-            .order_by(entry.id)
-        )
-        return list(rows)
-
-    async def feed_of(self, number: int, limit: int) -> list[TicketActivityRow]:
-        """The newest visible entries, plus the finish records needed to fold those runs."""
-        row = TicketActivityRow
-        start = aliased(row)
-        run = func.coalesce(row.data["run"].astext, "")
-        has_start = (
-            select(start.id)
-            .where(
-                start.ticket_number == number,
-                start.kind == "run.started",
-                func.coalesce(start.data["run"].astext, "") == run,
-            )
-            .exists()
-        )
-        recent = await self._session.scalars(
-            select(row)
-            .where(row.ticket_number == number, or_(row.kind != "run.ended", ~has_start))
-            .order_by(row.at.desc(), row.id.desc())
-            .limit(limit)
-        )
-        visible = list(recent)
-        runs = [
-            str(item.data["run"])
-            for item in visible
-            if item.kind == "run.started" and item.data.get("run") not in (None, "")
-        ]
-        if runs:
-            visible.extend(await self._run_finishes(number, runs))
-        # The feed merger preserves this order for equal timestamps.
-        return sorted(visible, key=lambda item: item.id)
-
-    async def _run_finishes(self, number: int, runs: Sequence[str]) -> list[TicketActivityRow]:
-        row = TicketActivityRow
-        run = row.data["run"].astext
-        newest = await self._session.scalars(
-            select(row)
-            .where(row.ticket_number == number, row.kind == "run.ended", run.in_(runs))
-            .ext(distinct_on(run))
-            .order_by(run, row.at.desc(), row.id.desc())
-        )
-        return list(newest)
 
     async def evidence_of(self, number: int, head: str = "") -> list[TicketActivityRow]:
         """Stage transitions and the check, conflict and capture records that determine state."""

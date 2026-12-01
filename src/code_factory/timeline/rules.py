@@ -56,7 +56,7 @@ def _is_place(place: Place) -> bool:
     """Whether the feed can emit this place: a known source and a kind that source has."""
     source, kind, entry_id = place
     kinds = len(_KIND_RANK) if _SOURCES[source : source + 1] == ("talk",) else 1
-    return 0 <= source < len(_SOURCES) and 0 <= kind < kinds and entry_id >= 0
+    return 0 <= source < len(_SOURCES) and 0 <= kind < kinds and 0 <= entry_id <= (1 << 63) - 1
 
 
 def parse_cursor(text: str | None) -> tuple[datetime, Place] | None:

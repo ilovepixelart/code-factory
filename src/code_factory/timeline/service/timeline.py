@@ -34,27 +34,50 @@ class TimelineService:
 
         Entries of one moment keep the order of the sources (history, then talk) and their own
         order within each, in both directions. At most `limit` (25 by default, 100 at most) come
-        back; `next_cursor` continues after the last one. The feed is read whole and cut, so a
-        page costs the length of the ticket's history.
+        back; `next_cursor` continues after the last one. History includes one lookahead row.
         """
         size = page_size(limit)
         after = parse_cursor(cursor)
-        history = await self._activity.entries(ticket)
-        talk = [talk_entry(e) for e in await self._talk_entries(ticket, kinds)]
+        talk_cursor = None
+        history_after = None
+        if after is not None:
+            moment, (source, rank, entry_id) = after
+            talk_cursor = (
+                f"{moment.isoformat()}|{rank if source else 0}|{entry_id if source else 0}"
+            )
+            history_after = (moment, entry_id if source == 0 else None)
+        history = await self._activity.timeline_entries(
+            ticket, kinds, size + 1, history_after, newest_first=newest_first
+        )
+        window = await self._talk_entries(
+            ticket, kinds, size + 1, talk_cursor, newest_first=newest_first
+        )
+        talk = [talk_entry(e) for e in window]
         merged = merge_entries([history, talk], newest_first=newest_first)
-        wanted = [e for e in merged if kinds is None or e.kind in kinds]
-        items, next_cursor = page_of(wanted, size, after, newest_first=newest_first)
+        items, next_cursor = page_of(merged, size, None, newest_first=newest_first)
         return TimelinePage(items=items, next_cursor=next_cursor)
 
-    async def _talk_entries(self, ticket: str, kinds: list[str] | None) -> list[TalkEntry]:
+    async def _talk_entries(
+        self,
+        ticket: str,
+        kinds: list[str] | None,
+        limit: int,
+        cursor: str | None,
+        *,
+        newest_first: bool,
+    ) -> list[TalkEntry]:
         talk_kinds: list[EntryKind] = [
             k for k in get_args(EntryKind) if kinds is None or k in kinds
         ]
         entries: list[TalkEntry] = []
-        cursor: str | None = None
-        while talk_kinds:
+        while talk_kinds and len(entries) < limit:
             page = await self._talk.activity_entries(
-                ticket, talk_kinds, limit=self._talk_page, cursor=cursor
+                ticket,
+                talk_kinds,
+                limit=min(self._talk_page, limit - len(entries)),
+                cursor=cursor,
+                newest_first=newest_first,
+                stable_ties=True,
             )
             entries += page.items
             cursor = page.next_cursor
