@@ -12,7 +12,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `settings` | Reads and validates the configuration a tracked repository keeps in `.code-factory/`. | `config`<br>`docs`<br>`intake-key` |  |  | `board_settings`<br>`intake_key_grants` |
 | `agents` | Agents: the agents and model connections of this machine, and the pure parts of starting one. | `agents`<br>`connections`<br>`secret` |  |  | `agent_context_versions`<br>`agent_model_checks`<br>`agents`<br>`connections` |
 | `team` | The team module: which agent takes a ticket, the claim on it, and the Team page's read. | `team` |  | yes | `team_lease_runs`<br>`team_leases` |
-| `undo` | Undo: a stored inverse of a change, claimed once within 30 seconds. | `undo` |  |  | `undo_entries` |
+| `undo` | Undo: a stored inverse of a change, claimed once within 30 seconds. | `undo` |  | yes | `undo_entries` |
 | `repositories` | Repositories: the checkouts the board tracks, addressed by folder name. |  |  |  | `repositories` |
 | `talk` | Questions, answers, comments, owner messages and news for a running agent. |  | tools |  | `talk_news_marks`<br>`talk_posts`<br>`talk_question_answers`<br>`talk_questions` |
 | `tickets` | Tickets: their fields, the facts their column is read from, documents and activity. |  | tools |  | `ticket_activity`<br>`ticket_documents`<br>`ticket_intake_links`<br>`ticket_links`<br>`ticket_mock_files`<br>`ticket_pull_requests`<br>`tickets` |
