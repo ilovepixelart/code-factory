@@ -128,3 +128,17 @@ async def test_a_start_cancelled_before_it_serves_releases_its_socket_and_server
     serving = [t for t in asyncio.all_tasks() if t.get_name() == "broker-listener-serve"]
     assert [t for t in serving if not t.done()] == []
     assert _open_loopback_sockets() - before == set()
+
+
+async def test_startup_failure_releases_the_bound_socket(monkeypatch: pytest.MonkeyPatch) -> None:
+    bound = []
+
+    async def fails(_server: object, *, sockets: list[socket.socket]) -> None:
+        bound.extend(sockets)
+        msg = "startup failed"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr("uvicorn.Server.serve", fails)
+    with pytest.raises(RuntimeError, match="startup failed"):
+        await RunListener(hello, shutdown_timeout_s=1).start()
+    assert [sock.fileno() for sock in bound] == [-1]
