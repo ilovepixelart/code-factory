@@ -233,3 +233,10 @@ def test_an_active_role_keeps_its_column_slot_on_the_next_pass(column: str, role
     active = [ActiveRunFact(repository="r", ticket_id="CF-1", stage=role, active=True)]
     plan = plan_queue(cards, active, slots={"r": 2}, overall=None, limits={column: 1})
     assert [(p.id, p.reason) for p in plan] == [("CF-2", f"{column.capitalize()} 1 of 1")]
+
+
+def test_queue_notes_show_utc_for_offset_run_timestamps() -> None:
+    until = datetime.fromisoformat("2026-09-21T15:45:00+05:30")
+    ended = datetime.fromisoformat("2026-09-21T15:29:59+05:30")
+    assert _note(_failed(0, 0, limited_until=until)) == "a usage limit holds it until 10:15 UTC"
+    assert _note(_failed(1, 0, last_end=ended)) == "tried again at 10:00:09 UTC, after 1 failed run"

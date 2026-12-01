@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from code_factory.follower.models import ActiveRunFact, Card, Planned
 from code_factory.follower.rules.periods import retry_wait
@@ -105,15 +105,16 @@ def failure_streak(states: Sequence[str]) -> int:
 
 def waiting(card: Card, now: datetime) -> str:
     """Why a due card waits on time or on the owner: a usage limit, a failure's wait, the cap."""
+    now = now.astimezone(UTC)
     if card.limited_until is not None and card.limited_until > now:
-        return f"a usage limit holds it until {card.limited_until:%H:%M} UTC"
+        return f"a usage limit holds it until {card.limited_until.astimezone(UTC):%H:%M} UTC"
     if card.failures >= FAILURES_CAP:
         return (
             f"{NOT_STARTED}its last {card.failures} runs failed; "
             "start it by hand once the cause is fixed"
         )
     if card.failures and card.last_end is not None:
-        due = card.last_end + retry_wait(card.failures)
+        due = card.last_end.astimezone(UTC) + retry_wait(card.failures)
         if due > now:
             runs = "run" if card.failures == 1 else "runs"
             return f"tried again at {due:%H:%M:%S} UTC, after {card.failures} failed {runs}"
