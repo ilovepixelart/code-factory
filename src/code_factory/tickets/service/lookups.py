@@ -81,7 +81,7 @@ class TicketLookups:
         async with self._uow() as session:
             tickets = TicketRepository(session)
             number = ticket_number(address.id)
-            row = await tickets.find(number) if number <= MAX_NUMBER else None
+            row = await tickets.find(number)
             if row is None or row.repository != address.repository:
                 return None
             ticket = await read_ticket(tickets, row)

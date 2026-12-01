@@ -122,3 +122,23 @@ async def test_a_padded_decimal_cursor_resumes_after_the_record(
     cursor = f"000{first.items[0].id}"
     assert (await activity.list_activity(ticket.id, cursor=cursor)).items == [note]
     assert (await activity.list_activity(ticket.id, cursor=str(2**63 - 1))).items == []
+
+
+async def test_overflow_ticket_lookups_follow_missing_ticket_semantics(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    missing = f"CF-{2**63}"
+    with pytest.raises(NotFoundError):
+        await activity.list_activity(missing)
+    assert await activity.feed_entries(missing, 1) == []
+    assert await activity.evidence_entries(missing) == []
+    assert await activity.latest_gate_check(missing, "head") is None
+    mixed = [missing, ticket.id]
+    assert set(await activity.records_of(mixed, "created")) == {ticket.id}
+    assert set(await activity.latest_marks(mixed)) == {ticket.id}
+    assert set(await activity.selected_entries(mixed, kinds=frozenset({"created"}), newest=1)) == {
+        ticket.id
+    }
+    heads = dict.fromkeys(mixed, "head")
+    assert await activity.latest_checks(heads, frozenset()) == {}
+    assert await activity.spec_heads(heads) == set()

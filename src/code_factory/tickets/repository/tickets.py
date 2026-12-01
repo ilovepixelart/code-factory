@@ -13,7 +13,7 @@ from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.tickets.models import PullRequest, PullRequestState, TicketCandidate, TicketFilter
 from code_factory.tickets.repository.activity import ActivityQueries
 from code_factory.tickets.repository.feed import FeedQueries
-from code_factory.tickets.rules import column_of, ticket_id
+from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id
 from code_factory.tickets.tables import (
     VISIBLE,
     TicketActivityRow,
@@ -85,6 +85,8 @@ class TicketRepository(ActivityQueries, FeedQueries):
         self, number: int, *, for_update: bool = False, trashed: bool = False
     ) -> TicketRow | None:
         """The ticket (a trashed one when `trashed`), locked against writers when `for_update`."""
+        if number > MAX_NUMBER:
+            return None
         query = select(TicketRow).where(TicketRow.number == number, TicketRow.trashed.is_(trashed))
         if for_update:
             query = query.with_for_update()
