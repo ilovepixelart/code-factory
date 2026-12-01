@@ -61,7 +61,7 @@ sequenceDiagram
         Runs->>Registry: end_leftovers (SIGKILL what remains of the group)
         Runs->>Auth: revoke_run(run)
         Runs->>Runs: record event run.ended
-        Runs->>Git: fetch_back(repository, tree, branch) before the commits are read; refusal recorded as branch_refused
+        Runs->>Git: fetch_back(repository, tree, branch) before the commits are read, a refusal is recorded as branch_refused
         opt run stopped (exit -15)
             Runs->>Git: save_work (keep the tree's unfinished work in a ref)
         end
