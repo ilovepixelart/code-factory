@@ -176,3 +176,11 @@ def test_only_a_review_task_gets_the_rules_in_use_and_the_review_guide() -> None
     assert stage_task("T", "review") == "T"
     assert stage_task("T", "spec", rules=rules, guide=guide, ships=True) == "T"
     assert stage_task("T", "build", rules=rules, guide=guide) == "T"
+
+
+@pytest.mark.parametrize("stage", ["read", "critique"])
+def test_secondary_readers_route_routine_feedback_to_activity(stage: str) -> None:
+    task = built_in_task(stage)
+    assert "use `post_note`" in task
+    assert "`ask_question` only for an unresolved owner decision" in task
+    assert "`list_activity`" in built_in_task("build")

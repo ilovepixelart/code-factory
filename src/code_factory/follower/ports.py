@@ -78,6 +78,10 @@ class Filing(Protocol):
         """File a ticket; its id."""
         ...
 
+    async def retire_recovered(self, repository: str) -> None:
+        """Archive idle board-filed incidents superseded by a successful main check."""
+        ...
+
     async def failures(self, repository: str) -> list[Mapping[str, object]]:
         """The bug tickets a failing default branch and the reverted merges file, as fields."""
         ...
