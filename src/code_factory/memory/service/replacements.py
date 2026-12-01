@@ -6,7 +6,7 @@ from datetime import datetime
 from code_factory.memory.models import EntryImage, MemoryEntry
 from code_factory.memory.repository import MemoryRepository
 from code_factory.memory.service.entries import Entries, to_entry
-from code_factory.memory.service.images import record_of
+from code_factory.memory.service.images import next_stamp, record_of
 from code_factory.memory.tables import MemoryEntryRow
 from code_factory.platform.errors import BadRequestError, ConflictError
 
@@ -39,7 +39,7 @@ class MemoryService(Entries):
         async with self._uow() as session:
             locked = await self._active_pair(MemoryRepository(session), repository, name, into)
             row, target = locked[name], locked[into]
-            now = self._clock()
+            now = next_stamp(self._clock(), row.updated_at, target.updated_at)
             images = _images(repository, locked, now)
             row.retired, row.merged_into = f'merged into "{target.statement}"', into
             named = _sources(target.source)
@@ -60,7 +60,8 @@ class MemoryService(Entries):
             replacement, previous = locked[name], locked[older]
             if replacement.proposed or previous.proposed:
                 raise ConflictError("only approved memory entries can supersede one another")
-            now, today = self._clock(), self._today()
+            now = next_stamp(self._clock(), replacement.updated_at, previous.updated_at)
+            today = self._today()
             images = _images(repository, locked, now)
             replacement.supersedes = list(dict.fromkeys([*replacement.supersedes, older]))
             replacement.reviewed = today.isoformat()

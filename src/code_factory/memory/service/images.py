@@ -1,7 +1,7 @@
 """Writing entries by explicit patch, and putting the before-images back."""
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -15,6 +15,12 @@ from code_factory.platform.errors import BadRequestError, ConflictError
 _COLUMNS = {"until": "until_ticket", "date": "written_on"}
 _OWN_MOMENTS = {"created_at", "updated_at"}
 _PATCHABLE = set(EntryRecord.model_fields) - _OWN_MOMENTS
+
+
+def next_stamp(now: datetime, *previous: datetime) -> datetime:
+    """Advance the undo guard even if the wall clock repeats or moves backwards."""
+    latest = max(previous)
+    return now if now > latest else latest + timedelta(microseconds=1)
 
 
 def record_of(row: MemoryEntryRow) -> EntryRecord:
@@ -50,6 +56,7 @@ def _changed(
         new["proposed_by"] = by if patch.fields.get("proposed") else ""
     else:
         new = before.model_dump()
+        now = next_stamp(now, before.updated_at)
     try:
         return EntryRecord.model_validate({**new, **patch.fields, "updated_at": now})
     except ValidationError as error:

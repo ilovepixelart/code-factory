@@ -158,3 +158,21 @@ async def test_a_proposed_entry_inserted_by_a_patch_is_counted_for_its_proposer(
     await memory.apply([explicit("2026-09-02-other")], by="run-2")
     assert await memory.count_proposed_by("run-1") == 1
     assert await memory.count_proposed_by("run-2") == 0
+
+
+@pytest.mark.parametrize("later_edit", ["edit", "patch", "retire"])
+async def test_same_clock_tick_does_not_let_stale_undo_erase_a_later_write(
+    uow: UnitOfWork, later_edit: str
+) -> None:
+    memory = MemoryService(uow, clock=lambda: NOW)
+    images = await memory.apply([explicit(OLD)], by=OWNER)
+    if later_edit == "edit":
+        await memory.edit(REPO, OLD, MemoryEdit(statement="Keep the edit"))
+    elif later_edit == "patch":
+        await memory.apply([explicit(OLD, statement="Keep the patch")], by=OWNER)
+    else:
+        await memory.retire(REPO, OLD, "Keep the retirement")
+    current = await memory.get(REPO, OLD)
+    with pytest.raises(ConflictError, match="changed since"):
+        await memory.restore(images)
+    assert await memory.get(REPO, OLD) == current
