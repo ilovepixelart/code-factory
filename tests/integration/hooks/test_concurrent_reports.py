@@ -29,15 +29,16 @@ async def test_each_concurrent_repeat_gets_its_own_count(
         monkeypatch.setattr(fakes, "tickets", TicketsAdapter(services))
         hooks = fakes.service()
         report = {"fingerprint": "checkout"}
-        first = await hooks.report_error("sample", report, NOW)
-        repeats = await asyncio.gather(
+        reports = await asyncio.gather(
             *(hooks.report_error("sample", report, NOW) for _ in range(6))
         )
-        assert {r.ticket_id for r in repeats} == {first.ticket_id}
-        assert sorted(r.count for r in repeats) == list(range(2, 8))
+        (first,) = [receipt for receipt in reports if receipt.created]
+        assert first.count == 1
+        assert {r.ticket_id for r in reports} == {first.ticket_id}
+        assert sorted(r.count for r in reports) == list(range(1, 7))
         history = await services.get(ActivityService).list_activity(
             first.ticket_id, kinds=["reported"]
         )
-        assert len(history.items) == len(repeats)
+        assert len(history.items) == len(reports) - 1
     finally:
         await engine.dispose()
