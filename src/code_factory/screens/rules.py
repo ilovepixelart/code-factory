@@ -1,6 +1,8 @@
 """Which capture waits, and which names may reach the captures folder."""
 
+import hashlib
 import re
+from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
@@ -57,6 +59,19 @@ def image_stem(page: str) -> str:
     return stem or "board"
 
 
+def image_stems(pages: list[str]) -> list[str]:
+    """Keep readable filenames while distinguishing pages on case-insensitive filesystems."""
+    stems = {page: image_stem(page) for page in pages}
+    counts = Counter(stem.casefold() for stem in stems.values())
+    # IMAGE allows 128 characters before .png, including the six in "-light".
+    maximum = 122
+    for page, stem in stems.items():
+        if len(stem) > maximum or counts[stem.casefold()] > 1:
+            digest = hashlib.sha256(page.encode()).hexdigest()[:16]
+            stems[page] = f"{stem[: maximum - len(digest) - 1]}_{digest}"
+    return [stems[page] for page in pages]
+
+
 def images_of(pages: list[str]) -> list[str]:
     """The images a capture of `pages` writes: each page in light, then dark."""
-    return [f"{image_stem(page)}-{theme}.png" for page in pages for theme in THEMES]
+    return [f"{stem}-{theme}.png" for stem in image_stems(pages) for theme in THEMES]
