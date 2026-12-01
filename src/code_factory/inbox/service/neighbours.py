@@ -206,9 +206,16 @@ class _InboxRead:
 
     async def _merge_item(self, pull: PullView, ref: TicketRef) -> Item | None:
         """The inbox item asking the owner to merge `pull`, when it is green and checked."""
-        if not (_green(pull) and await self._checked(pull)):
+        if not _green(pull):
             return None
-        if await self._waits(pull.repository):
+        try:
+            if not await self._checked(pull):
+                return None
+            waits = await self._waits(pull.repository)
+        except NotFoundError:
+            # Delivery retains pull history after the checkout is untracked.
+            return None
+        if waits:
             return self._pull_item(pull, ref, "merge")
         if note := self._services.get(DeliveryService).owner_hold(pull.ticket_id, pull.head):
             return self._pull_item(pull, ref, "merge", note=note)

@@ -273,3 +273,23 @@ async def test_a_run_refused_by_the_hold_leaves_the_stopped_agents_once_they_res
     assert [(i["reason"], i["ticket"]["id"]) for i in page["stopped"]] == [
         ("agent failed (exit 1)", other)
     ]
+
+
+async def test_untracking_a_green_pulls_checkout_keeps_other_inbox_items_available(
+    app: FastAPI, uow: UnitOfWork, tmp_path: Path
+) -> None:
+    services = app.state.services
+    root = make_repo(tmp_path)
+    await _green_pull(app, uow, root)
+    asked = await services.get(TicketService).create(
+        NewTicket(repository="other", title="Choose release date"), by="owner"
+    )
+    await services.get(TalkService).ask(asked.id, "Which date?", [], by="agent")
+    assert await services.get(RepositoryService).untrack(root)
+
+    inbox = services.get(InboxService)
+    page = await inbox.page()
+    assert page["mergeable"] == []
+    assert [item["ticket"]["id"] for item in page["questions"]] == [asked.id]
+    assert (await inbox.count())["count"] == page["count"] == 1
+    assert await inbox.waiting_ticket_ids() == {asked.id}
