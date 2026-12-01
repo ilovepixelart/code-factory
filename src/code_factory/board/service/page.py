@@ -7,7 +7,7 @@ from typing import Any
 import anyio
 from anyio import CapacityLimiter
 
-from code_factory.board.models import CheckRecord, RepositoryFacts, TicketRuns
+from code_factory.board.models import RepositoryFacts, TicketRuns
 from code_factory.board.rules.budget import month_bounds, month_budget
 from code_factory.board.rules.card import build_card
 from code_factory.board.rules.fields import ticket_fields
@@ -23,6 +23,7 @@ from code_factory.board.service.cards import card_facts
 from code_factory.board.service.sources import BoardSources
 from code_factory.board.service.world import World
 from code_factory.platform.errors import NotFoundError
+from code_factory.platform.text import stamp
 from code_factory.platform.text.markdown import INLINE_LIMIT, render
 from code_factory.tickets.models import ActivityEntry, DocumentName, Ticket
 from code_factory.tickets.service import merge_entries
@@ -66,8 +67,9 @@ class PageReader:
         sources = self._sources
         repository = world.repositories.get(ticket.repository)
         [facts] = await card_facts(sources, world, [ticket])
-        history = await sources.activity.evidence_entries(ticket.id)
-        latest = await sources.checks.latest_attempt(ticket.id)
+        head = facts.pull.head if facts.pull else ""
+        history = await sources.activity.evidence_entries(ticket.id, head)
+        latest = next((item for item in reversed(history) if item.kind == "checks"), None)
         card = build_card(facts, world.now)
         spent = await self._spent(facts.runs, repository, card["budget"])
         documents, requirements = await self._documents(ticket)
@@ -116,7 +118,10 @@ class PageReader:
 
     async def summary(self, ticket: Ticket) -> dict[str, Any]:
         """What the ticket proved: for the pull request body as well as the page."""
-        history = await self._sources.activity.evidence_entries(ticket.id)
+        pull = (await self._sources.delivery.pulls([ticket.id])).get(ticket.id)
+        history = await self._sources.activity.evidence_entries(
+            ticket.id, pull.head if pull else ""
+        )
         try:
             document = await self._sources.documents.get_document(
                 ticket.id, DocumentName.REQUIREMENTS
@@ -155,19 +160,26 @@ class PageReader:
             "halted": runs.halted,
         }
 
-    async def _check(self, ticket: Ticket, latest: CheckRecord | None) -> dict[str, Any]:
-        failed = latest is not None and latest.exit_code != 0
+    async def _check(self, ticket: Ticket, latest: ActivityEntry | None) -> dict[str, Any]:
+        if latest is None:
+            return {"check": None, "check_log": ""}
+        data = latest.data
+        code = data.get("exit_code")
+        commit = str(data.get("commit", ""))
+        log = str(data.get("log", ""))
         return {
-            "check": None
-            if latest is None
-            else {
-                **latest.model_dump(include={"at", "commit", "exit_code", "log", "tree"}),
+            "check": {
+                "at": stamp(latest.at),
+                "commit": commit,
+                "exit_code": code if type(code) is int else -1,
+                "log": log,
+                "tree": str(data.get("tree", "")),
                 "producer_run_ids": await self._sources.runs.commit_producers(
-                    ticket.repository, ticket.id, latest.commit
+                    ticket.repository, ticket.id, commit
                 ),
             },
-            "check_log": await self._sources.checks.log_tail(ticket.id, LOG_LINES)
-            if failed
+            "check_log": await self._sources.checks.log_tail(ticket.id, log, LOG_LINES)
+            if type(code) is int and code != 0
             else "",
         }
 

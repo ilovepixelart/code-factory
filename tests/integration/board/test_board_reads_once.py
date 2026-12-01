@@ -24,17 +24,11 @@ class CountingChecks(FakeChecks):
     def __init__(self) -> None:
         super().__init__()
         self.heads: list[dict[str, str]] = []
-        self.attempts: list[str] = []
 
     @override
     async def latest_checks(self, heads: dict[str, str]) -> dict[str, list[CheckRecord]]:
         self.heads.append(heads)
         return await super().latest_checks(heads)
-
-    @override
-    async def latest_attempt(self, ticket: str) -> CheckRecord | None:
-        self.attempts.append(ticket)
-        return await super().latest_attempt(ticket)
 
 
 class CountingStages:
@@ -65,7 +59,7 @@ async def test_the_page_reads_the_ticket_checks_once(
     checks = CountingChecks()
     await served(sources, uow, checks=checks).ticket_page("sample", bug)
     assert checks.heads == [{bug: ""}]
-    assert checks.attempts == [bug]
+    assert checks.log_asked == []
 
 
 async def test_the_page_keeps_old_evidence_and_pairs_a_run_across_the_feed_boundary(

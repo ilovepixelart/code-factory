@@ -159,9 +159,11 @@ class ShippingMixin(Collaborators):
         """Ship new repair commits, including a push recovered from an earlier attempt."""
         git, repository = self._ports.git, pull.repository
         tip, origin = await git.tip(repository, ticket.branch)
-        if pull.state != "open" or not pull.shipped_head or not tip or tip == pull.shipped_head:
+        if pull.state != "open" or not pull.shipped_head or not tip:
             return False
-        if await self._ports.tickets.is_spec_head(ticket.id, tip):
+        if tip == pull.shipped_head == pull.head:
+            await self._ports.checks.retry_displaced(repository, ticket.id, tip)
+        if tip == pull.shipped_head or await self._ports.tickets.is_spec_head(ticket.id, tip):
             return False
         if not await git.descends(repository, pull.shipped_head, tip) or (
             origin and not await git.descends(repository, origin, tip)

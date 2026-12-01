@@ -158,10 +158,10 @@ class ActivityService:
             found.setdefault(ticket_id(row.ticket_number), []).append(_entry(row))
         return found
 
-    async def evidence_entries(self, ticket: str) -> list[ActivityEntry]:
+    async def evidence_entries(self, ticket: str, head: str = "") -> list[ActivityEntry]:
         """Stage and evidence records for a ticket that has already been read."""
         async with self._uow() as session:
-            rows = await TicketRepository(session).evidence_of(ticket_number(ticket))
+            rows = await TicketRepository(session).evidence_of(ticket_number(ticket), head)
         return [_entry(row) for row in rows]
 
     async def records_of(self, tickets: list[str], kind: str) -> dict[str, list[Activity]]:

@@ -77,11 +77,6 @@ class CardChecksAdapter:
         found = await self._checks.card_records(heads)
         return {ticket: [self._record(r) for r in records] for ticket, records in found.items()}
 
-    async def latest_attempt(self, ticket: str) -> CheckRecord | None:
-        """The last attempt, including one with no verdict."""
-        record = await self._checks.latest_attempt(ticket)
-        return self._record(record) if record else None
-
     @staticmethod
     def _record(record: StoredCheckRecord) -> CheckRecord:
         return CheckRecord(
@@ -97,9 +92,9 @@ class CardChecksAdapter:
         """The tickets whose checks are queued or run now."""
         return await self._checks.running(ticket_ids)
 
-    async def log_tail(self, ticket_id: str, lines: int) -> str:
-        """The last lines of the ticket's newest failing check log."""
-        return await self._checks.log_tail(ticket_id, lines)
+    async def log_tail(self, ticket_id: str, log: str, lines: int) -> str:
+        """The last lines of the selected check log belonging to this ticket."""
+        return await self._checks.log_tail(ticket_id, log, lines)
 
 
 class _StageLogs:

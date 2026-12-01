@@ -186,6 +186,11 @@ class ChecksAdapter(_Neighbour):
         """Whether a checks command is set."""
         return await self._services.get(CheckService).configured(repository)
 
+    async def retry_displaced(self, repository: str, ticket_id: str, head: str) -> None:
+        """Retry the shipped head after an older check releases the ticket slot."""
+        if await self._services.get(CheckService).displaced(repository, ticket_id, head):
+            await self.queue(ticket_id, head)
+
     async def queue(self, ticket_id: str, head: str) -> None:
         """Queue the checks on the head when they are due; one that cannot is logged, not raised."""
         try:

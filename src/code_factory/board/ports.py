@@ -39,16 +39,12 @@ class CardChecks(Protocol):
         """The latest verdict for each supplied head."""
         ...
 
-    async def latest_attempt(self, ticket: str) -> CheckRecord | None:
-        """The last check attempt, including one with no verdict."""
-        ...
-
     async def running(self, ticket_ids: Sequence[str]) -> set[str]:
         """The tickets whose checks run now."""
         ...
 
-    async def log_tail(self, ticket_id: str, lines: int) -> str:
-        """The last `lines` lines of the ticket's latest check log."""
+    async def log_tail(self, ticket_id: str, log: str, lines: int) -> str:
+        """The last `lines` lines of the selected check log belonging to this ticket."""
         ...
 
 
