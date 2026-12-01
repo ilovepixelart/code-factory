@@ -1,10 +1,9 @@
 """Queries over the tickets, their links, pull requests and activity."""
 
-from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, case, delete, func, or_, select, text, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +12,7 @@ from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.tickets.models import PullRequest, PullRequestState, TicketCandidate, TicketFilter
 from code_factory.tickets.repository.activity import ActivityQueries
 from code_factory.tickets.repository.feed import FeedQueries
+from code_factory.tickets.repository.links import LinkQueries
 from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id
 from code_factory.tickets.tables import (
     VISIBLE,
@@ -23,7 +23,6 @@ from code_factory.tickets.tables import (
     TicketRow,
 )
 
-Links = dict[str, list[int]]
 SOURCE_INDEX = "uq_tickets_repository_source"
 _BOARD_ORDER = (case((TicketRow.rank == 0, 1), else_=0), TicketRow.rank, TicketRow.number)
 
@@ -42,20 +41,7 @@ def _lock_timeout(error: DBAPIError) -> bool:
     )
 
 
-_ANCESTORS = text(
-    """
-    WITH RECURSIVE up(number) AS (
-        SELECT linked_number FROM ticket_links WHERE ticket_number = :number AND kind = 'parent'
-        UNION
-        SELECT l.linked_number FROM ticket_links l JOIN up ON l.ticket_number = up.number
-        WHERE l.kind = 'parent'
-    )
-    SELECT number FROM up
-    """
-)
-
-
-class TicketRepository(ActivityQueries, FeedQueries):
+class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
     """Tickets, their links and their pull requests."""
 
     def __init__(self, session: AsyncSession) -> None:
@@ -204,19 +190,6 @@ class TicketRepository(ActivityQueries, FeedQueries):
                 raise
             raise UnavailableError("the board is busy; try again") from error
 
-    async def link_graph(self, repository: str) -> list[tuple[int, int | None]]:
-        """`(number, parent number or None)` of each ticket on the board of the repository."""
-        parent = and_(
-            TicketLinkRow.ticket_number == TicketRow.number, TicketLinkRow.kind == "parent"
-        )
-        rows = await self._session.execute(
-            select(TicketRow.number, TicketLinkRow.linked_number)
-            .outerjoin(TicketLinkRow, parent)
-            .where(TicketRow.repository == repository, VISIBLE)
-            .order_by(TicketRow.number)
-        )
-        return [(number, linked) for number, linked in rows.all()]
-
     async def set_ranks(self, repository: str, ranks: dict[int, int]) -> None:
         """Set each ticket's rank; a number that is no ticket of the repository is skipped."""
         for number, rank in ranks.items():
@@ -253,62 +226,6 @@ class TicketRepository(ActivityQueries, FeedQueries):
         if numbers is not None:
             query = query.where(TicketRow.number.in_(numbers))
         return list(await self._session.scalars(query.order_by(TicketRow.number)))
-
-    async def missing(self, numbers: Iterable[int]) -> list[int]:
-        """The numbers among `numbers` that are no ticket, in the order given."""
-        wanted = list(dict.fromkeys(numbers))
-        candidates = [number for number in wanted if number <= MAX_NUMBER]
-        if not candidates:
-            return wanted
-        found = set(
-            await self._session.scalars(
-                select(TicketRow.number).where(
-                    TicketRow.number.in_(candidates), TicketRow.trashed.is_(False)
-                )
-            )
-        )
-        return [number for number in wanted if number not in found]
-
-    async def ancestors(self, number: int) -> set[int]:
-        """Every ticket above `number` through its parents."""
-        rows = await self._session.execute(_ANCESTORS, {"number": number})
-        return {row[0] for row in rows}
-
-    async def links_of(self, numbers: list[int]) -> dict[int, Links]:
-        """Each ticket's links by kind, in the order they were written."""
-        rows = await self._session.scalars(
-            select(TicketLinkRow)
-            .where(TicketLinkRow.ticket_number.in_(numbers))
-            .order_by(TicketLinkRow.ticket_number, TicketLinkRow.kind, TicketLinkRow.position)
-        )
-        links: dict[int, Links] = {number: {} for number in numbers}
-        for row in rows:
-            links[row.ticket_number].setdefault(row.kind, []).append(row.linked_number)
-        return links
-
-    async def linking_to(self, number: int) -> list[int]:
-        """Tickets that name this number as their parent or blocker."""
-        return list(
-            await self._session.scalars(
-                select(TicketLinkRow.ticket_number).where(
-                    TicketLinkRow.linked_number == number,
-                    TicketLinkRow.kind.in_(("parent", "blocked_by")),
-                )
-            )
-        )
-
-    async def replace_links(self, number: int, kind: str, linked: list[int]) -> None:
-        """Make `linked` the ticket's links of `kind`."""
-        await self._session.execute(
-            delete(TicketLinkRow).where(
-                TicketLinkRow.ticket_number == number, TicketLinkRow.kind == kind
-            )
-        )
-        self._session.add_all(
-            TicketLinkRow(ticket_number=number, kind=kind, linked_number=other, position=index)
-            for index, other in enumerate(dict.fromkeys(linked))
-        )
-        await self._session.flush()
 
     async def pull_requests_of(self, numbers: list[int]) -> dict[int, PullRequest]:
         """The pull request of each ticket that has one."""
