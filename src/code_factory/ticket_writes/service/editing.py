@@ -9,7 +9,13 @@ from code_factory.ticket_writes.rules import (
     plan_update,
     unknown_fields,
 )
-from code_factory.ticket_writes.service.base import NO_TICKET, WriteBase, undo_fields, write_plan
+from code_factory.ticket_writes.service.base import (
+    NO_TICKET,
+    WriteBase,
+    graph_for_fields,
+    undo_fields,
+    write_plan,
+)
 from code_factory.tickets.models import TicketAddress, TicketFields
 from code_factory.undo.models import Changed
 
@@ -38,7 +44,7 @@ class Editing(WriteBase):
             plan = plan_update(
                 current,
                 fields,
-                await unit.link_graph(ref.repository),
+                await graph_for_fields(unit, ref.repository, fields),
                 self._ports.git.branch_refusal,
             )
             if isinstance(plan, str):
