@@ -1,6 +1,7 @@
 """Editing a ticket: its fields, its rank and its links."""
 
 from code_factory.platform.errors import BadRequestError, NotFoundError
+from code_factory.platform.text.numbers import MAX_BIGINT
 from code_factory.ticket_writes.models import EDITABLE, UpdateResult
 from code_factory.ticket_writes.rules import (
     held_text,
@@ -75,6 +76,9 @@ class Editing(WriteBase):
         """Put the card at `rank` and record it; a negative rank is refused."""
         if rank < 0:
             raise BadRequestError(NEGATIVE_RANK)
+        if rank > MAX_BIGINT:
+            msg = f"a rank must be at most {MAX_BIGINT}"
+            raise BadRequestError(msg)
         async with self._unit([ref.repository]) as unit:
             if await unit.get(ref) is None:
                 raise NotFoundError("no such ticket")
