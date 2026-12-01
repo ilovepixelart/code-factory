@@ -108,3 +108,14 @@ def test_flaky_reason_uses_evidence_from_the_reported_tree() -> None:
     history = [checks(1, "shared"), checks(0, "shared", tree="other", retried=["web"])]
     reason = flaky_reason(history, "CF-1", "t1", "shared")
     assert "after failing there" in reason
+
+
+def test_same_tree_log_reuse_preserves_the_first_failure_after_the_marker() -> None:
+    history = [
+        checks(0, "shared", retried=["old"]),
+        flaky(),
+        checks(1, "shared"),
+        checks(0, "shared", retried=["later"]),
+    ]
+    assert flaky_failure(history, "t1") == "shared"
+    assert "after failing there" in flaky_reason(history, "CF-7", "t1", "shared")
