@@ -104,3 +104,15 @@ def test_unknown_is_never_in_the_denominator() -> None:
         P7,
     ]
     assert autonomy(mixed).share == 1.0
+
+
+def test_future_close_and_merge_stay_open_until_their_recorded_instants() -> None:
+    later = NOW + DAY
+    closed = pull(1, None, FROM, state=PullState.CLOSED).model_copy(update={"closed_at": later})
+    merged = pull(2, None, FROM, merged=later)
+    end = later + DAY
+
+    before = cohort([closed, merged], [merged], FROM, end, NOW)
+    assert before.counts == PrCounts(opened=2, open=2, closed=0, merged=0, merged_in_period=0)
+    at = cohort([closed, merged], [merged], FROM, end, later)
+    assert at.counts == PrCounts(opened=2, open=0, closed=1, merged=1, merged_in_period=1)
