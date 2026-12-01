@@ -58,7 +58,7 @@ class QuestionOptions(BaseModel):
     choices: list[Choice]
 
 
-class Question(QuestionOptions):
+class Question(BaseModel):
     """A question an agent asked the owner.
 
     `index` is its position among the ticket's questions of the same document, which is how the
@@ -72,6 +72,8 @@ class Question(QuestionOptions):
     text: str
     topic: str = ""
     """A label of at most 12 characters naming what it is about, for scanning a list."""
+    several: bool
+    choices: list[Choice]
     asked_by: str
     run_id: str
     created_at: datetime
