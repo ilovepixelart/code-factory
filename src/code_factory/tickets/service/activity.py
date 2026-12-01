@@ -158,6 +158,26 @@ class ActivityService:
             rows = await tickets.activity_of(number, None, (_ALL, None, False))
         return [_entry(row) for row in rows]
 
+    async def timeline_entries(
+        self,
+        ticket: str,
+        kinds: list[str] | None,
+        limit: int,
+        after: tuple[datetime, int | None] | None,
+        *,
+        newest_first: bool,
+    ) -> list[ActivityEntry]:
+        """The requested history window. A missing tie ID skips the cursor's entire moment."""
+        number = ticket_number(ticket)
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            if await tickets.find(number) is None:
+                raise not_found(number)
+            rows = await tickets.timeline_rows(
+                number, kinds, limit, after, newest_first=newest_first
+            )
+        return [_entry(row) for row in rows]
+
     async def feed_entries(self, ticket: str, limit: int) -> list[ActivityEntry]:
         """Up to `limit` visible entries, with their run finishes for folding."""
         async with self._uow() as session:

@@ -1,5 +1,6 @@
 """Pushing what waits and answering it by its reply link, through the app with the sign-in on."""
 
+import asyncio
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -15,12 +16,14 @@ from code_factory.app import create_app
 from code_factory.inbox.service import InboxService
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import NotFoundError
+from code_factory.platform.errors import NotFoundError, UnavailableError
 from code_factory.push.models import Message, Target
+from code_factory.push.repository import PushRepository
 from code_factory.push.service import PushService
 from code_factory.runs.models import PermissionRequest
 from code_factory.runs.repository.permissions import PermissionRepository
 from code_factory.runs.service import PermissionService
+from code_factory.talk.models import Choice
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
@@ -68,7 +71,9 @@ async def board(settings: Settings, connection: AsyncConnection) -> AsyncGenerat
         ticket = await services.get(TicketService).create(
             NewTicket(repository="sample", title="Pick a palette"), by="owner"
         )
-        await services.get(TalkService).ask(ticket.id, "Which colour?", [], by="agent")
+        await services.get(TalkService).ask(
+            ticket.id, "Which colour?", [Choice(text="Blue"), Choice(text="Red")], by="agent"
+        )
         clock = [datetime.now(UTC)]
         async with UnitOfWork(sessions)() as session:
             await PermissionRepository(session).add_request(
@@ -133,7 +138,12 @@ async def test_a_question_link_answers_the_question(board: Board) -> None:
 
     read = await board.client.get(path)
     empty = await board.client.post(path, json={"answer": " "})
-    answered = await board.client.post(path, json={"answer": "Blue"})
+    multiline = await board.client.post(path, json={"answer": "blue\nand red"})
+    assert (multiline.status_code, multiline.json()["detail"]) == (
+        400,
+        "the answer holds a line break",
+    )
+    answered = await board.client.post(path, json={"choices": ["Blue"]})
 
     assert (read.json()["kind"], read.json()["text"]) == ("question", "Which colour?")
     assert (empty.status_code, empty.json()["detail"]) == (400, "pick a choice or write an answer")
@@ -172,3 +182,29 @@ async def test_a_path_that_is_not_a_whole_token_still_needs_the_sign_in(board: B
     paths = [f"/api/reply/{'a' * 63}", f"/api/reply/{'A' * 64}", f"/api/reply/{'a' * 65}",
              f"/api/reply/{'a' * 64}/more"]  # fmt: skip
     assert [(await board.client.get(p)).status_code for p in paths] == [403, 403, 403, 403]
+
+
+async def test_push_worker_resumes_after_transient_pass_failure(
+    board: Board, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = board.push._mint  # fail after the digest is claimed
+    attempts = 0
+
+    async def mint(repository: PushRepository, message: Message, url: str, now: datetime) -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise UnavailableError("database unavailable")
+        return await original(repository, message, url, now)
+
+    def board_url() -> str:
+        if board.recorder.sent:
+            raise asyncio.CancelledError
+        return BOARD
+
+    monkeypatch.setattr(board.push, "_mint", mint)
+    with pytest.raises(asyncio.CancelledError):
+        async with asyncio.timeout(5):
+            await board.push.run(0, board_url)
+    assert len(board.recorder.sent) == 2
+    assert attempts == 3

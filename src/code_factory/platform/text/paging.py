@@ -1,28 +1,16 @@
 """One page of a list a read answers: the page a query names and the slice it holds."""
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import ClassVar
 
 from code_factory.platform.errors import BadRequestError
+from code_factory.platform.text.numbers import positive_bigint
 
 DEFAULT_SIZE = 50
 MAX_SIZE = 100
 PAGE_REFUSED = "page must be a whole number from 1"
 SIZE_REFUSED = "size must be a whole number from 1 to 100"
-
-_BIGGEST = 2**63 - 1
-# ASCII digits with no sign, padding or underscore: `int()` accepts all of those, and `\d`
-# without `re.ASCII` the digits of every script.
-_WHOLE = re.compile(r"[1-9]\d*", re.ASCII)
-
-
-def _whole(text: str) -> int | None:
-    if len(text) > len(str(_BIGGEST)) or _WHOLE.fullmatch(text) is None:
-        return None
-    number = int(text)
-    return number if number <= _BIGGEST else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,10 +44,10 @@ class Paging:
         """
         if page is None and size is None:
             return None
-        number = 1 if page is None else _whole(page)
+        number = 1 if page is None else positive_bigint(page)
         if number is None:
             raise BadRequestError(PAGE_REFUSED)
-        length = DEFAULT_SIZE if size is None else _whole(size)
+        length = DEFAULT_SIZE if size is None else positive_bigint(size)
         if length is None or length > MAX_SIZE:
             raise BadRequestError(SIZE_REFUSED)
         return cls(number, length)

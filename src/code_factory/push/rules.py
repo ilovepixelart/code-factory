@@ -75,9 +75,14 @@ def address_refusal(format_: str, url: str) -> str | None:
     """
     if format_ not in FORMATS:
         return f"a push format is {' or '.join(FORMATS)}"
-    parts = urlsplit(url)
+    invalid = "a push address is an http or https URL"
+    try:
+        parts = urlsplit(url)
+        _ = parts.port  # urllib validates the port on access
+    except ValueError:
+        return invalid
     if parts.scheme not in {"http", "https"} or parts.hostname in {None, ""}:
-        return "a push address is an http or https URL"
+        return invalid
     if parts.username is not None or parts.password is not None or parts.fragment != "":
         return "a push address carries no user, password or fragment"
     if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
@@ -168,18 +173,6 @@ def ntfy_headers(link: str, reply: str) -> dict[str, str]:
     if reply:
         headers["Actions"] = f"view, Reply, {reply}"
     return headers
-
-
-def bad_reply(question: Item, choices: Sequence[str], answer: str) -> str | None:
-    """Why `choices` or `answer` cannot answer `question`: checked before the link is spent."""
-    offered = {c.get("text") for c in question.get("choices", [])}
-    if not choices and not answer.strip():
-        return "pick a choice or write an answer"
-    if any(choice not in offered for choice in choices):
-        return "that is not one of the question's choices"
-    if len(choices) > 1 and question.get("several") is not True:
-        return "pick one choice"
-    return None
 
 
 def still_answers(kept_request: str, minted_at: float, now: float) -> bool:
