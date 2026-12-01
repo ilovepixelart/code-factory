@@ -41,9 +41,8 @@ stateDiagram-v2
 
 ## Notes
 
-- Column = the declared pin when there is one, else the derived stage (`effective_stage`). A pin
-  wins over later evidence: a ticket pinned to build stays in build after its merge until the pin is
-  cleared (`POST .../move` with an empty `stage`) or moved.
+- Column = the declared pin when there is one, else the derived stage (`effective_stage`). When delivery confirms a merge, it clears an earlier Spec, Build, or Review pin.
+  An owner can move the ticket back afterward. Replaying the merge preserves that later move.
 - What moves a ticket: the `stage-observer` (every `CODE_FACTORY_STAGE_OBSERVE_SECONDS`, default 30,
   never under 5, and the follower's observe step) refreshing the git facts the evidence is derived
   from; `POST /api/tickets/{repository}/{id}/move` and `POST /api/tickets/bulk` with `stage`

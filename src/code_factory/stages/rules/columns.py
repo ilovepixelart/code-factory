@@ -55,9 +55,7 @@ def stage_of(checklist: Sequence[EvidenceItem]) -> str:
 
 
 def effective_stage(declared: str, derived: str) -> str:
-    """Follow a manual pin until merge or release evidence settles the ticket."""
-    if is_landed(derived):
-        return derived
+    """The stage a hand-declared column names, else the derived one."""
     return declared or derived
 
 

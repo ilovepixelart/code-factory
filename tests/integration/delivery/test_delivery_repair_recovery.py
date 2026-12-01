@@ -217,6 +217,10 @@ async def test_restart_recovers_the_accepted_push_once_and_requires_a_new_review
     [card] = await BoardAdapter(trial.services).cards()
     assert card.stage == "merged"
     assert not ready(card)
+    # Replaying the confirmed delivery must respect a later explicit owner move.
+    await stages.declare(ticket.id, "build", "owner")
+    await TicketsAdapter(trial.services).record_merged(ticket.id)
+    assert (await stages.assess(ticket.id)).stage == "build"
     async with trial.uow() as session:
         assert await RunRepository(session).commit_producers(
             ticket.repository, ticket.id, trial.repair
