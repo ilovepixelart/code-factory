@@ -2,7 +2,7 @@
 
 `src/code_factory/team` decides which defined agent takes a ticket and why a ticket waits, keeps
 each ticket's claim, says what each agent does, and assembles the Team page. The rules are pure
-(`team/rules/`, one file per concern, tests in `tests/team/`); the service is `team/service/`.
+(`team/rules/`, one file per concern, tests in `tests/unit/team/` and `tests/integration/team/`); the service is `team/service/`.
 
 ## Ports, not imports
 

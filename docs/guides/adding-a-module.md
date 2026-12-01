@@ -15,10 +15,11 @@ by `tests/integration/test_architecture.py`.
    `uv run alembic revision --autogenerate -m "..."`; read and edit the draft (`timestamptz`, `text`,
    `NOT NULL`, indexed foreign keys, schema and data in separate revisions), and set
    `EXPECTED_REVISION` in `platform/db/schema.py` to the new head.
-5. Tests in `tests/<name>/`, file names unique across `tests/`. `tests/integration/test_architecture.py` fails
+5. Put pure tests in `tests/unit/<name>/` and database, subprocess or Git tests in
+   `tests/integration/<name>/`. Keep test filenames unique across `tests/`. `tests/integration/test_architecture.py` fails
    when step 3 or 4 is forgotten.
 6. `uv run code-factory docs --out docs/reference` regenerates the module map, the feature map, the
-   database tables and the commands page; the tests fail until the committed pages match.
+   database tables, CLI commands and configuration reference; the tests fail until the committed pages match.
 
 A module another module must call back without a cycle offers a port: the caller declares a
 `Protocol` in its `ports.py`, the owner exposes an adapter in its `module.py`, and `app.py` connects

@@ -192,7 +192,7 @@ approval by default.
 
 See the [host checks example](../.code-factory/config.example.toml) for the fast and full
 commands used by this project. For a network-disabled checks container, see the
-[runner setup](../README.md#development). To explore the UI without using model quota, use
+[runner setup](guides/development.md). To explore the UI without using model quota, use
 the [sample board](#sample-boards).
 
 ## Upgrade

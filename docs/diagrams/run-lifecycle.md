@@ -17,7 +17,7 @@ sequenceDiagram
     participant Launcher as RunLauncher
     participant Registry as ProcessRegistry
     participant Wrapper as runner wrapper
-    participant Claude as claude
+    participant CLI as Claude Code or Codex
     participant Keeper as run keeper
     participant Checks as CheckService
     participant Stages as StageService
@@ -31,22 +31,22 @@ sequenceDiagram
         Runs->>Agents: given(agent), probe(given), given(agent) again
         Note over Runs,Agents: a changed fingerprint is a ConflictError, settings changed
         Runs->>Runs: remaining budget, a Spent budget is a ConflictError
-        Runs->>Launcher: launch_refusal(given): not claude, or the board not served, is an UnavailableError
+        Runs->>Launcher: Check supported runtime, Codex connection and served board
         Runs->>Git: start_worktree(repository, ticket, attempt), head_of(tree)
         Runs->>DB: insert Run (id, branch, worktree, log, stage, agent, model, head)
         Runs->>Runs: MemoryExtrasService.deliver(run, ticket, stage)
         Runs->>Auth: issue_run_token(run, ticket, stage, lifetime = limit + 300 s)
         Runs->>Launcher: launch(LaunchPlan)
-        Launcher-->>Runs: Launch(argv = python -m code_factory.runs.adapters.runner exit file -- claude command, env, digest)
+        Launcher-->>Runs: Launch with runtime-specific command, environment and prompt digest
         Runs->>Registry: spawn(argv, env, cwd = tree, log) in a new session, under 4 start slots
         Registry->>Wrapper: start (stdout and stderr to the run log)
-        Wrapper->>Claude: exec, stdin closed, output piped
+        Wrapper->>CLI: exec, stdin closed, output piped
         Runs->>DB: set_pid (false: a halt ended the row, ConflictError), instructions, memory digest
         Runs->>Team: attach_run(ticket, run)
         Runs->>Runs: record event run.started
     end
     Runs-->>Caller: Started(runs) (HTTP 201)
-    Claude-->>Wrapper: output, then exit code
+    CLI-->>Wrapper: output, then exit code
     Wrapper->>Wrapper: copy output to the log, write exit code to runs/{id}.exit by atomic rename
     loop every 2 s
         Keeper->>Runs: collect()

@@ -68,7 +68,7 @@ sequenceDiagram
 
 ## Notes
 
-- `tools/list` passes the same Guard: it answers only the tools the actor's role and stage may call, in the order of `policy.TOOLS`. A run whose stage is not spec, build, review or split sees only `whoami`.
+- `tools/list` passes the same Guard: it answers only the tools the actor's role and stage may call, in the order of `policy.TOOLS`. Spec, Build, Review and Split have stage-specific permissions. QA, Security, Tests, Read and Critique can read ticket evidence, post notes and ask questions. Only QA can call `get_qa_holdout`. An unrecognised run stage sees only `whoami`.
 - The rate limit is a sliding window per token, in memory, per listener process.
 - Scope refusals come from the tool: a run is scoped to its own ticket (`out_of_scope: this run is scoped to <id>; ...`), and the scope check runs before any lookup, so an existing and a missing ticket are refused alike.
 - The mounted server has no lifespan of its own; the HTTP app's lifespan starts the shared runtime.
