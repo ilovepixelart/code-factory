@@ -43,7 +43,13 @@ def to_activity(row: TicketActivityRow) -> Activity:
 
 
 def _cursor(text: str | None) -> int | None:
-    return int(text) if text is not None and text.isdigit() else None
+    if not text or not text.isdecimal():
+        return None
+    try:
+        value = int(text)
+    except ValueError:
+        return None
+    return value if value <= MAX_NUMBER else None
 
 
 def _entry(row: TicketActivityRow) -> ActivityEntry:

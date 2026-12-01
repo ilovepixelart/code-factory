@@ -101,3 +101,24 @@ async def test_a_record_cannot_be_changed_or_removed(db_session: AsyncSession) -
         with pytest.raises(DBAPIError, match="ticket_activity is append-only"):
             async with savepoint:
                 await db_session.execute(statement_)
+
+
+@pytest.mark.parametrize(
+    "cursor", ["²", str(2**63), "9" * 5000], ids=["superscript", "overflow", "long"]
+)
+async def test_invalid_history_cursors_return_the_first_page(
+    activity: ActivityService, ticket: Ticket, cursor: str
+) -> None:
+    assert await activity.list_activity(ticket.id, cursor=cursor) == await activity.list_activity(
+        ticket.id
+    )
+
+
+async def test_a_padded_decimal_cursor_resumes_after_the_record(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    first = await activity.list_activity(ticket.id)
+    note = await activity.record_note(ticket.id, "second", "note", by=OWNER)
+    cursor = f"000{first.items[0].id}"
+    assert (await activity.list_activity(ticket.id, cursor=cursor)).items == [note]
+    assert (await activity.list_activity(ticket.id, cursor=str(2**63 - 1))).items == []
