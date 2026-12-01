@@ -1,16 +1,17 @@
 """One pass over a repository: the merge ledger and the branch cuts, written from git."""
 
 import asyncio
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from code_factory.metrics.models import (
     Autonomy,
+    CheckRecord,
     ChecksVerdict,
     Merge,
     MergeFact,
     RefreshResult,
-    RunFacts,
     TrackedRepo,
 )
 from code_factory.metrics.repository import MetricsRepository
@@ -29,14 +30,9 @@ def _unsettled(known: MergeFact, now: float) -> bool:
     return young and (known.autonomy == Autonomy.UNKNOWN or known.checks == ChecksVerdict.NONE)
 
 
-async def _classify(
-    deps: Deps, repo: TrackedRepo, merge: Merge, runs: Sequence[RunFacts]
-) -> Autonomy:
-    own = [r for r in runs if r.repository == repo.name and r.ticket_id == merge.ticket]
-    recorded = [r.commits for r in own if r.commits is not None]
-    if not recorded:
+async def _classify(deps: Deps, repo: TrackedRepo, merge: Merge, made: set[str] | None) -> Autonomy:
+    if made is None:
         return Autonomy.UNKNOWN
-    made = {sha for commits in recorded for sha in commits}
     rev_list = await deps.git.autonomy_range(repo.path, merge.commit)
     return autonomy_class(rev_list, made, recorded=True)
 
@@ -58,12 +54,20 @@ async def _rows(deps: Deps, repo: TrackedRepo, seen: _Log) -> list[MergeFact]:
     runs = await deps.ports.runs.since(instant(now - WINDOW_S - LOG_BEFORE_S)) if needy else []
     tickets = sorted({m.ticket for m in needy if m.ticket is not None})
     records = await deps.ports.checks.records(repo.name, tickets) if tickets else []
+    commits_by_ticket: dict[str, set[str]] = defaultdict(set)
+    for run in runs:
+        if run.repository == repo.name and run.commits is not None:
+            commits_by_ticket[run.ticket_id].update(run.commits)
+    checks_by_head: dict[str, list[CheckRecord]] = defaultdict(list)
+    for record in records:
+        checks_by_head[record.commit].append(record)
     needed = {m.commit for m in needy}
     rows: list[MergeFact] = []
     for merge in merges:
         if merge.commit in needed:
-            autonomy = await _classify(deps, repo, merge, runs)
-            checks = checks_verdict(records, merge.head)
+            made = commits_by_ticket.get(merge.ticket) if merge.ticket is not None else None
+            autonomy = await _classify(deps, repo, merge, made)
+            checks = checks_verdict(checks_by_head.get(merge.head, ()), merge.head)
         else:
             autonomy, checks = known[merge.commit].autonomy, known[merge.commit].checks
         rows.append(
