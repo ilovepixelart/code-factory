@@ -1,19 +1,17 @@
 """The screens module's public API: `ScreensService`."""
 
 from pathlib import Path
-from typing import Any
 
 import anyio
 
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
-from code_factory.screens.models import APPROVED, BEFORE, CAPTURED, CHANGES, KINDS, Capture
-from code_factory.screens.rules import plain_names, waiting
+from code_factory.screens.models import APPROVED, BEFORE, CAPTURED, CHANGES, Capture
+from code_factory.screens.rules import plain_names
 from code_factory.tickets.models import NewActivity
 from code_factory.tickets.service import ActivityService, TicketService
 
 NONE_WAITS = "no capture of this ticket waits"
 NO_CAPTURE = "no such capture"
-PAGE = 100
 
 
 class ScreensService:
@@ -23,12 +21,6 @@ class ScreensService:
         self._tickets = tickets
         self._activity = activity
         self._folder = folder
-
-    async def _records(self, ticket: str) -> list[tuple[str, dict[str, Any]]]:
-        page = await self._activity.list_activity(
-            ticket, kinds=list(KINDS), limit=PAGE, newest_first=True
-        )
-        return [(item.kind, item.data) for item in reversed(page.items)]
 
     async def record(self, ticket: str, tree: str, images: list[str], *, by: str) -> None:
         """Record a capture of `tree` whose images are already in its folder."""
@@ -48,26 +40,29 @@ class ScreensService:
 
     async def waiting(self) -> list[Capture]:
         """Every live ticket's capture that waits on the owner."""
-        found = []
-        for ticket in await self._tickets.list():
-            page = await self._activity.list_activity(
-                ticket.id, kinds=list(KINDS), limit=PAGE, newest_first=True
+        tickets = [ticket.id for ticket in await self._tickets.live_refs()]
+        pending = await self._activity.unanswered_latest(
+            tickets, CAPTURED, (APPROVED, CHANGES), "tree"
+        )
+        return [
+            Capture(
+                ticket=ticket,
+                tree=str(row.data["tree"]),
+                images=tuple(row.data.get("images", [])),
+                at=row.at,
             )
-            records = [(item.kind, item.data) for item in reversed(page.items)]
-            shot = waiting(records)
-            if shot is not None:
-                at = next(i.at for i in page.items if i.kind == CAPTURED)
-                images = tuple(str(name) for name in shot.get("images", []))
-                found.append(
-                    Capture(ticket=ticket.id, tree=str(shot["tree"]), images=images, at=at)
-                )
-        return found
+            for ticket in tickets
+            if (row := pending.get(ticket)) is not None
+        ]
 
     async def _waiting_tree(self, ticket: str) -> str:
-        shot = waiting(await self._records(ticket))
-        if shot is None:
+        found = await self._tickets.get(ticket)
+        pending = await self._activity.unanswered_latest(
+            [found.id], CAPTURED, (APPROVED, CHANGES), "tree"
+        )
+        if found.id not in pending:
             raise ConflictError(NONE_WAITS)
-        return str(shot["tree"])
+        return str(pending[found.id].data["tree"])
 
     async def approve(self, ticket: str, *, by: str) -> None:
         """Approve the waiting capture's tree."""
@@ -93,10 +88,8 @@ class ScreensService:
         """The file of an image a recorded capture of `tree` lists; 404 for anything else."""
         if not plain_names(tree, image):
             raise NotFoundError(NO_CAPTURE)
-        records = await self._records(ticket)
-        listed = any(
-            kind == CAPTURED and data.get("tree") == tree and image in data.get("images", [])
-            for kind, data in records
+        listed = await self._activity.has_record(
+            repository, ticket, (CAPTURED, BEFORE), {"tree": tree, "images": [image]}
         )
         path = self.folder_of(repository, ticket, tree) / image
         if not listed or not await anyio.Path(path).is_file():
