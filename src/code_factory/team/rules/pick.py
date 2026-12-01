@@ -1,10 +1,11 @@
 """Which defined agent takes a ticket, and why none does."""
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from code_factory.team.models import Ask, TeamAgent, TeamRun
-from code_factory.team.rules.caps import at_cap
+from code_factory.team.models import AgentLimits, Ask, TeamAgent, TeamRun
+from code_factory.team.rules.caps import at_cap, over_day_cap
 
 STOPPED = -15
 NO_REVIEWER = "no reviewer that did not write the code"
@@ -55,6 +56,8 @@ def _here(ask: Ask) -> list[TeamRun]:
 
 def waits_out_limit(agent: TeamAgent, ask: Ask) -> bool:
     """Whether the agent's latest run on any ticket ended on a usage limit that has not reset."""
+    if ask.agent_limits is not None:
+        return ask.agent_limits[agent.name].waiting
     latest = _latest([run for run in ask.runs if run.agent == agent.name])
     return latest is not None and (latest.limited_until or 0.0) > ask.now
 
@@ -236,6 +239,20 @@ class QueueRule:
     def __init__(self, team: Team) -> None:
         self._team = team
         self._busy = dict(team.busy)
+        by_ticket: dict[str, list[TeamRun]] = defaultdict(list)
+        by_agent: dict[str, list[TeamRun]] = defaultdict(list)
+        for run in team.runs:
+            by_ticket[run.ticket_id].append(run)
+            by_agent[run.agent].append(run)
+        self._runs = {key: tuple(runs) for key, runs in by_ticket.items()}
+        self._limits = {}
+        for agent in team.agents:
+            runs = by_agent[agent.name]
+            latest = _latest(runs)
+            self._limits[agent.name] = AgentLimits(
+                waiting=latest is not None and (latest.limited_until or 0.0) > team.now,
+                daily_cap=over_day_cap(agent, runs, team.now),
+            )
 
     @property
     def parked(self) -> bool:
@@ -245,7 +262,15 @@ class QueueRule:
     def __call__(self, key: str, stage: str, kind: str, labels: str) -> str:
         """Why the ticket waits, or `''` when an agent takes it."""
         team = self._team
-        ask = Ask(key=key, stage=stage, kind=kind, labels=labels, runs=team.runs, now=team.now)
+        ask = Ask(
+            key=key,
+            stage=stage,
+            kind=kind,
+            labels=labels,
+            runs=self._runs.get(key, ()),
+            now=team.now,
+            agent_limits=self._limits,
+        )
         try:
             agent = pick(team.agents, self._busy, ask)
         except NoAgent as refused:

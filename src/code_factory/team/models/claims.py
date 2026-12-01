@@ -3,6 +3,7 @@
 Times are epoch seconds (`float`), as the answers the web app reads are.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -87,6 +88,14 @@ class Lease:
 
 
 @dataclass(frozen=True, slots=True)
+class AgentLimits:
+    """Cross-ticket limits evaluated at the queue plan's fixed time."""
+
+    waiting: bool
+    daily_cap: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Ask:
     """What picking an agent for one ticket reads: its key, stage, type, labels, runs and the time.
 
@@ -102,6 +111,7 @@ class Ask:
     now: float = 0.0
     other_model: bool = False
     escalate: bool = False
+    agent_limits: Mapping[str, AgentLimits] | None = None
 
 
 class Usage(_Frozen):
