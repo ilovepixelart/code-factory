@@ -39,9 +39,9 @@ GitHub's dependency audit checks only the lockfiles changed by a pull request. P
 Checks run on the Factory host or through its configured container engine. Independently deployed
 workers polling a Factory server for jobs are outside the supported deployment modes.
 
-The [container runner example](../../.code-factory/config.container.example.toml) uses a checks container.
-Build its image on the Docker runner from the checkout root, and rebuild it when the toolchain
-or a lockfile changes:
+The [container runner example](../../.code-factory/config.container.example.toml) uses a checks
+container. Build its image on the Docker runner from the checkout root, and rebuild it when the
+toolchain or a lockfile changes:
 
 ```sh
 docker build -f .code-factory/checks.Dockerfile -t code-factory-checks:local .
@@ -154,7 +154,7 @@ uv run --no-sync python scripts/eval_pipeline.py /owner/matrix.toml /owner/resul
 Use a [paired fix-round trial](../agents.md#fix-round-cap-trial) to compare caps of two
 and three on the same cases, with merge outcomes and measured agent and owner costs.
 
-Tests run only against a database whose name ends in `_test`; each xdist worker migrates a schema
-of its own. Work is test first, one behaviour at a time; the rules are in [CLAUDE.md](../../CLAUDE.md),
+Tests run only against a database whose name ends in `_test`; each xdist worker migrates a schema of
+its own. Work is test first, one behaviour at a time; the rules are in [CLAUDE.md](../../CLAUDE.md),
 testing practice in [docs/testing.md](../testing.md) and async rules in
 [docs/async.md](../async.md). Adding a module: [docs/guides/adding-a-module.md](adding-a-module.md).

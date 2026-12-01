@@ -47,14 +47,16 @@ answers what it did the first time without writing.
 ## Background and bindings
 
 The module's `background` hook starts `stage-observer`; its period is
-`CODE_FACTORY_STAGE_OBSERVE_SECONDS` (default 30, never under 5). Reads of test files (`adapters/files.py`) do not cross a link with `**`, count files only and stop
-at a deadline. The diff reads of the review hold start git from the trusted program
-(`platform.programs`) with the repository variables removed.
+`CODE_FACTORY_STAGE_OBSERVE_SECONDS` (default 30, never under 5). Reads of test files
+(`adapters/files.py`) do not cross a link with `**`, count files only and stop at a deadline. The
+diff reads of the review hold start git from the trusted program (`platform.programs`) with the
+repository variables removed.
 
-`StageService.bind_log_reader`
-is called by the checks module with a `ports.LogReader`: only that module knows which log names are
-safe to open, so `checks_task` never opens a path a ledger record gives and quotes no log without it.
+`StageService.bind_log_reader` is called by the checks module with a `ports.LogReader`: only that
+module knows which log names are safe to open, so `checks_task` never opens a path a ledger record
+gives and quotes no log without it.
 
 ## Commands
 
-`code-factory stage show CF-n | observe [CF-n ...] | rounds CF-n` (see `docs/reference/commands.md`).
+`code-factory stage show CF-n | observe [CF-n ...] | rounds CF-n` (see
+`docs/reference/commands.md`).

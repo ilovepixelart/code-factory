@@ -2,7 +2,12 @@
 
 How an agent run of a ticket starts, runs inside its wrapper, ends and is recorded.
 
-Source: `src/code_factory/runs/routes.py`, `src/code_factory/follower/service/__init__.py`, `src/code_factory/follower/service/neighbours.py`, `src/code_factory/runs/service/starting.py`, `src/code_factory/runs/service/neighbours.py`, `src/code_factory/runs/service/launching.py`, `src/code_factory/runs/adapters/processes.py`, `src/code_factory/runs/adapters/runner/wrapper.py`, `src/code_factory/runs/service/keeper.py`, `src/code_factory/runs/service/ending.py`, `src/code_factory/team/service/claims.py`
+Source: `src/code_factory/runs/routes.py`, `src/code_factory/follower/service/__init__.py`,
+`src/code_factory/follower/service/neighbours.py`, `src/code_factory/runs/service/starting.py`,
+`src/code_factory/runs/service/neighbours.py`, `src/code_factory/runs/service/launching.py`,
+`src/code_factory/runs/adapters/processes.py`, `src/code_factory/runs/adapters/runner/wrapper.py`,
+`src/code_factory/runs/service/keeper.py`, `src/code_factory/runs/service/ending.py`,
+`src/code_factory/team/service/claims.py`
 
 ```mermaid
 sequenceDiagram
@@ -74,13 +79,35 @@ sequenceDiagram
 
 ## Notes
 
-- Claude Code and Codex launch on a served board. Codex requires an agent connection. The launcher checks these requirements before creating a tree or a run row.
-- Any failure after the claim undoes what the start made (`_abandon`): the process is stopped, the row ended with exit -1 and the reason, the token revoked, a tree this start made removed with the branch it gave the ticket (a tree it found, and a branch the ticket had, stay), and the claim released when no earlier attempt holds it.
-- The follower starts queued tickets every `CODE_FACTORY_FOLLOWER_SECONDS` (default 5) with `by="board"` and `looping` true except for review; a refusal becomes the queue note `not started: <sentence>`, which the Inbox's stopped section shows. A ticket whose newest runs failed in a row waits `retry_wait` (10 s doubling, at most 300 s) after the last one ended, and after `FAILURES_CAP` (5) failures in a row waits for the owner with a `not started:` note; one whose last run ended on a usage limit waits until it lifts (`follower/rules/queue.py`). With `[agents] review` on, a ticket in Review is due a review run when no review run ended since its last build run, and a ticket a review returned to Build is due a fix run until a build run started after the return commits. Each follower step is bounded by 120 s.
-- The process wrapper enforces `max_seconds` or the repository's `run_timeout` (3600 seconds by default). It records the timeout and ends the process group even if the board is offline. The run token gets 300 seconds of grace.
+- Claude Code and Codex launch on a served board. Codex requires an agent connection. The launcher
+  checks these requirements before creating a tree or a run row.
+- Any failure after the claim undoes what the start made (`_abandon`): the process is stopped, the
+  row ended with exit -1 and the reason, the token revoked, a tree this start made removed with the
+  branch it gave the ticket (a tree it found, and a branch the ticket had, stay), and the claim
+  released when no earlier attempt holds it.
+- The follower starts queued tickets every `CODE_FACTORY_FOLLOWER_SECONDS` (default 5) with
+  `by="board"` and `looping` true except for review; a refusal becomes the queue note `not
+  started: <sentence>`, which the Inbox's stopped section shows. A ticket whose newest runs failed
+  in a row waits `retry_wait` (10 s doubling, at most 300 s) after the last one ended, and after
+  `FAILURES_CAP` (5) failures in a row waits for the owner with a `not started:` note; one whose
+  last run ended on a usage limit waits until it lifts (`follower/rules/queue.py`). With `[agents]
+  review` on, a ticket in Review is due a review run when no review run ended since its last build
+  run, and a ticket a review returned to Build is due a fix run until a build run started after
+  the return commits. Each follower step is bounded by 120 s.
+- The process wrapper enforces `max_seconds` or the repository's `run_timeout` (3600 seconds by
+  default). It records the timeout and ends the process group even if the board is offline. The run
+  token gets 300 seconds of grace.
 - `looping` is recorded on the run row; nothing restarts a run because of it.
-- The wrapper reads an output redaction file named by `CODE_FACTORY_OWNER_CONTEXT`, but `RunLauncher` strips every `CODE_FACTORY_` variable from the run's environment and nothing writes the patterns file, so the output is copied unredacted.
-- Both launchers then set `CODE_FACTORY_RUNS_DIR` to the exit file's folder. The wrapper writes the exit file only when its resolved path is a `<run id>.exit` directly in that folder, and removes the variable before the agent starts.
-- A stop (`POST /api/runs/{run_id}/stop`) sends SIGTERM to the group and SIGKILL after 3 s; `POST /api/agents/stop` holds every start and stops every active run. A spawn that does not start in 10 s is an `UnavailableError`.
-- A row with no pid after 60 s is ended with `the run never recorded a process, so the board ended it`. The keeper never signals a run on its own: runs outlive the board, and the first pass after a restart collects what ended meanwhile.
+- The wrapper reads an output redaction file named by `CODE_FACTORY_OWNER_CONTEXT`, but
+  `RunLauncher` strips every `CODE_FACTORY_` variable from the run's environment and nothing writes
+  the patterns file, so the output is copied unredacted.
+- Both launchers then set `CODE_FACTORY_RUNS_DIR` to the exit file's folder. The wrapper writes the
+  exit file only when its resolved path is a `<run id>.exit` directly in that folder, and removes
+  the variable before the agent starts.
+- A stop (`POST /api/runs/{run_id}/stop`) sends SIGTERM to the group and SIGKILL after 3 s; `POST
+  /api/agents/stop` holds every start and stops every active run. A spawn that does not start in 10
+  s is an `UnavailableError`.
+- A row with no pid after 60 s is ended with `the run never recorded a process, so the board ended
+  it`. The keeper never signals a run on its own: runs outlive the board, and the first pass after a
+  restart collects what ended meanwhile.
 - Each settle step is safe to repeat; a settle that fails is retried on the next pass (`unsettled`).

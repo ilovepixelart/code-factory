@@ -35,22 +35,23 @@ a second ticket, and the repository turns that into a `ConflictError` naming the
 
 ## Findings
 
-A review writes `finding` records (`F<n>`, counted per ticket), `finding.kept` for one it
-continues, and `review_submitted` with the document version. A finding's state is read from its
-records (`rules.findings_of`), never stored: `open` when raised or kept (a kept one reopens a
-closed finding), `dismissed` after `finding.dismissed` (a Build run, with its reason) or
-`finding.closed` with state `dismissed`, `fixed` after `finding.closed` with state `fixed` (the
-owner, or a later review that no longer raises it). The finding records and `review_submitted` are
-written by `ReviewService` only: `check_kind` refuses them in a hand-appended record, and `coordinator_edit` too: the undo
-writes the value that record holds, so only `update(coordinator=True)` writes it.
+A review writes `finding` records (`F<n>`, counted per ticket), `finding.kept` for one it continues,
+and `review_submitted` with the document version. A finding's state is read from its records
+(`rules.findings_of`), never stored: `open` when raised or kept (a kept one reopens a closed
+finding), `dismissed` after `finding.dismissed` (a Build run, with its reason) or `finding.closed`
+with state `dismissed`, `fixed` after `finding.closed` with state `fixed` (the owner, or a later
+review that no longer raises it). The finding records and `review_submitted` are written by
+`ReviewService` only: `check_kind` refuses them in a hand-appended record, and `coordinator_edit`
+too: the undo writes the value that record holds, so only `update(coordinator=True)` writes it.
 
 ## The coordinator
 
 `TicketService.update(..., coordinator=True)` accepts only `priority`, `labels`, `blocked_by` and
-`rank` and records each change as `coordinator_edit` (`name`, `from`, `to`, each as the field holds it).
-`CoordinatorService.edit` offers an undo token through the undo store for the fields it changed (the token holds the `from` and `to` of those edits, so a later edit is never undone by an earlier token);
-`undo_edit` puts one field back by name as the actor's own edit and is refused once the field no
-longer holds what the coordinator left.
+`rank` and records each change as `coordinator_edit` (`name`, `from`, `to`, each as the field holds
+it). `CoordinatorService.edit` offers an undo token through the undo store for the fields it changed
+(the token holds the `from` and `to` of those edits, so a later edit is never undone by an earlier
+token); `undo_edit` puts one field back by name as the actor's own edit and is refused once the
+field no longer holds what the coordinator left.
 
 ### Why `ticket_activity.data` is jsonb
 
@@ -92,24 +93,25 @@ numbers and the column move safe against a concurrent writer. Appending activity
 ## Memory writes other modules build on
 
 `MemoryService.add_admission(check)` registers a check that `add` and `propose` run after their own
-checks and before the insert, told who writes the entry and how (`Intake`), so a module that
-depends on memory adds rules without memory importing it. Admissions run under a lock on the
-repository's additions, so a check that reads the store sees every earlier write;
-`add_preparation(prepare)` registers one whose slow part (files, git) runs first, before the
-transaction opens, and returns the check that runs under the lock. `apply(patches, by)` writes explicit
-entries in one unit of work with no admission and answers one before-image per patch;
-`restore(images)` puts them back and refuses (`ConflictError`) a row that changed after its image.
+checks and before the insert, told who writes the entry and how (`Intake`), so a module that depends
+on memory adds rules without memory importing it. Admissions run under a lock on the repository's
+additions, so a check that reads the store sees every earlier write; `add_preparation(prepare)`
+registers one whose slow part (files, git) runs first, before the transaction opens, and returns the
+check that runs under the lock. `apply(patches, by)` writes explicit entries in one unit of work
+with no admission and answers one before-image per patch; `restore(images)` puts them back and
+refuses (`ConflictError`) a row that changed after its image.
 
 ## Memory beyond storing it
 
-`memory_extras` (`src/code_factory/memory_extras/`) owns everything about an entry that is not stored
-state: where it loads (`rules/scope.py`), whether it still holds (stale, due, overdue, ended,
+`memory_extras` (`src/code_factory/memory_extras/`) owns everything about an entry that is not
+stored state: where it loads (`rules/scope.py`), whether it still holds (stale, due, overdue, ended,
 superseded, enforced by a test, unused), what a run is given within the 8,000 character budget
-(`rules/budget.py`, `MemoryExtrasService.rules_for`, `deliver`), the checks an entry meets on its way
-in (`MemoryExtrasService.prepare_admission`, registered on `MemoryService` by `module.py`), the Memory page and
-the owner's writes. A write goes through `MemoryService.apply` and answers the images that
-`MemoryExtrasService.restore` takes back; the add goes through `MemoryService.add_with_images`.
-Nothing imports it except `app.py` and, through `service` and `models`, routes, tools and commands.
+(`rules/budget.py`, `MemoryExtrasService.rules_for`, `deliver`), the checks an entry meets on its
+way in (`MemoryExtrasService.prepare_admission`, registered on `MemoryService` by `module.py`), the
+Memory page and the owner's writes. A write goes through `MemoryService.apply` and answers the
+images that `MemoryExtrasService.restore` takes back; the add goes through
+`MemoryService.add_with_images`. Nothing imports it except `app.py` and, through `service` and
+`models`, routes, tools and commands.
 
 Gotchas the code cannot say:
 
@@ -129,7 +131,7 @@ Gotchas the code cannot say:
 
 ## Tests
 
-`tests/tickets`, `tests/memory` and `tests/memory_extras` test the rules with plain inputs and the services against the
-test database, inside the rolled-back transaction `tests/conftest.py` sets up. Sequences are not
-transactional: a rolled-back test still moves numbering on, so number expectations are relative
-to a number the test was issued.
+`tests/tickets`, `tests/memory` and `tests/memory_extras` test the rules with plain inputs and the
+services against the test database, inside the rolled-back transaction `tests/conftest.py` sets up.
+Sequences are not transactional: a rolled-back test still moves numbering on, so number expectations
+are relative to a number the test was issued.
