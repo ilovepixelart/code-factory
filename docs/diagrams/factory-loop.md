@@ -66,6 +66,7 @@ flowchart TB
 
 ## Notes
 
+- [The follower](../follower.md) describes the module in prose.
 - A ticket whose newest runs failed in a row waits longer after each failure. After 5 failed
   runs in a row it waits for the owner (`FAILURES_CAP`).
 - A started ticket counts against the caps for the tickets sorted after it in the same pass.

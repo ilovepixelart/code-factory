@@ -147,6 +147,7 @@ the module layout in [docs/architecture.md](docs/architecture.md).
 | Using it | [Quickstart](docs/quickstart.md) · [Agents and harnesses](docs/agents.md) · [Stages](docs/stages.md) · [Analytics](docs/factory.md) |
 | Reference | [Repository TOML](docs/reference/config.md) · [Environment settings](docs/reference/environment.md) · [CLI commands](docs/reference/commands.md) · [Feature map](docs/reference/feature-map.md) |
 | Operating it | [Operations and troubleshooting](docs/guides/operations.md) · [API and authentication](docs/api.md) |
+| How it works | [Follower](docs/follower.md) · [Runs](docs/runs.md) · [Checks](docs/checks.md) · [Delivery](docs/delivery.md) · [Board](docs/board.md) · [Tickets and memory](docs/store.md) |
 | Building it | [Architecture](docs/architecture.md) · [Diagrams](docs/diagrams/) · [Development gates and runners](docs/guides/development.md) · [Contributing](CONTRIBUTING.md) |
 
 ## License

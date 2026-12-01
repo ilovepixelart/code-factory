@@ -62,6 +62,7 @@ flowchart TB
 
 ## Notes
 
+- [Delivery](../delivery.md) describes the module in prose.
 - The merge names the shipped commit (`--match-head-commit`), so a pull request whose head moved
   after the board read it is not merged.
 - A policy hold that needs the owner shows in the Inbox. An owner's own merge skips the retry
