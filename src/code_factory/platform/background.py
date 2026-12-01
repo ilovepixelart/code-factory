@@ -39,6 +39,7 @@ class BackgroundTasks:
     """Starts named tasks inside the owning task group."""
 
     def __init__(self) -> None:
+        self._lifespan = asyncio.Lock()
         self._group: asyncio.TaskGroup | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._statuses: dict[str, WorkerStatus] = {}
@@ -101,7 +102,10 @@ class BackgroundTasks:
     @asynccontextmanager
     async def run(self) -> AsyncGenerator[None]:
         """Accept tasks inside the block; on exit cancel them and wait until they have finished."""
-        async with asyncio.TaskGroup() as group:
+        if self._lifespan.locked():
+            msg = "background tasks are already running"
+            raise RuntimeError(msg)
+        async with self._lifespan, asyncio.TaskGroup() as group:
             self._group = group
             try:
                 yield
