@@ -18,7 +18,8 @@ class _Tally:
     failed: int = 0
     flaky: int = 0
     waited: int = 0
-    taken: list[tuple[int, str]] = field(default_factory=list)  # seconds and ticket, newest first
+    passed_seconds: list[int] = field(default_factory=list)
+    slowest: tuple[int, str] | None = None
 
 
 def _verdict(run: StepRun, step: str) -> bool | None:
@@ -36,11 +37,8 @@ def _steps_of(run: StepRun) -> list[str]:
 
 
 def _finish(step: str, tally: _Tally) -> StepTime:
-    values = sorted(seconds for seconds, _ in tally.taken)
-    slowest = None
-    for seconds, ticket in tally.taken:  # newest first: a tie keeps the newest ticket
-        if slowest is None or seconds > slowest[0]:
-            slowest = (seconds, ticket)
+    values = sorted(tally.passed_seconds)
+    slowest = tally.slowest
     return StepTime(
         step=step,
         runs=tally.runs,
@@ -80,7 +78,11 @@ def summarize_steps(runs: Sequence[StepRun], last: int) -> list[StepTime]:
             tally.flaky += step in run.retried
             tally.waited += run.lock_waits.get(step, 0)
             if step in run.seconds:
-                tally.taken.append((run.seconds[step], run.ticket_id))
+                seconds = run.seconds[step]
+                if passed:
+                    tally.passed_seconds.append(seconds)
+                if tally.slowest is None or seconds > tally.slowest[0]:
+                    tally.slowest = (seconds, run.ticket_id)
     times = [_finish(step, tally) for step, tally in tallies.items()]
     return sorted(times, key=lambda t: (t.median is None, -(t.median or 0), t.step))
 

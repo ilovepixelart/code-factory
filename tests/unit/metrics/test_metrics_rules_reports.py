@@ -315,3 +315,13 @@ def test_rows_are_ordered_by_runs_then_by_agent_model_and_connection() -> None:
         ("a", "sonnet", 1),
         ("b", "opus", 1),
     ]
+
+
+def test_failed_durations_do_not_shift_the_successful_step_median() -> None:
+    runs = [
+        step_run("CF-1", "2026-11-01T10:00:00+00:00", {"lint": 20}),
+        step_run("CF-2", "2026-11-01T11:00:00+00:00", {"lint": 2}, states={"lint": "failed"}),
+    ]
+    summary = summarize_steps(runs, 2)[0]
+    assert summary.median == 20
+    assert summarize_steps(runs[1:], 1)[0].median is None
