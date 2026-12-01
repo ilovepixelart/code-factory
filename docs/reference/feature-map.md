@@ -72,6 +72,7 @@ code-factory
 ├── undo: Undo: a stored inverse of a change, claimed once within 30 seconds.
 │   ├── commands
 │   │   └── undo: delete the expired undo entries
+│   ├── background work, started with the served app
 │   ├── tables
 │   │   └── undo_entries
 │   └── routes
