@@ -13,7 +13,9 @@ ENV_PREFIX = Settings.model_config["env_prefix"]
 
 
 def test_the_configuration_table_lists_every_setting_and_only_those() -> None:
-    documented = set(re.findall(rf"^\| `({ENV_PREFIX}[A-Z_]+)` \|", ENVIRONMENT, flags=re.MULTILINE))
+    documented = set(
+        re.findall(rf"^\| `({ENV_PREFIX}[A-Z_]+)` \|", ENVIRONMENT, flags=re.MULTILINE)
+    )
     declared = {ENV_PREFIX + name.upper() for name in Settings.model_fields}
     assert documented == declared
 
