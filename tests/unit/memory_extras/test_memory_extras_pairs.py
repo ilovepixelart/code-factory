@@ -290,3 +290,13 @@ def test_shared_terms_at_the_frequency_limit_emit_every_pair_in_id_order() -> No
         for at, one in enumerate(ids[:4])
         for other in ids[at + 1 : 4]
     ]
+
+
+def test_consolidation_uses_the_earliest_surviving_match_for_each_source() -> None:
+    ids = [f"2026-10-01-{n}" for n in range(3)]
+    entries = many(
+        (ids[2], "peach apple melon berry"),
+        (ids[1], "peach apple lemon berry"),
+        (ids[0], "peach apple lemon kiwi"),
+    )
+    assert proposals(entries, frozenset(), NOW) == [Merge(from_id=ids[1], into=ids[0])]
