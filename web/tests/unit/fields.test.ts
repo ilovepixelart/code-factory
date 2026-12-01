@@ -6,10 +6,7 @@
 import { expect, test } from 'vitest'
 import { offenders, openingTags, vueFiles, verdict, type Tag } from '../support/guard'
 
-const ALLOWED: Record<string, string> = {
-  'components/ai/StackTrace/StackTrace.vue':
-    "Stack Trace's error line over a failed run, not a field's",
-}
+const ALLOWED: Record<string, string> = {}
 
 const TEXT_ERROR = /(?<![\w-])text-destructive(?![\w/-])/
 const hand = (tag: Tag): boolean =>

@@ -12,12 +12,13 @@ import pytest
 
 from app_lifespan import IDLE_MODULES
 from code_factory.app import build_services
+from code_factory.checks.tables import CheckMainRecordRow
 from code_factory.delivery.models import PullReading
 from code_factory.delivery.service import DeliveryService
 from code_factory.follower.models import Card
 from code_factory.follower.rules.queue import ready
 from code_factory.follower.service import FollowerService, QueueService
-from code_factory.follower.service.neighbours import BoardAdapter, WorkAdapter
+from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter, WorkAdapter
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
@@ -487,3 +488,30 @@ async def test_missing_review_submission_can_retry_only_once_and_on_the_same_hea
     held = await stage.review_hold(in_review.id, "h1", ["h1"], review_active=False)
     assert held is not None
     assert held.owner
+
+
+async def test_recovered_main_retires_only_board_incidents(
+    repair_board: Services, uow: UnitOfWork
+) -> None:
+    filing = FilingAdapter(repair_board)
+    tickets = repair_board.get(TicketService)
+    fields = {"title": "repair main", "source": "main:aaa"}
+    incident = await filing.file("sample", fields)
+    manual = await tickets.create(
+        NewTicket(repository="sample", title="manual", source="main:bbb"), by="owner"
+    )
+    await filing.retire_recovered("sample")
+    assert not (await tickets.get(incident)).archived
+    async with uow() as session:
+        session.add(
+            CheckMainRecordRow(
+                repository="sample", commit="bbb", exit_code=0, log_path="", at=datetime.now(UTC)
+            )
+        )
+    await filing.retire_recovered("sample")
+    await filing.retire_recovered("sample")
+    assert (await tickets.get(incident)).archived
+    assert not (await tickets.get(manual.id)).archived
+    assert "main:aaa" in await filing.sources("sample")
+    archives = await repair_board.get(ActivityService).records_of([incident], "archived")
+    assert [event.by for event in archives[incident]] == ["board:main-passed:bbb"]
