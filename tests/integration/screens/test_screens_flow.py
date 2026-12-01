@@ -143,3 +143,25 @@ async def test_image_lookup_requires_the_recorded_repository(
     (wrong / "light.png").write_bytes(PNG)
     response = await client.get(f"/api/captures/another/{shot}/{TREE}/light.png")
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("approved", [True, False])
+async def test_recapturing_a_decided_tree_keeps_its_original_verdict(
+    app: FastAPI, client: httpx.AsyncClient, shot: str, approved: bool
+) -> None:
+    screens = app.state.services.get(ScreensService)
+    if approved:
+        await screens.approve(shot, by="owner")
+    else:
+        await screens.send_back(shot, "Change the layout", by="owner")
+    for _ in range(100):
+        await screens.record(shot, TREE, ["light.png"], by="run")
+    assert shot not in {capture.ticket for capture in await screens.waiting()}
+    response = await client.post(f"/api/tickets/sample/{shot}/screens-approval")
+    assert response.status_code == 409
+    await screens.record(shot, "abcdef1234", ["new.png"], by="run")
+    assert [(c.ticket, c.tree) for c in await screens.waiting()] == [(shot, "abcdef1234")]
+
+
+async def test_empty_capture_queue(app: FastAPI) -> None:
+    assert await app.state.services.get(ScreensService).waiting() == []
