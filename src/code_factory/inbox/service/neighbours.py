@@ -154,17 +154,20 @@ class _InboxRead:
                 latest[run.ticket_key] = (ended, run.halted if run.exit_code is not None else "")
         # A start the hold refused says to resume; once agents may start again it is not stopped.
         held = await runs.halted_at() is not None
-        items = [
-            Item(since=ended.timestamp(), reason=halted, ticket=await self._ref(ticket))
+        items = {
+            ticket: Item(since=ended.timestamp(), reason=halted, ticket=await self._ref(ticket))
             for ticket, (ended, halted) in latest.items()
             if halted and (held or halted != HALTED)
-        ]
+        }
         for ticket, note in (await self._services.get(QueueService).plan()).items():
             if note.startswith(NOT_STARTED):
-                items.append(
-                    Item(reason=note.removeprefix(NOT_STARTED), ticket=await self._ref(ticket))
-                )
-        return [i for i in items if i.ticket is not None]
+                reason = note.removeprefix(NOT_STARTED)
+                item = items.get(ticket)
+                if item is None:
+                    items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
+                elif item.reason != reason:
+                    item.note, item.reason = item.reason, reason
+        return [item for item in items.values() if item.ticket is not None]
 
     async def _waits(self, repository: str) -> bool:
         root = await self._services.get(RepositoryService).get(repository)
@@ -206,9 +209,16 @@ class _InboxRead:
 
     async def _merge_item(self, pull: PullView, ref: TicketRef) -> Item | None:
         """The inbox item asking the owner to merge `pull`, when it is green and checked."""
-        if not (_green(pull) and await self._checked(pull)):
+        if not _green(pull):
             return None
-        if await self._waits(pull.repository):
+        try:
+            if not await self._checked(pull):
+                return None
+            waits = await self._waits(pull.repository)
+        except NotFoundError:
+            # Delivery retains pull history after the checkout is untracked.
+            return None
+        if waits:
             return self._pull_item(pull, ref, "merge")
         if note := self._services.get(DeliveryService).owner_hold(pull.ticket_id, pull.head):
             return self._pull_item(pull, ref, "merge", note=note)
