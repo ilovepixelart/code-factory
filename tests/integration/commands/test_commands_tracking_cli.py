@@ -41,3 +41,18 @@ async def test_cli_refuses_to_track_a_non_repository(app: FastAPI, tmp_path: Pat
     assert track is not None
     with pytest.raises(BadRequestError, match="not a git repository"):
         await track(Namespace(path=tmp_path), app.state.services)
+
+
+async def test_cli_untracks_an_exact_registration_after_the_checkout_is_removed(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    root = tmp_path / "gone"
+    root.mkdir()
+    services = app.state.services
+    repositories = services.get(RepositoryService)
+    await repositories.track(root)
+    root.rmdir()
+    untrack = next(command.run_async for command in commands if command.name == "untrack")
+    assert untrack is not None
+    assert await untrack(Namespace(path=root), services) == 0
+    assert await repositories.list() == []
