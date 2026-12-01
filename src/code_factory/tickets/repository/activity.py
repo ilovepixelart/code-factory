@@ -257,12 +257,13 @@ class ActivityQueries:
         )
         return list(newest)
 
-    async def evidence_of(self, number: int) -> list[TicketActivityRow]:
+    async def evidence_of(self, number: int, head: str = "") -> list[TicketActivityRow]:
         """Stage transitions and the check, conflict and capture records that determine state."""
         row = TicketActivityRow
         latest_by_kind = (
             select(row.id)
             .where(row.ticket_number == number, row.kind.in_(("checks", "capture")))
+            .where(or_(row.kind != "checks", row.data["commit"].astext == head) if head else true())
             .ext(distinct_on(row.kind))
             .order_by(row.kind, row.id.desc())
         )

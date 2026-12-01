@@ -137,6 +137,14 @@ class QueryMixin(ConcludeMixin):
         self._wake.set()
         return row.id
 
+    async def displaced(self, repository: str, ticket: str, head: str) -> bool:
+        """Whether the ticket slot has finished checking a different commit."""
+        async with self._db() as store:
+            last = await store.runs.latest(repository, ticket)
+        return bool(
+            last and last.commit != head and last.state in {RunState.FINISHED, RunState.LOST}
+        )
+
     async def queue_head(
         self, ticket_id: str, head: str, by: str = "board", *, review_fix: bool = False
     ) -> int | None:
@@ -213,11 +221,6 @@ class QueryMixin(ConcludeMixin):
             and item.data.get("outcome") != "killed"
         }
 
-    async def latest_attempt(self, ticket: str) -> CheckRecord | None:
-        """The last check attempt, including an attempt that produced no verdict."""
-        items = await self._newest_records(ticket, 1)
-        return _record(ticket, items[0].at, items[0].data) if items else None
-
     async def records_of(self, ids: Sequence[str]) -> dict[str, list[CheckRecord]]:
         """Each ticket's `checks` records, oldest first, in one read; none: the ticket is absent."""
         found = await self._deps.activity.records_of(list(ids), "checks")
@@ -263,13 +266,10 @@ class QueryMixin(ConcludeMixin):
         """Whether the repository has a `[checks] command`."""
         return (await self._config(repository)).commands[Scope.REACHED] is not None
 
-    async def log_tail(self, ticket_id: str, lines: int = 40) -> str:
-        """The last lines of the newest failing check's log; empty on a pass or no record."""
+    async def log_tail(self, ticket_id: str, log: str, lines: int = 40) -> str:
+        """The selected attempt's last log lines, restricted to this ticket."""
         ticket = await self._ticket(ticket_id)
-        newest = await self._newest_records(ticket_id, 1)
-        if not newest or _code(newest[0].data) in {0, None}:
-            return ""
-        path = await self._logs.within(ticket.repository, ticket.id, str(newest[0].data.get("log")))
+        path = await self._logs.within(ticket.repository, ticket.id, log)
         text = None if path is None else await self._logs.text_of(path)
         return "" if text is None else log_tail(text, lines)
 

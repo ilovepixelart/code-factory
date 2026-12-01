@@ -14,7 +14,7 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from board_fakes import FakeChecks, FakeRuns
-from code_factory.board.models import CheckRecord, RunRecord
+from code_factory.board.models import RunRecord
 from code_factory.board.module import board_sources
 from code_factory.board.service import BoardService, BoardSources
 from code_factory.platform.db import UnitOfWork
@@ -175,11 +175,14 @@ async def test_the_log_is_read_only_when_the_latest_check_failed(
     log_shown: bool,
 ) -> None:
     bug = board_ids["A bug in flight"]
-    checks = FakeChecks({bug: [CheckRecord(commit="c1", exit_code=exit_code)]}, log="boom\n")
+    await sources.activity.append(
+        bug, NewActivity(kind="checks", data={"commit": "c1", "exit_code": exit_code}), by="checks"
+    )
+    checks = FakeChecks(log="boom\n")
     page = await with_ports(sources, uow, checks=checks).ticket_page("sample", bug)
     assert page["check"]["exit_code"] == exit_code
     assert page["check_log"] == ("boom\n" if log_shown else "")
-    assert checks.log_asked == ([(bug, 40)] if log_shown else [])
+    assert checks.log_asked == ([(bug, "", 40)] if log_shown else [])
 
 
 async def test_checks_link_only_runs_that_produced_this_tickets_commit(
@@ -197,8 +200,10 @@ async def test_checks_link_only_runs_that_produced_this_tickets_commit(
         {"ticket": ticket},
     )
     for commit, expected in (("built", ["first", "second"]), ("unlinked", []), ("", [])):
-        checks = FakeChecks({ticket: [CheckRecord(commit=commit, exit_code=1)]})
-        page = await with_ports(sources, uow, checks=checks).ticket_page("sample", ticket)
+        await sources.activity.append(
+            ticket, NewActivity(kind="checks", data={"commit": commit, "exit_code": 1}), by="checks"
+        )
+        page = await BoardService(sources, uow).ticket_page("sample", ticket)
         assert page["check"]["producer_run_ids"] == expected
 
 

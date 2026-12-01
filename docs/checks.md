@@ -6,6 +6,15 @@ GitHub all read that verdict. The service is `checks/service/`, a `CheckService`
 mixin per concern; the pure rules are `checks/rules/`; files, processes, containers and locks are
 `checks/adapters/` (tests in `tests/unit/checks/` and `tests/integration/checks/`).
 
+The ticket’s Checks panel and evidence summary show the result for the recorded pull request
+head. Its log and producer links come from that same attempt. A head awaiting its first result
+has an empty panel, and earlier results remain in ticket history. A ticket without a recorded
+pull request head shows its latest attempt.
+
+Only one local check can occupy a ticket’s slot. When a newer commit ships while that slot is
+busy, a later delivery pass queues the shipped head once the older check ends. The pass reads
+the stored run and pull request, so a board restart can resume this work.
+
 ## What runs
 
 | Scope | Command in `config.toml` | Used for |

@@ -55,20 +55,16 @@ class FakeChecks:
         self.records = records or {}
         self.log = log
         self.is_running = running
-        self.log_asked: list[tuple[str, int]] = []
+        self.log_asked: list[tuple[str, str, int]] = []
 
     async def latest_checks(self, heads: dict[str, str]) -> dict[str, list[CheckRecord]]:
         return {i: self.records[i] for i in heads if i in self.records}
 
-    async def latest_attempt(self, ticket: str) -> CheckRecord | None:
-        records = self.records.get(ticket, [])
-        return records[-1] if records else None
-
     async def running(self, ticket_ids: Sequence[str]) -> set[str]:
         return set(ticket_ids) if self.is_running else set()
 
-    async def log_tail(self, ticket_id: str, lines: int) -> str:
-        self.log_asked.append((ticket_id, lines))
+    async def log_tail(self, ticket_id: str, log: str, lines: int) -> str:
+        self.log_asked.append((ticket_id, log, lines))
         return self.log
 
 
