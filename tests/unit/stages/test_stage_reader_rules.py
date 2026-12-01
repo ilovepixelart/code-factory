@@ -72,3 +72,18 @@ def test_an_answer_is_before_a_run_only_in_an_earlier_second() -> None:
     assert answered_before(answer, second + 1)
     assert not answered_before(answer, second)
     assert not answered_before(answer, second + 0.5)
+
+
+def test_pending_answers_use_the_latest_valid_start_across_out_of_order_records() -> None:
+    earlier = rec("answer", 1, apply=True)
+    same_second = rec("answer", 2, apply=True)
+    later = rec("answer", 3, apply=True)
+    history = [
+        earlier,
+        same_second,
+        later,
+        rec("answers_applied", 4, started=at(2).timestamp() + 0.5),
+        rec("answers_applied", 5, started=at(1).timestamp()),
+        rec("answers_applied", 6, started=float("inf")),
+    ]
+    assert answers_waiting(history) == [same_second, later]
