@@ -301,3 +301,12 @@ async def test_pull_series_only_reads_delivery() -> None:
 
     assert got.model_dump() == json.loads(GOLDEN.read_text())["series"]
     assert world.calls() == ["in_range"]
+
+
+async def test_standalone_series_matches_dashboard_for_repeated_pull_observations() -> None:
+    world = World()
+    world.pulls.holding([P1, P1, P2])
+    dashboard = await world.service.dashboard("2026-11-01", "2026-11-08")
+    chart = await world.service.pull_series("2026-11-01", "2026-11-08")
+    assert chart == dashboard.series
+    assert sum(point.opened for point in chart.points) == 2

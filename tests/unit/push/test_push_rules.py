@@ -2,7 +2,9 @@
 
 import pytest
 
-from code_factory.push.rules import address_refusal, bad_reply, message
+from code_factory.push.rules import address_refusal, message
+from code_factory.talk.models import QuestionOptions
+from code_factory.talk.service import reply_gap
 
 TICKET = {"repository": "sample", "id": "CF-7", "title": "x"}
 
@@ -80,4 +82,4 @@ def test_a_reply_names_offered_choices_or_says_something(
     choices: list[str], answer: str, refusal: str | None
 ) -> None:
     question = {"choices": [{"text": "Blue"}, {"text": "Red"}], "several": False}
-    assert bad_reply(question, choices, answer) == refusal
+    assert reply_gap(QuestionOptions.model_validate(question), choices, answer) == refusal

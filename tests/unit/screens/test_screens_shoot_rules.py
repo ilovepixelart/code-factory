@@ -40,3 +40,13 @@ def test_images_are_plain_names_in_light_then_dark() -> None:
     ]  # fmt: skip
     assert all(IMAGE.fullmatch(name) for name in images)
     assert image_stem("/inbox#perm-1") == "inbox-perm-1"
+
+
+def test_colliding_and_long_page_paths_have_distinct_servable_image_names() -> None:
+    pages = ["/a/b", "/a-b", "/A-B", "/" + "x" * 160]
+    images = images_of(pages)
+    assert len({name.casefold() for name in images}) == len(pages) * 2
+    assert all(IMAGE.fullmatch(name) for name in images)
+    assert images_of(list(reversed(pages))) == [
+        name for index in reversed(range(len(pages))) for name in images[2 * index : 2 * index + 2]
+    ]

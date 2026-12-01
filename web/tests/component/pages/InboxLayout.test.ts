@@ -186,7 +186,9 @@ describe('desktop notifications', () => {
 describe('a stopped agent', () => {
   // The row leads with its ticket; why it stopped is the muted line under it, not a bold title.
   test('a_stopped_row_leads_with_its_ticket_and_mutes_the_reason', async () => {
-    const { page } = await open(listing({ stopped: [stopped(1)] }))
+    const item = { ...stopped(1), note: 'agent failed (exit 1)' }
+    const { page } = await open(listing({ stopped: [item] }))
+    expect(page.text()).toContain('Last run: agent failed (exit 1)')
     const row = rows(page)[0]
     const reason = row?.findAll('p').find((p) => p.text().includes('ran out of turns'))
 

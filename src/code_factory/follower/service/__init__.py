@@ -8,7 +8,8 @@ from datetime import UTC, datetime
 from code_factory.follower.models import Card, PassReport, Planned
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader, QueueRepository
-from code_factory.follower.rules import NOT_STARTED, plan_queue, recurring_due
+from code_factory.follower.rules import NOT_STARTED, recurring_due
+from code_factory.follower.rules.queue import iter_queue
 from code_factory.platform.background import PassObserver
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import CodeFactoryError
@@ -99,7 +100,8 @@ class FollowerService:
         if not cards:
             await self._queue.write({}, self._clock())
             return "0 started of 0 planned"
-        plan = plan_queue(
+        occupied: set[str] = set()
+        plan = iter_queue(
             cards,
             await board.active(),
             slots=await board.slots(),
@@ -107,15 +109,22 @@ class FollowerService:
             limits=await board.limits(),
             rule=await board.rule([c.id for c in cards]),
             now=self._clock(),
+            occupies_slot=occupied.__contains__,
         )
         by_id = {card.id: card for card in cards}
         notes: dict[str, str] = {}
         started = 0
         for planned in plan:
             notes[planned.id] = await self._start(planned, by_id[planned.id])
-            started += 0 if notes[planned.id] else 1
+            if not notes[planned.id]:
+                occupied.add(planned.id)
+                started += 1
+            elif not planned.reason and any(
+                run.active and run.ticket_id == planned.id for run in await board.active()
+            ):
+                occupied.add(planned.id)
         await self._queue.write(notes, self._clock())
-        return f"{started} started of {len(plan)} planned"
+        return f"{started} started of {len(notes)} planned"
 
     async def _start(self, planned: Planned, card: Card) -> str:
         if planned.reason:

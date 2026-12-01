@@ -139,6 +139,12 @@ def page_after(text: str | None) -> int | None:
     """The id a page continues after; `None` for no cursor, an error for one that is no id."""
     if text is None or text == "":
         return None
-    if not (text.isascii() and text.isdigit()) or int(text) >= MAX_ID:
+    if not (text.isascii() and text.isdigit()):
         raise bad_cursor()
-    return int(text)
+    digits = text.lstrip("0") or "0"
+    if len(digits) > len(str(MAX_ID)):
+        raise bad_cursor()
+    number = int(digits)
+    if number >= MAX_ID:
+        raise bad_cursor()
+    return number

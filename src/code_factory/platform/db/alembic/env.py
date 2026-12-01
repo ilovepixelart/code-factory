@@ -41,7 +41,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     """Open the async connection and run the migrations on it."""
-    engine = create_migration_engine(load_settings())
+    engine = create_migration_engine(config.attributes.get("settings") or load_settings())
     try:
         async with engine.connect() as connection:
             await connection.run_sync(do_run_migrations)

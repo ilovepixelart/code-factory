@@ -5,7 +5,6 @@ the report prints each with its line, the lenient reading drops what each names 
 """
 
 import copy
-import re
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,7 +20,6 @@ from code_factory.settings.rules.findings import LISTS, Finding
 from code_factory.settings.rules.lines import entry_line, header_line, key_line
 from code_factory.settings.rules.secrets import VALIDATION_HOME, Resolve, collapsed
 
-_AT_LINE = re.compile(r"at line (\d+)")
 _MODEL_ERROR_TYPES = {"setting", "extra_forbidden"}
 
 
@@ -38,8 +36,7 @@ def parse_toml(text: str) -> dict[str, Any] | TomlError:
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        found = _AT_LINE.search(str(error))
-        return TomlError(str(error), int(found.group(1)) if found else 0)
+        return TomlError(str(error), error.lineno)
     except RecursionError:
         return TomlError("nested too deeply to read", 0)
     except ValueError as error:  # an integer past Python's digit limit
