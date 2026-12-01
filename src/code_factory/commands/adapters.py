@@ -1,10 +1,11 @@
 """The settings file on disk: read, back up, replace only if nobody changed it meanwhile."""
 
 import json
-import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import anyio
+from filelock import FileLock, Timeout
 
 from code_factory.platform.errors import BadRequestError, ConflictError
 
@@ -25,13 +26,35 @@ def _write(path: Path, before: str | None, text: str) -> Path | None:
     """Back the old text up, then replace the file through a temporary one; the backup's path."""
     backup = None
     if before is not None:
-        backup = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
-        backup.write_text(before)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(text)
-    temporary.replace(path)
+        with NamedTemporaryFile(
+            mode="w", dir=path.parent, prefix=f"{path.name}.bak-", delete=False
+        ) as saved:
+            backup = Path(saved.name)
+            saved.write(before)
+    with NamedTemporaryFile(
+        mode="w", dir=path.parent, prefix=f".{path.name}.", delete=False
+    ) as output:
+        temporary = Path(output.name)
+    try:
+        temporary.write_text(text)
+        if before is not None:
+            temporary.chmod(path.stat().st_mode & 0o777)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return backup
+
+
+def _replace(path: Path, before: str | None, text: str) -> Path | None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    msg = f"{path} changed while it was being edited; run the command again"
+    try:
+        with FileLock(path.with_name(f".{path.name}.lock"), timeout=0):
+            if _text_or_none(path) != before:
+                raise ConflictError(msg)
+            return _write(path, before, text)
+    except Timeout as error:
+        raise ConflictError(msg) from error
 
 
 class SettingsFile:
@@ -54,12 +77,8 @@ class SettingsFile:
 
     async def replace(self, settings: object) -> Path | None:
         """Write the settings after backing the old file up; the backup's path."""
-        now = await anyio.to_thread.run_sync(_text_or_none, self.path)
-        if now != self._read:
-            msg = f"{self.path} changed while it was being edited; run the command again"
-            raise ConflictError(msg)
         text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
-        return await anyio.to_thread.run_sync(_write, self.path, self._read, text)
+        return await anyio.to_thread.run_sync(_replace, self.path, self._read, text)
 
 
 async def folder_problem(path: Path) -> str | None:

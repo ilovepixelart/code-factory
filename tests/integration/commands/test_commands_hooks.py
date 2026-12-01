@@ -1,6 +1,8 @@
 """Installing the board's hooks into a Claude Code settings file."""
 
+import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -94,3 +96,47 @@ async def test_an_existing_file_is_backed_up_and_a_changed_one_is_refused(tmp_pa
     with pytest.raises(ConflictError, match="changed while it was being edited"):
         await stale.replace({})
     assert json.loads(path.read_text()) == {"model": "sonnet"}
+
+
+async def test_successive_edits_keep_separate_private_backups(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text('{"version": 1}')
+    path.chmod(0o600)
+    backups = []
+    for version in (2, 3):
+        file = SettingsFile(path)
+        await file.load()
+        backup = await file.replace({"version": version})
+        assert backup is not None
+        backups.append(backup)
+    assert [json.loads(backup.read_text())["version"] for backup in backups] == [1, 2]
+    assert json.loads(path.read_text()) == {"version": 3}
+    if os.name == "posix":
+        assert all(backup.stat().st_mode & 0o077 == 0 for backup in backups)
+        assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_install_keeps_an_unrelated_hooks_matcher_when_updating_the_guard() -> None:
+    other = {"type": "command", "command": "other-tool"}
+    settings = {"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [other, GUARD["hooks"][0]]}]}}
+    installed = add_hooks(settings, ENTRIES)
+    assert installed is not None
+    assert {"matcher": "Read", "hooks": [other]} in installed["hooks"]["PreToolUse"]
+    assert GUARD in installed["hooks"]["PreToolUse"]
+    assert add_hooks(installed, ENTRIES) is None
+
+
+async def test_concurrent_settings_writers_refuse_the_stale_edit(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text("{}")
+    writers = [SettingsFile(path), SettingsFile(path)]
+    await asyncio.gather(*(writer.load() for writer in writers))
+    results = await asyncio.gather(
+        *(writer.replace({"writer": index}) for index, writer in enumerate(writers)),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(result, ConflictError) for result in results) == 1
+    winner = json.loads(path.read_text())["writer"]
+    backup = results[winner]
+    assert isinstance(backup, Path)
+    assert backup.read_text() == "{}"
