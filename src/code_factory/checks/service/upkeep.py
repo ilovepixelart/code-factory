@@ -27,7 +27,7 @@ class UpkeepMixin(PipelineMixin):
     """Supervisor, keeper and maintenance."""
 
     async def reconcile(self) -> int:
-        """Mark runs unbeaten for 60 s lost; remove trees and copies no live run names."""
+        """Mark expired execution claims lost and sweep unused workspaces."""
         now = self._now()
         async with self._db() as store:
             lost = await store.runs.reconcile(now)
@@ -122,7 +122,7 @@ class UpkeepMixin(PipelineMixin):
         try:
             async with self._db() as store:
                 ready = await store.runs.queued(
-                    self._owner, self._admitted | self._running.keys(), slots
+                    self._owner, self._admitted | self._running.keys(), slots, self._now()
                 )
         except Exception:
             logger.exception("queued checks could not be read")

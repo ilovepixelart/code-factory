@@ -155,6 +155,6 @@ class ConcludeMixin(CommandMixin):
 
         async def lose() -> None:
             async with self._db() as store:
-                await store.runs.lose(check_id, self._now())
+                await store.runs.lose(check_id, self._owner, self._now())
 
         await self._cleanup(lose())
