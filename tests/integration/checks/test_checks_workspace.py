@@ -168,3 +168,22 @@ async def test_a_sweep_leaves_the_copy_a_run_is_using_and_removes_a_stray_one(
         assert [Path(r).resolve() for r in removed] == [stray.resolve()]
         assert space.path.is_dir()
     assert not space.path.exists()
+
+
+async def test_cache_write_failure_still_removes_the_git_worktree(
+    workspaces: Workspaces, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(*_args: object) -> None:
+        raise OSError("cache volume unavailable")
+
+    head = git(root, "rev-parse", "HEAD")
+
+    async def run() -> None:
+        async with workspaces.snapshot(REPO, head, "CF-1", None) as space:
+            space.passed = True
+            monkeypatch.setattr("code_factory.checks.adapters.cache.keep", unavailable)
+
+    with pytest.raises(OSError, match="cache volume unavailable"):
+        await run()
+    assert not list((root / TREES).glob("check-*"))
+    assert "check-" not in git(root, "worktree", "list")
