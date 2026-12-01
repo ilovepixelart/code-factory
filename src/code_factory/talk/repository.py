@@ -210,7 +210,7 @@ class TalkRepository:
                 PostRow.id > after,
                 PostRow.route != "next_run",
             )
-            .order_by(PostRow.created_at, PostRow.id)
+            .order_by(PostRow.id)
         )
         return list(rows)
 
@@ -226,7 +226,7 @@ class TalkRepository:
                 AnswerRow.created_at >= since,
                 AnswerRow.id > after,
             )
-            .order_by(AnswerRow.created_at, AnswerRow.id)
+            .order_by(AnswerRow.id)
         )
         return [(answer, words) for answer, words in rows.all()]
 

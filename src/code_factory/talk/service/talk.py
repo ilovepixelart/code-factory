@@ -334,6 +334,12 @@ class TalkService:
         ]
         if not dated:
             return None
+        # Acknowledgements advance by ID within each source. A clock correction must
+        # never move a higher ID ahead of an unread lower ID in the same source.
+        latest = {}
+        for index, (moment, rank, entry_id, entry) in enumerate(dated):
+            latest[rank] = max(moment, latest.get(rank, moment))
+            dated[index] = (latest[rank], rank, entry_id, entry)
         dated.sort(key=lambda item: item[:3])
         entries = [item[3] for item in dated]
         text, whole = news_lines(entries, ticket)
