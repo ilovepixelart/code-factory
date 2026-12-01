@@ -1,8 +1,8 @@
 """The settings file on disk: read, back up, replace only if nobody changed it meanwhile."""
 
 import json
-import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import anyio
 
@@ -25,12 +25,23 @@ def _write(path: Path, before: str | None, text: str) -> Path | None:
     """Back the old text up, then replace the file through a temporary one; the backup's path."""
     backup = None
     if before is not None:
-        backup = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
-        backup.write_text(before)
+        with NamedTemporaryFile(
+            mode="w", dir=path.parent, prefix=f"{path.name}.bak-", delete=False
+        ) as saved:
+            backup = Path(saved.name)
+            saved.write(before)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(text)
-    temporary.replace(path)
+    with NamedTemporaryFile(
+        mode="w", dir=path.parent, prefix=f".{path.name}.", delete=False
+    ) as output:
+        temporary = Path(output.name)
+    try:
+        temporary.write_text(text)
+        if before is not None:
+            temporary.chmod(path.stat().st_mode & 0o777)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return backup
 
 
