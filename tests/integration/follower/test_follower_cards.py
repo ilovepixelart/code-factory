@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app_lifespan import IDLE_MODULES
 from code_factory.app import build_services
@@ -172,6 +174,30 @@ async def test_a_ticket_in_review_is_due_a_review_after_its_build_and_not_after_
 
     assert (built.stage, built.review_due) == ("review", True)
     assert reviewed.review_due is False
+
+
+async def test_build_cards_read_all_candidate_documents_with_one_select(
+    board: BoardAdapter, tickets: TicketService, connection: AsyncConnection
+) -> None:
+    for index in range(10):
+        made = await tickets.create(
+            NewTicket(repository="sample", title=f"Build {index}"), by=OWNER
+        )
+        await tickets.set_branch(made.id, f"feat/{index}", by=OWNER)
+    reads: list[str] = []
+
+    def count_documents(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        if "FROM ticket_documents" in statement:
+            reads.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", count_documents)
+    try:
+        cards = await board.cards()
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", count_documents)
+    assert len(cards) == 10
+    assert all(card.build_gaps for card in cards)
+    assert len(reads) == 1
 
 
 async def test_an_owner_answer_exposes_the_same_build_requirements_when_work_is_eligible(

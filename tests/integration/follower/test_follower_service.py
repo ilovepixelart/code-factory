@@ -142,6 +142,31 @@ async def test_the_first_planned_ticket_starts_and_the_rest_wait_on_the_slot(
     assert await QueueService(uow).plan() == {ids[0]: "", ids[1]: "sample 1 of 1"}
 
 
+async def test_releasing_the_only_slot_starts_the_waiting_ticket_and_clears_its_hold(
+    follower: FollowerService,
+    fakes: Fakes,
+    uow: UnitOfWork,
+    ids: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first, second = ids
+    active = [ActiveRunFact(repository="sample", ticket_id=first, stage="build", active=True)]
+
+    async def active_runs() -> list[ActiveRunFact]:
+        return active
+
+    monkeypatch.setattr(fakes, "active", active_runs)
+    await follower.run_pass(("start_queued",))
+    assert not fakes.started
+    assert await QueueService(uow).plan() == {second: "sample 1 of 1"}
+
+    active.clear()
+    fakes.ids = [second]
+    await follower.run_pass(("start_queued",))
+    assert fakes.started == [(second, "build")]
+    assert await QueueService(uow).plan() == {second: ""}
+
+
 async def test_a_review_role_due_starts_as_its_own_run_stage(
     follower: FollowerService, fakes: Fakes, ids: list[str]
 ) -> None:

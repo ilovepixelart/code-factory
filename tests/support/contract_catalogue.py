@@ -378,6 +378,27 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", _ticket("/preview"), "previews"),
     Route("POST", _ticket("/preview"), "previews", _hand(CHANGED)),
     Route("DELETE", _ticket("/preview"), "previews", _hand(CHANGED)),
+    Route(
+        "GET",
+        "/api/health/workers",
+        "health",
+        _hand(
+            {
+                "workers": [
+                    {
+                        "name": str,
+                        "state": str,
+                        "started_at": str | None,
+                        "stopped_at": str | None,
+                        "last_success_at": str | None,
+                        "last_failure_at": str | None,
+                        "last_failure": [str],
+                    }
+                ]
+            }
+        ),
+        "/api/health/workers",
+    ),
     Route("GET", "/api/flow", "metrics", _flow, "/api/flow"),
     Route("GET", "/api/gate-timings", "metrics"),
     Route(
@@ -478,7 +499,6 @@ PENDING_OWNERS: frozenset[str] = frozenset()
 NOT_CALLED = frozenset(
     {
         ("GET", "/api/health"),
-        ("GET", "/api/health/workers"),
         ("GET", "/api/ready"),
         ("GET", "/api/openapi.json"),
     }

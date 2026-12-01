@@ -169,12 +169,21 @@ class DocumentService:
 
     async def build_gaps(self, ticket: str) -> list[str]:
         """What the ticket's requirements and spec lack before Build may start; empty when ready."""
+        return (await self.build_gaps_for([ticket]))[ticket]
+
+    async def build_gaps_for(self, tickets: Sequence[str]) -> dict[str, list[str]]:
+        """Assess the requested tickets together, treating absent documents as empty."""
+        numbers = {ticket: ticket_number(ticket) for ticket in tickets}
         requirements, spec = DocumentName.REQUIREMENTS, DocumentName.SPEC
-        try:
-            texts = await self.document_bodies(ticket, (requirements, spec))
-        except NotFoundError:
-            texts = {}
-        return build_gaps(texts.get(requirements, ""), texts.get(spec, ""))
+        async with self._uow() as session:
+            bodies = await DocumentRepository(session).bodies_for(
+                list(numbers.values()), (requirements, spec)
+            )
+        result = {}
+        for ticket, number in numbers.items():
+            texts = bodies.get(number, {})
+            result[ticket] = build_gaps(texts.get(requirements, ""), texts.get(spec, ""))
+        return result
 
     async def document_bodies(
         self, ticket: str, names: Sequence[DocumentName]
