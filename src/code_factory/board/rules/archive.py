@@ -56,19 +56,19 @@ def archive_rows(rows: list[OffBoardRow], ask: ArchiveQuery) -> dict[str, Any]:
     The base order is the board's (column, then rank, then id), so equal sort values keep it; the
     default is newest first. `archived_count` counts both kinds before `show` and `query` apply.
     """
-    base = sorted(
-        (row for row in rows if row.archived or row.stage == RELEASED),
-        key=lambda row: (_SORT_KEYS["stage"](row), rank_key(row.rank, row.id)),
-    )
     needle = ask.q.strip().lower()
-    found = [
-        row
-        for row in base
-        if _shown(row, ask.show) and (needle in row.id.lower() or needle in row.title.lower())
-    ]
+    found = []
+    archived_count = 0
+    for row in rows:
+        if not (row.archived or row.stage == RELEASED):
+            continue
+        archived_count += 1
+        if _shown(row, ask.show) and (needle in row.id.lower() or needle in row.title.lower()):
+            found.append(row)
+    found.sort(key=lambda row: (_SORT_KEYS["stage"](row), rank_key(row.rank, row.id)))
     key, order = (ask.sort, ask.dir) if ask.sort in _SORT_KEYS else DEFAULT_SORT
     found.sort(key=_SORT_KEYS[key], reverse=order == "desc")
-    answer: dict[str, Any] = {"sort": key, "dir": order, "archived_count": len(base)}
+    answer: dict[str, Any] = {"sort": key, "dir": order, "archived_count": archived_count}
     if ask.paging is None:
         return answer | {"rows": [_as_answered(row) for row in found]}
     return page_of(found, ask.paging).map(_as_answered).into_answer(answer, "rows")
