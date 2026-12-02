@@ -1,5 +1,6 @@
 """Queries over the `runs` table."""
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -12,9 +13,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.errors import ConflictError
+from code_factory.platform.text.numbers import MAX_BIGINT
 from code_factory.runs.models import Run
 from code_factory.runs.tables import RunRow
 
+logger = logging.getLogger(__name__)
+# NUMERIC(14, 6) rounds a positive tie up before checking precision.
+_COST_OVERFLOW = Decimal("99999999.9999995")
 _UNIQUE_VIOLATION = "23505"
 _ACTIVE = RunRow.exit_code.is_(None)
 
@@ -43,13 +48,21 @@ def _run(row: RunRow) -> Run:
     return Run.model_validate(row, from_attributes=True)
 
 
-def _end_values(end: RunEnd) -> dict[str, object]:
+def _end_values(run_id: str, end: RunEnd) -> dict[str, object]:
+    cost = None if end.cost is None else Decimal(str(end.cost))
+    if cost is not None and (not cost.is_finite() or not 0 <= cost < _COST_OVERFLOW):
+        logger.warning("run %s reported a cost outside the storage range", run_id)
+        cost = None
+    tokens = end.tokens
+    if tokens is not None and not 0 <= tokens <= MAX_BIGINT:
+        logger.warning("run %s reported a token total outside the storage range", run_id)
+        tokens = None
     values: dict[str, object] = {
         "exit_code": end.exit_code,
         "ended_at": end.ended_at,
-        "cost": None if end.cost is None else Decimal(str(end.cost)),
-        "cost_estimated": end.cost_estimated,
-        "tokens": end.tokens,
+        "cost": cost,
+        "cost_estimated": cost is not None and end.cost_estimated,
+        "tokens": tokens,
         "cache_read": end.cache_read,
         "turns": end.turns,
         "uncommitted": end.uncommitted,
@@ -136,7 +149,7 @@ class RunRepository:
             await self._session.execute(
                 update(RunRow)
                 .where(RunRow.id == run_id, _ACTIVE)
-                .values(**_end_values(end))
+                .values(**_end_values(run_id, end))
                 .returning(RunRow)
                 .execution_options(populate_existing=True)
             )
