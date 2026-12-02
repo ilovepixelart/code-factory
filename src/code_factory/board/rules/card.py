@@ -5,13 +5,13 @@ from typing import Any
 
 from code_factory.board.models import CardFacts, PullFacts
 from code_factory.board.rules.words import (
-    budget_amount,
     checklist_counts,
     days_in_column,
     due_date,
     due_state,
     trim,
 )
+from code_factory.platform.text.numbers import budget_amount
 
 DESCRIPTION_LIMIT = 280
 _PULL_EXTRAS = ("other_ci", "draft", "conflict", "since", "additions", "deletions", "changed_files")

@@ -541,3 +541,12 @@ async def test_recovered_main_retires_only_board_incidents(
     assert "main:aaa" in await filing.sources("sample")
     archives = await repair_board.get(ActivityService).records_of([incident], "archived")
     assert [event.by for event in archives[incident]] == ["board:main-passed:bbb"]
+
+
+async def test_nonfinite_stored_budget_matches_the_board(
+    board: BoardAdapter, tickets: TicketService
+) -> None:
+    ticket = await tickets.create(
+        NewTicket(repository="sample", title="Large budget", budget="9" * 309), by=OWNER
+    )
+    assert (await _card(board, ticket)).budget is None
