@@ -521,6 +521,6 @@ test('idle build links to agent options and the last user-facing activity', asyn
   expect(status.text()).toContain('No agent is running or queued.')
   expect(status.text()).toContain('Last activity · Build checks failed')
   expect(status.get('a[href="#agent-heading"]').text()).toBe('View agent options')
-  expect(page.get('#agent-heading').exists()).toBe(true)
+  expect(page.find('#agent-heading').exists()).toBe(true)
   page.unmount()
 })
