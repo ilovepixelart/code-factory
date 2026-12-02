@@ -15,7 +15,11 @@ NOW = datetime(2026, 11, 27, tzinfo=UTC)
 async def test_a_queue_replacement_uses_one_upsert_for_all_changed_notes() -> None:
     session = AsyncMock(spec=AsyncSession)
     session.execute.side_effect = [
-        [(1, "same", False, False), (2, "old", False, False), (3, "gone", True, False)],
+        [
+            (1, "same", False, False, NOW),
+            (2, "old", False, False, NOW),
+            (3, "gone", True, False, NOW),
+        ],
         None,
         None,
     ]

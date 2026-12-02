@@ -53,7 +53,9 @@ async function verify(): Promise<void> {
       {{ result.verdict ?? result.state }}
     </p>
     <FieldError v-if="refusal" key="start">{{ refusal }}</FieldError>
-    <FieldError v-if="status.isError.value" key="read">Could not read the check status. Retrying.</FieldError>
+    <FieldError v-if="status.isError.value" key="read"
+      >Could not read the check status. Retrying.</FieldError
+    >
     <template v-if="result?.diagnostic">
       <p class="text-sm">
         Check the command and working directory in <code>.code-factory/config.toml</code>, then

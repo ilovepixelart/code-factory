@@ -372,6 +372,11 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", _ticket("/runs"), "runs", _hand(CHANGED)),
     Route("POST", _ticket("/reviews"), "runs", _hand(CHANGED)),
     Route("POST", _ticket("/split"), "runs", _hand(CHANGED)),
+    Route("POST", "/api/repositories/{repository}/setup-checks", "checks"),
+    Route("GET", "/api/repositories/{repository}/setup-checks/{check_id}", "checks"),
+    Route(
+        "POST", "/api/harnesses/{runtime}/verify", "agents", _hand({"runtime": str, "version": str})
+    ),
     Route("POST", _ticket("/checks"), "checks", _hand(CHANGED)),
     Route("POST", _ticket("/merge"), "delivery", _hand(CHANGED)),
     Route("POST", _ticket("/ship"), "delivery", _hand(CHANGED)),

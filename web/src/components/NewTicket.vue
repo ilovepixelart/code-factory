@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -224,14 +225,20 @@ defineExpose({ open: show })
             folded
           />
         </section>
-        <details v-if="repositories.includes(ticket.repository)">
-          <summary class="cursor-pointer text-sm font-medium">Verify repository setup</summary>
-          <RepositorySetupCheck
-            :key="ticket.repository"
-            :repository="ticket.repository"
-            class="mt-3"
-          />
-        </details>
+        <Collapsible v-if="repositories.includes(ticket.repository)">
+          <CollapsibleTrigger as-child
+            ><Button type="button" variant="ghost"
+              >Verify repository setup</Button
+            ></CollapsibleTrigger
+          >
+          <CollapsibleContent>
+            <RepositorySetupCheck
+              :key="ticket.repository"
+              :repository="ticket.repository"
+              class="mt-3"
+            />
+          </CollapsibleContent>
+        </Collapsible>
         <FieldError v-if="error">{{ error }}</FieldError>
       </FieldGroup>
       <DialogFooter class="flex-row justify-end border-t p-4 sm:px-6">
