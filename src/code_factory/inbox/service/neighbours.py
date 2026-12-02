@@ -25,7 +25,6 @@ from code_factory.tickets.service import TicketService
 STOPPED_WINDOW = timedelta(days=30)
 PULL_IDLE_AFTER = timedelta(days=2)
 PAGE = 100
-NOT_STARTED = "not started: "
 
 
 class InboxSources:
@@ -169,14 +168,12 @@ class _InboxRead:
             for ticket, (ended, halted) in latest.items()
             if halted and (held or halted != HALTED)
         }
-        for ticket, note in (await self._services.get(QueueService).plan()).items():
-            if note.startswith(NOT_STARTED):
-                reason = note.removeprefix(NOT_STARTED)
-                item = items.get(ticket)
-                if item is None:
-                    items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
-                elif item.reason != reason:
-                    item.note, item.reason = item.reason, reason
+        for ticket, reason in (await self._services.get(QueueService).owner_actions()).items():
+            item = items.get(ticket)
+            if item is None:
+                items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
+            elif item.reason != reason:
+                item.note, item.reason = item.reason, reason
         if items:
             for ticket in await runs.active_ticket_keys():
                 items.pop(ticket, None)

@@ -304,7 +304,7 @@ async def test_run_failure_and_queue_refusal_share_one_restart_action(
     services = app.state.services
     ticket = await _refused_by_the_halt(app, uow, "agent failed (exit 1)")
     await services.get(QueueService).write(
-        {ticket: "not started: no agent takes build"}, datetime.now(UTC)
+        {ticket: "no agent takes build"}, datetime.now(UTC), owner={ticket}
     )
     inbox = services.get(InboxService)
     page = await inbox.page()
@@ -325,7 +325,9 @@ async def test_active_attempt_suppresses_an_obsolete_restart_action(
     services = app.state.services
     ticket = await _refused_by_the_halt(app, uow, "another attempt failed")
     now = datetime.now(UTC)
-    await services.get(QueueService).write({ticket: "not started: no agent takes build"}, now)
+    await services.get(QueueService).write(
+        {ticket: "not started: no agent takes build"}, now, owner={ticket}
+    )
     async with uow() as session:
         await RunRepository(session).insert(
             a_run(

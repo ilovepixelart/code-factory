@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from code_factory.platform.db.base import Base
@@ -17,4 +17,5 @@ class QueuePlanRow(Base):
         ForeignKey("tickets.number", ondelete="CASCADE"), primary_key=True
     )
     note: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    requires_owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

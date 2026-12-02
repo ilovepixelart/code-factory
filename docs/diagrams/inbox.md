@@ -69,8 +69,8 @@ sequenceDiagram
   head that was shipped. It joins `mergeable` only while the repository's `[agents] merge_approval`
   is not false; a repository whose settings cannot be judged counts as waiting.
 - A stopped item comes from a run of the last 30 days that ended with a halted reason (only the
-  ticket's latest run counts) or from a follower queue note `not started: <why>`; an item whose
-  ticket no longer exists is dropped.
+  ticket's latest run counts) or from a queue decision the follower marked for the owner.
+  The Inbox omits restart actions for deleted tickets and tickets with an unfinished run.
 - Items of every section except `main`, `rules` and `memory` carry the ticket they are about.
 - Not built: `sessions` and `reviews` have no source; both are always empty, though `sessions` is in
   `COUNTED` and the push list.

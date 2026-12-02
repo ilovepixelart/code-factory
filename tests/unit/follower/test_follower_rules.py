@@ -94,9 +94,12 @@ def test_the_wait_doubles_with_each_failure_in_a_row() -> None:
 
 
 def test_a_ticket_whose_runs_failed_up_to_the_cap_waits_for_the_owner() -> None:
-    waits = _note(_failed(FAILURES_CAP, 3600))
+    [decision] = plan_queue(
+        [_failed(FAILURES_CAP, 3600)], [], slots={"r": 1}, overall=None, limits={}, now=NOW
+    )
 
-    assert waits == (
+    assert decision.requires_owner
+    assert decision.reason == (
         f"not started: its last {FAILURES_CAP} runs failed; "
         "start it by hand once the cause is fixed"
     )

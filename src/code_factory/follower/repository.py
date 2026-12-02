@@ -15,7 +15,7 @@ from code_factory.platform.db.unit_of_work import connection_lost
 from code_factory.platform.errors import DatabaseUnavailableError
 
 PREFIX = "CF-"
-# Each upsert row uses three bind parameters. Leave room below the driver's limit.
+# Each upsert row uses four bind parameters. Leave room below the driver's limit.
 PLAN_BATCH = 1000
 # One leader per schema: advisory locks are database wide, so the key names the schema.
 LOCK_KEY = "hashtextextended(current_schema() || '/code-factory-follower-leader', 0)"
@@ -36,18 +36,33 @@ class QueueRepository:
         rows = await self._session.execute(select(QueuePlanRow.ticket_number, QueuePlanRow.note))
         return {f"{PREFIX}{number}": note for number, note in rows}
 
-    async def replace(self, notes: Mapping[str, str], now: datetime) -> None:
+    async def owner_notes(self) -> dict[str, str]:
+        """Only queue decisions requiring owner action."""
+        rows = await self._session.execute(
+            select(QueuePlanRow.ticket_number, QueuePlanRow.note).where(QueuePlanRow.requires_owner)
+        )
+        return {f"{PREFIX}{number}": note for number, note in rows}
+
+    async def replace(self, notes: Mapping[str, str], now: datetime, owner: set[str]) -> None:
         """Make the plan exactly `notes`: unchanged rows are left, others written or deleted."""
-        held = await self.plan()
+        rows = await self._session.execute(
+            select(QueuePlanRow.ticket_number, QueuePlanRow.note, QueuePlanRow.requires_owner)
+        )
+        held = {f"{PREFIX}{number}": (note, attention) for number, note, attention in rows}
         gone = (_number(ticket) for ticket in held if ticket not in notes)
         for numbers in batched(gone, PLAN_BATCH, strict=False):
             await self._session.execute(
                 delete(QueuePlanRow).where(QueuePlanRow.ticket_number.in_(numbers))
             )
         changed = (
-            {"ticket_number": _number(ticket), "note": note, "planned_at": now}
+            {
+                "ticket_number": _number(ticket),
+                "note": note,
+                "planned_at": now,
+                "requires_owner": ticket in owner,
+            }
             for ticket, note in notes.items()
-            if held.get(ticket) != note
+            if held.get(ticket) != (note, ticket in owner)
         )
         for values in batched(changed, PLAN_BATCH, strict=False):
             statement = pg_insert(QueuePlanRow).values(values)
@@ -56,6 +71,7 @@ class QueueRepository:
                     index_elements=[QueuePlanRow.ticket_number],
                     set_={
                         "note": statement.excluded.note,
+                        "requires_owner": statement.excluded.requires_owner,
                         "planned_at": statement.excluded.planned_at,
                     },
                 )

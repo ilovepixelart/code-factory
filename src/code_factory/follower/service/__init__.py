@@ -44,10 +44,18 @@ class QueueService:
         async with self._uow() as session:
             return await QueueRepository(session).plan()
 
-    async def write(self, notes: dict[str, str], now: datetime) -> None:
+    async def owner_actions(self) -> dict[str, str]:
+        """Explanations for decisions the scheduler marked for the owner."""
+        async with self._uow() as session:
+            notes = await QueueRepository(session).owner_notes()
+        return {ticket: note.removeprefix(NOT_STARTED) for ticket, note in notes.items()}
+
+    async def write(
+        self, notes: dict[str, str], now: datetime, *, owner: set[str] | None = None
+    ) -> None:
         """Replace the plan, writing only what changed."""
         async with self._uow() as session:
-            await QueueRepository(session).replace(notes, now)
+            await QueueRepository(session).replace(notes, now, owner or set())
 
 
 class FollowerService:
@@ -113,22 +121,26 @@ class FollowerService:
         )
         by_id = {card.id: card for card in cards}
         notes: dict[str, str] = {}
+        owner: set[str] = set()
         started = 0
         for planned in plan:
-            notes[planned.id] = await self._start(planned, by_id[planned.id])
-            if not notes[planned.id]:
+            outcome = await self._start(planned, by_id[planned.id])
+            notes[planned.id] = outcome.reason
+            if outcome.requires_owner:
+                owner.add(planned.id)
+            if not outcome.reason:
                 occupied.add(planned.id)
                 started += 1
             elif not planned.reason and any(
                 run.active and run.ticket_id == planned.id for run in await board.active()
             ):
                 occupied.add(planned.id)
-        await self._queue.write(notes, self._clock())
+        await self._queue.write(notes, self._clock(), owner=owner)
         return f"{started} started of {len(notes)} planned"
 
-    async def _start(self, planned: Planned, card: Card) -> str:
+    async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:
-            return planned.reason
+            return planned
         try:
             if card.review_retry_head:
                 await self._ports.work.start(
@@ -137,8 +149,8 @@ class FollowerService:
             else:
                 await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
         except CodeFactoryError as refused:
-            return f"{NOT_STARTED}{refused}"
-        return ""
+            return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
+        return planned
 
     async def _file_recurring(self) -> str:
         filing, filed = self._ports.filing, 0
