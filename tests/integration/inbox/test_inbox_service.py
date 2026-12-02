@@ -61,7 +61,7 @@ async def test_an_open_question_and_a_failing_pull_request_wait_on_the_owner(
 
 
 async def _green_pull(
-    app: FastAPI, uow: UnitOfWork, root: Path, size: dict[str, int] | None = None
+    app: FastAPI, uow: UnitOfWork, root: Path, fields: dict[str, int] | None = None
 ) -> str:
     """A ticket of the tracked `sample`: its pull request open, green, at its shipped head."""
     services = cast("Services", app.state.services)
@@ -77,7 +77,7 @@ async def _green_pull(
             "sample",
             "https://github.com/o/r/pull/1",
             PullReading.model_validate(
-                {"state": "open", "ci": "passed", "head": head, **(size or {})}
+                {"state": "open", "ci": "passed", "head": head, **(fields or {})}
             ),
             datetime.now(UTC),
         )
@@ -344,3 +344,12 @@ async def test_question_tickets_are_resolved_in_one_query(
         event.remove(connection.sync_connection, "before_cursor_execute", count)
     assert {i["ticket"]["id"]: i["ticket"]["title"] for i in page["questions"]} == expected
     assert len(reads) == 1
+
+
+async def test_passing_ci_does_not_offer_a_conflicted_pull_for_merge(
+    app: FastAPI, uow: UnitOfWork, tmp_path: Path
+) -> None:
+    await _green_pull(app, uow, make_repo(tmp_path), {"conflict": True})
+    inbox = app.state.services.get(InboxService)
+    assert (await inbox.page())["mergeable"] == []
+    assert (await inbox.count())["count"] == 0

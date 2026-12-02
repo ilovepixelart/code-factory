@@ -284,6 +284,7 @@ def _green(pull: PullView) -> bool:
     return (
         pull.ci in {"passed", "none"}
         and not pull.draft
+        and not pull.conflict
         and bool(pull.shipped_head)
         and pull.head == pull.shipped_head
     )
