@@ -6,6 +6,8 @@ from typing import cast
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from checks_support import write_config
 from code_factory.delivery.models import PullReading
@@ -314,3 +316,31 @@ async def test_run_failure_and_queue_refusal_share_one_restart_action(
     )
     assert item["since"] is not None
     assert (await inbox.count())["count"] == page["count"] == 1
+
+
+async def test_question_tickets_are_resolved_in_one_query(
+    app: FastAPI, connection: AsyncConnection
+) -> None:
+    services = app.state.services
+    expected = {}
+    for index in range(8):
+        title = f"Delivery {index}"
+        ticket = await services.get(TicketService).create(
+            NewTicket(repository="sample", title=title), by="owner"
+        )
+        await services.get(TalkService).ask(ticket.id, "Choose a date", [], by="agent")
+        expected[ticket.id] = title
+
+    reads = []
+
+    def count(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        if "FROM tickets " in statement and "WHERE tickets.number " in statement:
+            reads.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", count)
+    try:
+        page = await services.get(InboxService).page()
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", count)
+    assert {i["ticket"]["id"]: i["ticket"]["title"] for i in page["questions"]} == expected
+    assert len(reads) == 1

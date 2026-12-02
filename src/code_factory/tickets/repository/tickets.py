@@ -139,6 +139,15 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
         )
         return set(rows)
 
+    async def reference_fields(self, numbers: list[int]) -> list[tuple[int, str, str]]:
+        """Read the identity fields of requested tickets, including archived and scratch tickets."""
+        rows = await self._session.execute(
+            select(TicketRow.number, TicketRow.repository, TicketRow.title).where(
+                TicketRow.number.in_(numbers), TicketRow.trashed.is_(False)
+            )
+        )
+        return [(number, repository, title) for number, repository, title in rows]
+
     async def titles(self, numbers: list[int]) -> dict[int, str]:
         """Visible ticket titles, without loading other ticket facts."""
         rows = await self._session.execute(

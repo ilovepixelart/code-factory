@@ -204,3 +204,9 @@ async def test_batch_lookups_keep_valid_tickets_beside_an_oversized_id(
     assert await tickets.merged(current.repository, mixed) == frozenset()
     assert [row.id for row in await tickets.flow_facts(current.repository, mixed)] == [current.id]
     assert await tickets.flow_facts(current.repository, mixed[:1]) == []
+
+
+async def test_reference_fields_ignore_ids_outside_the_database_range(
+    tickets: TicketService,
+) -> None:
+    assert await tickets.reference_fields([f"CF-{2**63}"]) == {}

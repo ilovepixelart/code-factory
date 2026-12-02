@@ -207,6 +207,15 @@ class TicketLookups:
             found = await TicketRepository(session).merged_among(repository, numbers)
         return frozenset(ticket_id(n) for n in found)
 
+    async def reference_fields(self, ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+        """Map ticket IDs to the repository and title shown in lists."""
+        numbers = lookup_numbers(ids)
+        if not numbers:
+            return {}
+        async with self._uow() as session:
+            rows = await TicketRepository(session).reference_fields(numbers)
+        return {ticket_id(number): (repository, title) for number, repository, title in rows}
+
     async def titles(self, ids: builtins.list[str]) -> dict[str, str]:
         """Titles of the named visible tickets in one read."""
         if not ids:
