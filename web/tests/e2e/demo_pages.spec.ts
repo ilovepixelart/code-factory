@@ -320,6 +320,22 @@ test('e2e_demo_each_screen_fits_on_desktop_and_mobile_in_both_themes', async ({ 
   expect(errors).toStrictEqual([])
 })
 
+test('the shell skips navigation and loading indicators respect reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(url + '/design')
+  const spinner = page.getByRole('status', { name: 'Loading', exact: true }).first()
+  await expect(spinner).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('[data-slot="skeleton"]').first()).toHaveCSS('animation-name', 'none')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('main#content')).toBeFocused()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(spinner).toHaveCSS('animation-name', 'spin')
+})
+
 async function labelAbove(form: Locator, label: string): Promise<void> {
   const top = await form.getByLabel(label, { exact: true }).evaluate((control) => {
     const label = (control as HTMLInputElement).labels?.[0]
