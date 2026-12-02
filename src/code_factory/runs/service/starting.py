@@ -320,6 +320,7 @@ class Starting(Reading):
                 "stage": run.stage,
                 "agent": run.agent,
                 "model": run.model,
+                "harness": given.runtime,
                 "head": run.head,
             },
             self._clock(),

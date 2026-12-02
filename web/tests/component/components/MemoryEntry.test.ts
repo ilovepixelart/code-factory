@@ -79,7 +79,7 @@ describe('why an entry waits in the review queue (CF-1403)', () => {
 
     expect(pills(gone)).toContain('Cites gone: src/removed.rs, old_test')
     expect(pills(gone).some((p) => p.startsWith('Review was due'))).toBe(false)
-    expect(pills(idle)).toContain('No run received it in 30 days')
+    expect(pills(idle)).toContain('No selections in 30 days')
   })
 
   test('keeps the review date for an entry that is only overdue', () => {
@@ -105,7 +105,7 @@ describe('what an entry shows', () => {
         .get('details > div')
         .findAll('.text-muted-foreground > *')
         .map((s) => s.text()),
-    ).toEqual(['1 Aug', 'sample', 'No run has received it yet', 'Enforced by the_port_works'])
+    ).toEqual(['1 Aug', 'sample', 'No runs selected yet', 'Enforced by the_port_works'])
   })
 
   // CF-1195: a guard that is gone asks for action, so the closed row says so.
@@ -395,11 +395,11 @@ test('a_row_shows_its_review_date_runs_and_filing', () => {
       .get('summary')
       .findAll('[data-slot="badge"][data-variant="destructive"]')
       .map((n) => n.text()),
-    marked.get('details').text().includes('Received by runs of CF-7, CF-9'),
+    marked.get('details').text().includes('Selected for runs of CF-7, CF-9'),
     pills(superseded).filter((t) => t.startsWith('superseded') || t === 'not loaded'),
   ]).toStrictEqual([
     ['Lesson', 'CF-12', 'review by 30 Dec'],
-    ['No run has received it yet'],
+    ['No runs selected yet'],
     ['Lesson', 'CF-12', 'review by 5 Jan 2027', 'Left out', 'Not filed'],
     [
       '1 Aug',
@@ -463,9 +463,9 @@ test('a_row_shows_how_often_and_when_a_run_last_received_it', () => {
     text({ received_count: 1, last_received: '2026-11-01' }),
     text({ received_count: 0, last_received: '' }),
   ]).toStrictEqual([
-    ['3 runs, last received 5 Nov'],
-    ['1 run, last received 1 Nov'],
-    ['No run has received it yet'],
+    ['3 runs, last selected 5 Nov'],
+    ['1 run, last selected 1 Nov'],
+    ['No runs selected yet'],
   ])
 })
 
@@ -682,7 +682,7 @@ describe('the dates an entry shows', () => {
       .map((n) => n.text())
 
     expect(lines).toContain('1 Aug 2025')
-    expect(lines).toContain('2 runs, last received 5 Nov')
+    expect(lines).toContain('2 runs, last selected 5 Nov')
     expect(wrapper.find('[title="2025-08-01"]').exists()).toBe(true)
   })
 })

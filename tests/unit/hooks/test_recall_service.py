@@ -1,5 +1,7 @@
 """What a session is handed back at its start: the ticket it works on, its rules, within the cap."""
 
+from hashlib import sha256
+
 import pytest
 
 from code_factory.hooks.ports import Checkout, MemoryContext, MemoryRecall
@@ -139,3 +141,24 @@ async def test_four_hundred_requirements_stay_within_the_cap_and_say_what_was_le
     assert len(recalled.text) <= 10_000
     assert lines[2].endswith("9 entries")
     assert lines[3] == TICKET_LINE
+
+
+async def test_receipt_matches_the_final_text_after_the_ticket_displaces_memory() -> None:
+    fakes = remembering()
+    lines = [(f"m{i}", f"lesson {i} " + "x" * 480) for i in range(16)]
+    fakes.memory.recall_given = MemoryRecall(kept=lines, left=[("older", "")])
+    fakes.tickets.rows = ["y" * 6000]
+    output = await fakes.service().recall(cwd="/r", actor=run_actor())
+    assert output is not None
+    assert 0 < output.memory_kept < len(lines)
+    (record,) = fakes.tickets.recorded
+    _, kind, receipt, _ = record
+    assert kind == "context_formatted"
+    assert receipt["digest"] == sha256(output.text.encode()).hexdigest()
+    assert receipt["characters"] == len(output.text)
+    assert receipt["emitted"] == [
+        {"id": key, "digest": sha256(line.encode()).hexdigest()}
+        for key, line in lines
+        if line in output.text
+    ]
+    assert receipt["omitted"] == [key for key, line in lines if line not in output.text] + ["older"]

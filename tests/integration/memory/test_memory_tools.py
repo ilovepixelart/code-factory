@@ -8,14 +8,23 @@ from code_factory.memory.models import NewMemory
 from code_factory.memory.module import module as memory_module
 from code_factory.memory.service import MemoryService
 from code_factory.platform.services import Services
+from code_factory.tickets.models import NewTicket
+from code_factory.tickets.service import ActivityService, TicketService
 from mcp_support import OWNER, call, run_actor
 
 
 @pytest.fixture
-def services(memory: MemoryService) -> Services:
+def services(memory: MemoryService, tickets: TicketService) -> Services:
     registry = Services()
     registry.add(MemoryService, memory)
+    registry.add(TicketService, tickets)
     return registry
+
+
+@pytest.fixture
+async def ticket_id(tickets: TicketService) -> str:
+    ticket = await tickets.create(NewTicket(repository="sample", title="Recall"), by="owner:test")
+    return ticket.id
 
 
 async def _seed(memory: MemoryService, statement: str, repository: str = "sample") -> str:
@@ -27,23 +36,29 @@ async def _seed(memory: MemoryService, statement: str, repository: str = "sample
 
 
 async def test_a_run_finds_the_active_rules_of_its_repository_whose_words_all_match(
-    services: Services, memory: MemoryService
+    services: Services, ticket_id: str, memory: MemoryService, activity: ActivityService
 ) -> None:
     kept = await _seed(memory, "Measure before changing a read path")
     await _seed(memory, "Measure twice elsewhere", repository="elsewhere")
     await _seed(memory, "Name tests for behaviour")
-    run = run_actor("build", "CF-1")
+    run = run_actor("build", ticket_id)
     found = await call(services, [memory_module], run, "search_memory", query="measure PATH")
     assert [row["id"] for row in found.data["items"]] == [kept]
     assert found.data["items"][0]["statement"] == "Measure before changing a read path"
     everything = await call(services, [memory_module], run, "search_memory")
     assert len(everything.data["items"]) == 2
+    receipts = await activity.list_activity(ticket_id, kinds=["context_search_result"])
+    assert [[entry["id"] for entry in item.data["entries"]] for item in receipts.items] == [
+        [kept],
+        [row["id"] for row in everything.data["items"]],
+    ]
 
 
 async def test_a_run_reads_active_entries_only_and_the_owner_reads_proposals(
     services: Services,
+    ticket_id: str,
 ) -> None:
-    run = run_actor("build", "CF-1")
+    run = run_actor("build", ticket_id)
     proposed = await call(
         services, [memory_module], run, "propose_memory", statement="Pin the clock"
     )
@@ -106,11 +121,11 @@ async def test_the_owner_proposes_without_a_limit_but_names_the_repository(
 
 
 async def test_a_long_statement_is_cut_and_says_so(
-    services: Services, memory: MemoryService
+    services: Services, ticket_id: str, memory: MemoryService
 ) -> None:
     await _seed(memory, "word " * 400)
     found = await call(
-        services, [memory_module], run_actor("build", "CF-1"), "search_memory", query="word"
+        services, [memory_module], run_actor("build", ticket_id), "search_memory", query="word"
     )
     row = found.data["items"][0]
     assert (len(row["statement"]), row["truncated"]) == (1500, True)

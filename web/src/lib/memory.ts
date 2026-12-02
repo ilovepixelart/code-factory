@@ -45,7 +45,7 @@ export interface MemoryRecord {
   received_by: { run: string; ticket_id: string }[]
   /** What it cites that no longer exists (CF-1403). */
   stale_cites?: string[]
-  /** No run received it for 30 days (CF-1403). */
+  /** No selections for 30 days (CF-1403). */
   unused?: boolean
   /** How many runs received it and the day of the latest, empty for never (CF-1403). */
   received_count?: number
