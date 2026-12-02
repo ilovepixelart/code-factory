@@ -22,6 +22,23 @@ def _outcome(entry: Mapping[str, Any]) -> str:
     return "passed" if entry.get("conclusion") in _PASSING_RUN else "failed"
 
 
+def protection_detail(answer: Mapping[str, Any]) -> str:
+    """Explain the live host decision using only review and check facts the host supplied."""
+    review = answer.get("reviewDecision")
+    if review == "REVIEW_REQUIRED":
+        return "an approving review is required"
+    if review == "CHANGES_REQUESTED":
+        return "a reviewer requested changes"
+    checks = answer.get("statusCheckRollup")
+    if isinstance(checks, list):
+        for check in checks:
+            if isinstance(check, dict) and (name := check.get("name") or check.get("context")):
+                outcome = _outcome(check)
+                if outcome in {"pending", "failed"}:
+                    return f"{name}: {outcome}"
+    return ""
+
+
 def _worst(outcomes: list[str]) -> Ci:
     return max(outcomes, key=_RANK.__getitem__, default="none")  # ty: ignore[invalid-explicit-return]  # one of the four
 

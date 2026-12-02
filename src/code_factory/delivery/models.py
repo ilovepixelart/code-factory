@@ -119,6 +119,7 @@ class LiveRead(Frozen):
     merge_state: str
     draft: bool = False
     base_error: str = ""
+    protection_detail: str = ""
 
 
 class MergeFacts(Frozen):

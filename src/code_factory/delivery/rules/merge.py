@@ -55,7 +55,13 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
     if live.state.lower() != "open" or live.draft:
         return _no(NOT_READY)
     if live.merge_state != "CLEAN":
-        return _no(f"GitHub does not call it mergeable yet: {live.merge_state or 'UNKNOWN'}")
+        detail = (
+            live.protection_detail
+            or "check its branch rules; automatic merges recheck on the next eligible pass"
+        )
+        return _no(
+            f"GitHub does not call it mergeable yet: {live.merge_state or 'UNKNOWN'}; {detail}"
+        )
     return None
 
 

@@ -68,7 +68,7 @@ class PageReader:
         sources = self._sources
         repository = world.repositories.get(ticket.repository)
         [facts] = await card_facts(sources, world, [ticket])
-        head = facts.pull.head if facts.pull else ""
+        head = facts.head
         history = await sources.activity.evidence_entries(ticket.id, head)
         latest = next((item for item in reversed(history) if item.kind == "checks"), None)
         card = build_card(facts, world.now)
@@ -78,7 +78,7 @@ class PageReader:
         assessed = world.placements.get(ticket.id)
         checking = await sources.checks.running_heads([ticket.id])
         receipt = {}
-        if facts.pull and head:
+        if facts.pull and facts.pull.head:
             verdicts = await sources.stages.review_verdicts(ticket.id)
             reviewed = verdicts[-1].head if verdicts and verdicts[-1].outcome == "passed" else ""
             receipt = merge_receipt(facts.delivery_history, facts.pull.url, facts.check, reviewed)
@@ -128,9 +128,11 @@ class PageReader:
     async def summary(self, ticket: Ticket) -> dict[str, Any]:
         """What the ticket proved: for the pull request body as well as the page."""
         pull = (await self._sources.delivery.pulls([ticket.id])).get(ticket.id)
-        history = await self._sources.activity.evidence_entries(
-            ticket.id, pull.head if pull else ""
-        )
+        head = pull.head if pull else ""
+        if not head and not ticket.archived:
+            assessment = (await self._sources.stages.assess_tickets([ticket])).get(ticket.id)
+            head = assessment.head if assessment else ""
+        history = await self._sources.activity.evidence_entries(ticket.id, head)
         try:
             document = await self._sources.documents.get_document(
                 ticket.id, DocumentName.REQUIREMENTS

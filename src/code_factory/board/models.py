@@ -123,6 +123,7 @@ class CardFacts(_Fact):
 
     ticket: Ticket
     placement: Placement
+    head: str = ""
     stage_since: str = ""
     repository_path: str = ""
     open_questions: int = 0

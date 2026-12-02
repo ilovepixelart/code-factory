@@ -122,9 +122,25 @@ const actions = useCardActions(() => card)
                 ><ColorDot :color="labelColor(label)" /><CutText :text="label"
               /></Badge>
             </div>
+            <code v-if="card.head" class="text-xs text-muted-foreground" :title="card.head">
+              Commit {{ card.head.slice(0, 7) }}
+            </code>
             <TicketCardMeta :card="card" :stage="stage" :today="today" :age="age" />
             <!-- An open question is the badge below; its status line would say it twice. -->
             <DeliveryStatus v-if="!card.open_questions" :card="card" />
+            <RouterLink
+              v-if="
+                stage === 'build' &&
+                card.hold &&
+                !card.archived &&
+                !card.runs.length &&
+                !card.holder
+              "
+              :to="href + '#checklist-heading'"
+              class="wrap-anywhere text-sm text-muted-foreground underline decoration-current/40 underline-offset-2"
+            >
+              Build needs {{ card.hold.detail }}
+            </RouterLink>
             <TicketCardBadges :card="card" />
           </CardContent>
           <CardFooter v-if="footer" data-card-footer class="gap-2.5 pt-1 text-muted-foreground">
