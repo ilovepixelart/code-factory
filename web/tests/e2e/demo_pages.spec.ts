@@ -93,6 +93,9 @@ test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ pa
   await page.getByRole('button', { name: 'Views', exact: true }).click()
   await expect(page.getByText('High priority', { exact: true })).toBeVisible()
   await expect(page.getByText('Storefront', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await blocker.getByRole('link', { name: 'CF-12', exact: true }).click()
+  await expect(page).toHaveURL(/\/tickets\/shop-api\/CF-12$/)
   expect(errors).toStrictEqual([])
 })
 

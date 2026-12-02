@@ -104,7 +104,15 @@ const actions = useCardActions(() => card)
               <HugeiconsIcon :icon="UnavailableIcon" class="size-3.5 shrink-0" aria-hidden="true" />
               <div class="min-w-0 wrap-anywhere">
                 <p v-if="blockers.length">
-                  Blocked by <code>{{ blockers.join(', ') }}</code>
+                  Blocked by
+                  <template v-for="(id, index) in blockers" :key="id"
+                    ><template v-if="index">, </template
+                    ><RouterLink
+                      :to="ticketHref(card.repository, id)"
+                      class="font-mono underline decoration-current/40 underline-offset-2 hover:decoration-current"
+                      >{{ id }}</RouterLink
+                    ></template
+                  >
                 </p>
                 <p v-if="card.blocked">Blocked: {{ card.blocked }}</p>
               </div>
