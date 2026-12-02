@@ -1,14 +1,16 @@
-"""Recover one same-head Review whose completed run submitted no verdict."""
+"""Dispatch reviews on verified commits and recover missing submissions."""
 
 from collections.abc import Mapping
 
+from code_factory.checks.service import CheckService
+from code_factory.platform.errors import StaleDispatchError
 from code_factory.platform.services import Services
 from code_factory.runs.models import RunView
 from code_factory.runs.service import RunService
 from code_factory.stages.models import MissingReviewSubmissionError, StageAssessment
 from code_factory.stages.service import StageService
 from code_factory.tickets.models import ActivityEntry
-from code_factory.tickets.service import ActivityService
+from code_factory.tickets.service import ActivityService, TicketService
 
 _EVENT = "run.handoff_refused"
 
@@ -80,3 +82,16 @@ async def retry_reviews(
         ):
             retry[ticket] = head
     return retry
+
+
+async def require_checked_head(services: Services, ticket_id: str, head: str) -> None:
+    """Wait for the configured gate on the exact commit before scheduled review."""
+    ticket = await services.get(TicketService).get(ticket_id)
+    checks = services.get(CheckService)
+    if await checks.configured(ticket.repository):
+        verdict = await checks.verdict(ticket.repository, ticket_id, head)
+        if verdict == "missing":
+            await checks.queue_head(ticket_id, head, review_fix=True)
+        if verdict != "passed":
+            msg = f"Review waits for required checks on {head[:12]} ({verdict})"
+            raise StaleDispatchError(msg)
