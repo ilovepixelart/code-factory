@@ -171,7 +171,7 @@ class MergingMixin(Collaborators):
             if await self._merged_meanwhile(pull, facts.default_branch):
                 return Merged(url=pull.url, head=pull.shipped_head)
             reason = answer.reason if answer else "gh did not answer"
-            count = attempts(facts.events, "merge_failed", pull.shipped_head)
+            count = attempts(facts.events, "merge_failed", pull.shipped_head, url=pull.url)
             await self._record(
                 self._event(
                     ticket_id,

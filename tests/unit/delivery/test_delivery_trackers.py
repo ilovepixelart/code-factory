@@ -294,3 +294,27 @@ def test_both_of_jiras_priority_schemes_map_onto_the_boards(name: str, priority:
     answer = {"issues": [{"key": "S-1", "fields": {"summary": "S", "priority": {"name": name}}}]}
 
     assert [i.priority for i in jira_items(answer, "https://j")] == [priority]
+
+
+@pytest.mark.parametrize("priority", [True, 1.9])
+def test_invalid_linear_priority_does_not_assign_urgency(priority: object) -> None:
+    nodes = [{"url": "https://linear.app/issue/A-1", "priority": priority}]
+    [item] = linear_items({"data": {"issues": {"nodes": nodes}}})
+    assert item.priority == ""
+
+
+@pytest.mark.parametrize("level", ["unknown", {"level": 2}])
+def test_bad_heading_level_preserves_the_jira_import_page(level: object) -> None:
+    heading = {
+        "type": "heading",
+        "attrs": {"level": level},
+        "content": [{"type": "text", "text": "Plan"}],
+    }
+    issues = [
+        {"key": "A-1", "fields": {"description": {"content": [heading]}}},
+        {"key": "A-2", "fields": {"description": "Next"}},
+    ]
+    assert [item.body for item in jira_items({"issues": issues}, "https://jira")] == [
+        "# Plan",
+        "Next",
+    ]

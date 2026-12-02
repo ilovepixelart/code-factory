@@ -5,10 +5,12 @@ so moving or deleting through one would reach outside the tree: every folder on 
 real folder (`real_folders`). Every function here is synchronous and runs on a worker thread.
 """
 
+import errno
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import anyio
@@ -67,22 +69,28 @@ def move_dir(source: Path, target: Path) -> None:
     """
     try:
         source.rename(target)
-    except OSError:
-        _clone(source, target)
+    except OSError as error:
+        if error.errno == errno.EXDEV:
+            _clone(source, target)
 
 
 def _clone(source: Path, target: Path) -> None:
     clone = "-c" if sys.platform == "darwin" else "--reflink=auto"
-    done = subprocess.run(  # noqa: S603  # fixed program, our own two paths
-        ["/bin/cp", clone, "-R", "-p", str(source), str(target)],
-        check=False,
-        capture_output=True,
-        timeout=_COPY_TIMEOUT_S,
-    )
-    if done.returncode == 0:
+    with tempfile.TemporaryDirectory(dir=target.parent) as staging:
+        copy = Path(staging) / "cache"
+        done = subprocess.run(  # noqa: S603  # fixed program, our own two paths
+            ["/bin/cp", clone, "-R", "-p", str(source), str(copy)],
+            check=False,
+            capture_output=True,
+            timeout=_COPY_TIMEOUT_S,
+        )
+        if done.returncode:
+            return
+        try:
+            copy.rename(target)
+        except OSError:
+            return
         shutil.rmtree(source, ignore_errors=True)
-    else:
-        shutil.rmtree(target, ignore_errors=True)
 
 
 def adopt(state: Path, key: str, name: str, base: Path, place: Path) -> None:

@@ -8,7 +8,7 @@ from code_factory.ticket_writes.rules import (
     unknown_fields,
     with_question,
 )
-from code_factory.ticket_writes.service.base import WriteBase
+from code_factory.ticket_writes.service.base import WriteBase, graph_for_fields
 from code_factory.tickets.models import NewTicket, TicketAddress
 
 COPY_FIELDS = ("type", "description", "priority", "assignee", "due", "e2e", "tests")
@@ -40,7 +40,7 @@ class Creating(WriteBase):
         await self._branch_gone(repository, fields.get("branch", "").strip(), "")
         asked = await self._asked(repository, fields) if ask_duplicates else fields
         async with self._unit([repository]) as unit:
-            graph = await unit.link_graph(repository)
+            graph = await graph_for_fields(unit, repository, asked)
             plan = plan_create(repository, asked, graph, self._ports.git.branch_refusal)
             if isinstance(plan, str):
                 raise BadRequestError(plan)

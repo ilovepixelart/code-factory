@@ -101,3 +101,44 @@ async def test_a_record_cannot_be_changed_or_removed(db_session: AsyncSession) -
         with pytest.raises(DBAPIError, match="ticket_activity is append-only"):
             async with savepoint:
                 await db_session.execute(statement_)
+
+
+@pytest.mark.parametrize(
+    "cursor", ["²", str(2**63), "9" * 5000], ids=["superscript", "overflow", "long"]
+)
+async def test_invalid_history_cursors_return_the_first_page(
+    activity: ActivityService, ticket: Ticket, cursor: str
+) -> None:
+    assert await activity.list_activity(ticket.id, cursor=cursor) == await activity.list_activity(
+        ticket.id
+    )
+
+
+async def test_a_padded_decimal_cursor_resumes_after_the_record(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    first = await activity.list_activity(ticket.id)
+    note = await activity.record_note(ticket.id, "second", "note", by=OWNER)
+    cursor = f"000{first.items[0].id}"
+    assert (await activity.list_activity(ticket.id, cursor=cursor)).items == [note]
+    assert (await activity.list_activity(ticket.id, cursor=str(2**63 - 1))).items == []
+
+
+async def test_overflow_ticket_lookups_follow_missing_ticket_semantics(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    missing = f"CF-{2**63}"
+    with pytest.raises(NotFoundError):
+        await activity.list_activity(missing)
+    assert await activity.feed_entries(missing, 1) == []
+    assert await activity.evidence_entries(missing) == []
+    assert await activity.latest_gate_check(missing, "head") is None
+    mixed = [missing, ticket.id]
+    assert set(await activity.records_of(mixed, "created")) == {ticket.id}
+    assert set(await activity.latest_marks(mixed)) == {ticket.id}
+    assert set(await activity.selected_entries(mixed, kinds=frozenset({"created"}), newest=1)) == {
+        ticket.id
+    }
+    heads = dict.fromkeys(mixed, "head")
+    assert await activity.latest_checks(heads, frozenset()) == {}
+    assert await activity.spec_heads(heads) == set()

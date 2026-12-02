@@ -67,6 +67,8 @@ def _merged_into(rest: str) -> str | None:
     quoted = rest.removeprefix("branch '") if rest.startswith("branch '") else None
     if quoted is not None and "' into " in quoted:
         return quoted.partition("' into ")[0]
+    if quoted is not None and quoted.endswith("'"):
+        return quoted[:-1]
     return rest.partition(" into ")[0] if " into " in rest else None
 
 
@@ -183,7 +185,8 @@ def is_merged(ticket_id: str, branch: str, facts: GitFacts) -> bool:
     if by_tip is not None:
         return by_tip
     return branch in facts.merged_heads or any(
-        line.startswith(ticket_id) for line in facts.log.splitlines()
+        ticket_id and line.startswith(ticket_id) and not line[len(ticket_id) :][:1].isalnum()
+        for line in facts.log.splitlines()
     )
 
 

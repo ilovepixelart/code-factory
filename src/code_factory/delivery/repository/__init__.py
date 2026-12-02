@@ -167,14 +167,14 @@ class DeliveryRepository(IntakeRepository):
         reading: PullReading,
         now: datetime,
         *,
-        expected_head: str = "",
+        expected_head: str | None = None,
     ) -> bool:
         """Record the reading if the expected shipped head still belongs to this open pull."""
         number = ticket_number(ticket)
         row = await self._session.get(
-            PullRow, number, with_for_update=bool(expected_head) or reading.state == "merged"
+            PullRow, number, with_for_update=expected_head is not None or reading.state == "merged"
         )
-        if expected_head and (
+        if expected_head is not None and (
             row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
         ):
             return False

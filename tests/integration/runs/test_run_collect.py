@@ -11,6 +11,7 @@ from code_factory.runs.models import Run
 from code_factory.runs.ports import Given, Limit, LogUsage, TicketFacts
 from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.service import RunService
+from code_factory.runs.service.neighbours import AgentsAdapter
 from runs_fakes import Fakes
 from runs_values import NOW, FakeClock, a_run
 
@@ -180,6 +181,30 @@ async def test_a_run_that_ended_on_a_usage_limit_waits_for_the_reset_or_the_floo
     assert ended.run.limited_until == clock.now + timedelta(seconds=seconds)
     assert ended.limit_until == ended.run.limited_until
     assert "run.limited" in [e[1] for e in fakes.tickets.events]
+
+
+async def test_an_invalid_harness_reset_still_settles_and_persists_the_configured_wait(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(type(fakes.agents), "usage_limit", AgentsAdapter.usage_limit)
+    fakes.agents.script = """cat <<'LOG'
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1000000000000000}}
+{"type":"result","is_error":true,"result":"Quota exceeded"}
+LOG
+exit 1"""
+    run = await started(runs, facts)
+    await wait_for_exit(runs, run)
+    clock.advance(10)
+    await runs.collect()
+    kept = await runs.get(run.id)
+    assert kept.settled_at == clock.now
+    assert kept.limited_until == clock.now + timedelta(hours=1)
+    assert await runs.collect() == []
+    assert [event[1] for event in fakes.tickets.events].count("run.limited") == 1
 
 
 async def test_two_passes_at_once_run_each_side_effect_once(

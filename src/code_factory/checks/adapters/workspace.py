@@ -203,11 +203,13 @@ class Workspaces:
 
     async def _end_snapshot(self, repository: str, key: str, space: Workspace, place: Path) -> None:
         tree = space.path
-        if space.passed:
-            await self._cache(cache.keep, self._state, key, "linux-target", tree, place)
-        else:
-            await self._cache(cache.discard, tree, place)
-        await self._git.remove_snapshot(repository, tree)
+        try:
+            if space.passed:
+                await self._cache(cache.keep, self._state, key, "linux-target", tree, place)
+            else:
+                await self._cache(cache.discard, tree, place)
+        finally:
+            await self._git.remove_snapshot(repository, tree)
 
     @asynccontextmanager
     async def main_copy(

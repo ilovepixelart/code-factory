@@ -154,3 +154,18 @@ async def test_drop_entries_that_name_no_ticket_are_skipped_without_a_word(
 
     assert answer.undo is not None
     assert (await tickets.get(held.id)).rank == 3  # third of the sample entries
+
+
+@pytest.mark.parametrize("prefix", ["CF-", "CF-0"])
+async def test_a_repeated_card_keeps_its_first_position_in_a_drop(
+    writes: TicketWriteService, tickets: TicketService, prefix: str
+) -> None:
+    first = await file(tickets, "First")
+    second = await file(tickets, "Second")
+    order = [
+        f"sample/{first.id}",
+        f"sample/{second.id}",
+        f"sample/{first.id.replace('CF-', prefix)}",
+    ]
+    await writes.move(address(first), "spec", order, OWNER)
+    assert await ranks(tickets, first, second) == [1, 2]
