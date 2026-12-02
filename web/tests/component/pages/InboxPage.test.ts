@@ -693,8 +693,8 @@ describe('the questions of one ticket', () => {
 
     expect(cards).toHaveLength(2)
     expect(first.findAll('article').map((a) => a.get('p').text().replace(/\s+/g, ' '))).toEqual([
-      'Which page should the summary open on? Pick one',
-      'Which notices should a run send? Pick any',
+      'Which page should the summary open on?',
+      'Which notices should a run send?',
       'What should the empty state say?',
     ])
     expect(first.findAll('router-link-stub').map((link) => link.attributes('to'))).toEqual([

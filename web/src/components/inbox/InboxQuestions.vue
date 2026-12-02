@@ -115,7 +115,7 @@ const cards = computed(() => {
         :key="itemHref(card.first)"
         role="listitem"
       >
-        <Item class="py-3">
+        <Item class="grid min-w-0 grid-cols-1 gap-3 p-4">
           <ItemHeader>
             <InboxTicketLink :item="card.first" /><InboxAge :since="card.since" :now="now" />
           </ItemHeader>
