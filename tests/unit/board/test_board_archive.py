@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from code_factory.board.models import ArchiveQuery, OffBoardRow
+from code_factory.board.rules import archive
 from code_factory.board.rules.archive import archive_rows as _archive_rows
 from code_factory.platform.text.paging import Paging
 
@@ -169,3 +170,19 @@ def test_a_page_past_the_last_is_the_last_and_an_empty_list_is_page_one() -> Non
 
 def test_an_unpaged_answer_has_no_page_keys() -> None:
     assert {"total", "page", "size"} & set(archive_rows(SAMPLE, "", "", "", "", None)) == set()
+
+
+def test_search_orders_only_matching_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    ordered: list[str] = []
+    original = archive.rank_key
+
+    def record(rank: int, ticket_id: str) -> tuple[bool, int, tuple[Any, ...]]:
+        ordered.append(ticket_id)
+        return original(rank, ticket_id)
+
+    monkeypatch.setattr(archive, "rank_key", record)
+    rows = [row(f"CF-{n}") for n in range(100)]
+    answer = archive_rows(rows, "CF-99", "", "", "", Paging(1, 10))
+    assert answer["archived_count"] == 100
+    assert ids(answer) == ["CF-99"]
+    assert ordered == ["CF-99"]
