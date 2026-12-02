@@ -7,6 +7,7 @@ and about sixteen times when it is quadratic, so `LINEAR_BOUND` separates the tw
 
 import time
 from collections.abc import Callable
+from statistics import median
 
 FACTOR = 4
 LINEAR_BOUND = 8.0
@@ -14,17 +15,20 @@ REPEATS = 3
 RESOLUTION_S = 1e-4  # below this the clock says nothing; the smaller size must take longer
 
 
-def _best(work: Callable[[], object]) -> float:
-    best = float("inf")
-    for _ in range(REPEATS):  # the first run pays for warming up; load can slow any one run
-        started = time.process_time()
-        work()
-        best = min(best, time.process_time() - started)
-    return best
+def _elapsed(work: Callable[[int], object], size: int) -> float:
+    started = time.thread_time()
+    work(size)
+    return time.thread_time() - started
 
 
 def growth(work: Callable[[int], object], size: int) -> float:
-    """CPU time of `work(FACTOR * size)` over that of `work(size)`, best of three each."""
-    small = _best(lambda: work(size))
-    large = _best(lambda: work(FACTOR * size))
-    return large / max(small, RESOLUTION_S)
+    """Median paired CPU-time ratio for two sizes, after warming both paths."""
+    large = FACTOR * size
+    work(size)
+    work(large)
+    ratios = []
+    for _ in range(REPEATS):
+        small_time = _elapsed(work, size)
+        large_time = _elapsed(work, large)
+        ratios.append(large_time / max(small_time, RESOLUTION_S))
+    return median(ratios)

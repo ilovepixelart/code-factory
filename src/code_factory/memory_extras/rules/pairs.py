@@ -1,7 +1,7 @@
 """Active entries on one subject, for the owner to read together."""
 
 import re
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 
@@ -119,17 +119,30 @@ def pairs(
     going = _going(entries, defined, now) if excluded is None else excluded
     active = sorted((e for e in entries if not e.retired and e.id not in going), key=lambda e: e.id)
     words = [_subject_words(e.statement) for e in active]
-    held = Counter(word for found in words for word in found)
+    owners: dict[str, list[int]] = defaultdict(list)
+    for at, terms in enumerate(words):
+        for term in terms:
+            owners[term].append(at)
+
     found: list[Pair] = []
     for at, one in enumerate(active):
-        for later in range(at + 1, len(active)):
-            other = active[later]
-            terms = sorted(w for w in words[at] & words[later] if held[w] <= DISTINCTIVE)
+        candidates: dict[int, list[str]] = defaultdict(list)
+        for term in words[at]:
+            if len(owners[term]) <= DISTINCTIVE:
+                for later in owners[term]:
+                    if later > at:
+                        candidates[later].append(term)
+        for later, terms in sorted(candidates.items()):
             if len(terms) >= SHARED_TERMS:
-                shared = set(terms)
-                contradicts = _contradicts(one.statement, other.statement, shared)
+                other = active[later]
+                contradicts = _contradicts(one.statement, other.statement, set(terms))
                 found.append(
-                    Pair(one=one.id, other=other.id, terms=tuple(terms), contradicts=contradicts)
+                    Pair(
+                        one=one.id,
+                        other=other.id,
+                        terms=tuple(sorted(terms)),
+                        contradicts=contradicts,
+                    )
                 )
     return found
 

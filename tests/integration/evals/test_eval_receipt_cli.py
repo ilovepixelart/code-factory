@@ -97,3 +97,35 @@ async def test_record_rejects_unsupported_arguments_and_invalid_receipts(
         path.write_text(content)
         with pytest.raises(BadRequestError, match=reason):
             await eval_command.run_async(params, services)
+
+
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({"runs": 2**31}, "runs"),
+        ({"tokens": 2**63}, "tokens"),
+        ({"task_runs": [{"task_id": "t", "run_no": 1, "role": "build"}]}, "passed"),
+        ({"task_runs": [{"task_id": "t", "run_no": 1, "role": "clean", "passed": True}]}, "passed"),
+        (
+            {"task_runs": [{"task_id": "t", "run_no": 1, "role": "build", "passed": True}] * 2},
+            "duplicate",
+        ),
+    ],
+)
+async def test_record_command_explains_invalid_database_fields(
+    fields: dict[str, object], reason: str, app: FastAPI, tmp_path: Path
+) -> None:
+    services = app.state.services
+    project = tmp_path / "receipt-input"
+    project.mkdir()
+    await services.get(RepositoryService).track(project)
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(RESULT | fields))
+    parser = argparse.ArgumentParser()
+    eval_command.configure(parser)
+    args = parser.parse_args(
+        ["record", "smoke", "--repository", project.name, "--input", str(path)]
+    )
+    assert eval_command.run_async is not None
+    with pytest.raises(BadRequestError, match=reason):
+        await eval_command.run_async(args, services)

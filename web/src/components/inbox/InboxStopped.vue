@@ -65,6 +65,9 @@ const { rows } = paged
           <p class="min-w-0 break-words text-sm text-muted-foreground">
             {{ haltWords(item.reason) }}
           </p>
+          <p v-if="item.note" class="min-w-0 break-words text-sm text-muted-foreground">
+            Last run: {{ item.note }}
+          </p>
         </InboxRow>
       </template>
     </ItemGroup>

@@ -3,7 +3,8 @@
 import json
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from typing import cast
 
 from code_factory.evals.models import BuildTask, ReviewTask, Stage, TaskSet
 from code_factory.platform.errors import BadRequestError
@@ -35,14 +36,30 @@ def _review(entry: Mapping[str, object]) -> ReviewTask:
         msg = f"task {entry['id']}: {ticket} is not a ticket id"
         raise BadRequestError(msg)
     files = entry.get("files")
+    if files is not None and (
+        not isinstance(files, list) or not all(isinstance(path, str) for path in files)
+    ):
+        msg = f"task {entry['id']}: files must be a list of strings"
+        raise BadRequestError(msg)
     return ReviewTask(
         id=str(entry["id"]),
         ticket=ticket,
         base=str(entry["base"]),
         head=str(entry["head"]),
-        files=tuple(str(f) for f in files) if isinstance(files, list) else None,
+        files=tuple(files) if files is not None else None,
         defect=str(entry.get("defect") or ""),
     )
+
+
+def _entries(data: Mapping[str, object], section: str) -> Iterator[Mapping[str, object]]:
+    entries = data.get(section, [])
+    msg = f"the task set needs an array of tables for [[{section}]]"
+    if not isinstance(entries, list):
+        raise BadRequestError(msg)
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise BadRequestError(msg)
+        yield cast("Mapping[str, object]", entry)  # TOML table keys are strings.
 
 
 def parse_task_set(text: str) -> TaskSet:
@@ -57,10 +74,10 @@ def parse_task_set(text: str) -> TaskSet:
         msg = f"the set's stage {stage} is not spec, build or review"
         raise BadRequestError(msg)
     tasks = []
-    for entry in data.get("task", []):
+    for entry in _entries(data, "task"):
         _missing(entry, _TASK_FIELDS)
         tasks.append(BuildTask(**{f: str(entry[f]) for f in _TASK_FIELDS}))
-    reviews = [_review(entry) for entry in data.get("review", [])]
+    reviews = [_review(entry) for entry in _entries(data, "review")]
     return TaskSet(stage=Stage(stage), tasks=tuple(tasks), reviews=tuple(reviews))
 
 

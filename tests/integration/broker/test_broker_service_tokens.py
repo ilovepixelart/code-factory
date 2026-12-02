@@ -1,6 +1,7 @@
 """Issuing, verifying and ending run tokens, and what the listener lets in."""
 
 import asyncio
+import weakref
 from collections.abc import AsyncGenerator
 from datetime import timedelta
 from decimal import Decimal
@@ -242,3 +243,31 @@ async def test_the_listener_is_on_loopback_answers_while_serving_and_is_closed_a
     with pytest.raises(OSError, match=r"refused|Connect"):
         await asyncio.open_connection("127.0.0.1", port)
     assert not (await service.status()).listening
+
+
+async def test_a_stopped_run_proxy_is_released_while_the_broker_keeps_serving(
+    service: BrokerService,
+) -> None:
+    proxy = await service.start_run_proxy("claude")
+    reference = weakref.ref(proxy)
+    await proxy.stop()
+    del proxy
+    assert reference() is None
+
+
+async def test_shutdown_closes_a_running_proxy_after_its_caller_drops_it(
+    service: BrokerService,
+) -> None:
+    proxy = await service.start_run_proxy("claude")
+    host, port = proxy.address.split(":")
+    del proxy
+    reader, writer = await asyncio.open_connection(host, int(port))
+    try:
+        service.shutdown()
+        await service.released()
+        assert await asyncio.wait_for(reader.read(), 2) == b""
+        with pytest.raises(ConnectionRefusedError):
+            await asyncio.open_connection(host, int(port))
+    finally:
+        writer.close()
+        await writer.wait_closed()

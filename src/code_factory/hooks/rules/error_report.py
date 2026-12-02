@@ -55,7 +55,7 @@ def release_tie(releases: list[ReleaseFact], named: str, now: float, watch_days:
     release = next((r for r in releases if named and r.version == named), None)
     said = "Reported against release"
     if release is None:
-        newest = releases[-1] if releases else None
+        newest = next((r for r in reversed(releases) if r.at <= now), None)
         if newest is None or watch_days <= 0 or now - newest.at > watch_days * DAY_SECONDS:
             return None
         release, said = newest, "Seen within the verification window of release"

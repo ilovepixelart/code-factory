@@ -33,6 +33,8 @@ class Fakes:
     def __init__(self, ids: list[str]) -> None:
         self.ids = ids
         self.started: list[tuple[str, str]] = []
+        self.active_after_refusal: list[ActiveRunFact] = []
+        self.active_snapshot: list[ActiveRunFact] = []
         self.refuse: dict[str, str] = {}
         self.filed: list[Mapping[str, object]] = []
         self.entries: list[Mapping[str, object]] = []
@@ -54,7 +56,7 @@ class Fakes:
         ]
 
     async def active(self) -> list[ActiveRunFact]:
-        return []
+        return self.active_snapshot
 
     async def slots(self) -> dict[str, int]:
         return {"sample": 1}
@@ -86,6 +88,7 @@ class Fakes:
         expected_head: str = "",  # noqa: ARG002
     ) -> None:
         if ticket_id in self.refuse:
+            self.active_snapshot = self.active_after_refusal
             raise ConflictError(self.refuse[ticket_id])
         self.started.append((ticket_id, stage))
 
@@ -195,14 +198,25 @@ async def test_a_build_needing_a_reader_can_start_with_only_a_spec_agent(
     assert await QueueService(uow).plan() == {ticket: "", waiting: "sample 1 of 1"}
 
 
+@pytest.mark.parametrize("already_running", [False, True])
 async def test_a_refused_start_becomes_the_tickets_note(
-    follower: FollowerService, fakes: Fakes, uow: UnitOfWork, ids: list[str]
+    follower: FollowerService,
+    fakes: Fakes,
+    uow: UnitOfWork,
+    already_running: bool,
 ) -> None:
-    fakes.refuse[ids[0]] = "no agent takes build"
-
+    first, second = fakes.ids
+    fakes.refuse[first] = "start refused"
+    if already_running:
+        fakes.active_after_refusal = [
+            ActiveRunFact(repository="sample", ticket_id=first, stage="build", active=True)
+        ]
     await follower.run_pass(("start_queued",))
-
-    assert (await QueueService(uow).plan())[ids[0]] == "not started: no agent takes build"
+    assert fakes.started == ([] if already_running else [(second, "build")])
+    assert await QueueService(uow).plan() == {
+        first: "not started: start refused",
+        second: "sample 1 of 1" if already_running else "",
+    }
 
 
 async def test_a_ticket_whose_run_just_failed_waits_and_the_next_one_starts(
