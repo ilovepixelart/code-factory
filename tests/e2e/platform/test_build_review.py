@@ -1,7 +1,7 @@
 """Build-to-Review through a served board, a bare Git remote and local CLI substitutes."""
 
 import asyncio
-import logging
+import json
 import shlex
 import subprocess
 from contextlib import ExitStack
@@ -111,7 +111,7 @@ def board_env(serve_env: dict[str, str], tmp_path: Path, port: int) -> dict[str,
 
 async def verify_handoff_trace(
     conn: asyncpg.Connection, head: str, builder: str, reviewer: str
-) -> None:
+) -> str:
     row = await conn.fetchrow(
         """
         select b.started_at as built_from, b.ended_at as built_to,
@@ -128,9 +128,19 @@ async def verify_handoff_trace(
     )
     assert row is not None
     assert row["built_from"] <= row["built_to"] <= row["green"] <= row["shipped"] <= row["reviewed"]
-    logging.getLogger(__name__).info(
-        "Build %s, commit %s, review %s: %s", builder, head, reviewer, dict(row)
+    return json.dumps(
+        {"builder": builder, "head": head, "reviewer": reviewer, **dict(row)}, default=str
     )
+
+
+async def assert_launches(path: Path) -> None:
+    async with asyncio.timeout(15):
+        while True:
+            launches = (await asyncio.to_thread(path.read_text)).splitlines()
+            if "review" in launches:
+                break
+            await asyncio.sleep(0.1)
+    assert launches == ["build", "review"]
 
 
 async def start_build(client: httpx.AsyncClient, env: dict[str, str]) -> None:
@@ -213,11 +223,13 @@ async def test_checked_build_dispatches_one_reviewer(
                     item for item in page["activity"] if item.get("run") == reviewer["id"]
                 )
                 assert activity["head"] == expected
-                await verify_handoff_trace(conn, expected, builder["id"], reviewer["id"])
+                (tmp_path / "handoff.json").write_text(
+                    await verify_handoff_trace(conn, expected, builder["id"], reviewer["id"])
+                )
                 assert (tmp_path / "checks").read_text().splitlines() == (
                     [built, expected] if scenario == "new-head" else [built]
                 )
-                assert (tmp_path / "launches").read_text().splitlines() == ["build", "review"]
+                await assert_launches(tmp_path / "launches")
     finally:
         (tmp_path / "end-review").touch()
         (tmp_path / "allow-check").touch()
