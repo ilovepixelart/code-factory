@@ -62,8 +62,8 @@ class FakeChecks:
     async def latest_checks(self, heads: dict[str, str]) -> dict[str, list[CheckRecord]]:
         return {i: self.records[i] for i in heads if i in self.records}
 
-    async def running(self, ticket_ids: Sequence[str]) -> set[str]:
-        return set(ticket_ids) if self.is_running else set()
+    async def running_heads(self, ticket_ids: Sequence[str]) -> dict[str, str]:
+        return dict.fromkeys(ticket_ids, "") if self.is_running else {}
 
     async def log_tail(self, ticket_id: str, log: str, lines: int) -> str:
         self.log_asked.append((ticket_id, log, lines))

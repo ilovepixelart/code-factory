@@ -66,6 +66,7 @@ def _run_entry(start: ActivityEntry, end: ActivityEntry | None) -> dict[str, Any
         "at": start.at.timestamp(),
         "kind": "run",
         "run": _text(start, "run"),
+        **({"head": head} if (head := _text(start, "head")) else {}),
         "agent": either("agent"),
         "model": either("model"),
         "stage": _text(start, "stage"),

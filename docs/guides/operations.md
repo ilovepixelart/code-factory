@@ -8,6 +8,18 @@ and guarded is in [api.md](../api.md).
 
 ---
 
+## Follow a build into review
+
+Open the ticket’s **Checks** section to find the verified commit and the run that
+produced it. With automatic shipping and a checks command configured, the factory
+waits for a passing result on the branch tip before opening the pull request.
+If the branch advances, the running check shows the new commit beside the last
+completed result. The ticket stays in Build while the replacement check runs.
+
+In **Activity**, find the Review run and compare its checkout commit with the
+passing check. Hover over the abbreviated commit for the full SHA or over the
+run age for its UTC start time. The run’s **Log** link opens its output.
+
 ## The process
 
 `code-factory serve` is one process on one port (`CODE_FACTORY_PORT`, 4000): the Vue app, the API

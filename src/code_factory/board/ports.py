@@ -47,7 +47,7 @@ class CardChecks(Protocol):
         """The latest verdict for each supplied head."""
         ...
 
-    async def running(self, ticket_ids: Sequence[str]) -> set[str]:
+    async def running_heads(self, ticket_ids: Sequence[str]) -> dict[str, str]:
         """The tickets whose checks run now."""
         ...
 

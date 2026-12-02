@@ -229,6 +229,10 @@ class Starting(Reading):
             begin.tree = await trees.start(
                 facts.repository, facts.id, options.attempt, declare_branch=False
             )
+        elif options.expected_head:
+            begin.tree = await trees.start(
+                facts.repository, facts.id, options.attempt, review_head=options.expected_head
+            )
         else:
             begin.tree = await trees.start(facts.repository, facts.id, options.attempt)
         tree = begin.tree
@@ -311,7 +315,13 @@ class Starting(Reading):
             facts.id,
             "run.started",
             run.id,
-            {"run": run.id, "stage": run.stage, "agent": run.agent, "model": run.model},
+            {
+                "run": run.id,
+                "stage": run.stage,
+                "agent": run.agent,
+                "model": run.model,
+                "head": run.head,
+            },
             self._clock(),
         )
         async with self._uow() as session:

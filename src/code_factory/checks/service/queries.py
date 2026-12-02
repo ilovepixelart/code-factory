@@ -270,9 +270,14 @@ class QueryMixin(ConcludeMixin):
 
     async def running(self, ids: Sequence[str]) -> set[str]:
         """The tickets among `ids` that have a queued or running check."""
+        return set(await self.running_heads(ids))
+
+    async def running_heads(self, ids: Sequence[str]) -> dict[str, str]:
+        """The commit of each queued or running ticket check."""
+        wanted = set(ids)
         async with self._db() as store:
             active = await store.runs.active()
-        return {row.subject for row in active} & set(ids)
+        return {row.subject: row.commit for row in active if row.subject in wanted}
 
     async def configured(self, repository: str) -> bool:
         """Whether the repository has a `[checks] command`."""

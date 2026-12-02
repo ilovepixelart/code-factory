@@ -27,6 +27,7 @@ from code_factory.git.rules.branches import (
     attempt_tree_name,
     branch_for,
     branch_refusal,
+    is_commit_id,
 )
 from code_factory.git.rules.folders import TREES, kept_paths, validate_tree
 from code_factory.git.rules.landing import lost_words
@@ -35,6 +36,7 @@ from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
     NotFoundError,
+    StaleDispatchError,
     UnavailableError,
 )
 
@@ -79,7 +81,7 @@ class TreesMixin(PlainMixin):
         """What a run's sandbox may not write in this tree."""
         return [Path(p) for p in kept_paths(await self._folders(repository, name))]
 
-    async def start_worktree(
+    async def start_worktree(  # noqa: PLR0913
         self,
         repository: str,
         ticket_id: str,
@@ -87,15 +89,20 @@ class TreesMixin(PlainMixin):
         attempt: int = 0,
         owner_by_hand: bool = False,
         declare_branch: bool = True,
+        review_head: str = "",
     ) -> TreeInfo:
         """Make the ticket's tree: a recorded clone for a run, a linked worktree for the owner."""
         root = await self._root(repository)
         name = attempt_tree_name(ticket_id, attempt)
+        if review_head:
+            if not is_commit_id(review_head):
+                raise BadRequestError("the review head must be a commit ID")
+            name = f"{name}-review-{review_head}"
         tree = root / TREES / name
         by_hand = owner_by_hand and attempt == 0
         async with self._runner.tree_lock(tree):
             return await self._start_tree(
-                repository, ticket_id, root, tree, attempt, by_hand, declare_branch
+                repository, ticket_id, root, tree, attempt, by_hand, declare_branch, review_head
             )
 
     async def _start_tree(  # noqa: PLR0913, PLR0917  # identity and kind of one tree
@@ -107,6 +114,7 @@ class TreesMixin(PlainMixin):
         attempt: int,
         by_hand: bool,
         declare_branch: bool,
+        review_head: str,
     ) -> TreeInfo:
         ticket = await self._ports.tickets.ticket(repository, ticket_id)
         facts = await self.facts(repository)
@@ -114,6 +122,8 @@ class TreesMixin(PlainMixin):
             msg = "the repository has no commits yet, so no branch or worktree can be created"
             raise BadRequestError(msg)
         own = ticket.branch or branch_for(ticket_id)
+        if review_head and facts.tips.get(own) != review_head:
+            raise StaleDispatchError("the ticket branch changed before review could start")
         why = branch_refusal(own)
         if why is not None:
             msg = f"bad branch {own}: {why}"

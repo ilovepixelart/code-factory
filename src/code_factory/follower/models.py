@@ -35,7 +35,7 @@ class Card(Frozen):
     budget: float | None = None
     spent: float = 0.0
     review_due: bool = False
-    review_retry_head: str = ""
+    review_head: str = ""
     fix_due: bool = False
     repair: Repair | None = None
     repair_hold: str = ""

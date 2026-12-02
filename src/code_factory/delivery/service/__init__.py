@@ -53,7 +53,7 @@ class DeliveryService(ReadingMixin, ShippingMixin, MergingMixin, IntakeMixin):
             with delivery_attempt("shipping", ticket.repository, ticket.id):
                 if not (await self._ports.places.switches(ticket.repository)).ship:
                     continue
-                if (await self.ship(ticket.id)).shipped:
+                if (await self.ship(ticket.id, automatic=True)).shipped:
                     shipped.append(ticket.id)
         return shipped
 
