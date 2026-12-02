@@ -46,7 +46,9 @@ async def card_facts(
         pull = card_pulls[ticket.id]
         head = pull.head if pull else ""
         ticket_runs = runs.get(ticket.id, TicketRuns())
-        queue_note = None if ticket_runs.runs else world.queue_plan.get(ticket.id)
+        queue_note = (
+            world.queue_plan.get(ticket.id) if repository and not ticket_runs.runs else None
+        )
         found.append(
             CardFacts(
                 ticket=ticket,

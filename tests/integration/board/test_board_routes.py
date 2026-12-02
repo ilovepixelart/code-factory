@@ -94,8 +94,10 @@ async def test_the_board_cards_count_their_open_questions(
 
 
 async def test_the_board_cards_show_the_queue_the_follower_planned(
-    app: FastAPI, client: httpx.AsyncClient, ids: dict[str, str]
+    app: FastAPI, client: httpx.AsyncClient, ids: dict[str, str], tmp_path: Path
 ) -> None:
+    repositories = cast("Services", app.state.services).get(RepositoryService)
+    await repositories.track(tmp_path / "sample")
     plan = {ids["Specs written"]: "", ids["A bug in flight"]: "waits for a free build slot"}
     await cast("Services", app.state.services).get(QueueService).write(plan, datetime.now(UTC))
 
@@ -105,6 +107,11 @@ async def test_the_board_cards_show_the_queue_the_follower_planned(
     assert queued[ids["Specs written"]] == "next"
     assert queued[ids["A bug in flight"]] == "waits for a free build slot"
     assert [i for i, q in queued.items() if q is not None and i not in plan] == []
+
+    assert await repositories.untrack(tmp_path / "sample")
+    ticket = (await client.get(f"/api/tickets/sample/{ids['A bug in flight']}")).json()
+    assert ticket["card"]["repository_path"] == ""
+    assert "queue" not in ticket["card"]
 
 
 async def test_a_tracked_repository_is_listed_with_the_ones_tickets_are_filed_in(
