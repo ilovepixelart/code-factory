@@ -78,7 +78,6 @@ from code_factory.stages.service import StageService
 from code_factory.talk.module import module as talk
 from code_factory.team.module import module as team
 from code_factory.ticket_writes.module import module as ticket_writes
-from code_factory.tickets.models import Column
 from code_factory.tickets.module import module as tickets
 from code_factory.tickets.service import ReviewService, TicketService
 from code_factory.timeline.module import module as timeline
@@ -160,19 +159,7 @@ class _GitTickets(TicketPort):
     @override
     async def stack_parent(self, repository: str, ticket_id: str) -> str | None:
         """The one unmerged blocker in Build or Review with a branch that waits on nothing."""
-        tickets = self._services.get(TicketService)
-        ticket = await tickets.get_in_repository(repository, ticket_id)
-        blockers = [await tickets.get(b) for b in ticket.blocked_by]
-        open_ones = [b for b in blockers if b.column is not Column.MERGED]
-        if len(open_ones) != 1:
-            return None
-        parent = open_ones[0]
-        if parent.repository != repository:
-            return None
-        parent_blockers = [await tickets.get(b) for b in parent.blocked_by]
-        waiting = any(b.column is not Column.MERGED for b in parent_blockers)
-        in_flight = parent.column in {Column.BUILD, Column.REVIEW}
-        return parent.branch if in_flight and parent.branch and not waiting else None
+        return await self._services.get(TicketService).stack_parent(repository, ticket_id)
 
 
 class _TreeHooks(HooksPort):
