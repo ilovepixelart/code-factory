@@ -86,6 +86,10 @@ the details. A follower that is waiting for database leadership makes no pass. D
 pull requests and issues still use their own delivery log records. The timestamps start fresh on
 process restart.
 
+If PostgreSQL is busy or unavailable while the follower starts a run, look for a failed
+`start_queued` step here. The follower retries on its next pass. A persistent failure calls
+for checking database connectivity or lock contention in the service logs.
+
 On a waiting ticket, the Status section shows the queue reason and the latest reported
 scheduler pass from this board process. A full slot counts running or newly planned work.
 The scheduler reconsiders the ticket on later passes. A blocker must land, a spec hold names
