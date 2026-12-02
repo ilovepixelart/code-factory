@@ -72,7 +72,7 @@ def _run_entry(start: ActivityEntry, end: ActivityEntry | None) -> dict[str, Any
         "iteration": start.data.get("iteration", 1),
         "outcome": _outcome(end),
         "exit_code": ended("exit_code"),
-        "duration": ended("duration"),
+        "duration": end.data.get("duration_s", ended("duration")) if end else None,
         "tokens": ended("tokens"),
         "sentence": (end or start).sentence,
         "text": either("reason"),

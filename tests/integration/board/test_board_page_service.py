@@ -410,7 +410,9 @@ async def test_a_run_and_its_end_are_one_line_that_carries_what_the_run_received
     started = {"run": "r1", "stage": "build", "agent": "claude", "iteration": 2}
     await activity.append(bug, NewActivity(kind="run.started", data=started), by="run:r1")
     await activity.append(
-        bug, NewActivity(kind="run.ended", data={"run": "r1", "exit_code": 0}), by="run:r1"
+        bug,
+        NewActivity(kind="run.ended", data={"run": "r1", "exit_code": 0, "duration_s": 12.5}),
+        by="run:r1",
     )
     records = {"r1": RunRecord(memory={"version": 3}, context_at=1790000000.0)}
     page = await with_ports(sources, uow, runs=FakeRuns(records=records)).ticket_page("sample", bug)
@@ -421,6 +423,7 @@ async def test_a_run_and_its_end_are_one_line_that_carries_what_the_run_received
         2,
         "finished",
     )
+    assert run["duration"] == 12.5
     assert (run["memory"], run["context_at"]) == ({"version": 3}, 1790000000.0)
     assert [line["kind"] for line in page["activity"]].count("run.ended") == 0
 
