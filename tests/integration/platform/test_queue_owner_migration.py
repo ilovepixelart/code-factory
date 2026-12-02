@@ -33,6 +33,9 @@ async def test_existing_refusals_retain_owner_routing(
         await asyncio.to_thread(command.upgrade, config, "head")
         async with engine.connect() as conn:
             rows = await conn.execute(text("SELECT note, requires_owner FROM follower_queue_plan"))
+            assert not await conn.scalar(
+                text("SELECT bool_or(waiting_for_capacity) FROM follower_queue_plan")
+            )
             assert dict(rows.all()) == {
                 "not started: check credentials": True,
                 "slot occupied": False,

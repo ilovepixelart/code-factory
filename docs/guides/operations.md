@@ -92,7 +92,10 @@ for checking database connectivity or lock contention in the service logs.
 
 On a waiting ticket, the Status section shows the queue reason and the latest reported
 scheduler pass from this board process. A full slot counts running or newly planned work.
-The scheduler reconsiders the ticket on later passes. A blocker must land, a spec hold names
+The scheduler marks repository, board-wide and column capacity waits with
+`queue_reason: "waiting_for_capacity"` on the board and ticket APIs. Factory retries these
+on later passes. The Inbox stays quiet while the scheduler owns the retry. Existing queue
+notes acquire the marker on the first scheduler pass after upgrade. A blocker must land, a spec hold names
 the missing document evidence, and a refused launch reports its cause. The pass time is
 shared across tickets. It can be absent after restart or on a process that is not the leader.
 

@@ -10,7 +10,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
-from code_factory.board.models import ActivityRecord, CheckRecord, PullFacts, RunRecord, TicketRuns
+from code_factory.board.models import (
+    ActivityRecord,
+    CheckRecord,
+    PullFacts,
+    QueueNote,
+    RunRecord,
+    TicketRuns,
+)
 
 
 class CardRuns(Protocol):
@@ -71,7 +78,7 @@ class MergeLedger(Protocol):
 class CardQueue(Protocol):
     """The follower's queue and the claims on tickets."""
 
-    async def queue_plan(self) -> dict[str, str]:
+    async def queue_plan(self) -> dict[str, QueueNote]:
         """The reason each queued ticket waits for, by ticket id; empty text means next."""
         ...
 

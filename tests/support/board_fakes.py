@@ -7,6 +7,7 @@ from code_factory.board.models import (
     ActivityRecord,
     CheckRecord,
     PullFacts,
+    QueueNote,
     RunRecord,
     TicketRuns,
 )
@@ -95,8 +96,8 @@ class FakeQueue:
         self.plan = plan or {}
         self.held = holders or {}
 
-    async def queue_plan(self) -> dict[str, str]:
-        return self.plan
+    async def queue_plan(self) -> dict[str, QueueNote]:
+        return {ticket: QueueNote(note=note) for ticket, note in self.plan.items()}
 
     async def holders(self, ticket_ids: Sequence[str]) -> dict[str, str]:
         return {i: self.held[i] for i in ticket_ids if i in self.held}

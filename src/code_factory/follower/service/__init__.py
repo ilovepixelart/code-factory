@@ -45,8 +45,12 @@ class QueueService:
 
     async def plan(self) -> dict[str, str]:
         """Each queued ticket's note: `''` next up, the cap that holds it, or why it waits."""
+        return {ticket: decision.reason for ticket, decision in (await self.decisions()).items()}
+
+    async def decisions(self) -> dict[str, Planned]:
+        """Read the decisions from the most recent scheduler pass."""
         async with self._uow() as session:
-            return await QueueRepository(session).plan()
+            return await QueueRepository(session).decisions()
 
     async def owner_actions(self) -> dict[str, str]:
         """Explanations for decisions the scheduler marked for the owner."""
@@ -58,8 +62,19 @@ class QueueService:
         self, notes: dict[str, str], now: datetime, *, owner: set[str] | None = None
     ) -> None:
         """Replace the plan, writing only what changed."""
+        attention = owner or set()
+        await self.write_decisions(
+            {
+                ticket: Planned(id=ticket, reason=note, requires_owner=ticket in attention)
+                for ticket, note in notes.items()
+            },
+            now,
+        )
+
+    async def write_decisions(self, decisions: dict[str, Planned], now: datetime) -> None:
+        """Persist the reason and routing of each current scheduler decision together."""
         async with self._uow() as session:
-            await QueueRepository(session).replace(notes, now, owner or set())
+            await QueueRepository(session).replace(decisions, now)
 
 
 class FollowerService:
@@ -124,14 +139,11 @@ class FollowerService:
             occupies_slot=occupied.__contains__,
         )
         by_id = {card.id: card for card in cards}
-        notes: dict[str, str] = {}
-        owner: set[str] = set()
+        decisions: dict[str, Planned] = {}
         started = 0
         for planned in plan:
             outcome = await self._start(planned, by_id[planned.id])
-            notes[planned.id] = outcome.reason
-            if outcome.requires_owner:
-                owner.add(planned.id)
+            decisions[planned.id] = outcome
             if not outcome.reason:
                 occupied.add(planned.id)
                 started += 1
@@ -139,8 +151,8 @@ class FollowerService:
                 run.active and run.ticket_id == planned.id for run in await board.active()
             ):
                 occupied.add(planned.id)
-        await self._queue.write(notes, self._clock(), owner=owner)
-        return f"{started} started of {len(notes)} planned"
+        await self._queue.write_decisions(decisions, self._clock())
+        return f"{started} started of {len(decisions)} planned"
 
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:

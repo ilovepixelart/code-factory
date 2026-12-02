@@ -17,5 +17,6 @@ class QueuePlanRow(Base):
         ForeignKey("tickets.number", ondelete="CASCADE"), primary_key=True
     )
     note: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    waiting_for_capacity: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

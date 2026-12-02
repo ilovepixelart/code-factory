@@ -67,6 +67,7 @@ class Planned(Frozen):
 
     id: str
     reason: str
+    waiting_for_capacity: bool = Field(default=False, exclude=True)
     requires_owner: bool = Field(default=False, exclude=True)
 
 

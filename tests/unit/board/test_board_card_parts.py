@@ -2,7 +2,13 @@
 
 import pytest
 
-from code_factory.board.models import ActivityRecord, CheckRecord, PullFacts, SessionFacts
+from code_factory.board.models import (
+    ActivityRecord,
+    CheckRecord,
+    PullFacts,
+    QueueNote,
+    SessionFacts,
+)
 from code_factory.board.rules.parts import (
     delivery_event,
     latest_check,
@@ -197,16 +203,27 @@ def test_shared_branches_and_nested_worktrees_keep_each_matching_row_once_in_sou
     }
 
 
+def test_capacity_note_keeps_its_own_wording_even_if_it_starts_like_an_overlap() -> None:
+    decision = QueueNote(note="next, when the slot opens", waiting_for_capacity=True)
+    assert queue_fields(decision, None) == {
+        "queue_reason": "waiting_for_capacity",
+        "queue": decision.note,
+    }
+
+
 def test_an_overlap_reason_is_next_with_the_overlap() -> None:
-    assert queue_fields("next, touches CF-4", None) == {"queue": "next", "overlap": "touches CF-4"}
+    assert queue_fields(QueueNote(note="next, touches CF-4"), None) == {
+        "queue": "next",
+        "overlap": "touches CF-4",
+    }
 
 
 def test_an_empty_reason_is_next() -> None:
-    assert queue_fields("", None) == {"queue": "next"}
+    assert queue_fields(QueueNote(note=""), None) == {"queue": "next"}
 
 
 def test_another_reason_is_shown_as_it_is() -> None:
-    assert queue_fields("waits for a slot", "claude") == {
+    assert queue_fields(QueueNote(note="waits for a slot"), "claude") == {
         "queue": "waits for a slot",
         "holder": "claude",
     }
