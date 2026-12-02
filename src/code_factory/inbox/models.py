@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 SECTIONS = (
     "main", "questions", "permissions", "rules", "memory", "sessions", "stopped", "screens",
@@ -47,6 +47,7 @@ class Item(BaseModel):
     memory: dict[str, Any] | None = None
     main: dict[str, Any] | None = None
     diagnosis: dict[str, Any] | None = None
+    head: str = Field(default="", exclude_if=lambda value: not value)
     size: dict[str, int] | None = None
     """A pull request's lines added and deleted and files changed, when GitHub counted them."""
 

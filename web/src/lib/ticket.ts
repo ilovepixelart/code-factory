@@ -46,6 +46,7 @@ export interface RunProgress {
 }
 
 export interface TicketView {
+  merge_receipt?: Partial<Record<'checked' | 'reviewed' | 'approved' | 'merged', string>>
   ticket: Record<string, string | boolean | number>
   repository: string
   checklist: Evidence[]

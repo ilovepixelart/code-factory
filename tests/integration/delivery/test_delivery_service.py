@@ -691,3 +691,14 @@ async def test_automatic_shipping_waits_for_configured_checks(
     assert not gh.calls
     fakes.checks_configured = False
     assert (await delivery.ship(ticket_id, automatic=True)).shipped
+
+
+@pytest.mark.parametrize("approved", ["", "b" * 40])
+async def test_owner_cannot_submit_an_unseen_shipped_head(
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, approved: str
+) -> None:
+    _ready_to_ship(gh)
+    assert (await delivery.ship(fakes.ticket.id)).shipped
+    with pytest.raises(NotReadyError, match="approve its current commit"):
+        await delivery.merge(fakes.ticket.id, by="owner:owner", expected_head=approved)
+    assert not any(call[:2] == ["pr", "merge"] for call in gh.calls)

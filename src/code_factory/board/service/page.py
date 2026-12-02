@@ -18,6 +18,7 @@ from code_factory.board.rules.page import (
     evidence_summary,
     fold_activity,
 )
+from code_factory.board.rules.parts import merge_receipt
 from code_factory.board.rules.talk import talk_line
 from code_factory.board.service.cards import card_facts
 from code_factory.board.service.sources import BoardSources
@@ -76,10 +77,16 @@ class PageReader:
         placed = world.placement(ticket)
         assessed = world.placements.get(ticket.id)
         checking = await sources.checks.running_heads([ticket.id])
+        receipt = {}
+        if facts.pull and head:
+            verdicts = await sources.stages.review_verdicts(ticket.id)
+            reviewed = verdicts[-1].head if verdicts and verdicts[-1].outcome == "passed" else ""
+            receipt = merge_receipt(facts.delivery_history, facts.pull.url, facts.check, reviewed)
         same = [t for t in world.tickets if t.repository == ticket.repository]
         link = world.relations().link(ticket)
         return {
             **spent,
+            **({"merge_receipt": receipt} if receipt else {}),
             "ticket": ticket_fields(ticket, world.entered(ticket), placed.declared),
             "repository": ticket.repository,
             "work_done": assessed.work_done if assessed else False,

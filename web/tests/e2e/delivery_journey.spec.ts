@@ -130,8 +130,8 @@ esac
     await page.reload()
     await expect(card('Build')).toBeVisible()
     const path = '/api/tickets/journey/CF-1'
-    async function restartDuring(action: string) {
-      const request = served.api('POST', path + action)
+    async function restartDuring(action: string, body = {}) {
+      const request = served.api('POST', path + action, body)
       await expect(request).rejects.toThrow()
       await expect
         .poll(() => server.server.exitCode !== null || server.server.signalCode !== null)
@@ -147,8 +147,8 @@ esac
     expect(ship, JSON.stringify(ship.json)).toMatchObject({ status: 200 })
     await page.reload()
     await expect(card('Review')).toBeVisible()
-    if (interrupt) await restartDuring('/merge')
-    const merge = await served.api('POST', path + '/merge')
+    if (interrupt) await restartDuring('/merge', { expected_head: head })
+    const merge = await served.api('POST', path + '/merge', { expected_head: head })
     expect(merge, JSON.stringify(merge.json)).toMatchObject({ status: 200 })
     await page.reload()
     await expect(card('Merged')).toBeVisible()

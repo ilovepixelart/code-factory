@@ -83,6 +83,7 @@ async def card_facts(
                 repository_budget=repository.budget_usd,
                 sessions=sessions[ticket.id],
                 subagents=subagents.get(ticket.id, []),
+                delivery_history=events.get(ticket.id, []),
                 delivery_event=delivery_event(events.get(ticket.id, []), pull, head),
                 checks_configured=repository.checks_configured,
                 queue=queue_fields(queue_note, holders.get(ticket.id), overlap),
