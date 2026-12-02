@@ -31,14 +31,20 @@ def fingerprint(base: str) -> str:
         file = Path(os.fsdecode(item))
         digest.update(item + b"\0")
         try:
-            mode = file.lstat().st_mode
+            info = file.lstat()
         except FileNotFoundError:
             digest.update(b"missing\0")
             continue
-        if not stat.S_ISREG(mode):
+        if not stat.S_ISREG(info.st_mode):
             return ""
-        contents = file.read_bytes()
-        digest.update(f"{mode}:{len(contents)}:".encode() + contents)
+        digest.update(f"{info.st_mode}:{info.st_size}:".encode())
+        with file.open("rb") as stream:
+            size = 0
+            while chunk := stream.read(256 * 1024):
+                digest.update(chunk)
+                size += len(chunk)
+            if size != info.st_size:
+                return ""
     for tool in TOOLCHAIN:
         version = subprocess.run(  # noqa: S603  # fixed toolchain commands
             tool, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True
