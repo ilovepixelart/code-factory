@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.runs.adapters.processes import ProcessRegistry
+from code_factory.runs.adapters.processes import ProcessRegistry, Target
 from code_factory.runs.models import Run
 from code_factory.runs.ports import RunPorts
 
@@ -60,3 +60,8 @@ class ServiceBase:
     def exit_file_of(self, run: Run) -> Path:
         """The exit file of a recorded run, from its log's place."""
         return Path(run.log).with_suffix(".exit") if run.log else self.exit_path(run.id)
+
+    def _target(self, run: Run) -> Target | None:
+        if run.pid is None:
+            return None
+        return Target(run.pid, run.pid_started_at, self.exit_file_of(run))
