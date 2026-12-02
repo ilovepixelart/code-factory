@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock
 import pytest
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import BadRequestError, ConflictError, UnavailableError
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    StaleDispatchError,
+    UnavailableError,
+)
 from code_factory.runs.adapters.processes import ProcessRegistry
 from code_factory.runs.models import Repair, StartOptions
 from code_factory.runs.ports import Given, Settings, TicketFacts
@@ -444,6 +449,20 @@ async def test_a_program_that_does_not_start_ends_the_run_unknown_with_its_token
     assert "event:run.started" not in fakes.calls.log
 
 
+async def _fail_after_spawn(*_: object, **__: object) -> None:
+    raise ConflictError("could not record start")
+
+
+async def test_a_lost_claim_before_spawn_launches_no_process(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, registry: ProcessRegistry
+) -> None:
+    fakes.teams.attach_error = StaleDispatchError("the claim changed")
+    with pytest.raises(StaleDispatchError):
+        await runs.start(facts.id)
+    assert not registry.pids()
+    assert fakes.teams.ended_with == [None]
+
+
 async def test_a_failure_after_the_spawn_stops_the_process_and_undoes_the_start(
     runs: RunService,
     fakes: Fakes,
@@ -451,11 +470,11 @@ async def test_a_failure_after_the_spawn_stops_the_process_and_undoes_the_start(
     run_repo: RunRepository,
     registry: ProcessRegistry,
 ) -> None:
-    fakes.teams.attach_error = ConflictError("the claim is gone")
-    with pytest.raises(ConflictError, match="the claim is gone"):
+    fakes.tickets.record_event = _fail_after_spawn
+    with pytest.raises(ConflictError, match="could not record start"):
         await runs.start(facts.id)
     (ended,) = await run_repo.for_ticket(facts.number)
-    assert (ended.exit_code, ended.halted) == (-1, "the claim is gone")
+    assert (ended.exit_code, ended.halted) == (-1, "could not record start")
     assert ended.pid is not None
     assert registry.returncode(ended.pid) is not None
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]

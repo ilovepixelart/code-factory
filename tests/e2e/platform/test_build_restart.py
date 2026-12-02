@@ -35,6 +35,16 @@ def install_cli(tmp_path: Path, marker: Path, release: Path) -> None:
     cli.chmod(0o755)
 
 
+async def assert_competing_start_refused(
+    client: httpx.AsyncClient, path: str, original_id: str
+) -> None:
+    (resumed,) = (await client.get(path)).json()["runs"]
+    assert resumed["id"] == original_id
+    collision = await client.post(f"{path}/runs")
+    assert collision.status_code == 409, collision.text
+    assert (await client.get("/api/inbox")).json()["stopped"] == []
+
+
 @pytest.mark.timeout(90)
 async def test_active_build_survives_board_restart(
     serve_env: dict[str, str], tmp_path: Path, settings: Settings
@@ -83,8 +93,7 @@ async def test_active_build_survives_board_restart(
                 (original,) = (await client.get(path)).json()["runs"]
                 assert original["stage"] == "build"
             with board(env, port):
-                (resumed,) = (await client.get(path)).json()["runs"]
-                assert resumed["id"] == original["id"]
+                await assert_competing_start_refused(client, path, original["id"])
                 release.touch()
                 page = {}
                 try:

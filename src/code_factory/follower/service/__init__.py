@@ -158,18 +158,25 @@ class FollowerService:
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:
             return planned
+        stage = "review" if card.review_retry_head else (card.run_stage or card.stage)
         try:
             if card.review_retry_head:
                 await self._ports.work.start(
                     planned.id, "review", expected_head=card.review_retry_head
                 )
             else:
-                await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
+                await self._ports.work.start(planned.id, stage, card.repair)
         except DatabaseBusyError, DatabaseUnavailableError:
             raise  # The pass reports infrastructure failures and retries on its next tick.
         except StaleDispatchError as stale:
+            logger.info(
+                "dispatch refused ticket=%s stage=%s next=scheduler: %s", planned.id, stage, stale
+            )
             return Planned(id=planned.id, reason=str(stale))
         except CodeFactoryError as refused:
+            logger.info(
+                "dispatch refused ticket=%s stage=%s next=owner: %s", planned.id, stage, refused
+            )
             return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
         return planned
 

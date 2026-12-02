@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.errors import ConflictError, NotFoundError, StaleDispatchError
 from code_factory.team import rules
 from code_factory.team.models import Ask, Claim, ClaimView, Lease, TeamRun
 from code_factory.team.repository import LeaseRepository
@@ -55,7 +55,7 @@ class Claims(ServiceBase):
         try:
             rules.claim(leases, ticket_id, "", runs, now)
         except rules.ClaimHeld as held:
-            raise ConflictError(str(held)) from held
+            raise StaleDispatchError(str(held)) from held
         ask = Ask(
             key=ticket_id,
             stage=stage,
@@ -140,7 +140,7 @@ class Claims(ServiceBase):
         number = rules.claim_number(ticket_id)
         async with self._exclusive() as repo:
             if lease_id is not None and await repo.id_for(number) != lease_id:
-                raise ConflictError("the ticket's starting claim changed")
+                raise StaleDispatchError("the ticket's starting claim changed")
             lease = (await repo.all([number])).get(ticket_id)
             if lease is None:
                 raise NotFoundError(f"{ticket_id} has no claim")

@@ -99,6 +99,12 @@ notes acquire the marker on the first scheduler pass after upgrade. A blocker mu
 the missing document evidence, and a refused launch reports its cause. The pass time is
 shared across tickets. It can be absent after restart or on a process that is not the leader.
 
+At INFO level, each refused dispatch logs the ticket, stage, reason and who acts next.
+Search for `dispatch refused ticket=CF-12` to follow one ticket. A `next=scheduler` entry
+means the next pass will check current facts. A `next=owner` entry records an owner decision
+for the Inbox. Compare the next run ID, model and start time with the ticket’s run history.
+Queue rows describe the latest pass and an Inbox read shows items that still need attention.
+
 ## Checking a repair after a restart
 
 Start Factory with the same database, state directory and repository checkout. Delivery resumes

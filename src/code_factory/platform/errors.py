@@ -22,7 +22,7 @@ class ConflictError(CodeFactoryError):
 
 
 class StaleDispatchError(ConflictError):
-    """The scheduled head changed before dispatch. Re-evaluate on the next pass."""
+    """The state used to plan a start changed. Re-evaluate on the next pass."""
 
 
 class PreconditionFailedError(CodeFactoryError):
