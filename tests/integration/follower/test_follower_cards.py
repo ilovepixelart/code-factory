@@ -18,6 +18,7 @@ from code_factory.checks.tables import CheckMainRecordRow
 from code_factory.delivery.models import PullReading
 from code_factory.delivery.service import DeliveryService
 from code_factory.follower.models import Card
+from code_factory.follower.rules import plan_queue
 from code_factory.follower.rules.queue import ready
 from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter, WorkAdapter
@@ -142,6 +143,26 @@ async def _ended(uow: UnitOfWork, ticket: Ticket, run_id: str, **fields: object)
 
 async def _card(board: BoardAdapter, ticket: Ticket) -> Card:
     return next(c for c in await board.cards() if c.id == ticket.id)
+
+
+async def test_untracking_one_checkout_keeps_other_repositories_schedulable(
+    board: BoardAdapter,
+    tickets: TicketService,
+    repositories: RepositoryService,
+    checkout: Path,
+    in_review: Ticket,
+) -> None:
+    other = checkout.parent / "other"
+    other.mkdir()
+    await repositories.track(other)
+    available = await tickets.create(NewTicket(repository="other", title="Available"), by=OWNER)
+    assert await repositories.untrack(checkout)
+
+    cards = await board.cards()
+    slots = await board.slots()
+    assert in_review.repository not in slots
+    plan = plan_queue(cards, [], slots=slots, overall=None, limits={})
+    assert [(decision.id, decision.reason) for decision in plan] == [(available.id, "")]
 
 
 async def test_a_pr_merged_on_github_unblocks_a_ticket_even_after_archiving(

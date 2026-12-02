@@ -19,7 +19,7 @@ from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.platform.services import Services
 from code_factory.platform.text.numbers import budget_amount
 from code_factory.repositories.service import RepositoryService
@@ -51,7 +51,11 @@ class _Neighbour:
         self._services = services
 
     async def _config(self, repository: str) -> object | None:
-        root = await self._services.get(RepositoryService).get(repository)
+        try:
+            root = await self._services.get(RepositoryService).get(repository)
+        except NotFoundError:
+            # Tickets survive untracking. No slots are assigned to that repository.
+            return None
         try:
             return await self._services.get(SettingsService).load(Path(root))
         except ConfigUnjudgedError:
