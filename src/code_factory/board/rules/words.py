@@ -1,6 +1,5 @@
 """The words and numbers a card says about a ticket's own fields."""
 
-import math
 import re
 from datetime import UTC, date, datetime
 
@@ -59,12 +58,3 @@ def days_in_column(stage_since: str, now: datetime) -> int | None:
     if since is None:
         return None
     return int((now.timestamp() - since) // _SECONDS_PER_DAY)
-
-
-def budget_amount(text: str) -> float | None:
-    """A budget text as dollars; None when it is empty, not a number or not finite."""
-    try:
-        amount = float(text) if text.strip() else None
-    except ValueError:
-        return None
-    return amount if amount is not None and math.isfinite(amount) else None

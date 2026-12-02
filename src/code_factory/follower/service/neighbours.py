@@ -21,6 +21,7 @@ from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.services import Services
+from code_factory.platform.text.numbers import budget_amount
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import Repair, RunView, StartOptions
 from code_factory.runs.service import RunService
@@ -35,13 +36,6 @@ from code_factory.tickets.models import NewTicket, Ticket, TicketFilter
 from code_factory.tickets.service import DocumentService, TicketService
 
 DEFAULT_SLOTS = 1
-
-
-def _budget(text: str) -> float | None:
-    try:
-        return float(text) if text.strip() else None
-    except ValueError:
-        return None
 
 
 def _history(views: list[RunView]) -> tuple[int, datetime | None, datetime | None]:
@@ -170,7 +164,7 @@ class BoardAdapter(_Neighbour):
             due_roles = (
                 await self._roles_due(ticket, views, roles) if review_due and not retry_head else []
             )
-            budget = _budget(ticket.budget)
+            budget = budget_amount(ticket.budget)
             pending = intake_holds.get(ticket.id, ())
             card = Card(
                 id=ticket.id,
