@@ -204,3 +204,10 @@ async def test_pull_series_has_its_own_dashboard_independent_route(fed: httpx.As
     response = await fed.get(f"/api/factory/prs/series?{RANGE}")
 
     assert (response.status_code, response.json()) == (200, golden("dashboard")["series"])
+
+
+async def test_default_reporting_window_before_year_one_is_refused(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/api/factory/prs/series", params={"to": "0001-01-01"})
+    assert response.status_code == 400
