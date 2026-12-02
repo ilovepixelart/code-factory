@@ -389,6 +389,17 @@ describe('the merge path at Review', () => {
     page.unmount()
   })
 
+  test('a replacement head identifies the earlier reviewed commit', async () => {
+    const { page } = await form({
+      ...atReview({ passed: true, commit: pull.head }),
+      merge_receipt: { checked: pull.head, reviewed: '0123456789abcdef' },
+    })
+    expect(page.get('[aria-label="Merge evidence"]').text()).toContain('01234567')
+    expect(page.text()).toContain('needs a new review')
+    expect(page.get('[data-status="merge"] code').attributes('title')).toBe(pull.head)
+    page.unmount()
+  })
+
   test('a_failed_check_is_an_open_item_and_offers_no_merge', async () => {
     const { page } = await form(atReview({ passed: false, commit: '39c486b' }))
 

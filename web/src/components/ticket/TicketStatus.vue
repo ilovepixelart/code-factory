@@ -229,10 +229,13 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
           />{{ item.text }}
         </li>
       </ul>
+      <code v-if="mergeReady && pull?.head" :title="pull.head" class="ml-auto self-center text-sm">
+        {{ pull.head.slice(0, 8) }}
+      </code>
       <Button
         v-if="mergeReady"
         type="button"
-        class="ml-auto gap-1.5"
+        class="gap-1.5"
         :disabled="busy"
         @click="send('merge', { expected_head: card?.pull?.head })"
         ><HugeiconsIcon
