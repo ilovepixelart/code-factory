@@ -1109,6 +1109,7 @@ A queued ticket's note: the cap that holds it, empty when it starts next.
 |---|---|---|---|---|
 | `ticket_number` | `BIGINT` | no |  | primary key, `tickets.number` |
 | `note` | `TEXT` | no | `''` |  |
+| `requires_owner` | `BOOLEAN` | no | `false` |  |
 | `planned_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 
 ## push
