@@ -160,6 +160,7 @@ const lastEvent = computed(() =>
     <Alert v-if="idle" key="idle" role="note">
       <AlertTitle>No agent is running or queued.</AlertTitle>
       <AlertDescription>
+        <span>{{ view.halted || 'No current queue decision is recorded.' }}</span>
         <span v-if="lastEvent" class="line-clamp-2 wrap-anywhere">
           Last activity · {{ lastEvent.sentence }}
         </span>
@@ -193,6 +194,12 @@ const lastEvent = computed(() =>
         class="text-muted-foreground text-sm"
       >
         Waiting for a slot. The scheduler retries automatically when capacity is available.
+      </p>
+      <p v-if="card.queue_decided_at" class="text-muted-foreground text-sm">
+        Queue decision recorded
+        <time :datetime="card.queue_decided_at">{{
+          new Date(card.queue_decided_at).toLocaleString()
+        }}</time>
       </p>
       <SchedulerPass />
     </template>

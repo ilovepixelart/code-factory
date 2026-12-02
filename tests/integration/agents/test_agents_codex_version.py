@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from code_factory.agents.adapters import probe
+from code_factory.agents.service import AgentService
+from code_factory.platform.errors import BadRequestError
 
 
 def _codex(folder: Path, says: str) -> None:
@@ -56,3 +58,20 @@ async def test_a_codex_below_a_folder_everyone_may_write_is_never_started(
     _share(bin_folder.parent)
 
     assert await probe.codex_version() == ""
+
+
+async def test_verify_startup_reports_only_a_supported_cli_version(bin_folder: Path) -> None:
+
+    binary = bin_folder / "claude"
+    binary.write_text('#!/bin/sh\necho "2.1.0 (Claude Code)"\n')
+    binary.chmod(0o755)
+    excluded = bin_folder.parent / "state"
+    assert await AgentService.verify_harness("claude", excluded) == {
+        "runtime": "claude",
+        "version": "2.1.0",
+    }
+    with pytest.raises(BadRequestError, match="Choose Claude Code or Codex"):
+        await AgentService.verify_harness("sh", excluded)
+    binary.unlink()
+    with pytest.raises(BadRequestError, match="Could not start claude"):
+        await AgentService.verify_harness("claude", excluded)

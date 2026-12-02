@@ -108,6 +108,8 @@ def queue_fields(
     """`queue`, `overlap` and `holder`; a key with nothing to say is absent."""
     fields: dict[str, str] = {}
     if decision is not None:
+        if decision.planned_at:
+            fields["queue_decided_at"] = decision.planned_at
         reason = decision.note
         if decision.waiting_for_capacity:
             fields["queue_reason"] = "waiting_for_capacity"

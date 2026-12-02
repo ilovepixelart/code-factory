@@ -94,6 +94,14 @@ async def local_harnesses(agents: AgentsDep, app_settings: AppSettingsDep) -> di
     return await agents.local_harnesses(app_settings.state_dir)
 
 
+@router.post("/harnesses/{runtime}/verify", summary="Verify local coding harness startup")
+async def verify_harness(
+    runtime: str, agents: AgentsDep, app_settings: AppSettingsDep
+) -> dict[str, str]:
+    """Start the supported CLI and return its reported version."""
+    return await agents.verify_harness(runtime, app_settings.state_dir)
+
+
 @router.post("/agent-definitions", summary="Define an agent", responses=REFUSED)
 async def add_agent(body: AgentChange, agents: AgentsDep) -> Changed:
     """The fields of the new agent; `name` and `runtime` are needed."""

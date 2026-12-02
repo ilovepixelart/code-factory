@@ -43,10 +43,11 @@ CODEX_CACHE_S = 120
 CODEX_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?")
 
 
-async def codex_version() -> str:
-    """The installed CLI version sent to the Codex catalog."""
-    excluded = (Path.cwd(),)
-    binary = await find_program("codex", excluded)
+async def harness_version(runtime: str, excluded: tuple[Path, ...]) -> str:
+    """Start a supported trusted executable with only its version flag."""
+    if runtime not in ("claude", "codex"):
+        raise BadRequestError("Choose Claude Code or Codex to verify its startup.")
+    binary = await find_program(runtime, excluded)
     if binary is None:
         return ""
     node = await find_program("node", excluded)  # npm installs Codex with a Node entry point
@@ -58,7 +59,14 @@ async def codex_version() -> str:
     except UnavailableError:
         return ""
     version = result.stdout.decode("ascii", errors="replace").strip().removeprefix("codex-cli ")
+    if runtime == "claude":
+        version = version.removesuffix(" (Claude Code)")
     return version if result.code == 0 and CODEX_VERSION.fullmatch(version) is not None else ""
+
+
+async def codex_version() -> str:
+    """The installed CLI version sent to the Codex catalog."""
+    return await harness_version("codex", (Path.cwd(),))
 
 
 def _refused(error: BaseException | None) -> bool:

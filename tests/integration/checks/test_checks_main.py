@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 
 from checks_support import REPO, Clock, write_config
+from code_factory.checks.routes import setup_result, verify_setup
 from code_factory.checks.service import CheckService
-from code_factory.platform.errors import BadRequestError, ConflictError
+from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.tickets.models import Ticket
 from git_support import commit, git
 
@@ -101,3 +102,37 @@ async def test_main_is_left_to_a_runner_that_offered_until_its_offer_is_600_seco
     assert await checks.due_main(REPO) is None
     clock.after(seconds=1)
     assert await checks.due_main(REPO) == git(root, "rev-parse", "origin/main")
+
+
+async def test_setup_check_reproduces_a_wrong_working_directory_before_a_ticket(
+    checks: CheckService, root: Path
+) -> None:
+
+    commit(root, "Put the manifest in the app folder", **{"app/package.json": "{}"})
+    git(root, "push", "origin", "main")
+    git(root, "fetch", "origin")
+    write_config(
+        root,
+        """[agents]
+sandbox = false
+[checks]
+main = 'test -f package.json || { echo "missing root package.json"; exit 1; }'
+""",
+    )
+    queued = await verify_setup(REPO, checks)
+    assert queued.state == "queued"
+    await checks.run_now(queued.id)
+    failed = await setup_result(REPO, queued.id, checks)
+    assert failed.verdict == "failed"
+    assert "missing root package.json" in failed.diagnostic
+    with pytest.raises(NotFoundError):
+        await setup_result("another-project", queued.id, checks)
+    write_config(
+        root, "[agents]\nsandbox = false\n[checks]\nmain = 'cd app && test -f package.json'\n"
+    )
+    retry = await verify_setup(REPO, checks)
+    await checks.run_now(retry.id)
+    passed = await setup_result(REPO, retry.id, checks)
+    assert passed.commit == failed.commit
+    assert passed.verdict == "passed"
+    assert passed.diagnostic == ""

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
+import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import FirstRunStep from './FirstRunStep.vue'
 import SectionCard from './SectionCard.vue'
 import { ask, post } from '../lib/actions'
@@ -38,6 +39,20 @@ const installed = computed(() =>
     .filter(([key]) => harnesses.data.value?.[key])
     .map(([, name]) => name),
 )
+const probing = ref(false)
+const probeMessage = ref('')
+async function verifyHarness(runtime: string): Promise<void> {
+  probing.value = true
+  probeMessage.value = ''
+  try {
+    const value = await post<{ version: string }>(`/api/harnesses/${runtime}/verify`, {})
+    probeMessage.value = `${runtime} ${value.version} started successfully.`
+  } catch (error) {
+    probeMessage.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    probing.value = false
+  }
+}
 const tracked = computed(() => (repositories.data.value ?? []).length > 0)
 const connected = computed(() => (connections.data.value?.connections ?? []).length > 0)
 // A provider connection is optional for locally authenticated harnesses.
@@ -101,6 +116,11 @@ async function track(): Promise<void> {
             <Spinner v-if="sending" data-icon="inline-start" />Track
           </Button>
         </form>
+        <RepositorySetupCheck
+          v-for="repository in repositories.data.value"
+          :key="repository"
+          :repository="repository"
+        />
       </FirstRunStep>
       <FirstRunStep step="file" :done="false" :current="next === 'file'" :icon="Rocket01Icon">
         <ItemTitle>File your first ticket</ItemTitle>
@@ -119,10 +139,25 @@ async function track(): Promise<void> {
         <ItemDescription v-if="installed.length">
           Detected on the Factory machine: {{ installed.join(', ') }}.
         </ItemDescription>
+        <div v-if="installed.length" class="flex flex-wrap gap-2">
+          <Button
+            v-for="name in installed"
+            :key="name"
+            type="button"
+            variant="secondary"
+            :disabled="probing"
+            @click="verifyHarness(name === 'Codex' ? 'codex' : 'claude')"
+            >Verify {{ name }} startup</Button
+          >
+        </div>
+        <p v-if="probeMessage" role="status" class="text-sm">{{ probeMessage }}</p>
         <Button variant="secondary" class="mt-2 self-start" as-child>
           <RouterLink to="/agents">Manage coding agents</RouterLink>
         </Button>
-        <ItemDescription>Set up a connection if your agent needs a model server.</ItemDescription>
+        <ItemDescription
+          >For a local model server, use Test model in the agent menu to verify its connection. Add
+          a connection if it needs a model server.</ItemDescription
+        >
         <Button v-if="!connected" variant="secondary" class="mt-2 self-start" as-child>
           <RouterLink :to="{ path: '/agents', query: { tab: 'connections' } }"
             >Open Connections</RouterLink

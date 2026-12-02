@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -223,6 +224,14 @@ defineExpose({ open: show })
             folded
           />
         </section>
+        <details v-if="repositories.includes(ticket.repository)">
+          <summary class="cursor-pointer text-sm font-medium">Verify repository setup</summary>
+          <RepositorySetupCheck
+            :key="ticket.repository"
+            :repository="ticket.repository"
+            class="mt-3"
+          />
+        </details>
         <FieldError v-if="error">{{ error }}</FieldError>
       </FieldGroup>
       <DialogFooter class="flex-row justify-end border-t p-4 sm:px-6">

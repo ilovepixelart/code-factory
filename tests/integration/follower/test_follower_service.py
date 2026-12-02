@@ -183,6 +183,7 @@ async def test_releasing_the_only_slot_starts_the_waiting_ticket_and_clears_its_
     )
     await queue.write_decisions(decisions, NOW)
     reworded = (await client.get(path)).json()["card"]
+    assert reworded["queue_decided_at"] == NOW.isoformat()
     assert (reworded["queue_reason"], reworded["queue"]) == (
         "waiting_for_capacity",
         "Another build has the slot",

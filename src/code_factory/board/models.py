@@ -180,6 +180,7 @@ class QueueNote(_Fact):
 
     note: str
     waiting_for_capacity: bool = False
+    planned_at: str = ""
 
 
 class RepositoryFacts(_Fact):

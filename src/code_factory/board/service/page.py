@@ -185,6 +185,7 @@ class PageReader:
                 "exit_code": code if type(code) is int else -1,
                 "log": log,
                 "tree": str(data.get("tree", "")),
+                **{key: data[key] for key in ("command", "reason") if data.get(key)},
                 "producer_run_ids": await self._sources.runs.commit_producers(
                     ticket.repository, ticket.id, commit
                 ),

@@ -1,5 +1,13 @@
 # Checks
 
+Before filing a ticket, choose **Verify repository setup** in the new-ticket dialog, or use
+**Verify checks** under the tracked repository during setup. Factory queues the configured
+`[checks] main` command against the default-branch tip in a clean checkout. The result shows
+the commit, verdict, and diagnostic output for that attempt. For a project in a subdirectory,
+set the command to enter that directory before invoking the test runner. Retry after correcting
+the configuration. A successful main check verifies that command on that commit.
+
+
 `src/code_factory/checks` runs the repository's own checks command on a commit and keeps the
 verdict. The merge guards, the board cards, the follower's repairs and the commit status on
 GitHub all read that verdict. The service is `checks/service/`, a `CheckService` built from one
