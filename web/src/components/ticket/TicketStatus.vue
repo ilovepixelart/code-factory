@@ -157,7 +157,7 @@ const lastEvent = computed(() =>
         ><PullSize :pull="pull"
       /></span>
     </div>
-    <Alert v-if="idle" role="note">
+    <Alert v-if="idle" key="idle" role="note">
       <AlertTitle>No agent is running or queued.</AlertTitle>
       <AlertDescription>
         <span v-if="lastEvent" class="line-clamp-2 wrap-anywhere">
