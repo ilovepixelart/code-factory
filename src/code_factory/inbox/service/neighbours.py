@@ -91,8 +91,18 @@ class _InboxRead:
         cursor: str | None = None
         while True:
             page = await talk.list(QuestionFilter(status="open"), limit=PAGE, cursor=cursor)
+            missing = {q.ticket_id for q in page.items} - self._refs.keys()
+            if missing:
+                fields = await self._services.get(TicketService).reference_fields(sorted(missing))
+                self._refs.update(dict.fromkeys(missing))
+                self._refs.update(
+                    {
+                        key: TicketRef(id=key, repository=repository, title=title)
+                        for key, (repository, title) in fields.items()
+                    }
+                )
             for q in page.items:
-                ref = await self._ref(q.ticket_id)
+                ref = self._refs[q.ticket_id]
                 question = {"text": q.text} if compact else q.shown()
                 items.append(Item(since=q.created_at.timestamp(), ticket=ref, question=question))
             cursor = page.next_cursor
