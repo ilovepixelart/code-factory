@@ -24,6 +24,7 @@ from code_factory.tickets.repository import (
 )
 from code_factory.tickets.rules import (
     DOCUMENT_LIMIT,
+    MAX_NUMBER,
     build_gaps,
     check_mock,
     mock_type,
@@ -177,7 +178,7 @@ class DocumentService:
         requirements, spec = DocumentName.REQUIREMENTS, DocumentName.SPEC
         async with self._uow() as session:
             bodies = await DocumentRepository(session).bodies_for(
-                list(numbers.values()), (requirements, spec)
+                [n for n in numbers.values() if n <= MAX_NUMBER], (requirements, spec)
             )
         result = {}
         for ticket, number in numbers.items():

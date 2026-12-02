@@ -111,9 +111,9 @@ class JudgeService:
                 repository, session_id, score, findings, self._clock(), log=log, cost=cost, by=by
             )
 
-    async def _answers(self, repository: str, since: datetime) -> list[AnswerRow]:
+    async def _answers(self, repository: str, since: datetime, until: datetime) -> list[AnswerRow]:
         async with self._uow() as session:
-            return await EvalRepository(session).answers(repository, since)
+            return await EvalRepository(session).answers(repository, since, until)
 
     async def scorer_table(self) -> list[ScorerRow]:
         """Every tracked repository's scorers with their 7 and 30 day counts and open ticket."""
@@ -123,7 +123,7 @@ class JudgeService:
             scorers = await self._places.scorers(repository)
             if not scorers:
                 continue
-            answers = await self._answers(repository, now - MONTH)
+            answers = await self._answers(repository, now - MONTH, now + datetime.resolution)
             filed = await self._tickets.filed(repository)
             for scorer in scorers:
                 prefix = f"scorer:{scorer.name}@"
@@ -152,15 +152,20 @@ class JudgeService:
             scorers = await self._places.scorers(repository)
             if not scorers:
                 continue
-            answers = [a for a in await self._answers(repository, since) if a.at < until]
+            answers = await self._answers(repository, since, until)
             found += [(repository, s, counts(answers, s.name, since)) for s in scorers]
         return found
 
     async def scorer_firings(self, repository: str) -> list[ScorerFiring]:
         """The tickets the repository's scorers are due to file; the follower files them."""
-        answers = await self._answers(repository, datetime.min.replace(tzinfo=UTC))
+        scorers = await self._places.scorers(repository)
+        if not scorers:
+            return []
+        answers = await self._answers(
+            repository, datetime.min.replace(tzinfo=UTC), self._clock() + datetime.resolution
+        )
         filed = await self._tickets.filed(repository)
-        found = [due(s, answers, filed) for s in await self._places.scorers(repository)]
+        found = [due(s, answers, filed) for s in scorers]
         return [firing for firing in found if firing is not None]
 
     async def claim_day(self, repository: str, day: date) -> bool:
@@ -178,7 +183,7 @@ class JudgeService:
         now = self._clock()
         start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         async with self._uow() as session:
-            return await EvalRepository(session).scheduled_spent(repository, start)
+            return await EvalRepository(session).scheduled_spent(repository, start, now)
 
 
 __all__ = ["EvalService", "JudgeService"]

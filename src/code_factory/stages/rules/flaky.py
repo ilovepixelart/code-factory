@@ -24,7 +24,7 @@ def flaky_failure(records: Sequence[Record], tree: str) -> str | None:
 
 
 def _first_failure(records: Sequence[Record], tree: str, log: str | None = None) -> Record | None:
-    first = None
+    first: Record | None = None
     tracked = False
     for record in records:
         if record.data.get("tree") != tree:

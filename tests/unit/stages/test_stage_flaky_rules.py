@@ -119,3 +119,10 @@ def test_same_tree_log_reuse_preserves_the_first_failure_after_the_marker() -> N
     ]
     assert flaky_failure(history, "t1") == "shared"
     assert "after failing there" in flaky_reason(history, "CF-7", "t1", "shared")
+
+
+def test_a_check_without_a_numeric_verdict_cannot_trigger_or_hide_a_flaky_failure() -> None:
+    for data in ({}, {"exit_code": None}, {"exit_code": False}, {"exit_code": "1"}):
+        incomplete = Record(kind="checks", at=AT, data={"tree": "t1", "log": "partial", **data})
+        assert flaky_failure([incomplete, checks(0, "pass")], "t1") is None
+        assert flaky_failure([incomplete, checks(1, "failed"), checks(0, "pass")], "t1") == "failed"
