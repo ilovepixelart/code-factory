@@ -176,10 +176,13 @@ class FactoryService:
         if self._ports.owner_time is None:
             msg = "Recording owner time is unavailable."
             raise UnavailableError(msg)
-        if not await self._ports.pulls.known_merge(ticket, entry.pull_url):
+        canonical = await self._ports.pulls.merged_ticket(entry.pull_url)
+        prefix, separator, digits = ticket.partition("-")
+        normalized = digits.lstrip("0") or ("0" if digits else "")
+        if canonical is None or canonical != f"{prefix}{separator}{normalized}":
             msg = "This ticket has no merged pull request with that URL."
             raise NotFoundError(msg)
-        await self._ports.owner_time.record(ticket, entry)
+        await self._ports.owner_time.record(canonical, entry)
 
     async def _merged_cost(
         self, merges: dict[str, PullFact], ledger: _Ledger, now: float
