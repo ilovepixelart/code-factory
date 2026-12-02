@@ -6,6 +6,12 @@ import type { Changed } from '../generated/Changed'
 /** A change the server refused, with the reason it gave. */
 export class Refused extends Error {
   override name = 'Refused'
+  readonly status: number | undefined
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
 }
 
 type Method = 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -63,7 +69,7 @@ export async function post<T>(path: string, body: object): Promise<T> {
 
 async function answered(response: Response): Promise<unknown> {
   const answer: unknown = await response.json().catch(() => null)
-  if (!response.ok) throw new Refused(reasonOf(answer, response.status))
+  if (!response.ok) throw new Refused(reasonOf(answer, response.status), response.status)
   return answer
 }
 

@@ -57,17 +57,17 @@ function elapsed(at: number | null): number | null {
     :role="sheet ? 'dialog' : undefined"
     :aria-modal="sheet ? 'true' : undefined"
     :tabindex="sheet ? -1 : undefined"
-    class="fixed inset-0 z-30 overflow-y-auto bg-background p-4 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:max-h-full lg:w-96 lg:shrink-0 lg:self-start lg:border-l lg:border-border lg:bg-transparent"
+    class="fixed inset-0 z-30 overflow-y-auto bg-background p-4 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:max-h-full lg:w-96 lg:shrink-0 lg:self-start lg:rounded-xl lg:bg-card lg:p-5"
     aria-labelledby="team-peek-title"
     @keydown.tab="sheet && trapTab($event, aside)"
   >
-    <div class="mb-2 flex items-center gap-2">
-      <span class="font-mono text-sm">{{ row.ticket?.id }}</span>
+    <div class="mb-3 flex items-center gap-2">
+      <span class="font-mono text-xs text-muted-foreground">{{ row.ticket?.id }}</span>
       <StatusBadge :state="row.state" :quiet="!attention" />
       <Button
         type="button"
         variant="ghost"
-        size="icon-xs"
+        size="icon-sm"
         class="ml-auto"
         aria-label="Close"
         @click="emit('close')"
@@ -75,10 +75,15 @@ function elapsed(at: number | null): number | null {
         <HugeiconsIcon :icon="Cancel01Icon" aria-hidden="true" />
       </Button>
     </div>
-    <h3 id="team-peek-title" ref="title" tabindex="-1" class="text-sm font-semibold outline-none">
+    <h3
+      id="team-peek-title"
+      ref="title"
+      tabindex="-1"
+      class="text-lg leading-snug font-semibold tracking-tight break-words outline-none"
+    >
       {{ row.ticket?.title || row.ticket?.id }}
     </h3>
-    <p class="text-muted-foreground mt-1 text-sm">
+    <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
       <template v-if="peek">{{ sentence(peek.type) }} · {{ peek.column }} · </template
       ><template v-if="row.pull"
         ><a :href="row.pull.url" class="underline-offset-4 hover:underline"
@@ -88,14 +93,12 @@ function elapsed(at: number | null): number | null {
       >{{ rowLine(row) }}
     </p>
     <template v-if="peek">
-      <h4 class="text-xs font-medium tracking-wider text-muted-foreground uppercase mt-5 mb-2">
-        Stage times from filing
-      </h4>
-      <ol class="grid gap-2 text-sm" aria-label="Stage times from filing">
+      <h4 class="mt-6 mb-3 text-sm font-semibold">Stage times from filing</h4>
+      <ol class="grid gap-3 text-sm" aria-label="Stage times from filing">
         <li
           v-for="milestone in peek.milestones"
           :key="milestone.stage"
-          class="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-1"
+          class="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-1"
           :data-milestone="milestone.stage"
         >
           <span class="text-muted-foreground">{{ MILESTONE_LABELS[milestone.stage] }}</span>
@@ -124,29 +127,27 @@ function elapsed(at: number | null): number | null {
           ></span>
         </li>
       </ol>
-      <h4 class="text-xs font-medium tracking-wider text-muted-foreground uppercase mt-5 mb-2">
-        Last events
-      </h4>
-      <ol class="grid gap-1.5 text-sm" aria-label="Last events">
+      <h4 class="mt-6 mb-3 text-sm font-semibold">Last events</h4>
+      <ol class="grid gap-2.5 text-sm" aria-label="Last events">
         <li
           v-for="event in peek.events"
           :key="`${String(event.at)}-${event.words}`"
           class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2"
         >
-          <span class="text-muted-foreground font-mono text-sm tabular-nums">{{
+          <span class="pt-0.5 font-mono text-xs tabular-nums text-muted-foreground">{{
             clock(event.at)
           }}</span
           ><span class="break-words">{{ event.words }}</span>
         </li>
       </ol>
     </template>
-    <p v-if="href" class="mt-5 flex gap-4 text-sm">
-      <RouterLink :to="href" class="underline-offset-4 hover:underline"
-        >Open {{ row.ticket?.id }}</RouterLink
-      >
-      <RouterLink :to="`${href}#activity-heading`" class="underline-offset-4 hover:underline"
-        >All its activity</RouterLink
-      >
-    </p>
+    <div v-if="href" class="mt-6 flex flex-wrap items-center gap-2">
+      <Button as-child size="sm">
+        <RouterLink :to="href">Open {{ row.ticket?.id }}</RouterLink>
+      </Button>
+      <Button as-child size="sm" variant="ghost">
+        <RouterLink :to="`${href}#activity-heading`">All its activity</RouterLink>
+      </Button>
+    </div>
   </component>
 </template>

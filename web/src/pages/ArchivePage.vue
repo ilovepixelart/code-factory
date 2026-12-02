@@ -6,7 +6,9 @@ import { useDebounceFn } from '@vueuse/core'
 import { computed, h, inject, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Button } from '@/components/ui/button'
 import SearchBox from '../components/SearchBox.vue'
+import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
 import { act, ask } from '../lib/actions'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -195,6 +197,7 @@ async function remove(row: ArchivedRow): Promise<void> {
     </form>
   </Teleport>
   <div v-if="archive" id="archive-table" class="page-wide">
+    <StaleReadNotice :reason="failed" @retry="void refresh()" />
     <SectionCard
       heading="archive-heading"
       title="Archived tickets"
@@ -221,12 +224,19 @@ async function remove(row: ArchivedRow): Promise<void> {
                     : 'No released ticket'
             }}</EmptyTitle>
             <EmptyDescription>{{
-              query
-                ? 'Try a shorter search or clear it to see more tickets.'
-                : narrowed
-                  ? 'Switch to All to see every archived ticket.'
-                  : 'Released tickets and tickets you archive from the board appear here.'
+              narrowed
+                ? 'Clear the filters to see all archived tickets.'
+                : 'Released tickets and tickets you archive from the board appear here.'
             }}</EmptyDescription>
+            <Button v-if="narrowed" as-child size="sm" variant="secondary">
+              <RouterLink
+                :to="{
+                  path: '/archive',
+                  query: { sort: route.query.sort, dir: route.query.dir, size: route.query.size },
+                }"
+                >Clear filters</RouterLink
+              >
+            </Button>
           </EmptyHeader>
         </Empty>
       </template>

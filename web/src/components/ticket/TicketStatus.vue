@@ -12,7 +12,7 @@ import DeliveryStatus from '../DeliveryStatus.vue'
 import StageGlyph from '../StageGlyph.vue'
 import PullSize from '../PullSize.vue'
 import StatusBadge from '../StatusBadge.vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useDeliveryClock } from '../../lib/delivery'
 import { keys } from '../../lib/queryKeys'
 import { failedStep, failureWords, mergeItems as itemsOfMerge } from '../../lib/standing'
@@ -54,18 +54,34 @@ const event = computed(() => card.value?.delivery_event)
 const failure = computed(() => failureWords(event.value, clock.value / 1000))
 const failed = computed(() => failedStep(event.value))
 const pull = computed(() => card.value?.pull ?? null)
+const client = useQueryClient()
+const findingsKey = computed(() => keys.findings(view.repository, String(view.ticket.id)))
 const findings = useQuery<{ findings?: { state: string }[] }>({
-  queryKey: computed(() => keys.findings(view.repository, String(view.ticket.id))),
+  queryKey: findingsKey,
   enabled: false,
 })
+const findingsUnavailable = computed(
+  () =>
+    findings.isError.value ||
+    (!findings.isPending.value && !Array.isArray(findings.data.value?.findings)),
+)
 const mergeItems = computed(() => {
   if (view.current_stage !== 'review' || !card.value) return []
-  const open = (findings.data.value?.findings ?? []).filter((f) => f.state === 'open').length
+  if (findingsUnavailable.value) return itemsOfMerge(card.value, 'unavailable')
+  const listed = findings.data.value?.findings
+  if (!Array.isArray(listed)) return itemsOfMerge(card.value, 'pending')
+  const open = listed.filter((f) => f.state === 'open').length
   return itemsOfMerge(card.value, open)
 })
 const mergeReady = computed(
   () => mergeItems.value.length > 0 && mergeItems.value.every((item) => item.done),
 )
+const previousReview = computed(() => {
+  const reviewed = view.merge_receipt?.reviewed
+  return pull.value?.state === 'open' && pull.value.head && reviewed !== pull.value.head
+    ? reviewed
+    : null
+})
 const pullNumber = computed(() => (pull.value ? numberOf(pull.value.url) : ''))
 const conflict = computed(() => view.status?.conflict ?? null)
 const stage = computed((): Stage => view.current_stage)
@@ -195,16 +211,9 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         </div>
       </dl>
     </section>
-    <p
-      v-if="
-        pull?.state === 'open' &&
-        view.merge_receipt?.reviewed &&
-        view.merge_receipt.reviewed !== pull.head
-      "
-      class="text-sm text-muted-foreground"
-    >
-      The last passing review covered {{ view.merge_receipt.reviewed.slice(0, 8) }}. The current
-      commit {{ pull.head.slice(0, 8) }} needs a new review.
+    <p v-if="previousReview && pull" class="text-sm text-muted-foreground">
+      The last passing review covered {{ previousReview.slice(0, 8) }}. The current commit
+      {{ pull.head.slice(0, 8) }} needs a new review.
     </p>
     <div v-if="mergeItems.length" class="flex flex-wrap items-end gap-3" data-status="merge">
       <ul class="grid gap-1 text-sm" aria-label="What the merge waits on">
@@ -227,20 +236,27 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
           />{{ item.text }}
         </li>
       </ul>
+      <Button
+        v-if="findingsUnavailable"
+        type="button"
+        variant="secondary"
+        :disabled="findings.isFetching.value"
+        @click="client.refetchQueries({ queryKey: findingsKey, exact: true })"
+        >Retry review findings</Button
+      >
       <code v-if="mergeReady && pull?.head" :title="pull.head" class="ml-auto self-center text-sm">
         {{ pull.head.slice(0, 8) }}
       </code>
       <Button
         v-if="mergeReady"
+        key="merge"
         type="button"
         class="gap-1.5"
         :disabled="busy"
         @click="send('merge', { expected_head: card?.pull?.head })"
-        ><HugeiconsIcon
-          :icon="GitPullRequestIcon"
-          data-icon="inline-start"
-          aria-hidden="true"
-        />Merge</Button
+        ><HugeiconsIcon :icon="GitPullRequestIcon" data-icon="inline-start" aria-hidden="true" />{{
+          previousReview ? 'Merge without a new review' : 'Merge'
+        }}</Button
       >
     </div>
   </section>

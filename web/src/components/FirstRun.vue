@@ -31,12 +31,9 @@ const connections = useQuery({
 })
 const tracked = computed(() => (repositories.data.value ?? []).length > 0)
 const connected = computed(() => (connections.data.value?.connections ?? []).length > 0)
-// Filing the first ticket ends the first run, so only the first two can be done while it shows.
-const stepsDone = computed(() => Number(tracked.value) + Number(connected.value))
-const next = computed(() => {
-  if (!tracked.value) return 'track'
-  return connected.value ? 'file' : 'connect'
-})
+// A provider connection is optional for locally authenticated harnesses.
+const stepsDone = computed(() => Number(tracked.value))
+const next = computed(() => (tracked.value ? 'file' : 'track'))
 
 const path = ref('')
 const refusal = ref('')
@@ -60,11 +57,11 @@ async function track(): Promise<void> {
 </script>
 
 <template>
-  <SectionCard heading="first-run-heading" title="Get started" :count="`${String(stepsDone)} of 3`">
+  <SectionCard heading="first-run-heading" title="Get started" :count="`${String(stepsDone)} of 2`">
     <template #toolbar>
       <Progress
-        :model-value="(stepsDone / 3) * 100"
-        :get-value-text="() => `${String(stepsDone)} of 3 steps complete`"
+        :model-value="(stepsDone / 2) * 100"
+        :get-value-text="() => `${String(stepsDone)} of 2 steps complete`"
         aria-label="Setup progress"
       />
     </template>
@@ -91,20 +88,10 @@ async function track(): Promise<void> {
           </Button>
         </form>
       </FirstRunStep>
-      <FirstRunStep
-        step="connect"
-        :done="connected"
-        :current="next === 'connect'"
-        :icon="PlugSocketIcon"
-      >
-        <ItemTitle>Connect a model</ItemTitle>
+      <FirstRunStep step="connect" :done="connected" :current="false" :icon="PlugSocketIcon">
+        <ItemTitle>Connect a model (optional)</ItemTitle>
         <ItemDescription>Set up a connection if your agent needs a model server.</ItemDescription>
-        <Button
-          v-if="!connected"
-          :variant="next === 'connect' ? 'default' : 'secondary'"
-          class="mt-2 self-start"
-          as-child
-        >
+        <Button v-if="!connected" variant="secondary" class="mt-2 self-start" as-child>
           <RouterLink :to="{ path: '/agents', query: { tab: 'connections' } }"
             >Open Connections</RouterLink
           >

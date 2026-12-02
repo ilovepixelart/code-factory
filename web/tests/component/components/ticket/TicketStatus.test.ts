@@ -1,6 +1,6 @@
 // CF-1200: the ticket page says where the ticket stands, from the records its answer holds.
 
-import type { VueWrapper } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { form, view } from '../../../support/ticketForm'
 import { GitPullRequestIcon } from '@hugeicons/core-free-icons'
@@ -368,6 +368,41 @@ describe('the merge path at Review', () => {
       .findAll('[data-status="merge"] li')
       .map((li) => `${li.attributes('data-done') ?? ''}:${li.text().trim()}`)
 
+  test('merge waits for the review findings to arrive', async () => {
+    interface Findings {
+      findings: { state: string }[]
+    }
+    let resolve!: (value: Findings) => void
+    const read = new Promise<Findings>((done) => {
+      resolve = done
+    })
+    const { page } = await form(atReview({ passed: true, commit: pull.head }), false, {
+      '/findings': read,
+    })
+    expect(items(page)).toContain('false:Checking review findings')
+    expect(page.find('[data-status="merge"] button').exists()).toBe(false)
+    resolve({ findings: [{ state: 'open' }] })
+    await flushPromises()
+    expect(items(page)).toContain('false:1 review finding open')
+    expect(page.find('[data-status="merge"] button').exists()).toBe(false)
+    page.unmount()
+  })
+
+  test('an incomplete findings response cannot authorize merge', async () => {
+    const { page } = await form(atReview({ passed: true, commit: pull.head }), false, {
+      '/findings': {},
+    })
+    expect(items(page)).toContain('false:Review findings unavailable')
+    const retry = page.get('[data-status="merge"] button')
+    expect(retry.text()).toBe('Retry review findings')
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ findings: [] }))
+    await retry.trigger('click')
+    await flushPromises()
+    expect(items(page)).toContain('true:No open review findings')
+    expect(page.get('[data-status="merge"] button').text()).toBe('Merge')
+    page.unmount()
+  })
+
   test('every_item_ticked_offers_merge_and_merge_posts_it', async () => {
     const { page, changes } = await form(atReview({ passed: true, commit: '39c486b' }))
 
@@ -396,6 +431,7 @@ describe('the merge path at Review', () => {
     })
     expect(page.get('[aria-label="Merge evidence"]').text()).toContain('01234567')
     expect(page.text()).toContain('needs a new review')
+    expect(page.get('[data-status="merge"] button').text()).toBe('Merge without a new review')
     expect(page.get('[data-status="merge"] code').attributes('title')).toBe(pull.head)
     page.unmount()
   })

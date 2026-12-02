@@ -55,7 +55,7 @@ const delegatedProps = reactiveOmit(props, 'class', 'toastOptions')
     </template>
     <template #loading-icon>
       <div>
-        <HugeiconsIcon :icon="Loading03Icon" class="size-4 animate-spin" />
+        <HugeiconsIcon :icon="Loading03Icon" class="size-4 motion-safe:animate-spin" />
       </div>
     </template>
     <template #close-icon>

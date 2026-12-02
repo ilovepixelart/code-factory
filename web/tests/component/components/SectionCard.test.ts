@@ -19,7 +19,7 @@ test('a_section_is_flat_with_its_heading_row_and_no_card_around_it', () => {
   const view = mount(section('sessions-heading'))
   const head = view.get('[data-section-head]')
 
-  const about = head.get('[data-slot="section-description"]')
+  const about = view.get('[data-slot="section-description"]')
 
   expect({
     card: view.find('[data-slot="card"]').exists(),

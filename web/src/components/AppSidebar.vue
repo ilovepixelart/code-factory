@@ -81,9 +81,11 @@ const tracked = computed(() =>
     ? repositories.data.value.filter((name): name is string => typeof name === 'string')
     : [],
 )
-const chosen = computed(() =>
-  typeof route.query.repository === 'string' ? route.query.repository : '',
-)
+const chosen = computed(() => {
+  if (typeof route.params.repository === 'string') return route.params.repository
+  const board = route.path === '/tickets' || route.path === '/tickets/list'
+  return board && typeof route.query.repository === 'string' ? route.query.repository : ''
+})
 
 const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
 </script>

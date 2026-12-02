@@ -162,6 +162,7 @@ const counted = (shown: number | null, all: number): number | string =>
 
       <SectionCard
         heading="stuck-heading"
+        show-description
         title="Stuck"
         :count="counted(stuckShown, flow.stuck.length)"
         :description="`On a branch longer than ${span(flow.stuck_after)}: the time 85% of merged tickets took, or a day until 5 merges set it`"

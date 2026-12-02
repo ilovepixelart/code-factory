@@ -19,6 +19,7 @@ export async function form(
   reads: Record<string, unknown> = {},
   page = true,
 ) {
+  reads = { '/findings': { findings: [] }, ...reads }
   const changes: string[] = []
   const bodies: unknown[] = []
   vi.stubGlobal(
@@ -28,7 +29,9 @@ export async function form(
       if (method === 'GET') {
         const read = Object.keys(reads).find((end) => url.endsWith(end))
         const body = read === undefined ? shown : reads[read]
-        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+        return Promise.resolve(body).then(
+          (result: unknown) => new Response(JSON.stringify(result), { status: 200 }),
+        )
       }
       changes.push(`${method} ${url}`)
       bodies.push(typeof init?.body === 'string' ? JSON.parse(init.body) : null)

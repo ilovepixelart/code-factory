@@ -21,6 +21,7 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
     heading="fix-rounds-heading"
     title="Merge outcomes by repair round"
     :count="rows.length"
+    show-description
     description="Review returns and recorded CI or conflict rounds for PRs opened in this range. Merge rate uses merged and closed PRs."
   >
     <DataTable
@@ -32,7 +33,7 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
       stacked="labelled"
     >
       <template #cell-merge_rate="{ row }">
-        {{ row.merge_rate === null ? '-' : percent.format(row.merge_rate) }}
+        {{ row.merge_rate === null ? 'No completed PRs' : percent.format(row.merge_rate) }}
       </template>
     </DataTable>
   </SectionCard>

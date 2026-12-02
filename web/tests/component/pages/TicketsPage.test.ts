@@ -238,7 +238,7 @@ describe('the first run checklist', () => {
     ])
     expect(page.get('[aria-current="step"]').attributes('data-step')).toBe('track')
     expect(page.get('[role="progressbar"]').attributes('aria-valuetext')).toBe(
-      '0 of 3 steps complete',
+      '0 of 2 steps complete',
     )
     page.unmount()
   })
@@ -267,9 +267,9 @@ describe('the first run checklist', () => {
       { method: 'POST', url: '/api/repositories', body: { path: '/src/shop' } },
     ])
     expect(steps()[0]).toEqual(['track', 'true'])
-    expect(page.get('[aria-current="step"]').attributes('data-step')).toBe('connect')
+    expect(page.get('[aria-current="step"]').attributes('data-step')).toBe('file')
     expect(page.get('[role="progressbar"]').attributes('aria-valuetext')).toBe(
-      '1 of 3 steps complete',
+      '1 of 2 steps complete',
     )
     page.unmount()
   })

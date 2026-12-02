@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
 import SectionCard from '../components/SectionCard.vue'
 import { ItemGroup } from '@/components/ui/item'
 import { Activity01Icon, File01Icon, Folder01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
@@ -95,7 +96,8 @@ const used = usePolledRead(
 )
 const usage = computed(() => used.data.value ?? {})
 
-function toggleEnded(): void {
+function toggleEnded(value: boolean): void {
+  showEnded.value = value
   saveText(SHOW_ENDED, showEnded.value ? '1' : '0')
   const first = linkTo(route.query, '', 1, place.value.size, LIST_SIZE)
   if (route.query.page) void router.replace({ query: first })
@@ -144,7 +146,7 @@ const noSessions = computed((): [string, string] => {
   if (hiddenEnded.value) {
     return [
       'No live sessions',
-      `${String(hiddenEnded.value)} ended session${hiddenEnded.value === 1 ? ' is' : 's are'} hidden; turn on Show ended to list them.`,
+      `${String(hiddenEnded.value)} ended session${hiddenEnded.value === 1 ? ' is' : 's are'} hidden.`,
     ]
   }
   return ['No sessions to show', 'Start an agent on a ticket and its session shows here.']
@@ -154,7 +156,7 @@ const noSessions = computed((): [string, string] => {
 <template>
   <Teleport to="#header-controls">
     <Field orientation="horizontal" class="w-auto">
-      <Switch id="show-ended" v-model="showEnded" @update:model-value="toggleEnded()" />
+      <Switch id="show-ended" :model-value="showEnded" @update:model-value="toggleEnded($event)" />
       <FieldLabel for="show-ended">Show ended</FieldLabel>
     </Field>
   </Teleport>
@@ -221,11 +223,13 @@ const noSessions = computed((): [string, string] => {
       </ItemGroup>
     </SectionCard>
     <SectionCard
+      v-if="filter !== 'waiting'"
+      key="sessions"
       heading="sessions-heading"
       title="Sessions"
       :count="sessions.total"
       :description="filter ? `${filter}, by repository` : 'by repository, latest activity first'"
-      :empty="filter !== 'waiting' && !groups.length"
+      :empty="!groups.length"
     >
       <template #empty>
         <Empty>
@@ -237,41 +241,44 @@ const noSessions = computed((): [string, string] => {
             /></EmptyMedia>
             <EmptyTitle>{{ noSessions[0] }}</EmptyTitle>
             <EmptyDescription>{{ noSessions[1] }}</EmptyDescription>
+            <Button
+              v-if="!filter && hiddenEnded && !showEnded"
+              type="button"
+              variant="secondary"
+              @click="toggleEnded(true)"
+              >Show ended sessions</Button
+            >
           </EmptyHeader>
         </Empty>
       </template>
-      <template v-if="filter !== 'waiting'">
-        <template v-for="([repository, items], index) in groups" :key="repository">
-          <h3
-            class="mb-2 flex items-center gap-2 text-sm font-medium"
-            :class="{ 'mt-5': index > 0 }"
-          >
-            <HugeiconsIcon
-              :icon="Folder01Icon"
-              class="size-4 text-muted-foreground shrink-0"
-              aria-hidden="true"
-            />{{ repository
-            }}<Badge variant="outline">{{ sessions.repositories[repository] ?? 0 }}</Badge>
-          </h3>
-          <ItemGroup class="gap-3" :aria-label="`Sessions in ${repository}`">
-            <template v-for="s in items" :key="s.session_id">
-              <SessionRow
-                :session="s"
-                :usage="usage[s.session_id]"
-                :now="now"
-                :ticket="tickets.get(s.session_id)"
-                grouped
-              />
-            </template>
-          </ItemGroup>
-        </template>
-        <PageNav
-          label="sessions"
-          :total="sessions.total"
-          :page="sessions.page"
-          :size="sessions.size"
-        />
+
+      <template v-for="([repository, items], index) in groups" :key="repository">
+        <h3 class="mb-2 flex items-center gap-2 text-sm font-medium" :class="{ 'mt-5': index > 0 }">
+          <HugeiconsIcon
+            :icon="Folder01Icon"
+            class="size-4 text-muted-foreground shrink-0"
+            aria-hidden="true"
+          />{{ repository
+          }}<Badge variant="outline">{{ sessions.repositories[repository] ?? 0 }}</Badge>
+        </h3>
+        <ItemGroup class="gap-3" :aria-label="`Sessions in ${repository}`">
+          <template v-for="s in items" :key="s.session_id">
+            <SessionRow
+              :session="s"
+              :usage="usage[s.session_id]"
+              :now="now"
+              :ticket="tickets.get(s.session_id)"
+              grouped
+            />
+          </template>
+        </ItemGroup>
       </template>
+      <PageNav
+        label="sessions"
+        :total="sessions.total"
+        :page="sessions.page"
+        :size="sessions.size"
+      />
     </SectionCard>
   </div>
   <ReadState v-else shape="table" what="the sessions" :failed="failed" @retry="void refresh()" />

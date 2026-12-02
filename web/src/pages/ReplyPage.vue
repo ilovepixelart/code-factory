@@ -56,6 +56,14 @@ function refuse(error: unknown): void {
   refusal.value = error instanceof Refused ? error.message : 'The board did not answer.'
 }
 
+function submissionFailed(error: unknown): void {
+  if (error instanceof Refused && error.status === 404) {
+    refuse(error)
+    return
+  }
+  answerError.value = error instanceof Refused ? error.message : 'The board did not answer.'
+}
+
 onMounted(async () => {
   try {
     asked.value = await ask<Asked | AskedQuestion>(path)
@@ -65,11 +73,13 @@ onMounted(async () => {
 })
 
 async function press(verdict: 'allow' | 'deny'): Promise<void> {
+  if (sending.value) return
   sending.value = true
+  answerError.value = ''
   try {
     said.value = (await act('POST', path, { verdict })).notice
   } catch (error) {
-    refuse(error)
+    submissionFailed(error)
   } finally {
     sending.value = false
   }
@@ -83,7 +93,7 @@ async function answer(): Promise<void> {
     const sent = question.value?.choices.length ? reply(picking.value) : { answer: written.value }
     said.value = (await act('POST', path, sent)).notice
   } catch (error) {
-    answerError.value = error instanceof Refused ? error.message : 'The board did not answer.'
+    submissionFailed(error)
   } finally {
     sending.value = false
   }
@@ -96,7 +106,7 @@ async function answer(): Promise<void> {
       <Card
         ><CardContent class="grid gap-4 text-sm">
           <h1 class="cn-font-heading text-lg font-semibold">
-            {{ question ? 'Question' : 'Permission request' }}
+            {{ question ? 'Question' : permission ? 'Permission request' : 'Reply' }}
           </h1>
           <FieldError v-if="refusal">{{ refusal }}</FieldError>
           <template v-else-if="asked">
@@ -137,6 +147,7 @@ async function answer(): Promise<void> {
               <p class="text-muted-foreground text-sm">
                 asked {{ span(Date.now() / 1000 - permission.at) }} ago
               </p>
+              <FieldError v-if="answerError" role="alert">{{ answerError }}</FieldError>
               <div class="flex justify-end gap-2">
                 <Button
                   type="button"
@@ -155,6 +166,7 @@ async function answer(): Promise<void> {
               </div>
             </template>
           </template>
+          <p v-else role="status">Loading request…</p>
         </CardContent></Card
       >
     </section>

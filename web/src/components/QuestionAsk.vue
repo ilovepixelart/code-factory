@@ -74,16 +74,15 @@ const sendTyped = (): void => {
 
 <template>
   <div class="grid grid-cols-1 gap-2" data-question>
-    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 wrap-anywhere text-sm font-medium">
+    <p class="wrap-anywhere text-base leading-snug font-medium">{{ asked.text }}</p>
+    <div
+      v-if="asked.topic || choices.length || asked.document"
+      class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
+    >
       <Badge v-if="asked.topic" variant="outline" data-topic>{{ asked.topic }}</Badge>
-      <span class="sr-only">&nbsp;</span>
-      <span>{{ asked.text }}</span>
-      <span class="sr-only">&nbsp;</span>
-      <span v-if="choices.length" class="text-muted-foreground font-normal">{{
-        several ? 'Pick any' : 'Pick one'
-      }}</span>
-    </p>
-    <p v-if="asked.document" class="text-muted-foreground text-sm">Asked in {{ asked.document }}</p>
+      <span v-if="choices.length">{{ several ? 'Pick any' : 'Pick one' }}</span>
+      <span v-if="asked.document" class="wrap-anywhere">Asked in {{ asked.document }}</span>
+    </div>
     <p v-if="answer" class="flex items-start gap-1.5 text-sm" data-answered>
       <HugeiconsIcon :icon="Tick02Icon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{{
         answer

@@ -184,16 +184,21 @@ const restore = async (at: number): Promise<boolean> => {
       />
     </CardContent>
     <template v-else>
-      <CardHeader class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex min-w-0 items-center gap-3">
+      <CardHeader class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div class="flex min-w-0 flex-1 items-baseline gap-2">
           <HugeiconsIcon
             :icon="BotIcon"
-            class="size-4 shrink-0 text-muted-foreground"
+            class="size-4 shrink-0 self-start mt-1 text-muted-foreground"
             aria-hidden="true"
           />
-          <CardTitle class="min-w-0"
-            ><h3 class="truncate" :title="agent.name">{{ agent.name }}</h3></CardTitle
-          >
+          <div class="grid min-w-0 gap-1">
+            <CardTitle
+              ><h3 class="wrap-anywhere text-base leading-tight font-medium">
+                {{ agent.name }}
+              </h3></CardTitle
+            >
+            <p class="wrap-anywhere font-mono text-xs" :class="modelTone">{{ modelText }}</p>
+          </div>
         </div>
         <StatusBadge :tone="stateTone"
           ><span v-if="paused && doing?.state === 'working'"
@@ -214,8 +219,7 @@ const restore = async (at: number): Promise<boolean> => {
           ><span v-else>{{ statusWord(state) }}</span></StatusBadge
         >
       </CardHeader>
-      <CardContent class="grid min-w-0 gap-2">
-        <p class="wrap-anywhere font-medium" :class="modelTone">{{ modelText }}</p>
+      <CardContent class="grid min-w-0 gap-2.5">
         <p class="wrap-anywhere text-muted-foreground text-sm">
           {{ agent.runtime }} harness · {{ agent.connection || 'harness login' }}
           <StatusBadge v-if="reach" :tone="reachTone">{{ statusWord(reach) }}</StatusBadge>
@@ -279,11 +283,17 @@ const restore = async (at: number): Promise<boolean> => {
         </p>
         <AgentMeters :name="agent.name" :meters="meters" />
       </CardContent>
-      <CardFooter class="mt-auto flex-wrap gap-2" data-actions>
-        <Button type="button" variant="secondary" :aria-disabled="locked" @click="togglePause()">
+      <CardFooter class="mt-auto flex-wrap gap-1.5" data-actions>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          :aria-disabled="locked"
+          @click="togglePause()"
+        >
           {{ paused ? 'Resume' : 'Pause' }} <span class="sr-only">{{ agent.name }}</span>
         </Button>
-        <Button type="button" variant="ghost" :disabled="locked" @click="open()">
+        <Button type="button" variant="secondary" size="sm" :disabled="locked" @click="open()">
           Edit <span class="sr-only">{{ agent.name }}</span>
         </Button>
         <AgentCardMenu

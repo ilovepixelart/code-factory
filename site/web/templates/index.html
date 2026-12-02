@@ -11,6 +11,7 @@
   <span class="inline-flex max-w-full items-center gap-2 font-mono text-sm text-muted-foreground border border-dashed border-border rounded-lg pl-3 pr-1.5 py-1">
     <span class="select-all truncate" data-install>{{ command }}</span>
     <button type="button" data-copy hidden aria-label="Copy {{ mode }} command" class="btn btn-sm btn-ghost text-muted-foreground">copy</button>
+    <span data-copy-status role="status" class="text-xs"></span>
   </span>
 {% endmacro %}
 

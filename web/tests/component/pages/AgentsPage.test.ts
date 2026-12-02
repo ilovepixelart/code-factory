@@ -592,8 +592,8 @@ test('each_agent_is_a_card_with_the_same_rows', async () => {
   const headings = cards.map((card) => card.get('h3').text())
   const first = places(cards[0]?.text() ?? '', [
     'writer',
-    'Idle',
     'claude-sonnet-4-5',
+    'Idle',
     'claude harness · local',
     'Spec',
     'Spec',
@@ -603,8 +603,8 @@ test('each_agent_is_a_card_with_the_same_rows', async () => {
   ])
   const second = places(cards[1]?.text() ?? '', [
     'spare',
-    'Idle',
     'harness default',
+    'Idle',
     'claude harness · harness login',
     'no columns',
     'no token or time limit',

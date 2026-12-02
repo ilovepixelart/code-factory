@@ -114,3 +114,11 @@ test('the_memory_box_following_the_address_keeps_the_rest_of_it', async () => {
   expect(replace).not.toHaveBeenCalled()
   expect(router.currentRoute.value.query).toEqual({ q: 'bar', page: '2', why: 'none' })
 })
+
+test('clearing an empty search keeps the memory filter and page size', async () => {
+  const { page, router } = await memoryPage('/memory?why=none&size=20&q=missing')
+  await page.get('#memory-results button').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ why: 'none', size: '20' })
+  expect(page.find('#memory-results').exists()).toBe(false)
+})

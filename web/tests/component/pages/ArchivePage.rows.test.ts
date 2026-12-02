@@ -173,7 +173,10 @@ test('released_with_no_ticket_says_no_released_ticket', async () => {
 })
 
 test('a_search_with_no_match_keeps_the_kinds_above_the_message', async () => {
-  const p = await archivePage('/archive?q=zebra', [], 4)
+  const p = await archivePage('/archive?q=zebra&show=hand&sort=id&dir=asc&size=20', [], 4)
 
   expect(emptyState(p)).toEqual(['No archived ticket matches “zebra”', 'of 4 archived', true])
+  expect(p.get('[data-section-empty] a').attributes('href')).toBe(
+    '/archive?sort=id&dir=asc&size=20',
+  )
 })
