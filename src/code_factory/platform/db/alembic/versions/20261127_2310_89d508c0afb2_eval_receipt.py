@@ -33,6 +33,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("UPDATE eval_records SET cost = 0 WHERE cost IS NULL")
+    op.execute("UPDATE eval_judgements SET cost = 0 WHERE cost IS NULL")
     for table in ("eval_records", "eval_judgements"):
         op.drop_index(f"ix_{table}_measurement", table_name=table)
         op.alter_column(

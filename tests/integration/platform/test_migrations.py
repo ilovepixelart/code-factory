@@ -361,3 +361,41 @@ def test_env_py_builds_its_engine_through_the_migration_engine_factory(
     monkeypatch.setattr(migrate_module, "create_migration_engine", recording_factory)
     command.upgrade(alembic_config(), "head")
     assert len(built) == 1
+
+
+def test_eval_costs_survive_populated_migration_boundaries(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
+    config = alembic_config()
+    receipt_revision = "89d508c0afb2"
+    command.downgrade(config, receipt_revision)
+
+    async def seed() -> None:
+        engine = create_migration_engine(settings)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("""
+                    INSERT INTO eval_records
+                        (repository, set_name, kind, recorded_at, stage, runs, caught,
+                         false_findings, failed, cost, receipt)
+                    SELECT 'sample', 'suite', 'review', now(), 'review', 1, 0, 0, 0, cost, receipt
+                    FROM (VALUES (0, NULL), (0, 'free'), (2, 'paid'), (NULL, 'unknown'))
+                         AS sample(cost, receipt)
+                """)
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed())
+    costs = "SELECT jsonb_object_agg(coalesce(receipt, 'legacy'), cost) FROM eval_records"
+    expected = {"legacy": None, "free": 0, "paid": 2, "unknown": None}
+    command.upgrade(config, "a2efa452d97e")
+    assert asyncio.run(_scalar(settings, costs)) == expected
+    command.downgrade(config, receipt_revision)
+    assert asyncio.run(_scalar(settings, costs)) == expected
+    command.downgrade(config, "cca36d85d75a")
+    assert asyncio.run(_scalar(settings, "SELECT count(*) FROM eval_records WHERE cost = 0")) == 3
+    command.upgrade(config, "head")
