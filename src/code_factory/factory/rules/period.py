@@ -37,7 +37,7 @@ def _instant(value: str | float, name: str) -> float:
 def period(from_: str | float | None, to: str | float | None, now: float) -> Period:
     """The half open range `[from_, to)`: to defaults to `now`, from to 30 days before `to`."""
     end = now if to is None else _instant(to, "to")
-    start = end - DEFAULT_DAYS * DAY_S if from_ is None else _instant(from_, "from")
+    start = _instant(end - DEFAULT_DAYS * DAY_S if from_ is None else from_, "from")
     if start >= end:
         msg = "from must be before to"
         raise BadRequestError(msg)
