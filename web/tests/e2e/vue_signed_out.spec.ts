@@ -65,12 +65,16 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
     await page
       .context()
       .addCookies([{ name: 'code_factory_owner', value: OWNER_TOKEN, url: served.url }])
+    await page.route('**/api/harnesses', (route) =>
+      route.fulfill({ json: { claude: true, codex: false } }),
+    )
     for (const [mode, width, height, colorScheme] of DESIGN_VIEWPORTS) {
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ colorScheme })
       await page.goto(`${served.url}/tickets`)
       const setup = page.getByRole('region', { name: /Get started/ })
       await expect(setup.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+      await expect(setup.getByText('Detected on the Factory machine: Claude Code.')).toBeVisible()
       await expect(setup.getByLabel('Repository folder')).toBeVisible()
       await expect(setup.getByRole('link', { name: 'Manage coding agents' })).toHaveAttribute(
         'href',
@@ -82,6 +86,13 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
       )
       await captureDesign(page, `${mode}-first-run`)
     }
+    await page.route('**/api/repositories', (route) => route.fulfill({ status: 503 }))
+    await page.reload()
+    const setup = page.getByRole('region', { name: /Get started/ })
+    await expect(setup.getByText('Factory could not load the repository list.')).toBeVisible()
+    await page.unroute('**/api/repositories')
+    await setup.getByRole('button', { name: 'Retry' }).click()
+    await expect(setup.getByLabel('Repository folder')).toBeVisible()
     await page.goto(`${served.url}/`)
     const sessions = page.getByRole('region', { name: /^Sessions/ })
     await expect(sessions.getByText(/^No (live sessions|sessions to show)$/)).toBeVisible()
