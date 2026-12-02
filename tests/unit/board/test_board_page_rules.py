@@ -244,3 +244,12 @@ def test_a_failed_gate_is_not_held() -> None:
 def test_a_capture_approved_on_another_tree_is_not_an_approval_in_the_summary() -> None:
     entries = [entry("capture", 1, tree="t2"), entry("capture_approved", 2, tree="t1", by="a")]
     assert evidence_summary(entries, "", "")["capture"] == {"tree": "t2", "approved": False}
+
+
+def test_a_later_request_for_changes_supersedes_capture_approval_in_evidence() -> None:
+    entries = [
+        entry("capture", 1, tree="t1"),
+        entry("capture_approved", 2, tree="t1"),
+        entry("capture_changes", 3, tree="t1", reason="wrong screen"),
+    ]
+    assert evidence_summary(entries, "", "")["capture"] == {"tree": "t1", "approved": False}
