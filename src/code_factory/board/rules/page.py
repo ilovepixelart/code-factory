@@ -153,10 +153,6 @@ def _not_proven(requirements: str) -> list[str]:
     ]
 
 
-def _approved(entries: list[ActivityEntry], tree: str) -> bool:
-    return any(e.kind == "capture_approved" and _text(e, "tree") == tree for e in entries)
-
-
 def evidence_summary(
     entries: list[ActivityEntry], verdict: str, requirements: str
 ) -> dict[str, Any]:
@@ -174,6 +170,6 @@ def evidence_summary(
         "verdict": verdict,
         "capture": None
         if shot is None
-        else {"tree": shot["tree"], "approved": _approved(entries, shot["tree"])},
+        else {"tree": shot["tree"], "approved": shot["state"] == "approved"},
         "not_proven": _not_proven(requirements),
     }
