@@ -2,7 +2,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict
 
 from code_factory.delivery.service import DeliveryService
 from code_factory.platform.errors import ConflictError
@@ -15,6 +16,13 @@ router = APIRouter(prefix="/api", tags=["delivery"])
 
 DeliveryDep = Annotated[DeliveryService, Depends(service_of(DeliveryService))]
 TicketsDep = Annotated[TicketService, Depends(service_of(TicketService))]
+
+
+class MergeApproval(BaseModel):
+    """The pull commit the owner saw on the ticket or in the Inbox."""
+
+    model_config = ConfigDict(extra="forbid")
+    expected_head: str
 
 
 @router.post(
@@ -30,11 +38,15 @@ async def merge(
     ticket_id: str,
     delivery: DeliveryDep,
     tickets: TicketsDep,
-    expected_head: Annotated[str, Body(embed=True)] = "",
+    body: MergeApproval | None = None,
 ) -> Changed:
     """Every guard on the same head; never forced."""
     ticket = await tickets.locate(repository, ticket_id)
-    merged = await delivery.merge(str(ticket.id), by="owner:owner", expected_head=expected_head)
+    merged = await delivery.merge(
+        str(ticket.id),
+        by="owner:owner",
+        expected_head=body.expected_head if body is not None else "",
+    )
     return Changed(notice=f"Merged {merged.url}", undo=None)
 
 
