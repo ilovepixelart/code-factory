@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from code_factory.runs.models import Repair
 
@@ -67,6 +67,7 @@ class Planned(Frozen):
 
     id: str
     reason: str
+    requires_owner: bool = Field(default=False, exclude=True)
 
 
 class PassReport(Frozen):

@@ -103,22 +103,35 @@ def failure_streak(states: Sequence[str]) -> int:
     return streak
 
 
-def waiting(card: Card, now: datetime) -> str:
+def _wait_decision(card: Card, now: datetime) -> Planned:
     """Why a due card waits on time or on the owner: a usage limit, a failure's wait, the cap."""
     now = now.astimezone(UTC)
     if card.limited_until is not None and card.limited_until > now:
-        return f"a usage limit holds it until {card.limited_until.astimezone(UTC):%H:%M} UTC"
+        return Planned(
+            id=card.id,
+            reason=f"a usage limit holds it until {card.limited_until.astimezone(UTC):%H:%M} UTC",
+        )
     if card.failures >= FAILURES_CAP:
-        return (
-            f"{NOT_STARTED}its last {card.failures} runs failed; "
-            "start it by hand once the cause is fixed"
+        return Planned(
+            id=card.id,
+            requires_owner=True,
+            reason=f"{NOT_STARTED}its last {card.failures} runs failed; "
+            "start it by hand once the cause is fixed",
         )
     if card.failures and card.last_end is not None:
         due = card.last_end.astimezone(UTC) + retry_wait(card.failures)
         if due > now:
             runs = "run" if card.failures == 1 else "runs"
-            return f"tried again at {due:%H:%M:%S} UTC, after {card.failures} failed {runs}"
-    return ""
+            return Planned(
+                id=card.id,
+                reason=f"tried again at {due:%H:%M:%S} UTC, after {card.failures} failed {runs}",
+            )
+    return Planned(id=card.id, reason="")
+
+
+def waiting(card: Card, now: datetime) -> str:
+    """The wait explanation shown on a ticket."""
+    return _wait_decision(card, now).reason
 
 
 def spec_hold(card: Card) -> str:
@@ -208,12 +221,12 @@ def iter_queue(  # noqa: PLR0913
         c for c in cards if slots.get(c.repository, 0) > 0 and ready(c) and c.id not in running
     ]
     for card in sorted(candidates, key=_order):
-        reason = (
-            card.intake_hold
-            or card.repair_hold
-            or spec_hold(card)
-            or ("" if now is None else waiting(card, now))
-        )
+        reason = card.intake_hold or card.repair_hold or spec_hold(card)
+        if not reason and now is not None:
+            wait = _wait_decision(card, now)
+            if wait.reason:
+                yield wait
+                continue
         reason = reason or _hold(
             card,
             used=used,

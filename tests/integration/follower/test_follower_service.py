@@ -212,6 +212,7 @@ async def test_a_refused_start_becomes_the_tickets_note(
             ActiveRunFact(repository="sample", ticket_id=first, stage="build", active=True)
         ]
     await follower.run_pass(("start_queued",))
+    assert await QueueService(uow).owner_actions() == {first: "start refused"}
     assert fakes.started == ([] if already_running else [(second, "build")])
     assert await QueueService(uow).plan() == {
         first: "not started: start refused",
@@ -240,6 +241,20 @@ async def test_a_ticket_no_longer_queued_leaves_the_plan(
     await follower.run_pass(("start_queued",))
 
     assert list(await QueueService(uow).plan()) == [ids[1]]
+
+
+async def test_owner_action_can_change_without_changing_the_display_note(
+    uow: UnitOfWork, tickets: TicketService
+) -> None:
+    ticket = await tickets.create(NewTicket(repository="sample", title="Retry"), by="owner")
+    queue = QueueService(uow)
+    notes = {ticket.id: "not started: waiting for capacity"}
+    await queue.write(notes, NOW)
+    assert await queue.owner_actions() == {}
+    await queue.write(notes, NOW, owner={ticket.id})
+    assert await queue.owner_actions() == {ticket.id: "waiting for capacity"}
+    await queue.write(notes, NOW)
+    assert await queue.owner_actions() == {}
 
 
 async def test_queue_writes_keep_unchanged_timestamps_and_remove_departed_tickets(

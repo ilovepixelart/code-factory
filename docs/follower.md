@@ -52,7 +52,8 @@ the board cards and in the Inbox. Only notes that changed are written.
   repository's `[agents] slots`, the board's cap over all repositories, the column limit), then
   the team's rule on which agent takes the card.
 - **A start counts.** A ticket started in this pass uses a slot for the tickets sorted after it.
-- **A refused start** becomes the note `not started: <sentence>`.
+- **A refused start** records an owner action alongside its display note. The Inbox reads that
+  decision directly. A capacity wait stays on the board.
 
 ## Rules worth knowing
 
