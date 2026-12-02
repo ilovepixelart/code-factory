@@ -142,3 +142,16 @@ async def test_overflow_ticket_lookups_follow_missing_ticket_semantics(
     heads = dict.fromkeys(mixed, "head")
     assert await activity.latest_checks(heads, frozenset()) == {}
     assert await activity.spec_heads(heads) == set()
+
+
+async def test_unanswered_activity_keeps_valid_ids_in_an_overflow_batch(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    found = await activity.unanswered_latest([ticket.id, f"CF-{2**63}"], "created", [], "tree")
+    assert set(found) == {ticket.id}
+
+
+async def test_activity_membership_for_an_overflow_ticket_is_false(
+    activity: ActivityService, ticket: Ticket
+) -> None:
+    assert not await activity.has_record(ticket.repository, f"CF-{2**63}", ["created"], {})
