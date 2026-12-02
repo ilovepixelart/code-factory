@@ -168,6 +168,13 @@ class RunRepository:
         """Every run with no exit, oldest first."""
         return await self._many(select(RunRow).where(_ACTIVE).order_by(RunRow.started_at))
 
+    async def active_ticket_keys(self) -> set[str]:
+        """Ticket keys with at least one unfinished attempt, regardless of start time."""
+        keys = await self._session.scalars(
+            select(RunRow.ticket_key).where(_ACTIVE, RunRow.ticket_id.is_not(None)).distinct()
+        )
+        return set(keys)
+
     async def unsettled(self) -> list[Run]:
         """Ended runs whose end's side effects are not recorded as done."""
         return await self._many(

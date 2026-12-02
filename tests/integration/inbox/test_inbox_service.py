@@ -318,6 +318,29 @@ async def test_run_failure_and_queue_refusal_share_one_restart_action(
     assert (await inbox.count())["count"] == page["count"] == 1
 
 
+@pytest.mark.parametrize("age_days", [0, 31])
+async def test_active_attempt_suppresses_an_obsolete_restart_action(
+    app: FastAPI, uow: UnitOfWork, age_days: int
+) -> None:
+    services = app.state.services
+    ticket = await _refused_by_the_halt(app, uow, "another attempt failed")
+    now = datetime.now(UTC)
+    await services.get(QueueService).write({ticket: "not started: no agent takes build"}, now)
+    async with uow() as session:
+        await RunRepository(session).insert(
+            a_run(
+                int(ticket.removeprefix("CF-")),
+                attempt=2,
+                started_at=now - timedelta(days=age_days),
+            )
+        )
+    inbox = services.get(InboxService)
+    page = await inbox.page()
+    assert page["stopped"] == []
+    assert (await inbox.count())["count"] == page["count"] == 0
+    assert await inbox.waiting_ticket_ids() == set()
+
+
 async def test_question_tickets_are_resolved_in_one_query(
     app: FastAPI, connection: AsyncConnection
 ) -> None:
