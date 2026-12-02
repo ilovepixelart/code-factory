@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
 import AgentCardMenu from './AgentCardMenu.vue'
 import { computed, ref } from 'vue'
@@ -259,12 +260,19 @@ const restore = async (at: number): Promise<boolean> => {
         </p>
         <p v-if="lacks.length" class="text-muted-foreground text-sm">
           Lacks:
-          <template v-for="(gap, at) in lacks" :key="gap.guarantee"
-            ><template v-if="at">, </template
-            ><span :title="gap.why"
-              >{{ gap.guarantee }}<span class="sr-only"> ({{ gap.why }})</span></span
-            ></template
-          >
+          <TooltipProvider :ignore-non-keyboard-focus="false">
+            <template v-for="(gap, at) in lacks" :key="gap.guarantee">
+              <template v-if="at">, </template>
+              <Tooltip v-slot="{ open: tipOpen }">
+                <TooltipTrigger as-child>
+                  <span tabindex="0" :title="gap.why" :aria-description="gap.why">{{
+                    gap.guarantee
+                  }}</span>
+                </TooltipTrigger>
+                <TooltipContent v-if="tipOpen">{{ gap.why }}</TooltipContent>
+              </Tooltip>
+            </template>
+          </TooltipProvider>
         </p>
         <p v-if="later" class="text-muted-foreground text-sm">
           {{ agent.runtime }} reports tokens when its run ends
