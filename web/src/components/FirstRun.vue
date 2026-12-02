@@ -29,6 +29,15 @@ const connections = useQuery({
   queryKey: keys.connections,
   queryFn: ({ signal }) => ask<ConnectionList>('/api/connections', signal),
 })
+const harnesses = useQuery({
+  queryKey: keys.harnesses,
+  queryFn: ({ signal }) => ask<Record<string, boolean>>('/api/harnesses', signal),
+})
+const installed = computed(() =>
+  Object.entries({ claude: 'Claude Code', codex: 'Codex' })
+    .filter(([key]) => harnesses.data.value?.[key])
+    .map(([, name]) => name),
+)
 const tracked = computed(() => (repositories.data.value ?? []).length > 0)
 const connected = computed(() => (connections.data.value?.connections ?? []).length > 0)
 // A provider connection is optional for locally authenticated harnesses.
@@ -69,13 +78,18 @@ async function track(): Promise<void> {
       <FirstRunStep step="track" :done="tracked" :current="next === 'track'" :icon="Folder01Icon">
         <ItemTitle>Track a repository</ItemTitle>
         <ItemDescription v-if="tracked">{{ repositories.data.value?.join(', ') }}</ItemDescription>
+        <div v-else-if="repositories.isError.value" class="grid justify-items-start gap-2">
+          <FieldError>Factory could not load the repository list.</FieldError>
+          <Button type="button" variant="secondary" @click="repositories.refetch()">Retry</Button>
+        </div>
+        <p v-else-if="repositories.isPending.value" role="status">Loading repositories…</p>
         <form v-else class="mt-2 grid max-w-lg gap-4" @submit.prevent="track()">
           <Field :data-invalid="refusal ? true : undefined">
             <FieldLabel :for="`${uid}-repository`">Repository folder</FieldLabel>
             <Input
               :id="`${uid}-repository`"
               :model-value="path"
-              placeholder="/Users/you/src/app"
+              placeholder="Path to the repository on the Factory machine"
               autocomplete="off"
               :aria-invalid="refusal ? true : undefined"
               :aria-describedby="refusal ? `${uid}-repository-error` : undefined"
@@ -89,7 +103,13 @@ async function track(): Promise<void> {
         </form>
       </FirstRunStep>
       <FirstRunStep step="connect" :done="connected" :current="false" :icon="PlugSocketIcon">
-        <ItemTitle>Connect a model (optional)</ItemTitle>
+        <ItemTitle>Choose how your agent runs (optional)</ItemTitle>
+        <ItemDescription v-if="installed.length">
+          Detected on the Factory machine: {{ installed.join(', ') }}.
+        </ItemDescription>
+        <Button variant="secondary" class="mt-2 self-start" as-child>
+          <RouterLink to="/agents">Manage coding agents</RouterLink>
+        </Button>
         <ItemDescription>Set up a connection if your agent needs a model server.</ItemDescription>
         <Button v-if="!connected" variant="secondary" class="mt-2 self-start" as-child>
           <RouterLink :to="{ path: '/agents', query: { tab: 'connections' } }"

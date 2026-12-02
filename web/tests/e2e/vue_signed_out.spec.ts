@@ -72,6 +72,10 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
       const setup = page.getByRole('region', { name: /Get started/ })
       await expect(setup.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
       await expect(setup.getByLabel('Repository folder')).toBeVisible()
+      await expect(setup.getByRole('link', { name: 'Manage coding agents' })).toHaveAttribute(
+        'href',
+        '/agents',
+      )
       await expect(setup.getByRole('button', { name: 'New ticket' })).toBeDisabled()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
