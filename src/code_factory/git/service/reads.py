@@ -143,7 +143,7 @@ class ReadsMixin(GitBase):
         out = await self._runner.ok(
             root, ["log", "--no-merges", "-1", "--format=%H", f"{base}..{tip}"]
         )
-        if not out:
+        if not bool(out):
             return False
         diff = await self._runner.run(root, ["diff", "--quiet", f"{base}...{tip}"])
         return diff.code == 1

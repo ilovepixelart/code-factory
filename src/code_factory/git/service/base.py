@@ -28,7 +28,7 @@ from code_factory.git.ports import (
 from code_factory.git.repository import GitStore
 from code_factory.git.rules.folders import board_tree_of, validate_tree
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import NotFoundError
+from code_factory.platform.errors import ConflictError, NotFoundError
 
 Clock = Callable[[], datetime]
 
@@ -86,6 +86,22 @@ class GitBase:
         if isinstance(found, Redirected):
             raise TreeRedirectedError(found.reason)
         return found
+
+    async def _restore_review_head(self, repository: str, tree: Path, head: str) -> None:
+        """Start the next review role on the pinned commit and retain earlier review commits."""
+        if not head:
+            return
+        await self._folders(repository, tree.name)
+        run = self._runner
+        current = await run.checked(tree, ["rev-parse", "HEAD"], clone=True)
+        if current == head:
+            return
+        if await run.checked(tree, ["status", "--porcelain"], clone=True):
+            raise ConflictError("the review checkout has uncommitted changes")
+        await run.checked(
+            tree, ["update-ref", f"refs/review-history/{current}", current], clone=True
+        )
+        await run.checked(tree, ["switch", "--detach", head], clone=True)
 
     async def _guard_path(self, path: Path) -> tuple[Path, bool]:
         """The path with its links resolved, and whether it is in a clone.

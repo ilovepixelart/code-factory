@@ -128,24 +128,22 @@ class TreesMixin(PlainMixin):
         if why is not None:
             msg = f"bad branch {own}: {why}"
             raise BadRequestError(msg)
-        name = tree.name
-        existing = await self._record(repository, name)
+        existing = await self._record(repository, tree.name)
         if existing is not None and existing.kind is TreeKind.WORKTREE and not by_hand:
             raise ConflictError(LINKED.format(path=existing.path, ticket=ticket_id))
         branch = attempt_branch(own, attempt)
         if existing is not None and await threaded(tree.is_dir):
-            if review_head:
-                await self._restore_review_head(repository, tree, review_head)
+            await self._restore_review_head(repository, tree, review_head)
             return _info(existing)
         if existing is not None:  # the row outlived its folder
             async with self._uow() as session:
-                await GitStore(session).remove_tree(repository, name)
+                await GitStore(session).remove_tree(repository, tree.name)
         if await threaded(lambda: os.path.lexists(tree)):
             msg = f"{tree} exists with no record, so the board neither uses nor deletes it"
             raise ConflictError(msg)
         base = await self._cut_from(repository, ticket_id, own, attempt, facts)
         record = TreeRecord(
-            repository=repository, name=name,
+            repository=repository, name=tree.name,
             kind=TreeKind.WORKTREE if by_hand else TreeKind.CLONE,
             ticket_id=ticket_id, attempt=attempt, branch=branch, path=str(tree),
             token=secrets.token_hex(16),
@@ -155,20 +153,6 @@ class TreesMixin(PlainMixin):
             await self._ports.tickets.record_branch(repository, ticket_id, branch)
         self.invalidate(repository)
         return _info(record).model_copy(update={"made": True})
-
-    async def _restore_review_head(self, repository: str, tree: Path, head: str) -> None:
-        """Start the next review role on the pinned commit and retain earlier review commits."""
-        await self._folders(repository, tree.name)
-        run = self._runner
-        current = await run.checked(tree, ["rev-parse", "HEAD"], clone=True)
-        if current == head:
-            return
-        if await run.checked(tree, ["status", "--porcelain"], clone=True):
-            raise ConflictError("the review checkout has uncommitted changes")
-        await run.checked(
-            tree, ["update-ref", f"refs/review-history/{current}", current], clone=True
-        )
-        await run.checked(tree, ["switch", "--detach", head], clone=True)
 
     async def _cut_from(
         self, repository: str, ticket_id: str, own: str, attempt: int, facts: GitFacts
