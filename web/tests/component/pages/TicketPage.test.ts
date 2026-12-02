@@ -76,15 +76,16 @@ describe('the ticket page', () => {
     const { page } = await pageAt('/tickets/sample/CF-9#checklist-heading')
     const heading = document.createElement('h2')
     heading.id = 'checklist-heading'
-    heading.scrollIntoView = vi.fn()
+    const scroll = vi.fn()
+    heading.scrollIntoView = scroll
     document.getElementById('form')?.append(heading)
     const form = page.getComponent(FormStub)
     form.vm.$emit('loaded', read('feature'))
     await flushPromises()
-    expect(heading.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenCalledTimes(1)
     form.vm.$emit('loaded', read('feature'))
     await flushPromises()
-    expect(heading.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   test('the_form_shows_the_ticket_the_address_names_in_page_mode', async () => {
