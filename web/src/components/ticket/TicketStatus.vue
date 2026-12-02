@@ -249,6 +249,7 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
       </code>
       <Button
         v-if="mergeReady"
+        key="merge"
         type="button"
         class="gap-1.5"
         :disabled="busy"
