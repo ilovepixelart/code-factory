@@ -41,8 +41,7 @@ def test_db_check_names_the_repair_when_the_database_is_behind(
     assert run("db", "check") == 1
     assert capsys.readouterr().err == (
         f"code-factory: the database is at revision {EXPECTED_REVISION} but this build expects "
-        "a_newer_revision; run `code-factory db upgrade`, or install the build that wrote the "
-        "database if it is newer\n"
+        "a_newer_revision; run `code-factory db upgrade`\n"
     )
 
 
