@@ -135,6 +135,7 @@ export interface Card {
   hold: { stage: Stage; detail: string; summary?: string } | null
   /** While its latest run's usage limit holds it: when it starts again, epoch seconds. */
   limited_until: number | null
+  queue_reason?: 'waiting_for_capacity'
   queue?: string
   /** With `queue` next: the open pull request its text likely overlaps (CF-1453). */
   overlap?: string
@@ -187,9 +188,12 @@ export function pullNumber(url: string): string {
   return url.split('/').at(-1) ?? ''
 }
 
-export function queueWords(card: Pick<Card, 'holder' | 'queue' | 'overlap'>): string {
+export function queueWords(
+  card: Pick<Card, 'holder' | 'queue' | 'queue_reason' | 'overlap'>,
+): string {
   if (card.holder !== undefined) return `${card.holder} working`
   if (card.queue === undefined) return ''
-  if (card.queue !== 'next') return `Held: ${card.queue}`
+  if (card.queue_reason === 'waiting_for_capacity' || card.queue !== 'next')
+    return `Held: ${card.queue}`
   return card.overlap ? `Next up, ${card.overlap}` : 'Next up'
 }

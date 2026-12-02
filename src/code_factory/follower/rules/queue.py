@@ -222,12 +222,15 @@ def iter_queue(  # noqa: PLR0913
     ]
     for card in sorted(candidates, key=_order):
         reason = card.intake_hold or card.repair_hold or spec_hold(card)
-        if not reason and now is not None:
+        if reason:
+            yield Planned(id=card.id, reason=reason)
+            continue
+        if now is not None:
             wait = _wait_decision(card, now)
             if wait.reason:
                 yield wait
                 continue
-        reason = reason or _hold(
+        capacity = _hold(
             card,
             used=used,
             slots=slots,
@@ -236,8 +239,10 @@ def iter_queue(  # noqa: PLR0913
             columns=columns,
             limits=limits,
         )
-        if not reason and rule is not None:
-            reason = rule(card)
+        if capacity:
+            yield Planned(id=card.id, reason=capacity, waiting_for_capacity=True)
+            continue
+        reason = rule(card) if rule is not None else ""
         yield Planned(id=card.id, reason=reason)
         if not reason and (occupies_slot is None or occupies_slot(card.id)):
             used[card.repository] = used.get(card.repository, 0) + 1

@@ -58,6 +58,7 @@ def test_a_column_limit_holds_after_the_caps_above_it() -> None:
     cards = [Card(id=f"CF-{n}", repository="r", stage="build") for n in (1, 2)]
     plan = plan_queue(cards, [], slots={"r": 5}, overall=None, limits={"build": 1})
     assert [p.reason for p in plan] == ["", "Build 1 of 1"]
+    assert [p.waiting_for_capacity for p in plan] == [False, True]
 
 
 def test_the_teams_rule_has_the_last_word() -> None:
@@ -66,6 +67,7 @@ def test_the_teams_rule_has_the_last_word() -> None:
         cards, [], slots={"r": 1}, overall=None, limits={}, rule=lambda _card: "no agent takes spec"
     )
     assert plan[0].reason == "no agent takes spec"
+    assert not plan[0].waiting_for_capacity
 
 
 NOW = datetime(2026, 9, 21, 10, tzinfo=UTC)

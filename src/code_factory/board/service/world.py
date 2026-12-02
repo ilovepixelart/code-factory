@@ -5,7 +5,7 @@ from datetime import datetime
 from math import isfinite
 from pathlib import Path
 
-from code_factory.board.models import Placement, RepositoryFacts, SessionFacts
+from code_factory.board.models import Placement, QueueNote, RepositoryFacts, SessionFacts
 from code_factory.board.rules.links import Relations
 from code_factory.board.rules.marks import entered_column
 from code_factory.board.rules.order import rank_key
@@ -27,7 +27,7 @@ class World:
     repositories: dict[str, RepositoryFacts]
     sessions: list[SessionFacts]
     at_work: list[AtWork]
-    queue_plan: dict[str, str]
+    queue_plan: dict[str, QueueNote]
     marks: dict[str, ActivityMarks]
     problems: list[dict[str, str]]
 

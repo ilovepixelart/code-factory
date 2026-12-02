@@ -4,8 +4,10 @@ import asyncio
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from sqlalchemy import select, text
 
@@ -20,6 +22,7 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
 from code_factory.platform.errors import ConflictError, DatabaseBusyError, DatabaseUnavailableError
 from code_factory.platform.services import Services
+from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import Repair
 from code_factory.team.service import TeamService
 from code_factory.tickets.models import NewTicket
@@ -146,29 +149,63 @@ async def test_the_first_planned_ticket_starts_and_the_rest_wait_on_the_slot(
     assert await QueueService(uow).plan() == {ids[0]: "", ids[1]: "sample 1 of 1"}
 
 
-async def test_releasing_the_only_slot_starts_the_waiting_ticket_and_clears_its_hold(
+@pytest.mark.parametrize("untrack", [False, True], ids=["slot-released", "checkout-untracked"])
+async def test_releasing_the_only_slot_starts_the_waiting_ticket_and_clears_its_hold(  # noqa: PLR0913
+    *,
     follower: FollowerService,
     fakes: Fakes,
     uow: UnitOfWork,
     ids: list[str],
-    monkeypatch: pytest.MonkeyPatch,
+    client: httpx.AsyncClient,
+    repositories: RepositoryService,
+    tmp_path: Path,
+    untrack: bool,
 ) -> None:
     first, second = ids
-    active = [ActiveRunFact(repository="sample", ticket_id=first, stage="build", active=True)]
-
-    async def active_runs() -> list[ActiveRunFact]:
-        return active
-
-    monkeypatch.setattr(fakes, "active", active_runs)
+    checkout = tmp_path / "sample"
+    checkout.mkdir()
+    await repositories.track(checkout)
+    active = ActiveRunFact(repository="sample", ticket_id=first, stage="build", active=True)
+    fakes.active_snapshot = [active]
     await follower.run_pass(("start_queued",))
     assert not fakes.started
-    assert await QueueService(uow).plan() == {second: "sample 1 of 1"}
+    queue = QueueService(uow)
+    assert await queue.plan() == {second: "sample 1 of 1"}
+    assert await queue.owner_actions() == {}
+    path = f"/api/tickets/sample/{second}"
+    card = (await client.get(path)).json()["card"]
+    assert card["queue_reason"] == "waiting_for_capacity"
+    assert (await client.get("/api/inbox")).json()["stopped"] == []
 
-    active.clear()
+    decisions = await queue.decisions()
+    decisions[second] = decisions[second].model_copy(
+        update={"reason": "Another build has the slot"}
+    )
+    await queue.write_decisions(decisions, NOW)
+    reworded = (await client.get(path)).json()["card"]
+    assert (reworded["queue_reason"], reworded["queue"]) == (
+        "waiting_for_capacity",
+        "Another build has the slot",
+    )
+    assert (await client.get("/api/inbox")).json()["stopped"] == []
+
+    if untrack:
+        assert await repositories.untrack(checkout)
+        card = (await client.get(path)).json()["card"]
+        assert card["repository_path"] == ""
+        assert "queue_reason" not in card
+        assert "queue" not in card
+        return
+
+    fakes.active_snapshot.clear()
     fakes.ids = [second]
     await follower.run_pass(("start_queued",))
     assert fakes.started == [(second, "build")]
-    assert await QueueService(uow).plan() == {second: ""}
+    assert await queue.plan() == {second: ""}
+    assert "queue_reason" not in (await client.get(path)).json()["card"]
+    fakes.active_snapshot = [active.model_copy(update={"ticket_id": second})]
+    await follower.run_pass(("start_queued",))
+    assert fakes.started == [(second, "build")]
 
 
 async def test_a_review_role_due_starts_as_its_own_run_stage(

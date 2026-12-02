@@ -173,6 +173,13 @@ class RunRecord(_Fact):
     context_at: float | None = None
 
 
+class QueueNote(_Fact):
+    """The scheduler explanation and whether it is waiting for execution capacity."""
+
+    note: str
+    waiting_for_capacity: bool = False
+
+
 class RepositoryFacts(_Fact):
     """What a repository's settings say that the board shows."""
 

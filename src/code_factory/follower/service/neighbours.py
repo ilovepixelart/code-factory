@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import override
 
+from code_factory.board.models import QueueNote
 from code_factory.board.service import CardQueue
 from code_factory.checks.service import CheckService
 from code_factory.delivery.service import DeliveryService
@@ -379,8 +380,11 @@ class QueueAdapter(_Neighbour, CardQueue):
         self._queue = queue
 
     @override
-    async def queue_plan(self) -> dict[str, str]:
-        return await self._queue.plan()
+    async def queue_plan(self) -> dict[str, QueueNote]:
+        return {
+            ticket: QueueNote(note=d.reason, waiting_for_capacity=d.waiting_for_capacity)
+            for ticket, d in (await self._queue.decisions()).items()
+        }
 
     @override
     async def holders(self, ticket_ids: Sequence[str]) -> dict[str, str]:

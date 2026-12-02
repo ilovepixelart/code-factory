@@ -10,12 +10,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
+from code_factory.follower.models import Planned
 from code_factory.follower.tables import QueuePlanRow
 from code_factory.platform.db.unit_of_work import connection_lost
 from code_factory.platform.errors import DatabaseUnavailableError
 
 PREFIX = "CF-"
-# Each upsert row uses four bind parameters. Leave room below the driver's limit.
+# Each upsert row uses five bind parameters. Leave room below the driver's limit.
 PLAN_BATCH = 1000
 # One leader per schema: advisory locks are database wide, so the key names the schema.
 LOCK_KEY = "hashtextextended(current_schema() || '/code-factory-follower-leader', 0)"
@@ -31,10 +32,23 @@ class QueueRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def plan(self) -> dict[str, str]:
-        """Every planned ticket's note."""
-        rows = await self._session.execute(select(QueuePlanRow.ticket_number, QueuePlanRow.note))
-        return {f"{PREFIX}{number}": note for number, note in rows}
+    async def decisions(self) -> dict[str, Planned]:
+        """The last scheduler decision for each queued ticket."""
+        rows = await self._session.execute(
+            select(
+                QueuePlanRow.ticket_number,
+                QueuePlanRow.note,
+                QueuePlanRow.requires_owner,
+                QueuePlanRow.waiting_for_capacity,
+            )
+        )
+        decisions = {}
+        for number, note, owner, capacity in rows:
+            ticket = f"{PREFIX}{number}"
+            decisions[ticket] = Planned(
+                id=ticket, reason=note, requires_owner=owner, waiting_for_capacity=capacity
+            )
+        return decisions
 
     async def owner_notes(self) -> dict[str, str]:
         """Only queue decisions requiring owner action."""
@@ -43,13 +57,10 @@ class QueueRepository:
         )
         return {f"{PREFIX}{number}": note for number, note in rows}
 
-    async def replace(self, notes: Mapping[str, str], now: datetime, owner: set[str]) -> None:
-        """Make the plan exactly `notes`: unchanged rows are left, others written or deleted."""
-        rows = await self._session.execute(
-            select(QueuePlanRow.ticket_number, QueuePlanRow.note, QueuePlanRow.requires_owner)
-        )
-        held = {f"{PREFIX}{number}": (note, attention) for number, note, attention in rows}
-        gone = (_number(ticket) for ticket in held if ticket not in notes)
+    async def replace(self, decisions: Mapping[str, Planned], now: datetime) -> None:
+        """Keep only current decisions, leaving unchanged rows untouched."""
+        held = await self.decisions()
+        gone = (_number(ticket) for ticket in held if ticket not in decisions)
         for numbers in batched(gone, PLAN_BATCH, strict=False):
             await self._session.execute(
                 delete(QueuePlanRow).where(QueuePlanRow.ticket_number.in_(numbers))
@@ -57,12 +68,13 @@ class QueueRepository:
         changed = (
             {
                 "ticket_number": _number(ticket),
-                "note": note,
+                "note": decision.reason,
                 "planned_at": now,
-                "requires_owner": ticket in owner,
+                "requires_owner": decision.requires_owner,
+                "waiting_for_capacity": decision.waiting_for_capacity,
             }
-            for ticket, note in notes.items()
-            if held.get(ticket) != (note, ticket in owner)
+            for ticket, decision in decisions.items()
+            if held.get(ticket) != decision
         )
         for values in batched(changed, PLAN_BATCH, strict=False):
             statement = pg_insert(QueuePlanRow).values(values)
@@ -72,6 +84,7 @@ class QueueRepository:
                     set_={
                         "note": statement.excluded.note,
                         "requires_owner": statement.excluded.requires_owner,
+                        "waiting_for_capacity": statement.excluded.waiting_for_capacity,
                         "planned_at": statement.excluded.planned_at,
                     },
                 )

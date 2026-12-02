@@ -133,7 +133,7 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         Waiting for {{ card.links.open_blockers.join(', ') }} to land.
       </p>
       <p
-        v-else-if="card.queue && /^.+ \d+ of \d+$/.test(card.queue)"
+        v-else-if="card.queue_reason === 'waiting_for_capacity'"
         class="text-muted-foreground text-sm"
       >
         Waiting for a slot. The scheduler retries automatically when capacity is available.

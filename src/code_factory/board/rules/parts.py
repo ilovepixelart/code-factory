@@ -3,7 +3,13 @@
 from pathlib import PurePosixPath
 from typing import Any
 
-from code_factory.board.models import ActivityRecord, CheckRecord, PullFacts, SessionFacts
+from code_factory.board.models import (
+    ActivityRecord,
+    CheckRecord,
+    PullFacts,
+    QueueNote,
+    SessionFacts,
+)
 
 # A run killed by the system or never started says nothing about the code.
 NO_VERDICT_CODES = frozenset({137, -1})
@@ -95,11 +101,15 @@ def session_chips(
     return chips
 
 
-def queue_fields(reason: str | None, holder: str | None) -> dict[str, str]:
+def queue_fields(decision: QueueNote | None, holder: str | None) -> dict[str, str]:
     """`queue`, `overlap` and `holder`; a key with nothing to say is absent."""
     fields: dict[str, str] = {}
-    if reason is not None:
-        if reason.startswith(OVERLAP_PREFIX):
+    if decision is not None:
+        reason = decision.note
+        if decision.waiting_for_capacity:
+            fields["queue_reason"] = "waiting_for_capacity"
+            fields["queue"] = reason
+        elif reason.startswith(OVERLAP_PREFIX):
             fields["queue"] = "next"
             fields["overlap"] = reason.removeprefix(OVERLAP_PREFIX)
         else:
