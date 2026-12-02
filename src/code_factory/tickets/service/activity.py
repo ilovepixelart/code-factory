@@ -159,20 +159,22 @@ class ActivityService:
         self, tickets: Sequence[str], kind: str, answers: Sequence[str], field: str
     ) -> dict[str, Activity]:
         """The latest record per requested ticket when its field has no recorded answer."""
-        if not tickets:
+        numbers = lookup_numbers(tickets)
+        if not numbers:
             return {}
         async with self._uow() as session:
-            rows = await unanswered_latest(
-                session, [ticket_number(t) for t in tickets], kind, answers, field
-            )
+            rows = await unanswered_latest(session, numbers, kind, answers, field)
         return {ticket_id(row.ticket_number): to_activity(row) for row in rows}
 
     async def has_record(
         self, repository: str, ticket: str, kinds: Sequence[str], data: dict[str, Any]
     ) -> bool:
         """Whether a matching activity exists anywhere in this repository ticket's history."""
+        number = ticket_number(ticket)
+        if number > MAX_NUMBER:
+            return False
         async with self._uow() as session:
-            return await has_record(session, repository, ticket_number(ticket), kinds, data)
+            return await has_record(session, repository, number, kinds, data)
 
     async def entries(self, ticket: str) -> list[ActivityEntry]:
         """Every record of the ticket as a feed entry, oldest first, to merge with other feeds."""
