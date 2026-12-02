@@ -1,6 +1,7 @@
 """The line scanners that stand in for TOML source spans: the previous implementation's scanners,
 including their zero for a key they cannot see."""
 
+from code_factory.settings.rules import config_problems
 from code_factory.settings.rules.lines import entry_line, header_line, key_line
 
 TEXT = """# comment
@@ -55,3 +56,29 @@ def test_a_header_is_found_by_its_position() -> None:
     assert header_line(TEXT, "automations", 1) == 17
     assert header_line(TEXT, "automations", 2) == 0
     assert header_line(TEXT, "nothing") == 0
+
+
+def test_quoted_assignment_keys_keep_their_source_lines() -> None:
+    text = """[checks]
+'command' = "make"
+"timeout" = 3
+[[automations]]
+"every" = "fortnight"
+"""
+    assert key_line(text, "checks", "command") == 2
+    assert key_line(text, "checks", "timeout") == 3
+    assert entry_line(text, "automations", 0, "every") == 5
+
+
+def test_settings_report_locates_fields_and_unknown_tables_under_quoted_headers() -> None:
+    text = """['checks']
+'typo' = true
+[["automations"]]
+"typo" = true
+["unknown"]
+"""
+    problems = config_problems("config.toml", text)
+    locations = {problem.message: problem.line for problem in problems}
+    assert locations["checks.typo: unknown field"] == 2
+    assert locations["automations.typo: unknown field"] == 4
+    assert locations["unknown: unknown table"] == 5

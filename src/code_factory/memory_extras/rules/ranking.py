@@ -28,19 +28,20 @@ def scores(docs: Sequence[Doc], words: Sequence[str]) -> list[tuple[Doc, float]]
 
     The corpus is `docs`: a word's idf counts the documents of `docs` that hold it.
     """
+    if not docs or not words:
+        return []
     counted = [Counter(words_of(doc.text)) for doc in docs]
     lengths = [sum(count.values()) for count in counted]
-    average = sum(lengths) / len(docs) if docs else 0.0
-    held = {word: sum(1 for count in counted if count[word]) for word in set(words)}
+    average = sum(lengths) / len(docs)
+    weights = {
+        word: _idf(len(docs), sum(1 for count in counted if count[word])) for word in set(words)
+    }
     found = []
     for doc, count, length in zip(docs, counted, lengths, strict=True):
-        if not words or not all(count[word] for word in words):
+        if not all(count[word] for word in weights):
             continue
         norm = K1 * (1 - B + B * length / average)
-        score = sum(
-            _idf(len(docs), held[word]) * count[word] * (K1 + 1) / (count[word] + norm)
-            for word in words
-        )
+        score = sum(weights[word] * count[word] * (K1 + 1) / (count[word] + norm) for word in words)
         found.append((doc, score))
     return found
 

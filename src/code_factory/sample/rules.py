@@ -28,12 +28,15 @@ def _loopback(host: str | None) -> bool:
 def check_target(
     host: str | None, database: str | None, query: dict[str, object], schema: str
 ) -> None:
-    """Refuse anything but a `_test` database on a loopback host, and the default schema.
+    """Refuse anything but a `_test` database on a loopback host, and a user-owned schema.
 
     A query parameter can redirect the driver (`?database=`, `?host=`), so any is refused.
     """
     if query or not _loopback(host) or not TEST_DATABASE.fullmatch(database or ""):
         raise BadRequestError(f"{_REFUSED}; point CODE_FACTORY_DATABASE_URL at one")
+    if schema == "information_schema" or schema.startswith("pg_"):
+        msg = f"{schema} is a PostgreSQL system schema; set CODE_FACTORY_DB_SCHEMA to a user schema"
+        raise BadRequestError(msg)
     if schema == DEFAULT_SCHEMA:
         msg = (
             "the sample commands never touch the default schema: set CODE_FACTORY_DB_SCHEMA "

@@ -161,3 +161,11 @@ def test_a_release_with_no_tickets_ties_nothing() -> None:
 
 def test_the_default_watch_is_seven_days() -> None:
     assert DEFAULT_WATCH_DAYS == 7
+
+
+def test_automatic_attribution_uses_only_releases_shipped_when_the_report_arrived() -> None:
+    future = ReleaseFact(version="2.0.0", at=NOW + 1, tickets=["CF-8"])
+    assert release_tie([future], "", NOW, 7) is None
+    tie = release_tie([*RELEASES, future], "", NOW, 7)
+    assert tie is not None
+    assert tie.caused_by == ["CF-1", "CF-2"]
