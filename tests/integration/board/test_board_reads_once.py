@@ -123,7 +123,7 @@ async def test_the_page_keeps_old_evidence_and_pairs_a_run_across_the_feed_bound
 
     monkeypatch.setattr(ActivityService, "entries", trace)
     page = await served(sources, uow).ticket_page("sample", bug)
-    assert page["summary"]["capture"] == {"tree": "old-tree", "approved": True}
+    assert page["summary"]["capture"] == {"tree": "old-tree", "approved": False}
     assert page["status"]["capture"]["state"] == "sent_back"
     assert page["summary"]["gate"]["commit"] == "attempt"
     assert page["check"]["exit_code"] == -1
