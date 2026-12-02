@@ -2,9 +2,9 @@
 
 import re
 from collections.abc import Collection, Iterable, Mapping
-from decimal import Decimal, InvalidOperation
 
 from code_factory.platform.text import is_iso_date, quoted_list
+from code_factory.platform.text.numbers import bounded_budget
 from code_factory.ticket_writes.models import PRIORITIES
 
 _LINE_BREAKS = frozenset("\n\r\v\f\x85") | {chr(0x2028), chr(0x2029)}
@@ -14,8 +14,6 @@ _ARCHIVED = {"": "", "false": "", "true": "true", "on": "true"}
 BUDGET_REFUSED = "budget must be a number of dollars"
 PARALLEL_REFUSED = "parallel must be 1 to 4"
 _MAX_PARALLEL = 4
-# Bounds the plain form of a budget: `1e-999999999999` would otherwise be written out in full.
-_MAX_MAGNITUDE = 30
 
 
 def unknown_fields(names: Iterable[str], known: Collection[str]) -> str | None:
@@ -76,12 +74,8 @@ def budget_text(text: str) -> str:
         return ""
     if not _NUMBER.fullmatch(trimmed):
         return BUDGET_REFUSED
-    try:
-        value = Decimal(trimmed)
-        exponent = int(value.as_tuple().exponent)
-        if value < 0 or abs(value.adjusted()) > _MAX_MAGNITUDE or -exponent > _MAX_MAGNITUDE:
-            return BUDGET_REFUSED
-    except InvalidOperation, OverflowError:
+    value = bounded_budget(trimmed)
+    if value is None:
         return BUDGET_REFUSED
     return format(abs(value) if value.is_zero() else value, "f")
 

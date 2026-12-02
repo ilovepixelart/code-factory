@@ -2,7 +2,9 @@
 
 import math
 import re
+from decimal import Decimal, InvalidOperation
 
+_MAX_MAGNITUDE = 30
 MAX_BIGINT = 2**63 - 1
 # ASCII digits with no sign, padding or underscore: `int()` accepts all of those, and `\d`
 # without `re.ASCII` the digits of every script.
@@ -24,3 +26,15 @@ def budget_amount(text: str) -> float | None:
     except ValueError:
         return None
     return amount if amount is not None and math.isfinite(amount) else None
+
+
+def bounded_budget(text: str) -> Decimal | None:
+    """Check the magnitude and decimal places of a syntactically validated budget."""
+    try:
+        value = Decimal(text)
+        exponent = int(value.as_tuple().exponent)
+        if value < 0 or abs(value.adjusted()) > _MAX_MAGNITUDE or -exponent > _MAX_MAGNITUDE:
+            return None
+    except InvalidOperation, OverflowError:
+        return None
+    return value

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app_lifespan import IDLE_MODULES
@@ -544,9 +544,11 @@ async def test_recovered_main_retires_only_board_incidents(
 
 
 async def test_nonfinite_stored_budget_matches_the_board(
-    board: BoardAdapter, tickets: TicketService
+    board: BoardAdapter, tickets: TicketService, connection: AsyncConnection
 ) -> None:
-    ticket = await tickets.create(
-        NewTicket(repository="sample", title="Large budget", budget="9" * 309), by=OWNER
+    ticket = await tickets.create(NewTicket(repository="sample", title="Legacy budget"), by=OWNER)
+    await connection.execute(
+        text("UPDATE tickets SET budget = :budget WHERE number = :number"),
+        {"budget": "9" * 309, "number": ticket.number},
     )
     assert (await _card(board, ticket)).budget is None
