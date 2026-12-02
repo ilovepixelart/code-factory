@@ -99,6 +99,28 @@ def test_a_real_failure_after_a_run_with_no_verdict_still_counts() -> None:
     assert flaky_failure(history, "t1") == "log-b"
 
 
+def test_a_check_without_a_verdict_does_not_make_a_later_pass_flaky() -> None:
+    incomplete = Record(kind="checks", at=AT, data={"tree": "t1", "log": "incomplete"})
+    assert flaky_failure([incomplete, checks(0, "passed")], "t1") is None
+
+
+def test_flaky_reason_uses_evidence_from_the_reported_tree() -> None:
+    history = [checks(1, "shared"), checks(0, "shared", tree="other", retried=["web"])]
+    reason = flaky_reason(history, "CF-1", "t1", "shared")
+    assert "after failing there" in reason
+
+
+def test_same_tree_log_reuse_preserves_the_first_failure_after_the_marker() -> None:
+    history = [
+        checks(0, "shared", retried=["old"]),
+        flaky(),
+        checks(1, "shared"),
+        checks(0, "shared", retried=["later"]),
+    ]
+    assert flaky_failure(history, "t1") == "shared"
+    assert "after failing there" in flaky_reason(history, "CF-7", "t1", "shared")
+
+
 def test_a_check_without_a_numeric_verdict_cannot_trigger_or_hide_a_flaky_failure() -> None:
     for data in ({}, {"exit_code": None}, {"exit_code": False}, {"exit_code": "1"}):
         incomplete = Record(kind="checks", at=AT, data={"tree": "t1", "log": "partial", **data})

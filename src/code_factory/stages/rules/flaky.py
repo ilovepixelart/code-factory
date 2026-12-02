@@ -19,6 +19,11 @@ def flaky_failure(records: Sequence[Record], tree: str) -> str | None:
     the machine sleeping, or the first pass that is not clean while no `flaky` record names the
     tree.
     """
+    first = _first_failure(records, tree)
+    return first.text("log") if first is not None else None
+
+
+def _first_failure(records: Sequence[Record], tree: str, log: str | None = None) -> Record | None:
     first: Record | None = None
     tracked = False
     for record in records:
@@ -27,9 +32,14 @@ def flaky_failure(records: Sequence[Record], tree: str) -> str | None:
         if record.kind == "flaky":
             first = None
             tracked = True
-        elif first is None and record.kind == "checks" and _counts(record, tracked=tracked):
+        elif (
+            first is None
+            and record.kind == "checks"
+            and (log is None or record.text("log") == log)
+            and _counts(record, tracked=tracked)
+        ):
             first = record
-    return first.text("log") if first is not None else None
+    return first
 
 
 def _counts(record: Record, *, tracked: bool) -> bool:
@@ -46,9 +56,7 @@ def _counts(record: Record, *, tracked: bool) -> bool:
 
 def flaky_reason(records: Sequence[Record], ticket_id: str, tree: str, failed: str) -> str:
     """Why the bug of the log `failed` is filed: one of three forms."""
-    run = next(
-        (r for r in reversed(records) if r.kind == "checks" and r.text("log") == failed), None
-    )
+    run = _first_failure(records, tree, failed)
     retried = run.data.get("retried") if run is not None else None
     steps = [str(step) for step in retried] if isinstance(retried, list) else []
     opening = f"Filed by the board when the checks of {ticket_id} passed on tree {tree}"
