@@ -1104,12 +1104,16 @@ describe('the rows a push names', () => {
 // the scroll to the owner on later refreshes. Hand-worked: the item drawn 600 px down, the scroll
 // area's top at 100 px, so the area scrolls by 500 px.
 describe('opening the inbox from a push', () => {
-  test('a_push_link_scrolls_its_item_into_view', async () => {
+  async function checkScroll(when: string): Promise<void> {
     vi.useFakeTimers()
-    const both = { ...inbox(), questions: [question] } as Inbox
+    const both = { ...inbox(), questions: [question, notices] } as Inbox
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(json(both))),
+      vi
+        .fn(() => Promise.resolve(json(both)))
+        .mockImplementationOnce(() =>
+          Promise.resolve(json(when === 'next refresh' ? inbox() : both)),
+        ),
     )
     const target = 'question-sample-CF-1-brd.md-1'
     const drawn = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -1120,7 +1124,9 @@ describe('opening the inbox from a push', () => {
     const main = document.body.appendChild(document.createElement('div'))
     main.dataset.scroller = ''
     const router = memoryRouter()
-    await router.push(`/inbox#${target}`)
+    await router.push(
+      when === 'another link' ? '/inbox#question-sample-CF-1-uat.md-1' : `/inbox#${target}`,
+    )
     const page = mount(InboxPage, {
       attachTo: main.appendChild(document.createElement('div')),
       global: {
@@ -1131,15 +1137,28 @@ describe('opening the inbox from a push', () => {
     })
     try {
       await flushPromises()
-      await vi.advanceTimersByTimeAsync(5000)
+      if (when === 'another link') await router.push(`/inbox#${target}`)
+      if (when === 'next refresh') await vi.advanceTimersByTimeAsync(5000)
       await flushPromises()
 
       expect(main.scrollTop).toBe(500)
       expect(document.documentElement.scrollTop).toBe(0)
+      main.scrollTop = 25
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(main.scrollTop).toBe(25)
     } finally {
       page.unmount()
       main.remove()
       drawn.mockRestore()
     }
+  }
+
+  test('a_push_link_scrolls_its_item_into_view', async () => {
+    await checkScroll('initial load')
+  })
+
+  test.each(['next refresh', 'another link'])('scrolls once on %s', async (when) => {
+    await checkScroll(when)
   })
 })
