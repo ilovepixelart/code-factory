@@ -61,7 +61,7 @@ async def test_an_open_question_and_a_failing_pull_request_wait_on_the_owner(
 
 
 async def _green_pull(
-    app: FastAPI, uow: UnitOfWork, root: Path, fields: dict[str, int] | None = None
+    app: FastAPI, uow: UnitOfWork, root: Path, fields: dict[str, int | str] | None = None
 ) -> str:
     """A ticket of the tracked `sample`: its pull request open, green, at its shipped head."""
     services = cast("Services", app.state.services)
@@ -170,7 +170,7 @@ async def test_failed_factory_check_surfaces_only_for_the_current_pull_head(
 async def test_a_merge_item_carries_the_pull_requests_size_when_github_counted_it(
     app: FastAPI, uow: UnitOfWork, tmp_path: Path
 ) -> None:
-    size = {"additions": 1240, "deletions": 380, "changed_files": 27}
+    size: dict[str, int | str] = {"additions": 1240, "deletions": 380, "changed_files": 27}
     await _green_pull(app, uow, make_repo(tmp_path), size)
 
     page = await app.state.services.get(InboxService).page()
@@ -346,10 +346,13 @@ async def test_question_tickets_are_resolved_in_one_query(
     assert len(reads) == 1
 
 
-async def test_passing_ci_does_not_offer_a_conflicted_pull_for_merge(
-    app: FastAPI, uow: UnitOfWork, tmp_path: Path
+@pytest.mark.parametrize(
+    "fields", [{"conflict": True}, {"merge_state": "BLOCKED"}, {"merge_state": "BEHIND"}]
+)
+async def test_passing_ci_does_not_offer_a_blocked_pull_for_merge(
+    app: FastAPI, uow: UnitOfWork, tmp_path: Path, fields: dict[str, int | str]
 ) -> None:
-    await _green_pull(app, uow, make_repo(tmp_path), {"conflict": True})
+    await _green_pull(app, uow, make_repo(tmp_path), fields)
     inbox = app.state.services.get(InboxService)
     assert (await inbox.page())["mergeable"] == []
     assert (await inbox.count())["count"] == 0
