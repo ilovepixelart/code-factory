@@ -299,6 +299,8 @@ class AgentsAdapter:
             cost=found.cost,
             input_tokens=found.input_tokens,
             output_tokens=found.output_tokens,
+            cache_read=found.cache_read,
+            turns=found.turns,
             model=found.model,
         )
 
