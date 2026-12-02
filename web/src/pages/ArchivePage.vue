@@ -135,6 +135,7 @@ watch(
     if (answer && text('page') && answer.page !== place.value.page)
       void router.replace({
         query: linkTo(route.query, '', answer.page, place.value.size, LIST_SIZE),
+        hash: route.hash,
       })
   },
   { immediate: true },

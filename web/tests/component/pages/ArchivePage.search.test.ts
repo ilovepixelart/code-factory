@@ -12,10 +12,10 @@ const EMPTY: Archive = { rows: [], archived_count: 0, sort: 'archived', dir: 'de
 
 let page: VueWrapper | null = null
 
-async function archivePage(address: string) {
+async function archivePage(address: string, response: Archive = EMPTY) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => Promise.resolve(answer(EMPTY))),
+    vi.fn(() => Promise.resolve(answer(response))),
   )
   const router = memoryRouter([
     { path: '/archive', component: ArchivePage },
@@ -123,4 +123,10 @@ test('the_search_box_names_what_it_searches', async () => {
   const { page } = await archivePage('/archive')
 
   expect(page.get('#archive-search').attributes('placeholder')).toBe('Search by ID or title')
+})
+
+test('a corrected archive page preserves its anchor', async () => {
+  const response = { ...EMPTY, page: 1, size: 50 }
+  const { router } = await archivePage('/archive?page=9&q=gate#archived-ticket', response)
+  expect(router.currentRoute.value.fullPath).toBe('/archive?q=gate#archived-ticket')
 })

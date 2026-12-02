@@ -104,7 +104,7 @@ test('design_doc_and_page_show_the_page_control', () => {
 // address; while its rows are not read yet it leaves the address alone.
 test('a_browser_paged_list_past_its_end_shows_its_last_page', async () => {
   const router = memoryRouter()
-  await router.push('/tickets/list?q=x&page=9&size=10')
+  await router.push('/tickets/list?q=x&page=9&size=10#first-item')
   const rows = ref<number[] | null>(null)
   const List = defineComponent({
     setup() {
@@ -122,11 +122,14 @@ test('a_browser_paged_list_past_its_end_shows_its_last_page', async () => {
   expect(view.text()).toBe('21,22,23,24,25')
   expect(router.currentRoute.value.query).toEqual({ q: 'x', page: '3', size: '10' })
 
+  expect(router.currentRoute.value.hash).toBe('#first-item')
+
   // An address past the end reached while the last page is already drawn is put right too.
-  await router.push('/tickets/list?q=x&page=7&size=10')
+  await router.push('/tickets/list?q=x&page=7&size=10#second-item')
   await flushPromises()
 
   expect(router.currentRoute.value.query).toEqual({ q: 'x', page: '3', size: '10' })
+  expect(router.currentRoute.value.hash).toBe('#second-item')
 })
 
 // CF-1191-R1: picking a size closes the size menu, and Escape closes it.

@@ -406,3 +406,12 @@ describe('no session to list', () => {
     view.unmount()
   })
 })
+
+test('a corrected sessions page preserves its anchor', async () => {
+  const view = await page(paged([session(1)]), undefined, '/sessions?page=9#session-item')
+  try {
+    expect(view.vm.$route.fullPath).toBe('/sessions#session-item')
+  } finally {
+    view.unmount()
+  }
+})

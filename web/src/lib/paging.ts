@@ -96,6 +96,7 @@ export function usePaged<T>(all: () => T[] | null, prefix = '', fallback = LIST_
       if (read && shown !== place.value.page && first(route.query[`${prefix}page`]) !== '')
         void router.replace({
           query: linkTo(route.query, prefix, shown, place.value.size, fallback),
+          hash: route.hash,
         })
     },
     { immediate: true },
