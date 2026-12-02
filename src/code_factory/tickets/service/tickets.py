@@ -85,6 +85,24 @@ class TicketService(TicketLookups):
             raise NotFoundError("no such ticket")
         return found
 
+    async def stack_parent(self, repository: str, ticket: str) -> str | None:
+        """The branch of the sole open blocker when it belongs here and its blockers merged."""
+        number = ticket_number(ticket)
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            row = await tickets.find(number)
+            if row is None:
+                raise not_found(number)
+            if row.repository != repository:
+                raise NotFoundError("no such ticket")
+            blockers = await tickets.unmerged_blockers(number)
+            if len(blockers) != 1:
+                return None
+            parent, owner, branch = blockers[0]
+            if owner != repository or await tickets.unmerged_blockers(parent):
+                return None
+            return branch or None
+
     async def live_refs(self) -> builtins.list[TicketRef]:
         """The reference of every ticket not archived, in board order."""
         return [to_ref(ticket) for ticket in await self.list()]
