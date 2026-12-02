@@ -25,6 +25,8 @@ class LogUsage(_Frozen):
     cost: float | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cache_read: int | None = None
+    turns: int | None = None
     model: str | None = None
 
     @property

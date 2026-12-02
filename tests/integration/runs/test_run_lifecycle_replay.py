@@ -24,8 +24,14 @@ from code_factory.runs.service import RunService
 from runs_fakes import Fakes
 from runs_values import a_run
 
-CODEX_OUT = '{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":3}}\n'
-CLAUDE_OUT = '{"type":"result","usage":{"input_tokens":4,"output_tokens":3}}\n'
+CODEX_OUT = (
+    '{"type":"turn.completed",'
+    '"usage":{"input_tokens":9,"cached_input_tokens":5,"output_tokens":3}}\n'
+)
+CLAUDE_OUT = (
+    '{"type":"result","num_turns":3,'
+    '"usage":{"cache_read_input_tokens":5,"input_tokens":4,"output_tokens":3}}\n'
+)
 
 
 def checkpoint(case: str, step: str, actual: object, expected: object) -> None:
@@ -143,6 +149,8 @@ async def test_replay_settlement_after_restart(  # noqa: PLR0913  # scenario inp
     ended = await runs.get(run.id)
     checkpoint(case, "run outcome", state_of(ended), expected)
     checkpoint(case, "reported tokens", ended.tokens, 7)
+    checkpoint(case, "reported cache reads", ended.cache_read, 5)
+    checkpoint(case, "reported turns", ended.turns, 3 if log == CLAUDE_OUT else 1)
     checkpoint(case, "settlement record", ended.settled_at is not None, True)
     end_events = [event[3] for event in fakes.tickets.events if event[1] == "run.ended"]
     checkpoint(case, "activity event count", len(end_events), 1)

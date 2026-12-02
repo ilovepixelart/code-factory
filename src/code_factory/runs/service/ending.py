@@ -243,6 +243,8 @@ class Ending(Reading):
                 cost=cost,
                 cost_estimated=estimated,
                 tokens=usage.tokens,
+                cache_read=usage.cache_read,
+                turns=usage.turns,
                 model=usage.model,
                 uncommitted=dirty and not bool(commits),
                 commits=commits,

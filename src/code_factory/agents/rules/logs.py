@@ -5,6 +5,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from code_factory.agents.models.usage import LogUsage
+from code_factory.platform.text.numbers import MAX_BIGINT
+
+_MAX_TURNS = 2**31 - 1
 
 
 def records(lines: Sequence[str]) -> list[dict[str, Any]]:
@@ -31,26 +34,29 @@ def amount(value: object) -> float | None:
     return number if 0 <= number < float("inf") else None
 
 
-def _count(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+def _count(value: object, maximum: int = MAX_BIGINT) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= maximum:
+        return value
+    return None
 
 
 def _result(found: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((r for r in reversed(found) if r.get("type") == "result"), None)
 
 
-def _codex_turns(found: list[dict[str, Any]]) -> list[tuple[int, int]]:
+def _codex_turns(found: list[dict[str, Any]]) -> list[tuple[int, int, int | None]]:
     """Each completed codex turn's input less its cached part, and its output."""
-    turns: list[tuple[int, int]] = []
+    turns: list[tuple[int, int, int | None]] = []
     for record in found:
         usage = record.get("usage")
         if record.get("type") != "turn.completed" or not isinstance(usage, dict):
             continue
-        cached = _count(usage.get("cached_input_tokens")) or 0
+        cached = _count(usage.get("cached_input_tokens"))
         turns.append(
             (
-                max((_count(usage.get("input_tokens")) or 0) - cached, 0),
+                max((_count(usage.get("input_tokens")) or 0) - (cached or 0), 0),
                 _count(usage.get("output_tokens")) or 0,
+                cached,
             )
         )
     return turns
@@ -80,12 +86,20 @@ def log_usage(lines: Sequence[str]) -> LogUsage:
             cost=amount(result.get("total_cost_usd")),
             input_tokens=_count(counts.get("input_tokens")),
             output_tokens=_count(counts.get("output_tokens")),
+            cache_read=_count(counts.get("cache_read_input_tokens")),
+            turns=_count(result.get("num_turns"), _MAX_TURNS),
             model=_model(result),
         )
     turns = _codex_turns(found)
     if not turns:
         return LogUsage()
-    return LogUsage(input_tokens=sum(i for i, _ in turns), output_tokens=sum(o for _, o in turns))
+    cached = [count for _, _, count in turns if count is not None]
+    return LogUsage(
+        input_tokens=sum(i for i, _, _ in turns),
+        output_tokens=sum(o for _, o, _ in turns),
+        cache_read=_count(sum(cached)) if cached else None,
+        turns=len(turns),
+    )
 
 
 def spent_note(spent: float, budget: float) -> str:

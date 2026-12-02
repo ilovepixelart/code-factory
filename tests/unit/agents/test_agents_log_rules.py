@@ -52,6 +52,13 @@ def test_codex_turns_add_their_input_less_the_cached_part_and_their_output() -> 
     ]
     usage = log_usage(log)
     assert (usage.input_tokens, usage.output_tokens) == (60, 8)
+    assert (usage.cache_read, usage.turns) == (70, 2)
+
+
+def test_unrepresentable_cache_and_turn_counts_leave_the_other_usage_available() -> None:
+    result = {"num_turns": 2**31, "usage": {"cache_read_input_tokens": 2**63, "input_tokens": 9}}
+    usage = log_usage([json.dumps({"type": "result", **result})])
+    assert (usage.tokens, usage.cache_read, usage.turns) == (9, None, None)
 
 
 @pytest.mark.parametrize(
