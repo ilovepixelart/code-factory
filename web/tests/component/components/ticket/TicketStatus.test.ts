@@ -351,7 +351,13 @@ test('the_stage_is_said_once', async () => {
 // At Review the Status lists what the merge waits on, each ticked or open, and offers Merge only
 // when every one is ticked; Merge posts the same merge the Inbox's Ready to merge does.
 describe('the merge path at Review', () => {
-  const pull = { url: 'https://github.com/o/r/pull/12', state: 'open', ci: 'passed', review: '' }
+  const pull = {
+    head: '39c486b',
+    url: 'https://github.com/o/r/pull/12',
+    state: 'open',
+    ci: 'passed',
+    review: '',
+  }
   const atReview = (check: unknown) =>
     standing({
       current_stage: 'review',
@@ -373,6 +379,10 @@ describe('the merge path at Review', () => {
     ])
     await page.get('[data-status="merge"] button').trigger('click')
     expect(changes).toContain('POST /api/tickets/sample/CF-1/merge')
+    const post = vi
+      .mocked(fetch)
+      .mock.calls.find(([url, init]) => String(url).endsWith('/merge') && init?.method === 'POST')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ expected_head: pull.head })
     page.unmount()
   })
 

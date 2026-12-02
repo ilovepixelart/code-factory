@@ -163,6 +163,7 @@ const question: InboxItem = {
 const mergeable: InboxItem = {
   ...request,
   kind: 'mergeable',
+  head: 'abcd1234abcd1234',
   reason: 'https://github.com/o/r/pull/1',
   request: null,
 }
@@ -206,6 +207,10 @@ describe('the inbox', () => {
 
     await merge().trigger('click')
     const pending = merge().attributes('disabled')
+    const post = vi
+      .mocked(fetch)
+      .mock.calls.find(([url, init]) => String(url).endsWith('/merge') && init?.method === 'POST')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ expected_head: mergeable.head })
     answer(json({ detail: 'GitHub refused the merge: the base branch policy prohibits it' }, 409))
     await flushPromises()
 

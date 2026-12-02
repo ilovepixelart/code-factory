@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 
 from code_factory.delivery.service import DeliveryService
 from code_factory.platform.errors import ConflictError
@@ -26,11 +26,15 @@ TicketsDep = Annotated[TicketService, Depends(service_of(TicketService))]
     },
 )
 async def merge(
-    repository: str, ticket_id: str, delivery: DeliveryDep, tickets: TicketsDep
+    repository: str,
+    ticket_id: str,
+    delivery: DeliveryDep,
+    tickets: TicketsDep,
+    expected_head: Annotated[str, Body(embed=True)] = "",
 ) -> Changed:
     """Every guard on the same head; never forced."""
     ticket = await tickets.locate(repository, ticket_id)
-    merged = await delivery.merge(str(ticket.id), by="owner:owner")
+    merged = await delivery.merge(str(ticket.id), by="owner:owner", expected_head=expected_head)
     return Changed(notice=f"Merged {merged.url}", undo=None)
 
 

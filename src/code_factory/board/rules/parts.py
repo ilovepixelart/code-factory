@@ -118,3 +118,22 @@ def queue_fields(
     if holder is not None and holder != "":
         fields["holder"] = holder
     return fields
+
+
+def merge_receipt(
+    events: list[ActivityRecord], url: str, check: dict[str, Any] | None, reviewed: str
+) -> dict[str, str]:
+    """Commit identities supported by the ticket's check, review and delivery records."""
+    receipt: dict[str, str] = {}
+    if check is not None and check.get("passed"):
+        receipt["checked"] = check["commit"]
+    if reviewed:
+        receipt["reviewed"] = reviewed
+    for event in events:
+        if event.text("url") != url:
+            continue
+        if event.kind == "merge_started" and event.text("by"):
+            receipt["approved"] = event.text("head")
+        if event.kind == "merged_pull_request":
+            receipt["merged"] = event.text("head")
+    return receipt

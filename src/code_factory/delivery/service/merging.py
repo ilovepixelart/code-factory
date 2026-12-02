@@ -91,14 +91,16 @@ class MergingMixin(Collaborators):
         if hold is not None:
             raise NotReadyError(hold.reason)
 
-    async def merge(self, ticket_id: str, by: str = "") -> Merged:
+    async def merge(
+        self, ticket_id: str, by: str = "", *, expected_head: str | None = None
+    ) -> Merged:
         """Merge the ticket's pull request when every guard holds; `NotReadyError` otherwise.
 
         An owner call (`by` set) can resolve an unattended hold and skips the retry wait.
         """
         lock = self._merging.setdefault(ticket_id, asyncio.Lock())
         async with lock:
-            return await self._merge(ticket_id, by)
+            return await self._merge(ticket_id, by, expected_head=expected_head)
 
     async def land(self, ticket_id: str, url: str, head: str) -> Merged:
         """Merge the exact pull and commit pushed by the owner's land command."""
@@ -111,9 +113,20 @@ class MergingMixin(Collaborators):
             return await self._merge(ticket_id, "owner:owner", landing=(url, head))
 
     async def _merge(
-        self, ticket_id: str, by: str, *, landing: tuple[str, str] | None = None
+        self,
+        ticket_id: str,
+        by: str,
+        *,
+        landing: tuple[str, str] | None = None,
+        expected_head: str | None = None,
     ) -> Merged:
         repository, facts = await self._facts(ticket_id)
+        if (
+            expected_head is not None
+            and facts.pull is not None
+            and (not expected_head or expected_head != facts.pull.shipped_head)
+        ):
+            raise NotReadyError("The pull request changed. Refresh and approve its current commit.")
         if by:
             facts = await self._with_live(repository, facts)
         pull = facts.pull

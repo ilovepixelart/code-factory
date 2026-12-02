@@ -181,6 +181,33 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         >Conflicts with {{ conflict.with }} in {{ conflict.files }}</AlertDescription
       >
     </Alert>
+    <dl
+      v-if="view.merge_receipt"
+      aria-label="Merge evidence"
+      class="flex flex-wrap gap-x-4 gap-y-1 text-sm"
+    >
+      <div
+        v-for="(sha, label) in view.merge_receipt"
+        :key="label"
+        class="flex items-baseline gap-1.5"
+      >
+        <dt class="capitalize text-muted-foreground">{{ label }}</dt>
+        <dd>
+          <code :title="sha">{{ sha?.slice(0, 8) }}</code>
+        </dd>
+      </div>
+    </dl>
+    <p
+      v-if="
+        pull?.state === 'open' &&
+        view.merge_receipt?.reviewed &&
+        view.merge_receipt.reviewed !== pull.head
+      "
+      class="text-sm text-muted-foreground"
+    >
+      The last passing review covered {{ view.merge_receipt.reviewed.slice(0, 8) }}. The current
+      commit {{ pull.head.slice(0, 8) }} needs a new review.
+    </p>
     <div v-if="mergeItems.length" class="flex flex-wrap items-end gap-3" data-status="merge">
       <ul class="grid gap-1 text-sm" aria-label="What the merge waits on">
         <li
@@ -207,7 +234,7 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         type="button"
         class="ml-auto gap-1.5"
         :disabled="busy"
-        @click="send('merge', {})"
+        @click="send('merge', { expected_head: card?.pull?.head })"
         ><HugeiconsIcon
           :icon="GitPullRequestIcon"
           data-icon="inline-start"

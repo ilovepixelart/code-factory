@@ -27,6 +27,18 @@ retries automatically. After a board restart, compare the next review’s SHA
 with the passing check and inspect the original finding to see whether the
 reviewer kept it open or marked it fixed.
 
+## Verify what merged
+
+On a ticket with a pull request, **Merge evidence** shows the commit that passed
+checks, the last passing review, the owner-authorized merge attempt, and the
+confirmed merge as those records arrive. An automatic merge has no owner
+approval entry. Hover over a commit abbreviation to read the full SHA.
+
+Both the ticket and Inbox merge buttons send the displayed pull head as
+`expected_head` to `POST /api/tickets/{repository}/{ticket_id}/merge`.
+If the pull changes before confirmation, the board returns HTTP 409. Refresh
+the ticket and compare the new head with its checks and review before approving.
+
 ## The process
 
 `code-factory serve` is one process on one port (`CODE_FACTORY_PORT`, 4000): the Vue app, the API

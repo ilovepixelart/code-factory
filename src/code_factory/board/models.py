@@ -135,6 +135,7 @@ class CardFacts(_Fact):
     repository_budget: float | None = None
     sessions: list[dict[str, str]] = Field(default_factory=list)
     subagents: list[dict[str, Any]] = Field(default_factory=list)
+    delivery_history: list[ActivityRecord] = Field(default_factory=list)
     delivery_event: dict[str, Any] | None = None
     checks_configured: bool = False
     queue: dict[str, str] = Field(default_factory=dict)

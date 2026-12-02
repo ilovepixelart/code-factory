@@ -47,6 +47,7 @@ class Item(BaseModel):
     memory: dict[str, Any] | None = None
     main: dict[str, Any] | None = None
     diagnosis: dict[str, Any] | None = None
+    head: str = ""
     size: dict[str, int] | None = None
     """A pull request's lines added and deleted and files changed, when GitHub counted them."""
 

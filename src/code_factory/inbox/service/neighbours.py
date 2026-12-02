@@ -255,6 +255,7 @@ class _InboxRead:
             kind=kind,
             reason=pull.url,
             ticket=ref,
+            head=pull.head,
             size=size,
             note=note,
         )

@@ -260,6 +260,9 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
                 :error="errors[actionKeys.mergeable(item)] ?? ''"
               >
                 <template #actions>
+                  <code v-if="item.head" :title="item.head" class="text-sm">{{
+                    item.head.slice(0, 8)
+                  }}</code>
                   <PullSize :pull="item.size" />
                   <Button as-child variant="ghost"
                     ><a :href="item.reason">Open pull request</a></Button
@@ -268,7 +271,11 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
                     type="button"
                     :variant="primary('mergeable', mergeable.offset.value + n)"
                     :disabled="busy.has(actionKeys.mergeable(item))"
-                    @click="run(actionKeys.mergeable(item), 'POST', `${ticketApi(item)}/merge`)"
+                    @click="
+                      run(actionKeys.mergeable(item), 'POST', `${ticketApi(item)}/merge`, {
+                        expected_head: item.head,
+                      })
+                    "
                   >
                     <Spinner
                       v-if="busy.has(actionKeys.mergeable(item))"

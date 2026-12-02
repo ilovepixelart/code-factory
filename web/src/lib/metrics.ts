@@ -85,6 +85,7 @@ export interface Flow {
 }
 
 export interface InboxItem {
+  head?: string
   since: number | null
   kind: string
   reason: string
