@@ -174,3 +174,16 @@ async def test_duplicating_a_missing_ticket_is_not_found(writes: TicketWriteServ
 
     with pytest.raises(NotFoundError, match=exactly("no such ticket")):
         await writes.duplicate(TicketAddress(repository="sample", id="CF-999999"), OWNER)
+
+
+async def test_rank_rejects_overflow_and_preserves_the_largest_storable_rank(
+    writes: TicketWriteService, tickets: TicketService, activity: ActivityService
+) -> None:
+    ticket = await file(tickets, "Rank boundary")
+    largest = 2**63 - 1
+    await writes.set_rank(address(ticket), largest, OWNER)
+    with pytest.raises(BadRequestError, match="rank"):
+        await writes.set_rank(address(ticket), largest + 1, OWNER)
+    assert (await tickets.get(ticket.id)).rank == largest
+    records = (await activity.list_activity(ticket.id, kinds=["field"])).items
+    assert [record.data["value"] for record in records] == [str(largest)]
