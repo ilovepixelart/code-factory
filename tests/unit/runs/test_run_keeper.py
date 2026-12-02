@@ -3,7 +3,8 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import override
 
 import pytest
 
@@ -48,10 +49,16 @@ class Recorder:
         return []
 
 
-async def keeping(rec: Recorder, until: Callable[[Recorder], bool], *, every: float = 0.05) -> None:
+async def keeping(
+    rec: Recorder,
+    until: Callable[[Recorder], bool],
+    *,
+    every: float = 0.05,
+    clock: Callable[[], datetime] = lambda: NOW,
+) -> None:
     """Run the keeper until `until(rec)` holds (or five seconds pass), then cancel it."""
     task = asyncio.create_task(
-        run_keeper(rec, rec, rec, interval=INTERVAL, housekeeping_every=every, clock=lambda: NOW)
+        run_keeper(rec, rec, rec, interval=INTERVAL, housekeeping_every=every, clock=clock)
     )
     async with asyncio.timeout(5):
         while not until(rec):  # noqa: ASYNC110  # the keeper is the thing under test
@@ -114,3 +121,35 @@ async def test_cancelling_the_keeper_stops_its_calls() -> None:
     seen = len(rec.calls)
     await asyncio.sleep(0.05)
     assert len(rec.calls) == seen
+
+
+async def test_transient_recovery_failure_retries_with_the_original_cutoff() -> None:
+    class BusyOnce(Recorder):
+        @override
+        async def withdraw_pending(self, before: datetime) -> int:
+            await super().withdraw_pending(before)
+            if len(self.withdrawn_before) == 1:
+                raise ConnectionError("database restarting")
+            return 1
+
+    rec = BusyOnce()
+    await keeping(
+        rec,
+        lambda r: r.calls.count("collect") >= 4,
+        clock=lambda: NOW + timedelta(seconds=len(rec.calls)),
+    )
+    assert rec.withdrawn_before == [NOW, NOW]
+    assert rec.calls[:4] == ["withdraw", "collect", "withdraw", "collect"]
+
+
+async def test_permission_expiry_failure_still_prunes_and_checks_previews() -> None:
+    class ExpiryFailure(Recorder):
+        @override
+        async def expire(self, now: datetime) -> list[object]:
+            await super().expire(now)
+            raise ConnectionError("expiry failed")
+
+    rec = ExpiryFailure()
+    await keeping(rec, lambda r: r.calls.count("collect") >= 4, every=INTERVAL)
+    assert "prune" in rec.calls
+    assert "previews" in rec.calls

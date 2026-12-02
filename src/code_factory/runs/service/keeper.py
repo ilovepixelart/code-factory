@@ -12,6 +12,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
+from functools import partial
 from typing import Protocol
 
 from code_factory.runs.models import Ended, PreviewRecord
@@ -55,11 +56,13 @@ class Previews(Protocol):
         ...
 
 
-async def _guarded(what: str, work: Callable[[], Awaitable[object]]) -> None:
+async def _guarded(what: str, work: Callable[[], Awaitable[object]]) -> bool:
     try:
         await work()
     except Exception:
         logger.exception("the run keeper's %s failed", what)
+        return False
+    return True
 
 
 async def run_keeper(  # noqa: PLR0913  # the three services and the two periods of one loop
@@ -73,23 +76,17 @@ async def run_keeper(  # noqa: PLR0913  # the three services and the two periods
 ) -> None:
     """Keep the runs until cancelled; the first pass comes one interval after the start."""
     started = clock()
-    await asyncio.sleep(interval)
-    await _guarded("recovery", lambda: requests.withdraw_pending(started))
-    await _guarded("collection", runs.collect)
+    recovered = False
     every = max(1, round(housekeeping_every / interval))
     passes = 0
     while True:
         await asyncio.sleep(interval)
-        passes += 1
+        if not recovered:
+            recovered = await _guarded("recovery", lambda: requests.withdraw_pending(started))
         await _guarded("collection", runs.collect)
-        if passes % every == 0:
-            await _guarded("housekeeping", lambda: _housekeeping(requests, previews, clock))
-
-
-async def _housekeeping(
-    requests: Requests, previews: Previews, clock: Callable[[], datetime]
-) -> None:
-    now = clock()
-    await requests.expire(now)
-    await requests.prune(now)
-    await previews.running()
+        if passes and passes % every == 0:
+            now = clock()
+            await _guarded("permission expiry", partial(requests.expire, now))
+            await _guarded("permission pruning", partial(requests.prune, now))
+            await _guarded("preview cleanup", previews.running)
+        passes += 1
