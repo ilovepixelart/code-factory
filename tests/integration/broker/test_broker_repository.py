@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -217,3 +217,27 @@ async def test_nothing_in_the_table_is_wider_than_digests_and_ids(db_session: As
             "key_delete_failed_at", "key_delete_error",
         ]
     )  # fmt: skip
+
+
+async def test_sweep_bulk_updates_return_counts_without_transferring_ids(
+    repo: BrokerRepository, db_session: AsyncSession
+) -> None:
+    runs = ["first", "second", "third"]
+    for index, run in enumerate(runs):
+        await add(repo, run=run, digest=f"{index:064x}")
+        assert await repo.set_state(run, ("none",), "making", NOW)
+    connection = await db_session.connection()
+    statements: list[str] = []
+
+    def observe(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        statements.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", observe)
+    try:
+        assert await repo.refuse_stale_making(LATER, LATER) == 3
+        assert await repo.end_runs(runs, NOW) == 3
+        assert await repo.delete_dead_without_key(NOW) == 3
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", observe)
+    assert len(statements) == 3
+    assert all("RETURNING" not in statement for statement in statements)

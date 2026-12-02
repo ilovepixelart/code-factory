@@ -103,10 +103,9 @@ class BrokerRepository:
 
     async def delete_dead_without_key(self, now: datetime) -> int:
         """Delete rows that ended or expired and hold no key."""
-        gone = await self._session.scalars(
-            delete(_T).where(_dead(now), _T.key_state.in_(_NO_KEY)).returning(_T.id)
-        )
-        return len(gone.all())
+        connection = await self._session.connection()
+        gone = await connection.execute(delete(_T).where(_dead(now), _T.key_state.in_(_NO_KEY)))
+        return gone.rowcount
 
     async def live_run_ids(self, now: datetime) -> list[str]:
         """The runs whose token is neither ended nor expired."""
@@ -117,13 +116,11 @@ class BrokerRepository:
 
     async def end_runs(self, run_ids: list[str], at: datetime) -> int:
         """End the tokens of these runs; how many were still live."""
-        ended = await self._session.scalars(
-            update(_T)
-            .where(_T.run_id.in_(run_ids), _T.ended_at.is_(None))
-            .values(ended_at=at)
-            .returning(_T.id)
+        connection = await self._session.connection()
+        ended = await connection.execute(
+            update(_T).where(_T.run_id.in_(run_ids), _T.ended_at.is_(None)).values(ended_at=at)
         )
-        return len(ended.all())
+        return ended.rowcount
 
     async def claim_deletes(self, now: datetime, stale: datetime) -> list[TokenRow]:
         """Take the dead rows that hold a key, for one sweep to delete.
@@ -161,13 +158,13 @@ class BrokerRepository:
 
     async def refuse_stale_making(self, before: datetime, at: datetime) -> int:
         """Rows whose create started before `before` and never recorded: no key for them."""
-        moved = await self._session.scalars(
+        connection = await self._session.connection()
+        moved = await connection.execute(
             update(_T)
             .where(_T.key_state == "making", _T.key_state_at < before)
             .values(key_state="refused", key_state_at=at)
-            .returning(_T.id)
         )
-        return len(moved.all())
+        return moved.rowcount
 
     async def counts(self, now: datetime) -> tuple[int, int, int]:
         """Live tokens, rows holding a made key, rows whose key is waiting to be deleted."""
