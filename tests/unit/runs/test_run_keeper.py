@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import override
 
 import pytest
 
@@ -124,6 +125,7 @@ async def test_cancelling_the_keeper_stops_its_calls() -> None:
 
 async def test_transient_recovery_failure_retries_with_the_original_cutoff() -> None:
     class BusyOnce(Recorder):
+        @override
         async def withdraw_pending(self, before: datetime) -> int:
             await super().withdraw_pending(before)
             if len(self.withdrawn_before) == 1:
@@ -142,6 +144,7 @@ async def test_transient_recovery_failure_retries_with_the_original_cutoff() -> 
 
 async def test_permission_expiry_failure_still_prunes_and_checks_previews() -> None:
     class ExpiryFailure(Recorder):
+        @override
         async def expire(self, now: datetime) -> list[object]:
             await super().expire(now)
             raise ConnectionError("expiry failed")
