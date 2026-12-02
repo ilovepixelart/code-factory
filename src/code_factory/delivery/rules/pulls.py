@@ -81,6 +81,7 @@ def reduce_pull(answer: Mapping[str, Any]) -> PullReading:
     own = [e for e in entries if e.get("context") == CHECKS_CONTEXT]
     other_ci = _worst([_outcome(e) for e in others]) if own else ci
     state = str(answer.get("state") or "").lower()
+    files = answer.get("files")
     return PullReading(
         state=state if state in {"open", "merged", "closed"} else "",
         review=str(answer.get("reviewDecision") or "").lower(),
@@ -95,6 +96,11 @@ def reduce_pull(answer: Mapping[str, Any]) -> PullReading:
         merge_state=str(answer.get("mergeStateStatus") or ""),
         additions=_count(answer.get("additions")),
         deletions=_count(answer.get("deletions")),
+        file_paths=[
+            entry["path"]
+            for entry in (files if isinstance(files, list) else [])
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str)
+        ],
         changed_files=_count(answer.get("changedFiles")),
         created_on_host=_time(answer.get("createdAt")),
         updated_on_host=_time(answer.get("updatedAt")),

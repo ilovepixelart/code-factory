@@ -48,6 +48,7 @@ class PullReading(Frozen):
     additions: int | None = None
     deletions: int | None = None
     changed_files: int | None = None
+    file_paths: list[str] = []
     created_on_host: datetime | None = None
     updated_on_host: datetime | None = None
     merged_on_host: datetime | None = None

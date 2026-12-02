@@ -29,6 +29,7 @@ from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
+from code_factory.team.models import OpenChange
 from code_factory.tickets.service import TicketService
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,15 @@ class CardDeliveryAdapter:
         """The recorded pull request of each ticket that has one."""
         found = await self._delivery.pulls(list(ticket_ids))
         return {i: PullFacts.model_validate(pull.as_card()) for i, pull in found.items()}
+
+    async def open_changes(self, repositories: set[str]) -> dict[str, list[OpenChange]]:
+        """Group recorded open pull files for the board."""
+        changes: dict[str, list[OpenChange]] = {}
+        for repo, ticket, paths in await self._delivery.open_paths(repositories):
+            changes.setdefault(repo, []).append(
+                OpenChange(ticket_id=ticket, label=ticket, files=tuple(paths))
+            )
+        return changes
 
     async def events(self, ticket_ids: Sequence[str]) -> dict[str, list[ActivityRecord]]:
         """Each ticket's delivery records, oldest first."""

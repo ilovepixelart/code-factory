@@ -18,6 +18,7 @@ from code_factory.board.models import (
     RunRecord,
     TicketRuns,
 )
+from code_factory.team.models import OpenChange
 
 
 class CardRuns(Protocol):
@@ -57,6 +58,9 @@ class CardChecks(Protocol):
 
 class CardDelivery(Protocol):
     """The pull requests of tickets and the delivery records of their history."""
+
+    async def open_changes(self, repositories: set[str]) -> dict[str, list[OpenChange]]:
+        """Files touched by open pulls, grouped by repository."""
 
     async def pulls(self, ticket_ids: Sequence[str]) -> dict[str, PullFacts]:
         """What the delivery module knows of each ticket's pull request."""

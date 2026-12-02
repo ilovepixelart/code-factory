@@ -11,6 +11,7 @@ from code_factory.board.models import (
     RunRecord,
     TicketRuns,
 )
+from code_factory.team.models import OpenChange
 
 
 class FakeRuns:
@@ -77,8 +78,12 @@ class FakeDelivery:
         pulls: dict[str, PullFacts] | None = None,
         events: dict[str, list[ActivityRecord]] | None = None,
     ) -> None:
+        self.changes: dict[str, list[OpenChange]] = {}
         self.pull_facts = pulls or {}
         self.records = events or {}
+
+    async def open_changes(self, repositories: set[str]) -> dict[str, list[OpenChange]]:
+        return {repo: self.changes[repo] for repo in repositories if repo in self.changes}
 
     async def pulls(self, ticket_ids: Sequence[str]) -> dict[str, PullFacts]:
         return {i: self.pull_facts[i] for i in ticket_ids if i in self.pull_facts}

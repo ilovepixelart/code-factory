@@ -212,7 +212,7 @@ def test_capacity_note_keeps_its_own_wording_even_if_it_starts_like_an_overlap()
 
 
 def test_an_overlap_reason_is_next_with_the_overlap() -> None:
-    assert queue_fields(QueueNote(note="next, touches CF-4"), None) == {
+    assert queue_fields(QueueNote(note=""), None, "touches CF-4") == {
         "queue": "next",
         "overlap": "touches CF-4",
     }

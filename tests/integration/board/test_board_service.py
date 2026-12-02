@@ -22,6 +22,8 @@ from code_factory.board.models import (
 )
 from code_factory.board.module import board_sources
 from code_factory.board.service import BoardService, BoardSources
+from code_factory.delivery.rules import reduce_pull
+from code_factory.delivery.service import DeliveryService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
@@ -164,19 +166,46 @@ async def test_the_checks_and_the_pull_request_show_on_the_card(
 
 async def test_the_queue_and_the_holder_show_on_the_card(
     sources: BoardSources,
+    services: Services,
     uow: UnitOfWork,
     board_ids: dict[str, str],
-    repositories: RepositoryService,
     tmp_path: Path,
 ) -> None:
     root = tmp_path / "sample"
-    await repositories.track(root)
+    await sources.repositories.track(root)
     bug = board_ids["A bug in flight"]
-    queue = FakeQueue({bug: "next, touches CF-9"}, {bug: "claude"})
+    queue = FakeQueue({bug: ""}, {bug: "claude"})
+    await sources.tickets.update(bug, TicketFields(description="Change src/options.py"), by="owner")
+    other = board_ids["Specs written"]
+    delivery = services.get(DeliveryService)
+    await delivery.record_reading(
+        other,
+        "sample",
+        "https://example.org/pull/9",
+        reduce_pull({"state": "OPEN", "files": [{"path": "src/options.py"}]}),
+    )
     service = with_ports(sources, uow, queue=queue)
     [card] = json.loads((await service.board()).body)["columns"]["build"]
-    assert (card["queue"], card["overlap"], card["holder"]) == ("next", "touches CF-9", "claude")
-    assert await repositories.untrack(root)
+    assert (card["queue"], card["overlap"], card["holder"]) == (
+        "next",
+        f"likely overlaps {other} in src/options.py",
+        "claude",
+    )
+    detail = await service.ticket_page("sample", bug)
+    assert detail["card"]["overlap"] == card["overlap"]
+    queue.plan[bug] = "next, pending approval"
+    held = (await service.ticket_page("sample", bug))["card"]
+    assert held["queue"] == "next, pending approval"
+    assert "overlap" not in held
+    queue.plan[bug] = ""
+    await delivery.record_reading(
+        other,
+        "sample",
+        "https://example.org/pull/9",
+        reduce_pull({"state": "CLOSED", "files": [{"path": "src/options.py"}]}),
+    )
+    assert "overlap" not in (await service.ticket_page("sample", bug))["card"]
+    assert await sources.repositories.untrack(root)
     [untracked] = json.loads((await service.board()).body)["columns"]["build"]
     assert untracked["repository_path"] == ""
     assert "queue" not in untracked

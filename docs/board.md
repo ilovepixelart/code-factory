@@ -39,6 +39,9 @@ decided on its last pass. See [ticket stages](diagrams/ticket-stages.md) and the
 - A card is built from `CardFacts` by `rules/card.py`; a key a card has nothing to say for
   (`spent_estimated`, `delivery_event`, `checks_configured`, `queue`, `overlap`, `holder`) is
   absent, never null. `spent` is the integer 0 when no run exists.
+- A queued ticket can show an overlap hint when its title or description names a file or folder
+  changed by another open pull request in the same repository. Delivery records the paths during
+  its pull refresh. The hint is advisory and uses the latest recorded file list.
 - Column order is rank (0 last), then the natural order of the id (`rules/order.py`).
 - A card's stage is the stages module's assessment; a ticket the assessment names `released` has no
   card and appears in the archive.

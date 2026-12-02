@@ -39,6 +39,7 @@ def _view(row: PullRow) -> PullView:
         additions=row.additions,
         deletions=row.deletions,
         changed_files=row.changed_files,
+        file_paths=row.file_paths,
         created_on_host=row.created_on_host,
         updated_on_host=row.updated_on_host,
         merged_on_host=row.merged_on_host,
@@ -75,6 +76,15 @@ class DeliveryRepository(IntakeRepository):
             select(PullRow).where(PullRow.ticket_number.in_(numbers))
         )
         return {view.ticket_id: view for view in map(_view, rows)}
+
+    async def open_paths(self, repositories: set[str]) -> list[tuple[str, str, list[str]]]:
+        """Open pull files in ticket order, scoped to repositories with eligible tickets."""
+        rows = await self._session.execute(
+            select(PullRow.repository, PullRow.ticket_number, PullRow.file_paths)
+            .where(PullRow.repository.in_(repositories), PullRow.state == "open")
+            .order_by(PullRow.ticket_number)
+        )
+        return [(repo, ticket_id(number), paths) for repo, number, paths in rows if paths]
 
     async def open_pulls(self) -> list[PullView]:
         """Every recorded open pull request."""
