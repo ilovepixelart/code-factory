@@ -16,6 +16,7 @@ from code_factory.git.rules.branches import (
 from code_factory.git.rules.digests import short_digest, tree_name
 
 REFUSED = {
+    "": "the name is empty",
     "feat/é": (
         "it holds a non-ASCII character, which a case-folding file system can read as another ref"
     ),

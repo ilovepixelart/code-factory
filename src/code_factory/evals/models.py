@@ -6,6 +6,9 @@ from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+_INT_MAX = 2**31 - 1
+_BIGINT_MAX = 2**63 - 1
+
 
 class Frozen(BaseModel):
     """Values are compared and shared, never edited."""
@@ -122,10 +125,22 @@ class TaskRun(Frozen):
     """One run of one task: `passed` for a build or escape run, `blocking` for a clean run."""
 
     task_id: str
-    run_no: int
+    run_no: int = Field(ge=-(2**31), le=_INT_MAX)
     role: Role
     passed: bool | None = None
-    blocking: int | None = None
+    blocking: int | None = Field(default=None, ge=0, le=_INT_MAX)
+
+    @model_validator(mode="after")
+    def role_fields(self) -> Self:
+        """Match the result fields recorded for each task role."""
+        if self.role is Role.CLEAN:
+            if self.passed is not None:
+                msg = "a clean task must omit passed"
+                raise ValueError(msg)
+        elif self.passed is None or self.blocking is not None:
+            msg = "a build or escape task requires passed and must omit blocking"
+            raise ValueError(msg)
+        return self
 
 
 class EvalRecord(Frozen):
@@ -139,15 +154,15 @@ class EvalRecord(Frozen):
     kind: Kind
     recorded_at: AwareDatetime
     setup: Setup
-    runs: int = Field(gt=0)
+    runs: int = Field(gt=0, le=_INT_MAX)
     pass_at_1: float | None = Field(default=None, ge=0, le=1)
     pass_k: float | None = Field(default=None, ge=0, le=1)
     pass_at_k: float | None = Field(default=None, ge=0, le=1)
     caught: float | None = Field(default=None, ge=0, le=1)
     false_findings: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    failed: int | None = Field(default=None, ge=0)
+    failed: int | None = Field(default=None, ge=0, le=_INT_MAX)
     cost: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    tokens: int | None = Field(default=None, ge=0)
+    tokens: int | None = Field(default=None, ge=0, le=_BIGINT_MAX)
     task_runs: tuple[TaskRun, ...] = ()
     receipt: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_.:/-]+$")
 
@@ -156,6 +171,13 @@ class EvalRecord(Frozen):
         """An imported suite provides the metrics of its own kind and a valid setup."""
         if self.receipt is None:
             return self
+        seen: set[tuple[str, int]] = set()
+        for task in self.task_runs:
+            key = (task.task_id, task.run_no)
+            if key in seen:
+                msg = f"duplicate task run {task.task_id!r}, run {task.run_no}"
+                raise ValueError(msg)
+            seen.add(key)
         build = (self.pass_at_1, self.pass_k, self.pass_at_k)
         review = (self.caught, self.false_findings, self.failed)
         present, absent = (build, review) if self.kind is Kind.BUILD else (review, build)

@@ -8,7 +8,7 @@ ticket.
 import pytest
 
 from code_factory.team.models import Row, TicketFacts, Worker
-from code_factory.team.rules import assemble
+from code_factory.team.rules import assemble, stages
 from team_page_values import (
     DAY,
     HOUR,
@@ -522,3 +522,17 @@ def test_a_merged_pull_request_is_merged_and_a_closed_one_shows_none() -> None:
         )
     )
     assert [(r.pull.merge if r.pull else None) for r in team.groups.working] == ["merged", None]
+
+
+def test_stage_times_reads_milestones_once_per_ticket(monkeypatch: pytest.MonkeyPatch) -> None:
+    reads = []
+    original = stages.milestones
+
+    def counted(item: TicketFacts) -> tuple[float | None, ...]:
+        reads.append(item)
+        return original(item)
+
+    monkeypatch.setattr(stages, "milestones", counted)
+    tickets = [ticket("CF-1", "build"), ticket("CF-2", "merged")]
+    stages.stage_times(tickets, NOW - DAY, NOW - 7 * DAY)
+    assert reads == tickets

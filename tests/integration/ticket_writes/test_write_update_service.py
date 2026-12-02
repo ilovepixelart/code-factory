@@ -5,8 +5,8 @@ import pytest
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.stages.service import StageService
 from code_factory.ticket_writes.service import TicketWriteService
-from code_factory.tickets.models import Column, TicketAddress
-from code_factory.tickets.service import ActivityService, TicketService
+from code_factory.tickets.models import Column, LinkGraph, TicketAddress
+from code_factory.tickets.service import ActivityService, TicketService, TicketUnit
 from write_fakes import FakeGit
 from write_values import address, exactly, file
 
@@ -58,6 +58,7 @@ async def test_an_edit_that_changes_nothing_records_nothing(
         ({"budget": "-1"}, "budget must be a number of dollars"),
         ({"budget": "1__0"}, "budget must be a number of dollars"),
         ({"blocked_by": "CF-999999"}, "no ticket CF-999999"),
+        ({"description": "bad\x00description"}, "description holds a null character"),
         ({"priority": "soon"}, "unknown priority soon"),
         ({"archived": "maybe"}, "bad archived maybe"),
         ({"title": "   "}, "a ticket needs a title"),
@@ -209,3 +210,22 @@ async def test_a_branch_is_checked_against_git_only_when_it_changes(
 
     assert len(git.calls) == calls + 1
     assert (await tickets.get(one.id)).column is Column.SPEC
+
+
+async def test_only_writes_with_link_targets_read_the_repository_graph(
+    writes: TicketWriteService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[str] = []
+    original = TicketUnit.link_graph
+
+    async def counted(unit: TicketUnit, repository: str) -> LinkGraph:
+        reads.append(repository)
+        return await original(unit, repository)
+
+    monkeypatch.setattr(TicketUnit, "link_graph", counted)
+    parent = await writes.create("sample", {"title": "Parent"}, OWNER)
+    child = await writes.create("sample", {"title": "Child", "parent": parent.id}, OWNER)
+    await writes.update(child, {"title": "Edited"}, OWNER)
+    await writes.update(child, {"parent": ""}, OWNER)
+    await writes.update(child, {"parent": parent.id}, OWNER)
+    assert reads == ["sample", "sample"]

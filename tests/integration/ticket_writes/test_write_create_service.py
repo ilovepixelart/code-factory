@@ -69,6 +69,7 @@ async def test_a_create_without_a_type_is_a_feature_and_takes_the_next_number(
         ("sample", {"title": "x", "parallel": "7"}, "parallel must be 1 to 4"),
         ("sample", {"title": "x", "caused_by": "CF-999999"}, "no ticket CF-999999"),
         ("sample", {"title": "x", "branch": "bad name"}, "bad branch bad name: it holds a space"),
+        ("sample", {"title": "bad\x00title"}, "title holds a null character"),
         ("sample", {"title": "  "}, "a ticket needs a title"),
     ],
 )

@@ -33,6 +33,11 @@ def ticket_number(text: str) -> int:
     return number
 
 
+def lookup_numbers(tickets: Iterable[str]) -> list[int]:
+    """Parse ticket references, omitting numbers beyond the database sequence."""
+    return [number for ticket in tickets if (number := ticket_number(ticket)) <= MAX_NUMBER]
+
+
 def column_of(branch: str, pull_request: PullRequestState | None, merged: bool) -> Column:
     """The column a ticket's facts put it in.
 

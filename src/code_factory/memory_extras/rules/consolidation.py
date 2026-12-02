@@ -6,7 +6,7 @@ from collections.abc import Set as AbstractSet
 from code_factory.memory.models import MemoryEntry
 from code_factory.memory_extras.models import Merge, Retire
 from code_factory.memory_extras.rules.review import guard_state, stale
-from code_factory.memory_extras.rules.similar import alike
+from code_factory.memory_extras.rules.similar import alike_words, title_words
 
 
 def retire_reason(guard: str) -> str:
@@ -25,14 +25,16 @@ def _merges(
     active: Sequence[MemoryEntry], defined: AbstractSet[str], gone: set[str]
 ) -> list[Merge]:
     by_date = sorted(active, key=lambda e: (e.date, e.id))
+    words = {e.id: title_words(e.statement) for e in by_date if e.id not in gone}
     merges = []
     for at, into in enumerate(by_date):
+        if into.id in gone:
+            continue
         for source in by_date[at + 1 :]:
             if (
-                into.id in gone
-                or source.id in gone
+                source.id in gone
                 or into.kind != source.kind
-                or not alike(into.statement, source.statement)
+                or not alike_words(words[into.id], words[source.id])
                 or not _mergeable(into, source, defined)
             ):
                 continue

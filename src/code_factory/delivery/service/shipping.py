@@ -242,7 +242,11 @@ class ShippingMixin(Collaborators):
             )
             with delivery_attempt("refresh", pull.repository, pull.ticket_id):
                 await self._read_pull(
-                    pull.ticket_id, pull.repository, pull.url, expected_head=expected
+                    pull.ticket_id,
+                    pull.repository,
+                    pull.url,
+                    expected_head=pull.shipped_head,
+                    require_host_head=recent,
                 )
                 count += 1
         return count

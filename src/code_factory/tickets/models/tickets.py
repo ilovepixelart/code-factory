@@ -10,6 +10,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
+from code_factory.platform.text.numbers import MAX_BIGINT
 from code_factory.tickets.models.activity import Activity
 from code_factory.tickets.models.documents import DocumentInfo
 
@@ -60,7 +61,7 @@ class WrittenFields(BaseModel):
     assignee: str | None = None
     due: str | None = None
     blocked: str | None = None
-    rank: int | None = Field(default=None, ge=0)
+    rank: int | None = Field(default=None, ge=0, le=MAX_BIGINT)
     e2e: str | None = None
     tests: str | None = None
     budget: str | None = None

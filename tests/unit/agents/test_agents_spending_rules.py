@@ -114,3 +114,10 @@ def test_a_budget_is_a_number_or_numeric_text_of_zero_or_more() -> None:
     assert monthly_budget(0) == 0.0
     for bad in (-1, "x", True, None, [1], math.inf):
         assert monthly_budget(bad) is None
+
+
+def test_unrepresentable_cost_is_unknown_and_ticket_budget_uses_its_fallback() -> None:
+    large = 10**400
+    assert log_cost([f'{{"type":"result","total_cost_usd":{large}}}']) is None
+    assert monthly_budget(large) is None
+    assert ticket_budget(str(large), 4) == 4

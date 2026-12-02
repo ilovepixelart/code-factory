@@ -1,7 +1,7 @@
 """Readers over a ticket's activity: which run started after a record, what waits on the owner."""
 
 from collections.abc import Sequence
-from math import floor
+from math import floor, isfinite
 
 from code_factory.stages.models import Record
 
@@ -34,17 +34,23 @@ def answers_waiting(records: Sequence[Record]) -> list[Record]:
 
     An answer recorded without `apply` waits for nothing.
     """
-
-    def cleared(answer: Record) -> bool:
-        return any(
-            r.kind == "answers_applied"
-            and isinstance(r.data.get("started"), int | float)
-            and answered_before(answer, float(r.data["started"]))
-            for r in records
-        )
-
+    latest = max(
+        (
+            started
+            for record in records
+            if record.kind == "answers_applied"
+            and isinstance(started := record.data.get("started"), int | float)
+            and not isinstance(started, bool)
+            and (isinstance(started, int) or isfinite(started))
+        ),
+        default=None,
+    )
     return [
-        r for r in records if r.kind == "answer" and r.data.get("apply") is True and not cleared(r)
+        record
+        for record in records
+        if record.kind == "answer"
+        and record.data.get("apply") is True
+        and (latest is None or not answered_before(record, latest))
     ]
 
 
