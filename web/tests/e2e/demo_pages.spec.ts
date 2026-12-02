@@ -325,15 +325,86 @@ test('the shell skips navigation and loading indicators respect reduced motion',
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(url + '/design')
-  const spinner = page.getByRole('status', { name: 'Loading', exact: true }).first()
+  const states = page.getByRole('region', { name: 'Badges and states' })
+  const spinner = states.getByRole('status', { name: 'Loading', exact: true })
   await expect(spinner).toHaveCSS('animation-name', 'none')
-  await expect(page.locator('[data-slot="skeleton"]').first()).toHaveCSS('animation-name', 'none')
+  const animations = await states.evaluate((section) =>
+    Array.from(
+      section.querySelectorAll('[data-slot="skeleton"]'),
+      (node) => getComputedStyle(node).animationName,
+    ),
+  )
+  expect(animations).toStrictEqual(['none', 'none'])
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.locator('main#content')).toBeFocused()
+  await expect(page.getByRole('main')).toBeFocused()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(spinner).toHaveCSS('animation-name', 'spin')
+})
+
+test('ticket decisions remain reachable at 200 percent browser zoom', async ({
+  playwright,
+  context: owner,
+}) => {
+  // Chromium's tabs API applies real browser zoom, including layout viewport and media queries.
+  const extension = join(state, 'zoom-extension')
+  mkdirSync(extension)
+  writeFileSync(
+    join(extension, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'Ticket zoom test',
+      version: '1.0',
+      background: { service_worker: 'worker.js' },
+      permissions: ['tabs'],
+    }),
+  )
+  writeFileSync(join(extension, 'worker.js'), '')
+  const context = await playwright.chromium.launchPersistentContext(join(state, 'zoom-profile'), {
+    channel: 'chromium',
+    viewport: null,
+    args: [
+      '--window-size=1280,900',
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+    ],
+  })
+  try {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+    await context.addCookies(await owner.cookies(url))
+    const page = await context.newPage()
+    await page.goto(url + '/tickets/shop-api/CF-11')
+    await shows(page, ['Do gift cards expire?'])
+    const width = await page.evaluate(() => innerWidth)
+    await worker.evaluate(async (address) => {
+      const { tabs } = (
+        globalThis as unknown as {
+          chrome: {
+            tabs: {
+              query: (options: { url: string }) => Promise<{ id: number }[]>
+              setZoom: (id: number, factor: number) => Promise<void>
+            }
+          }
+        }
+      ).chrome
+      const [ticket] = await tabs.query({ url: address })
+      if (!ticket) throw Error('Missing ticket tab')
+      await tabs.setZoom(ticket.id, 2)
+    }, page.url())
+    await expect
+      .poll(() => page.evaluate(() => innerWidth))
+      .toBeLessThanOrEqual(Math.ceil(width / 2))
+    const questions = page.getByRole('list', { name: 'Open questions' })
+    await expect(questions.getByText('Do gift cards expire?', { exact: true })).toBeVisible()
+    const answer = questions.getByRole('button', { name: 'Answer', exact: true })
+    await answer.click({ trial: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      Math.ceil(width / 2),
+    )
+  } finally {
+    await context.close()
+  }
 })
 
 async function labelAbove(form: Locator, label: string): Promise<void> {
