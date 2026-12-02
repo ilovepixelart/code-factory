@@ -70,14 +70,16 @@ class Moving(WriteBase):
         async with self._unit([repository for repository, _ in groups]) as unit:
             for repository, ids in groups:
                 held: dict[str, int] = {}
+                positions: dict[str, None] = {}
                 for ticket in ids:
                     try:
                         found = await unit.get(TicketAddress(repository=repository, id=ticket))
                     except BadRequestError:
-                        continue
+                        found = None
                     if found is not None:
-                        held[ticket] = found.rank
-                changes = rank_positions(ids, held)
+                        held[found.id] = found.rank
+                    positions[found.id if found is not None else ticket] = None
+                changes = rank_positions(list(positions), held)
                 await unit.set_ranks(repository, changes)
                 back += [
                     {"op": "rank", "repository": repository, "id": t, "to": held[t]}
@@ -103,7 +105,11 @@ class Moving(WriteBase):
         if refused is not None:
             raise BadRequestError(refused)
         once = {(ref.repository, ref.id): ref for ref in refs}
-        found = [await self._core(ref) for ref in once.values()]
+        resolved: dict[str, TicketCore] = {}
+        for ref in once.values():
+            ticket = await self._core(ref)
+            resolved[ticket.id] = ticket
+        found = list(resolved.values())
         notice = bulk_notice(field, value, len(found))
         if field == "stage":
             moves = await self._ports.stages.move_many([t.id for t in found], value, by)

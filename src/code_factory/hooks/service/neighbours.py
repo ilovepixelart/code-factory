@@ -28,7 +28,7 @@ from code_factory.runs.service import PermissionService, RunService
 from code_factory.settings.service import SettingsService
 from code_factory.talk.models import News
 from code_factory.talk.service import TalkService
-from code_factory.tickets.models import Activity, NewTicket, Ticket
+from code_factory.tickets.models import Activity, NewActivity, NewTicket, Ticket
 from code_factory.tickets.service import ActivityService, TicketService
 
 GIT_S = 5.0
@@ -151,9 +151,10 @@ class TicketsAdapter(_Neighbour, Tickets):
         return _facts(found) if found else None
 
     @override
-    async def reports(self, ticket_id: str) -> int:
-        """`Tickets.reports` of the hooks ports."""
-        return len(await self._records(ticket_id, ["reported"]))
+    async def record_report(self, ticket_id: str, message: str, by: str) -> int:
+        """`Tickets.record_report` of the hooks ports."""
+        record = NewActivity(kind="reported", data={"message": message})
+        return await self._services.get(ActivityService).append_counted(ticket_id, record, by=by)
 
     @override
     async def create_bug(self, bug: NewBug) -> str:
@@ -176,12 +177,12 @@ class TicketsAdapter(_Neighbour, Tickets):
             found += [(ticket.repository, record) for record in await self._records(ticket.id)]
         return found
 
-    async def _records(self, ticket_id: str, kinds: list[str] | None = None) -> list[Activity]:
+    async def _records(self, ticket_id: str) -> list[Activity]:
         activity = self._services.get(ActivityService)
         records: list[Activity] = []
         cursor: str | None = None
         while True:
-            page = await activity.list_activity(ticket_id, kinds=kinds, limit=PAGE, cursor=cursor)
+            page = await activity.list_activity(ticket_id, limit=PAGE, cursor=cursor)
             records += page.items
             if page.next_cursor is None:
                 return records

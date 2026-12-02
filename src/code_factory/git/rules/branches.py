@@ -46,6 +46,7 @@ def branch_refusal(name: str) -> str | None:  # one flat rule list, in git's ord
     parts = name.split("/")
     pseudo = _PSEUDO.fullmatch(name) is not None and name != "HEAD"
     rules = (
+        (not name, "the name is empty"),
         (
             not name.isascii(),
             (

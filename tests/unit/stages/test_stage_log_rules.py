@@ -283,3 +283,11 @@ def test_a_build_failure_is_a_build_error_with_no_failed_test(
     log: str, *, build_failure: bool
 ) -> None:
     assert read_log(log).build_failure is build_failure
+
+
+@pytest.mark.parametrize("malformed", ["passed in {}s", "waited {}s for the heavy-step lock"])
+def test_invalid_duration_does_not_hide_other_steps(malformed: str) -> None:
+    log = "gate: broken " + malformed.format("9" * 5000) + "\ngate: test passed in 3s"
+    result = read_log(log)
+    assert result.step_seconds == [("test", 3)]
+    assert result.lock_waits == []

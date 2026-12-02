@@ -181,3 +181,26 @@ async def test_the_repository_of_a_ticket_is_its_own_and_none_when_there_is_no_s
     assert await tickets.repository_of(ticket.id) == "sample"
     assert await tickets.repository_of("CF-999999") is None
     assert await tickets.repository_of("CF-99999999999999999999") is None  # beyond bigint
+
+
+async def test_an_oversized_blocker_refuses_the_entire_ticket_edit(tickets: TicketService) -> None:
+    current = await tickets.create(new("Original"), by=OWNER)
+    blocker = await tickets.create(new("Blocker"), by=OWNER)
+    missing = f"CF-{2**63}"
+    with pytest.raises(BadRequestError, match=f"{missing} does not exist"):
+        await tickets.update(
+            current.id, TicketFields(title="Changed", blocked_by=[blocker.id, missing]), by=OWNER
+        )
+    saved = await tickets.get(current.id)
+    assert (saved.title, saved.blocked_by) == ("Original", [])
+
+
+async def test_batch_lookups_keep_valid_tickets_beside_an_oversized_id(
+    tickets: TicketService,
+) -> None:
+    current = await tickets.create(new("Visible"), by=OWNER)
+    mixed = [f"CF-{2**63}", current.id]
+    assert await tickets.titles(mixed) == {current.id: current.title}
+    assert await tickets.merged(current.repository, mixed) == frozenset()
+    assert [row.id for row in await tickets.flow_facts(current.repository, mixed)] == [current.id]
+    assert await tickets.flow_facts(current.repository, mixed[:1]) == []

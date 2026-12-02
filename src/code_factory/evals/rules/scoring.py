@@ -2,6 +2,7 @@
 
 import shlex
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from pathlib import PurePath
 
 from code_factory.evals.models import Comparison, EvalRecord, Kind, Role, Setup
@@ -103,10 +104,19 @@ def pick_pair(
     return earlier[-1], candidate
 
 
-def _shares(record: EvalRecord, tasks: set[str]) -> tuple[int, int]:
-    passes = {t: p for t, p in _passes(record).items() if t in tasks}
-    at_1, at_all, _ = scores(passes)
-    return round(at_1 * 100), round(at_all * 100)
+def _shares(record: EvalRecord, tasks: set[str]) -> tuple[Fraction, Fraction]:
+    passes = [p for t, p in _passes(record).items() if t in tasks]
+    weight = Fraction(100, len(passes))
+    return (
+        sum(Fraction(sum(p), len(p)) for p in passes) * weight,
+        sum(all(p) for p in passes) * weight,
+    )
+
+
+def _points(delta: Fraction) -> str:
+    if delta and abs(delta) < 1:
+        return f"{float(delta):+.3g}"
+    return f"{round(delta):+d}"
 
 
 def compare(records: Sequence[EvalRecord], agents: Sequence[str] = ()) -> Comparison:
@@ -122,13 +132,15 @@ def compare(records: Sequence[EvalRecord], agents: Sequence[str] = ()) -> Compar
     c1, ck = _shares(candidate, tasks)
     over = f"over {len(tasks)} tasks"
     lines = [
-        f"baseline: {setup_name(baseline.setup)}: pass@1 {b1}%, pass^k {bk}% {over}",
-        f"candidate: {setup_name(candidate.setup)}: pass@1 {c1}%, pass^k {ck}% {over}",
+        f"baseline: {setup_name(baseline.setup)}: pass@1 {b1:.0f}%, pass^k {bk:.0f}% {over}",
+        f"candidate: {setup_name(candidate.setup)}: pass@1 {c1:.0f}%, pass^k {ck:.0f}% {over}",
     ]
     if c1 >= b1 and ck >= bk:
-        lines.append(f"does not lose: pass@1 {c1 - b1:+d} points, pass^k {ck - bk:+d} points")
+        lines.append(
+            f"does not lose: pass@1 {_points(c1 - b1)} points, pass^k {_points(ck - bk)} points"
+        )
         return Comparison(lines=tuple(lines), loses=False)
-    lost = [f"pass@1 {c1 - b1:+d} points"] if c1 < b1 else []
-    lost += [f"pass^k {ck - bk:+d} points"] if ck < bk else []
+    lost = [f"pass@1 {_points(c1 - b1)} points"] if c1 < b1 else []
+    lost += [f"pass^k {_points(ck - bk)} points"] if ck < bk else []
     lines.append("loses: " + ", ".join(lost))
     return Comparison(lines=tuple(lines), loses=True)

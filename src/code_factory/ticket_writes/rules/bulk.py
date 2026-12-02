@@ -74,7 +74,7 @@ def drop_groups(order: Sequence[str]) -> list[tuple[str, list[str]]]:
     for entry in order:
         repository, _, ticket = entry.strip().partition("/")
         groups.setdefault(repository.strip(), []).append(ticket.strip())
-    return list(groups.items())
+    return [(repository, list(dict.fromkeys(ids))) for repository, ids in groups.items()]
 
 
 def rank_positions(ids: Sequence[str], ranks: Mapping[str, int]) -> dict[str, int]:
