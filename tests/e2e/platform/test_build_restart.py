@@ -61,6 +61,7 @@ async def test_active_build_survives_board_restart(
                 link = await asyncio.to_thread(
                     subprocess.check_output, [COMMAND, "sign-in"], env=env, text=True
                 )
+                assert isinstance(link, str)
                 assert (await client.get(link.splitlines()[0])).status_code == 303
                 start = await client.post(f"{path}/runs")
                 if start.status_code == 409:
