@@ -37,7 +37,7 @@ def _documents(text: str) -> list[Any] | None:
         return None
     try:
         return list(yaml.safe_load_all(text))
-    except yaml.YAMLError, RecursionError:
+    except yaml.YAMLError, RecursionError, ValueError:
         return None
 
 

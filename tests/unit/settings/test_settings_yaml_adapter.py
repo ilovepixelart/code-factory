@@ -69,3 +69,11 @@ async def test_a_lockfile_without_packages_or_with_bad_yaml() -> None:
 
 async def test_yaml_tags_are_not_constructed() -> None:
     assert await workspace_lists("a: !!python/object/apply:os.system ['true']\n") is None
+
+
+async def test_invalid_calendar_date_in_workspace_is_unreadable() -> None:
+    assert await workspace_lists("updated: 2026-02-30") is None
+
+
+async def test_invalid_calendar_date_in_later_lock_document_is_unreadable() -> None:
+    assert await lock_packages(LOCK + "\n---\nupdated: 2026-02-30") is None
