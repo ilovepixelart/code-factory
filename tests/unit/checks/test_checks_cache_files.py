@@ -4,6 +4,7 @@ Every case that names a link plants one where a commit under check could: the fo
 behind it must stay untouched.
 """
 
+import errno
 from pathlib import Path
 
 import pytest
@@ -182,14 +183,31 @@ def test_lost_cache_source_leaves_another_snapshots_destination_intact(tmp_path:
     assert existing.exists()
 
 
-def test_cross_volume_copy_publishes_only_when_destination_is_available(tmp_path: Path) -> None:
+def test_cross_volume_copy_publishes_only_when_destination_is_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = make(tmp_path / "source" / "cached")
     target = make(tmp_path / "destination" / "existing")
-    cache._clone(source.parent, target.parent)
+    rename = Path.rename
+
+    def across_volumes(path: Path, destination: Path) -> Path:
+        if path == source.parent:
+            raise OSError(errno.EXDEV, "cross-device rename")
+        return rename(path, destination)
+
+    monkeypatch.setattr(Path, "rename", across_volumes)
+    cache.move_dir(source.parent, target.parent)
     assert source.exists()
     assert list(target.parent.iterdir()) == [target]
 
     available = tmp_path / "available"
-    cache._clone(source.parent, available)
+    cache.move_dir(source.parent, available)
     assert (available / "cached").read_text() == "x"
     assert not source.parent.exists()
+
+
+def test_failed_copy_discards_staging_and_preserves_destination(tmp_path: Path) -> None:
+    existing = make(tmp_path / "destination" / "artifact")
+    cache._clone(tmp_path / "vanished", existing.parent)
+    assert list(tmp_path.iterdir()) == [existing.parent]
+    assert existing.read_text() == "x"
