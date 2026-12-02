@@ -115,8 +115,13 @@ async def test_runs_and_their_spend_show_on_the_card(
         started_at=1790000500.0,
     )
     runs = FakeRuns({board_ids["A bug in flight"]: TicketRuns(runs=[run], spent=4.25)})
-    service = with_ports(sources, uow, runs=runs)
+    bug = board_ids["A bug in flight"]
+    queue = FakeQueue({bug: "next, touches CF-9"}, {bug: "claude"})
+    service = with_ports(sources, uow, runs=runs, queue=queue)
     cards = json.loads((await service.board()).body)["columns"]["build"]
+    assert "queue" not in cards[0]
+    assert "overlap" not in cards[0]
+    assert cards[0]["holder"] == "claude"
     assert cards[0]["spent"] == 4.25
     assert cards[0]["runs"] == [run.model_dump()]
     assert cards[0]["budget"] == 2.5

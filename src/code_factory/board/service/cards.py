@@ -45,6 +45,8 @@ async def card_facts(
         repository = world.repositories.get(ticket.repository)
         pull = card_pulls[ticket.id]
         head = pull.head if pull else ""
+        ticket_runs = runs.get(ticket.id, TicketRuns())
+        queue_note = None if ticket_runs.runs else world.queue_plan.get(ticket.id)
         found.append(
             CardFacts(
                 ticket=ticket,
@@ -57,13 +59,13 @@ async def card_facts(
                 children_done=relations.children_done(ticket),
                 pull=pull,
                 check=latest_check(checks.get(ticket.id, []), head, pull),
-                runs=runs.get(ticket.id, TicketRuns()),
+                runs=ticket_runs,
                 repository_budget=repository.budget_usd if repository else None,
                 sessions=sessions[ticket.id],
                 subagents=subagents.get(ticket.id, []),
                 delivery_event=delivery_event(events.get(ticket.id, []), pull, head),
                 checks_configured=bool(repository and repository.checks_configured),
-                queue=queue_fields(world.queue_plan.get(ticket.id), holders.get(ticket.id)),
+                queue=queue_fields(queue_note, holders.get(ticket.id)),
             )
         )
     return found
