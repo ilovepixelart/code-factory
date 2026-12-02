@@ -137,3 +137,4 @@ class EntryImage(BaseModel):
     id: str
     before: EntryRecord | None
     updated_at: datetime
+    after_digest: str | None = None

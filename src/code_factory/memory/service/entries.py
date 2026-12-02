@@ -34,7 +34,13 @@ from code_factory.memory.rules import (
     recall,
     review_due,
 )
-from code_factory.memory.service.images import apply_patches, record_of, restore_images
+from code_factory.memory.service.images import (
+    apply_patches,
+    image_of,
+    next_stamp,
+    record_of,
+    restore_images,
+)
 from code_factory.memory.tables import MemoryEntryRow
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
@@ -196,9 +202,7 @@ class Entries:
                     "updated_at": self._clock(),
                 }
             )
-            inserted = EntryImage(
-                repository=new.repository, id=name, before=None, updated_at=row.updated_at
-            )
+            inserted = image_of(new.repository, name, None, record_of(row))
             return to_entry(row, today), [inserted, *images]
 
     async def _supersede(
@@ -224,12 +228,11 @@ class Entries:
                 raise BadRequestError(msg)
             if retire and not row.retired:
                 before = record_of(row)
-                row.retired, row.updated_at = f"superseded by {by_name}", self._clock()
-                images.append(
-                    EntryImage(
-                        repository=repository, id=name, before=before, updated_at=row.updated_at
-                    )
+                row.retired, row.updated_at = (
+                    f"superseded by {by_name}",
+                    next_stamp(self._clock(), row.updated_at),
                 )
+                images.append(image_of(repository, name, before, record_of(row)))
         return images
 
     async def get(self, repository: str, name: str) -> MemoryEntry:
@@ -275,7 +278,10 @@ class Entries:
                 setattr(row, field, stripped)
             fields = MemoryFields(why=row.why, source=row.source, guard=row.guard, scope=row.scope)
             check_entry(row.statement, fields.model_copy(update={"supersedes": row.supersedes}))
-            row.reviewed, row.updated_at = self._today().isoformat(), self._clock()
+            row.reviewed, row.updated_at = (
+                self._today().isoformat(),
+                next_stamp(self._clock(), row.updated_at),
+            )
             return to_entry(row, self._today())
 
     async def retire(self, repository: str, name: str, reason: str) -> MemoryEntry:
@@ -292,10 +298,8 @@ class Entries:
         async with self._uow() as session:
             row = await self._active(MemoryRepository(session), repository, name)
             before = record_of(row)
-            row.retired, row.updated_at = why, self._clock()
-            image = EntryImage(
-                repository=repository, id=name, before=before, updated_at=row.updated_at
-            )
+            row.retired, row.updated_at = why, next_stamp(self._clock(), row.updated_at)
+            image = image_of(repository, name, before, record_of(row))
             return to_entry(row, self._today()), image
 
     async def approve(self, repository: str, name: str) -> MemoryEntry:
@@ -305,14 +309,14 @@ class Entries:
             row = await self._proposal(entries, repository, name)
             await self._supersede(entries, repository, name, row.supersedes, retire=True)
             row.proposed, row.reviewed = False, self._today().isoformat()
-            row.updated_at = self._clock()
+            row.updated_at = next_stamp(self._clock(), row.updated_at)
             return to_entry(row, self._today())
 
     async def dismiss(self, repository: str, name: str) -> MemoryEntry:
         """Decline a proposal: it moves to history as dismissed by the owner."""
         async with self._uow() as session:
             row = await self._proposal(MemoryRepository(session), repository, name)
-            row.retired, row.updated_at = DISMISSED, self._clock()
+            row.retired, row.updated_at = DISMISSED, next_stamp(self._clock(), row.updated_at)
             return to_entry(row, self._today())
 
     async def rules_for(self, stage: Stage, repository: str | None = None) -> str:
