@@ -7,6 +7,7 @@ version and refuses to run on anything else, naming the command that repairs it.
 import asyncio
 from dataclasses import dataclass
 
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -17,6 +18,7 @@ from code_factory.platform.db.engine import (
     create_session_factory,
     unavailable,
 )
+from code_factory.platform.db.migrate import alembic_config
 from code_factory.platform.errors import DatabaseBusyError, SchemaMismatchError
 
 # The head revision of `alembic/versions`; a test fails when it drifts from the script directory.
@@ -59,10 +61,16 @@ def verify_schema(state: SchemaState) -> None:
         msg = f"the database has no schema yet; {_UPGRADE}"
         raise SchemaMismatchError(msg)
     if state.revision != EXPECTED_REVISION:
+        migrations = ScriptDirectory.from_config(alembic_config())
+        known = any(r.revision == state.revision for r in migrations.walk_revisions())
+        repair = (
+            _UPGRADE
+            if known
+            else "use the code-factory CLI from the release that wrote this database"
+        )
         msg = (
             f"the database is at revision {state.revision} but this build expects "
-            f"{EXPECTED_REVISION}; {_UPGRADE}, or install the build that wrote the database "
-            "if it is newer"
+            f"{EXPECTED_REVISION}; {repair}"
         )
         raise SchemaMismatchError(msg)
     if state.data_format is None:

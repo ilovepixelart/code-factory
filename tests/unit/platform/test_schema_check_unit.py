@@ -31,7 +31,14 @@ def test_a_state_this_build_expects_is_accepted() -> None:
             SchemaState("abc123", 1),
             (
                 f"the database is at revision abc123 but this build expects {EXPECTED_REVISION}; "
-                f"{UPGRADE}, or install the build that wrote the database if it is newer"
+                "use the code-factory CLI from the release that wrote this database"
+            ),
+        ),
+        (
+            SchemaState("b9c1a2e63df8", 1),
+            (
+                "the database is at revision b9c1a2e63df8 but this build expects "
+                f"{EXPECTED_REVISION}; {UPGRADE}"
             ),
         ),
         (
