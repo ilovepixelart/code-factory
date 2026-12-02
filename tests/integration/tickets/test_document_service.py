@@ -169,3 +169,15 @@ async def test_an_append_that_reaches_the_limit_exactly_is_taken(
     taken = await documents.write_document(ticket.id, notes, write("yz", mode="append"), by=OWNER)
     assert taken.version == 2
     assert (await documents.read_document(ticket.id, notes)).total_chars == 100_000
+
+
+async def test_build_gaps_for_an_oversized_ticket_match_an_absent_ticket(
+    documents: DocumentService,
+) -> None:
+    missing, oversized = "CF-999999", f"CF-{2**63}"
+    expected = await documents.build_gaps(missing)
+    assert expected
+    assert await documents.build_gaps_for([missing, oversized]) == {
+        missing: expected,
+        oversized: expected,
+    }

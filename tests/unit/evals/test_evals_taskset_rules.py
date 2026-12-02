@@ -113,3 +113,17 @@ def test_an_empty_file_gets_the_header_for_a_build_task_only() -> None:
 def test_the_separator_follows_the_end_of_the_existing_text() -> None:
     assert append_text("a = 1\n", BUILD, BUILD_HEADER) == "\n" + BUILD
     assert append_text("a = 1", BUILD, BUILD_HEADER) == "\n\n" + BUILD
+
+
+@pytest.mark.parametrize("section", ["task", "review"])
+@pytest.mark.parametrize("value", ["1", "{ id = 'one' }", "[1]", "''"])
+def test_invalid_eval_sections_name_the_expected_table(section: str, value: str) -> None:
+    with pytest.raises(BadRequestError, match=rf"\[\[{section}\]\]"):
+        parse_task_set(f"{section} = {value}")
+
+
+@pytest.mark.parametrize("value", ["'app.py'", "[1]", "['app.py', false]"])
+def test_invalid_review_file_lists_cannot_be_scored_as_clean(value: str) -> None:
+    text = "[[review]]\nid='r'\nticket='CF-1'\nbase='a'\nhead='b'\n"
+    with pytest.raises(BadRequestError, match="task r: files"):
+        parse_task_set(text + f"files={value}")

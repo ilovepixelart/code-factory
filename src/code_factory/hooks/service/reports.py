@@ -61,6 +61,5 @@ class ReportMixin(Collaborators):
         return ErrorReported(ticket_id=created, count=1, created=True)
 
     async def _counted(self, ticket_id: str, message: str) -> ErrorReported:
-        earlier = await self._ports.tickets.reports(ticket_id)
-        await self._ports.tickets.record(ticket_id, "reported", {"message": message}, REPORTER)
-        return ErrorReported(ticket_id=ticket_id, count=earlier + 2, created=False)
+        repeats = await self._ports.tickets.record_report(ticket_id, message, REPORTER)
+        return ErrorReported(ticket_id=ticket_id, count=repeats + 1, created=False)

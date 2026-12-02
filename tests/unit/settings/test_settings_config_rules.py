@@ -545,3 +545,9 @@ def test_parse_toml_returns_the_table_or_the_error_with_its_line() -> None:
     assert isinstance(error, TomlError)
     assert error.line == 2
     assert error.message.startswith("Invalid value")
+
+
+def test_unfinished_assignment_at_end_of_file_reports_the_parser_line() -> None:
+    [(line, message)] = problems("[checks]\ncommand =")
+    assert line == 2
+    assert message.startswith("toml: Invalid value")
