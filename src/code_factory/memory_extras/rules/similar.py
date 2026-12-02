@@ -10,15 +10,20 @@ SHARE = 0.6
 _WORDS = re.compile(r"[^\W_]+")
 
 
-def _words(title: str) -> set[str]:
+def title_words(title: str) -> set[str]:
+    """The distinct words counted when comparing titles or statements."""
     return {word.lower() for word in _WORDS.findall(title) if len(word) >= LETTERS}
 
 
 def alike(one: str, other: str) -> bool:
     """Whether two titles share at least 3 words of 4 or more letters and 60% of their words."""
-    first, second = _words(one), _words(other)
+    return alike_words(title_words(one), title_words(other))
+
+
+def alike_words(first: set[str], second: set[str]) -> bool:
+    """Apply the similarity thresholds to two precomputed word sets."""
     shared = len(first & second)
-    return shared >= SHARED and shared / max(len(first | second), 1) >= SHARE
+    return shared >= SHARED and shared / (len(first) + len(second) - shared) >= SHARE
 
 
 def duplicate_questions(title: str, open_tickets: list[tuple[str, str]]) -> list[DuplicateQuestion]:
