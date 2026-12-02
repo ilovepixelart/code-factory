@@ -17,6 +17,7 @@ from code_factory.tickets.rules import (
 def test_an_id_is_the_prefix_and_the_number() -> None:
     assert ticket_id(1449) == "CF-1449"
     assert ticket_number("CF-1449") == 1449
+    assert ticket_number("CF-" + "0" * 5000 + "1449") == 1449
 
 
 @pytest.mark.parametrize(
@@ -24,6 +25,7 @@ def test_an_id_is_the_prefix_and_the_number() -> None:
     [
         "CF-",
         "CF-0",
+        "CF-" + "0" * 20,
         "cf-12",
         "XY-12",
         "CF-12a",
