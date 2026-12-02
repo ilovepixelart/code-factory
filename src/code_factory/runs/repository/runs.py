@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, StaleDispatchError
 from code_factory.platform.text.numbers import MAX_BIGINT
 from code_factory.runs.models import Run
 from code_factory.runs.tables import RunRow
@@ -109,12 +109,17 @@ class RunRepository:
                 self._session.add(row)
                 await self._session.flush()
         except IntegrityError as error:
-            if getattr(error.orig, "sqlstate", "") != _UNIQUE_VIOLATION:
+            if error.orig is None or getattr(error.orig, "sqlstate", "") != _UNIQUE_VIOLATION:
                 raise
             if run.stage == "coordinate":
                 msg = f"a coordinator is already running for {run.repository}"
+            elif (
+                getattr(error.orig.__cause__, "constraint_name", "")
+                == "uq_runs_active_ticket_attempt"
+            ):
+                raise StaleDispatchError("an agent is already running on this ticket") from error
             else:
-                msg = "an agent is already running on this ticket"
+                raise
             raise ConflictError(msg) from error
         return _run(row)
 

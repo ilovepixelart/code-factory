@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -35,11 +36,12 @@ from code_factory.runs.ports import TicketFacts
 from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import RunService
 from code_factory.runs.service.flow import FlowAdapter
-from code_factory.runs.service.neighbours import TicketsAdapter
+from code_factory.runs.service.neighbours import TeamsAdapter, TicketsAdapter
 from code_factory.settings.service import SettingsService
 from code_factory.stages.service import Ports, StageService
 from code_factory.talk.models import Reply
 from code_factory.talk.service import TalkService
+from code_factory.team.service import TeamService
 from code_factory.tickets.models import (
     Finding,
     NewActivity,
@@ -58,6 +60,7 @@ from code_factory.tickets.service import (
 from runs_fakes import Fakes
 from runs_values import a_run
 from stage_fakes import FakeFacts
+from team_fakes import Fakes as TeamFakes
 from ticket_values import OWNER
 
 CHANGES = Review(
@@ -581,3 +584,83 @@ async def test_nonfinite_stored_budget_matches_the_board(
         {"budget": "9" * 309, "number": ticket.number},
     )
     assert (await _card(board, ticket)).budget is None
+
+
+@pytest.mark.usefixtures("checkout")
+@pytest.mark.parametrize("race", ["claim", "model", "invalid-model"])
+async def test_dispatch_replans_races_and_only_escalates_an_invalid_replacement(  # noqa: PLR0913
+    *,
+    repair_board: Services,
+    repair_agents: Fakes,
+    uow: UnitOfWork,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    race: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO", logger="code_factory.follower.service")
+    ticket = await repair_board.get(TicketService).create(
+        NewTicket(repository="sample", title="Draft export requirements"), by="owner"
+    )
+    repair_board.add(TeamService, TeamService(uow, TeamFakes().ports))
+    runs = repair_board.get(RunService)
+    monkeypatch.setattr(
+        runs,
+        "_ports",
+        replace(
+            runs._ports, tickets=TicketsAdapter(repair_board), teams=TeamsAdapter(repair_board)
+        ),
+    )
+    agents = repair_agents.agents
+    follower = repair_board.get(FollowerService)
+    queue = repair_board.get(QueueService)
+    if race == "claim":
+        start = follower._ports.work.start
+
+        async def compete(ticket_id: str, stage: str, _repair: object) -> None:
+            await runs.start(ticket_id, stage=stage)
+            await start(ticket_id, stage)
+
+        monkeypatch.setattr(follower._ports.work, "start", compete)
+    else:
+        agents.changed_after_probe = agents.given_value.model_copy(
+            update={
+                "model": "replacement",
+                "fingerprint": "new",
+                "refusal": "select an installed model" if race == "invalid-model" else None,
+            }
+        )
+    try:
+        result = await follower.run_pass(("start_queued",))
+        assert result.steps["start_queued"] == "0 started of 1 planned"
+        assert f"dispatch refused ticket={ticket.id} stage=spec next=scheduler" in caplog.text
+        assert ticket.id in await queue.plan()
+        assert await queue.owner_actions() == {}
+        assert (await client.get("/api/inbox")).json()["stopped"] == []
+        assert len(agents.plans) == (1 if race == "claim" else 0)
+
+        restarted = FollowerService(uow, follower._ports, QueueService(uow))
+        await restarted.run_pass(("start_queued",))
+        await restarted.run_pass(("start_queued",))
+        recorded = await runs.runs_on_ticket(ticket.id)
+        if race == "invalid-model":
+            assert recorded == []
+            assert agents.plans == []
+            assert await queue.owner_actions() == {ticket.id: "select an installed model"}
+            [item] = (await client.get("/api/inbox")).json()["stopped"]
+            assert (item["ticket"]["id"], item["reason"]) == (
+                ticket.id,
+                "select an installed model",
+            )
+            assert f"dispatch refused ticket={ticket.id} stage=spec next=owner" in caplog.text
+        else:
+            (winner,) = recorded
+            assert winner.model == ("m1" if race == "claim" else "replacement")
+            assert [plan.run_id for plan in agents.plans] == [winner.id]
+            card = (await client.get(f"/api/tickets/sample/{ticket.id}")).json()["card"]
+            assert [(r["id"], r["agent"]) for r in card["runs"]] == [(winner.id, winner.agent)]
+            assert (await client.get("/api/inbox")).json()["stopped"] == []
+    finally:
+        for run in await runs.runs_on_ticket(ticket.id):
+            if run.exit_code is None:
+                await runs.stop(run.id)

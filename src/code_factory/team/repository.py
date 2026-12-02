@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
-from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.errors import NotFoundError, StaleDispatchError
 from code_factory.team.models import Lease
 from code_factory.team.rules import claim_ticket
 from code_factory.team.tables import TeamLeaseRow, TeamLeaseRunRow
@@ -95,7 +95,7 @@ class LeaseRepository:
             code = getattr(error.orig, "sqlstate", "")
             if code == _UNIQUE_VIOLATION:
                 msg = f"{claim_ticket(number)} already has a claim"
-                raise ConflictError(msg) from error
+                raise StaleDispatchError(msg) from error
             if code == _FOREIGN_KEY_VIOLATION:
                 msg = f"{claim_ticket(number)} does not exist; list the tickets to find its id"
                 raise NotFoundError(msg) from error
@@ -116,7 +116,7 @@ class LeaseRepository:
         """Record a run under the ticket's claim; `False` when the ticket has no claim."""
         lease_id = await self.id_for(number)
         if expected is not None and expected != lease_id:
-            raise ConflictError("the ticket's starting claim changed")
+            raise StaleDispatchError("the ticket's starting claim changed")
         if lease_id is None:
             return False
         await self._session.execute(

@@ -105,7 +105,7 @@ class Starting(Reading):
         await agents.probe(given)  # no lock and no transaction is held while the server answers
         again = await agents.given(claimed_agent, stage)
         if again.fingerprint != given.fingerprint:
-            raise ConflictError(SETTINGS_CHANGED)
+            raise StaleDispatchError(SETTINGS_CHANGED)
         return given
 
     async def start_refusal(self, ticket_id: str, stage: str | None = None) -> str | None:
@@ -176,7 +176,7 @@ class Starting(Reading):
                 beat.cancel()
                 with anyio.CancelScope(shield=True):
                     await asyncio.gather(beat, return_exceptions=True)
-        raise ConflictError("the ticket's starting claim changed")
+        raise StaleDispatchError("the ticket's starting claim changed")
 
     async def _keep_start(
         self, ticket_id: str, lease_id: int, preparing: anyio.CancelScope
@@ -296,6 +296,8 @@ class Starting(Reading):
             if (repair := begin.options.repair) is not None:
                 begin.reserving_repair = True
                 await self._ports.flow.admit_repair(facts.id, repair, run.id)
+            await self._ports.teams.attach_run(facts.id, run.id, lease_id=begin.lease_id)
+            begin.attached = True
             begin.spawned = await self._registry.spawn(
                 launch.argv, env=launch.env, cwd=tree.path, log=Path(run.log)
             )
@@ -305,8 +307,6 @@ class Starting(Reading):
             if not await repo.set_pid(run.id, spawned.pid, spawned.started_at):
                 raise ConflictError(HALTED)  # a halt ended the row while the process started
             await repo.change(run.id, instructions=launch.digest, memory_digest=digest)
-        await self._ports.teams.attach_run(facts.id, run.id, lease_id=begin.lease_id)
-        begin.attached = True
         await self._ports.tickets.record_event(
             facts.id,
             "run.started",
