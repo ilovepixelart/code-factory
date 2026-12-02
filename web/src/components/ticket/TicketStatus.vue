@@ -181,22 +181,20 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         >Conflicts with {{ conflict.with }} in {{ conflict.files }}</AlertDescription
       >
     </Alert>
-    <dl
-      v-if="view.merge_receipt"
-      aria-label="Merge evidence"
-      class="flex flex-wrap gap-x-4 gap-y-1 text-sm"
-    >
-      <div
-        v-for="(sha, label) in view.merge_receipt"
-        :key="label"
-        class="flex items-baseline gap-1.5"
+    <section v-if="view.merge_receipt" class="space-y-3 rounded-xl bg-muted/40 p-4">
+      <h3 class="text-sm font-medium">Merge evidence</h3>
+      <dl
+        aria-label="Merge evidence"
+        class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-4"
       >
-        <dt class="capitalize text-muted-foreground">{{ label }}</dt>
-        <dd>
-          <code :title="sha">{{ sha?.slice(0, 8) }}</code>
-        </dd>
-      </div>
-    </dl>
+        <div v-for="(sha, label) in view.merge_receipt" :key="label" class="min-w-0 space-y-1">
+          <dt class="capitalize text-muted-foreground">{{ label }}</dt>
+          <dd>
+            <code :title="sha">{{ sha?.slice(0, 8) }}</code>
+          </dd>
+        </div>
+      </dl>
+    </section>
     <p
       v-if="
         pull?.state === 'open' &&

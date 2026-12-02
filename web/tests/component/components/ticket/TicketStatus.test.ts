@@ -400,6 +400,19 @@ describe('the merge path at Review', () => {
     page.unmount()
   })
 
+  test('a missing commit holds merge and absent CI is labeled accurately', async () => {
+    const { page } = await form(
+      standing({
+        current_stage: 'review',
+        card: { ...golden.card, pull: { ...pull, head: '', ci: 'none' }, runs: [], check: null },
+      }),
+    )
+    expect(items(page)).toContain('true:No CI checks reported')
+    expect(items(page)).toContain('false:Waiting for the pull request commit')
+    expect(page.find('[data-status="merge"] button').exists()).toBe(false)
+    page.unmount()
+  })
+
   test('a_failed_check_is_an_open_item_and_offers_no_merge', async () => {
     const { page } = await form(atReview({ passed: false, commit: '39c486b' }))
 

@@ -194,6 +194,19 @@ describe('the inbox', () => {
     expect(shown).toEqual(['+1,240 −380', 'Large'])
   })
 
+  test('a pull without a commit remains inspectable while merge waits', async () => {
+    const { page } = await pageHolding('/api/none', inbox('mergeable', { ...mergeable, head: '' }))
+    const row = page.get('section[aria-labelledby="inbox-mergeable"]')
+    expect(row.text()).toContain('Waiting for the pull request commit')
+    expect(row.find('a[href="https://github.com/o/r/pull/1"]').exists()).toBe(true)
+    expect(
+      row
+        .findAll('button')
+        .find((button) => button.text() === 'Merge')
+        ?.attributes('disabled'),
+    ).toBeDefined()
+  })
+
   test('a_merge_github_refuses_shows_the_refusal_in_its_item', async () => {
     const { page, answer } = await pageHolding(
       '/api/tickets/sample/CF-1/merge',

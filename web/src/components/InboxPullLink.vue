@@ -10,4 +10,7 @@ defineProps<{ url: string; head: string | undefined }>()
       >Open pull request <code v-if="head" :title="head">{{ head.slice(0, 8) }}</code></a
     >
   </Button>
+  <span v-if="!head" class="text-sm text-muted-foreground"
+    >Waiting for the pull request commit</span
+  >
 </template>
