@@ -16,5 +16,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("UPDATE eval_records SET cost = 0 WHERE cost IS NULL")
-    op.execute("UPDATE eval_judgements SET cost = 0 WHERE cost IS NULL")
+    """The preceding schema can represent unknown costs. Preserve them."""
