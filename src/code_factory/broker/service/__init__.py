@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
+from weakref import WeakSet
 
 from pydantic import SecretStr
 
@@ -90,7 +91,7 @@ class BrokerService:
         )
         self._key_api = KeyApi(self._provider, call_s=settings.broker_call_timeout_s)
         self._streams: dict[str, set[asyncio.Event]] = {}
-        self._proxies: set[RunProxyServer] = set()
+        self._proxies: WeakSet[RunProxyServer] = WeakSet()
         self._port: int | None = None
         self._stopped = False
         self._released: asyncio.Event | None = None
@@ -316,7 +317,7 @@ class BrokerService:
         for ended in [e for events in self._streams.values() for e in events]:
             ended.set()
         await listener.stop()
-        for proxy in self._proxies:
+        for proxy in list(self._proxies):
             await proxy.stop()
         self._proxies.clear()
         await self.aclose()

@@ -50,12 +50,12 @@ def definition_search(test: str) -> tuple[str, tuple[str, ...]]:
     ends in the first part; a pytest node id `<file>.py::<Class>::<name>[<case>]` by
     `def <name>(` in that file; a nextest `<binary> <path>::<name>` by `fn <name>(` in a Rust file.
     """
+    file, separator, rest = test.partition("::")
+    if separator and file.endswith(".py"):
+        name = rest.partition("[")[0].rpartition("::")[2]
+        return f"def {name}(", (file, f"*/{file}")
     if " > " in test:
         file, _, rest = test.partition(" > ")
         return rest.rpartition(" > ")[2], (file, f"*/{file}")
-    if "::" in test and test.partition("::")[0].endswith(".py"):
-        file, _, rest = test.partition("::")
-        name = rest.rpartition("::")[2].partition("[")[0]
-        return f"def {name}(", (file, f"*/{file}")
     path = test.rpartition(" ")[2]
     return f"fn {path.rpartition('::')[2]}(", ("*.rs",)

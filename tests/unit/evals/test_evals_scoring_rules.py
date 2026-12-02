@@ -182,3 +182,18 @@ def test_a_scorer_files_at_its_threshold_once_until_the_ticket_is_closed() -> No
 def test_a_session_answering_no_twice_counts_once() -> None:
     scorer = Scorer(name="s", question="q", threshold=2)
     assert due(scorer, [_answer("a", Answer.NO, 2), _answer("a", Answer.NO, 1)], []) is None
+
+
+def test_a_loss_smaller_than_one_displayed_point_still_fails_the_comparison() -> None:
+    base = _record(Setup(model="a"), {"task": [True] * 500 + [False] * 500})
+    candidate = _record(Setup(model="b"), {"task": [True] * 499 + [False] * 501})
+    result = compare([base, candidate])
+    assert result.loses
+    assert result.lines[-1] == "loses: pass@1 -0.1 points"
+
+
+def test_an_unreadable_closed_ticket_timestamp_does_not_stop_the_scorer() -> None:
+    scorer = Scorer(name="s", question="q", threshold=1)
+    rows = [_answer("a", Answer.NO, 1)]
+    closed = Filed(source="scorer:s@1e999", open=False, id="CF-9")
+    assert due(scorer, rows, [closed]) == due(scorer, rows, [])

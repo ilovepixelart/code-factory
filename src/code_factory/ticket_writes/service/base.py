@@ -11,9 +11,9 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.repositories.service import RepositoryService
 from code_factory.stages.service import StageService
-from code_factory.ticket_writes.models import UpdatePlan
+from code_factory.ticket_writes.models import LINK_FIELDS, UpdatePlan
 from code_factory.ticket_writes.rules import branch_missing, known_repository, written_fields
-from code_factory.tickets.models import TicketAddress, TicketCore, TicketFields
+from code_factory.tickets.models import LinkGraph, TicketAddress, TicketCore, TicketFields
 from code_factory.tickets.service import TicketService, TicketUnit, utc_now
 from code_factory.undo.models import Changed
 from code_factory.undo.service import UndoService
@@ -45,6 +45,13 @@ class WritePorts:
     stages: StageService
     git: GitPort
     repositories: RepositoryService
+
+
+async def graph_for_fields(unit: TicketUnit, repository: str, fields: dict[str, str]) -> LinkGraph:
+    """Load repository links only when a field supplies a potential target."""
+    if any(fields.get(name, "").strip() for name in LINK_FIELDS):
+        return await unit.link_graph(repository)
+    return LinkGraph(ids=[], parent_of={})
 
 
 async def write_plan(unit: TicketUnit, ref: TicketAddress, plan: UpdatePlan, *, by: str) -> None:

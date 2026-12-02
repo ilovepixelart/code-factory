@@ -98,7 +98,8 @@ def linear_items(answer: object) -> list[TrackerItem]:
                 labels=labels,
                 kind=_kind(labels),
                 priority=_LINEAR_PRIORITY.get(int(priority), "")
-                if isinstance(priority, int | float)
+                if (isinstance(priority, int) and not isinstance(priority, bool))
+                or (isinstance(priority, float) and priority.is_integer())
                 else "",
                 due=_date(node.get("dueDate")),
                 parent=str(_dict(node.get("parent")).get("url") or ""),
@@ -142,7 +143,10 @@ def _inline(nodes: Sequence[Any]) -> str:
 def _block(node: Mapping[str, Any], bullet: str = "") -> str:
     kind, content = node.get("type"), _list(node.get("content"))
     if kind == "heading":
-        level = int(_dict(node.get("attrs")).get("level") or 1)
+        try:
+            level = int(_dict(node.get("attrs")).get("level") or 1)
+        except TypeError, ValueError, OverflowError:
+            level = 1
         return f"{'#' * min(max(level, 1), 6)} {_inline(content)}"
     if kind == "codeBlock":
         return f"```\n{_inline(content)}\n```"

@@ -32,7 +32,7 @@ _RUST_ENVIRONMENT = (
     "error: could not compile",
     "error: aborting due to",
 )
-_SECONDS = re.compile(r"\d+", re.ASCII)
+_SECONDS = re.compile(r"\d{1,19}", re.ASCII)  # gate timings fit in 19 decimal digits
 
 
 def no_verdict(code: int) -> bool:

@@ -170,3 +170,28 @@ def test_other_subjects_and_multi_line_ones_name_no_pull_request() -> None:
     assert merged_from("Merge pull request #7 fromage") is None
     assert merged_from("Revert Merge pull request #7 from o/b") is None
     assert merged_from("Merge pull request #7 from o/b\nmore") is None
+
+
+def test_deleted_ticket_branch_requires_a_complete_ticket_id() -> None:
+    facts = build_facts(
+        parse_branch_refs("refs/heads/main m\n"),
+        None,
+        "",
+        LINE,
+        "m\ta\tCF-10: Add thing\n",
+        ok=True,
+    )
+    assert is_merged("CF-10", "deleted", facts)
+    assert not is_merged("CF-1", "deleted", facts)
+
+
+def test_deleted_branch_recognized_by_default_git_merge_subject() -> None:
+    facts = build_facts(
+        parse_branch_refs("refs/heads/main m\n"),
+        None,
+        "m\ta f\tMerge branch 'topic'\n",
+        LINE,
+        "",
+        ok=True,
+    )
+    assert is_merged("CF-1", "topic", facts)
