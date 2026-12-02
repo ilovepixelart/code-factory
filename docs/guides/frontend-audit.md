@@ -4,7 +4,7 @@ December 2, 2026. Audited the frontend tree at `256c16f`, the head of PR #177. T
 
 ## Implementation and verification checkpoint
 
-Verified through commit `2b4691b` on the implementation branch. The screen inventory below is the baseline and acceptance plan. Individual results have different scopes.
+The operational checks below cover changes through `2b4691b`. Later visual changes are listed after the table. The screen inventory below is the baseline and acceptance plan. Individual results have different scopes.
 
 | User journey | Verified result | Evidence and limits |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ Verified through commit `2b4691b` on the implementation branch. The screen inven
 | Inspect work and its context | Sessions can reveal hidden ended sessions from the empty state. The sidebar identifies a deep-linked ticket's repository. The Flow threshold and repair-round denominator are visible. | Sessions, sidebar, Flow and Factory page component tests cover these behaviors. The Factory fixture includes an open-only cohort and two merged PRs out of three resolved PRs. |
 | Use keyboard, reduced motion and zoom | The first Tab reaches Skip to content, Enter focuses main, and the loading indicators tested honor reduced motion. At actual 200% Chromium tab zoom the ticket question and Answer control remain reachable without document overflow. | Two seeded browser tests passed in `demo_pages.spec.ts`. A trial click checked reachability without answering the question. Screen-reader speech and focus announcements still need direct verification. |
 | Deliver through local agents | A ticket created on the board went through Claude Spec and Codex Build. Shipping and merging returned success, the board showed Merged, and local Git main matched the shipped commit. | One isolated 1.9-minute run used a real database, agent processes and Git. The driver requested ship and merge through the API. A simulated GitHub CLI handled the local remote. This trial did not exercise a hosted pull request. |
+
+The subsequent visual pass aligned Inbox question prompts, topic and source metadata, grouped agent names with their models, and gave Team ticket details a card surface with a primary Open action. Board blocker IDs now open the corresponding ticket in its repository. Archive offers Clear filters when a search or category has hidden all tickets and retains sort and page size. These changes are available from the normal routes with populated data.
 
 A second isolated run exercised recovery for **one ticket** in 1.2 minutes. Its repository check failed on the missing release marker. The operator answered a seeded question in the Inbox and the ticket API returned the answer. Factory then dispatched real agents. The same repository check passed on the resulting commit, ship and merge succeeded, the board displayed Merged, and the local remote's main matched that commit. The question was supplied by the trial to exercise the Inbox interaction. The VoiceOver trial focused the ticket Answer control in a dedicated browser, but the AppleScript session timed out and did not establish what VoiceOver announced. VoiceOver was confirmed off after the trial. Spoken-output verification remains open. The route-by-route matrix also contains cases beyond those verified above.
 

@@ -193,7 +193,7 @@ const restore = async (at: number): Promise<boolean> => {
           />
           <div class="grid min-w-0 gap-1">
             <CardTitle
-              ><h3 class="wrap-anywhere text-base leading-tight font-semibold">
+              ><h3 class="wrap-anywhere text-base leading-tight font-medium">
                 {{ agent.name }}
               </h3></CardTitle
             >
