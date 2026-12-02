@@ -191,3 +191,29 @@ async def test_runs_since_a_moment_include_that_moment(
     await run_repo.insert(a_run(ticket.number, "aaaaaaaaaaaa", started_at=at(-1), attempt=0))
     await run_repo.insert(a_run(ticket.number, "bbbbbbbbbbbb", started_at=NOW, attempt=1))
     assert [r.id for r in await run_repo.since(NOW)] == ["bbbbbbbbbbbb"]
+
+
+@pytest.mark.parametrize(
+    ("cost", "tokens", "stored_cost", "stored_tokens"),
+    [
+        (1e8, 7, None, 7),
+        (99_999_999.9999995, 7, None, 7),
+        (99_999_999.9999994, 2**63 - 1, 99_999_999.999999, 2**63 - 1),
+        (1.25, 2**63, 1.25, None),
+        (float("inf"), 0, None, 0),
+    ],
+)
+async def test_usage_bounds_preserve_the_exit_and_each_valid_measurement(
+    run_repo: RunRepository,
+    cost: float,
+    tokens: int,
+    stored_cost: float | None,
+    stored_tokens: int | None,
+) -> None:
+    run = await run_repo.insert(a_run(None, stage="coordinate"))
+    end = RunEnd(exit_code=0, ended_at=NOW, cost=cost, tokens=tokens, cost_estimated=True)
+    await run_repo.end(run.id, end)
+    saved = await run_repo.get(run.id)
+    assert saved is not None
+    assert (saved.exit_code, saved.cost, saved.tokens) == (0, stored_cost, stored_tokens)
+    assert saved.cost_estimated is (stored_cost is not None)
