@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +13,7 @@ from code_factory.checks.models import CacheFolder, CheckRun, PruneReport, Relea
 from code_factory.checks.service.base import ACTOR
 from code_factory.checks.service.pipeline import PipelineMixin
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
+from code_factory.settings.service import prune_cutoff
 from code_factory.team.models import RunningGate
 
 logger = logging.getLogger(__name__)
@@ -240,9 +240,9 @@ class UpkeepMixin(PipelineMixin):
         )
         return [CacheFolder(name=name, path=str(path)) for name, path in found]
 
-    async def prune(self, days: int, *, apply: bool) -> PruneReport:
+    async def prune(self, days: int | None = None, *, apply: bool) -> PruneReport:
         """List, or with `apply` remove, the logs and caches older than `days` and old runs."""
-        before = self._now() - timedelta(days=days)
+        before = await prune_cutoff(self._uow, self._now(), days)
         old_logs = await self._logs.older_than(before.timestamp())
         old_caches = [
             folder.name

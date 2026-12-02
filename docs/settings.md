@@ -1,11 +1,13 @@
 # Settings
 
-The `settings` module reads and checks what a tracked repository keeps in `.code-factory/`:
-`config.toml`, `exceptions.toml`, `templates/*.md` and `agents/<stage>.md`. Its one table,
-`intake_key_grants`, records which repository and address a tracker key may serve; a second,
-`board_settings`, holds the two board-wide whole numbers, `agent_slots` (the cap on agent runs over
-all repositories) and `prune_days` (the days a prune keeps). Every other module asks
-`SettingsService` (`src/code_factory/settings/service/__init__.py`); none parses TOML itself.
+The `settings` module reads a repository's `.code-factory/config.toml`, `exceptions.toml`,
+`templates/*.md` and `agents/<stage>.md`. The `intake_key_grants` table records which repository
+and address a tracker key may serve. The `board_settings` table holds two board-wide settings.
+
+- `agent_slots` caps concurrent agent runs across repositories.
+- `prune_days` supplies the default retention period for check history and session spools.
+  An explicit day count overrides it. A prune requires one of these values and only removes data
+  when called with `apply=True`.
 
 The keys and what each takes are in [reference/config.md](reference/config.md), generated from the
 models in `settings/models/config.py`. The commands are in

@@ -15,6 +15,7 @@ from code_factory.checks.repository.runs import RunStore
 from code_factory.checks.service import CheckOptions, CheckService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
+from code_factory.settings.service import SettingsService
 from code_factory.tickets.models import NewTicket, Ticket
 from code_factory.tickets.service import ActivityService, TicketService
 from git_support import git
@@ -229,15 +230,16 @@ async def test_a_stopped_run_this_process_holds_without_a_task_is_lost(
 
 
 async def test_prune_lists_what_is_old_and_removes_it_only_when_applied(
-    checks: CheckService, started: Ticket, root: Path, clock: Clock
+    checks: CheckService, started: Ticket, root: Path, clock: Clock, uow: UnitOfWork
 ) -> None:
     write_config(root, PLAIN)
     row = await checks.run_now(await checks.start(started.id))
     log = Path(row.log_path)
     clock.after(days=40)
+    await SettingsService(uow).set_board_setting("prune_days", 30)
     assert (await checks.prune(60, apply=True)).runs == 0
     assert log.exists()
-    listed = await checks.prune(30, apply=False)
+    listed = await checks.prune(apply=False)
     assert (listed.runs, listed.logs) == (1, [log.name])
     assert log.exists()
     done = await checks.prune(30, apply=True)
@@ -304,3 +306,15 @@ async def test_restarted_service_can_finish_the_committed_head_after_its_owner_d
     await restarted.run_now(original)
     assert await restarted.verdict(REPO, started.id, head) == "passed"
     assert await restarted.queue_head(started.id, head) is None
+
+
+async def test_prune_uses_board_retention_and_refuses_invalid_cutoffs(
+    checks: CheckService, uow: UnitOfWork
+) -> None:
+    with pytest.raises(BadRequestError, match="prune_days"):
+        await checks.prune(apply=True)
+    await SettingsService(uow).set_board_setting("prune_days", 30)
+    assert await checks.prune(apply=False) == await checks.prune(30, apply=False)
+    for days in (-1, 2**31):
+        with pytest.raises(BadRequestError, match="retention"):
+            await checks.prune(days, apply=True)
