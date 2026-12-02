@@ -75,6 +75,13 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
 
 <template>
   <section aria-label="Status" class="grid gap-3">
+    <Alert v-if="card?.repository_path === '' && !archived && COLUMNS.includes(stage)" role="note">
+      <AlertTitle>Track the checkout to resume automatic work</AlertTitle>
+      <AlertDescription>
+        From the {{ view.repository }} repository folder, run
+        <code>code-factory track "$PWD"</code>.
+      </AlertDescription>
+    </Alert>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span
         class="inline-flex items-center gap-1.5 text-sm font-medium"

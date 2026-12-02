@@ -63,6 +63,30 @@ test('ticket_status_shows_a_named_agent_and_a_pending_retry', async () => {
   interrupted.page.unmount()
 })
 
+test.each([
+  ['build', false, '', true],
+  ['review', false, '', true],
+  ['merged', false, '', false],
+  ['released', false, '', false],
+  ['build', true, '', false],
+  ['build', false, '/repos/sample', false],
+] as const)(
+  'repository recovery advice for %s archived=%s checkout=%s',
+  async (stage, archived, path, expected) => {
+    const { page } = await form(
+      standing({
+        current_stage: stage,
+        ticket: { ...(view as { ticket: object }).ticket, archived },
+        card: { ...golden.card, repository_path: path, runs: [] },
+      }),
+    )
+    expect(
+      page.findAll('[role="note"]').some((note) => note.text().includes('Track the checkout')),
+    ).toBe(expected)
+    page.unmount()
+  },
+)
+
 test('a waiting ticket shows its capacity hold and the scheduler pass time', async () => {
   const at = '2026-12-01T10:00:00.000Z'
   const card = { ...golden.card, runs: [], holder: undefined, queue: 'sample 1 of 1' }
