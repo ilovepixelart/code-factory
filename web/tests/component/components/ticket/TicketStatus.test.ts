@@ -80,7 +80,9 @@ test.each([
         card: { ...golden.card, repository_path: path, runs: [] },
       }),
     )
-    expect(page.text().includes('Track the checkout')).toBe(expected)
+    expect(
+      page.findAll('[role="note"]').some((note) => note.text().includes('Track the checkout')),
+    ).toBe(expected)
     page.unmount()
   },
 )
