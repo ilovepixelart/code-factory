@@ -39,6 +39,7 @@ services:
     image: ${CODE_FACTORY_IMAGE:-code-factory:local}
     build: .
     init: true
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy

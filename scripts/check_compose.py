@@ -23,6 +23,44 @@ def _run(env: dict[str, str], *argv: str) -> str:
     return result.stdout
 
 
+def _crash_and_wait(env: dict[str, str]) -> None:
+    """Kill the board under the container init and wait for Docker to restore readiness."""
+    container = _run(env, "docker", "compose", "ps", "-q", "factory").strip()
+    status = (
+        "docker",
+        "inspect",
+        "--format",
+        "{{.RestartCount}} {{.State.Health.Status}}",
+        container,
+    )
+    before = int(_run(env, *status).split()[0])
+    _run(
+        env,
+        "docker",
+        "compose",
+        "exec",
+        "-T",
+        "factory",
+        "python",
+        "-c",
+        (
+            "import os, signal; from pathlib import Path; "
+            "children = Path('/proc/1/task/1/children').read_text().split(); "
+            "board, = [int(pid) for pid in children if b'serve' in "
+            "Path(f'/proc/{pid}/cmdline').read_bytes().split(bytes(1))]; "
+            "os.kill(board, signal.SIGKILL)"
+        ),
+    )
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        count, health = _run(env, *status).split()
+        if int(count) > before and health == "healthy":
+            return
+        time.sleep(1)
+    msg = "the board did not restart automatically and become healthy within 60 seconds"
+    raise RuntimeError(msg)
+
+
 def main() -> int:
     """Start and recreate the stack and check that the owner session survives."""
     with socket.socket() as bound:
@@ -50,6 +88,13 @@ def main() -> int:
         execute = ("docker", "compose", "exec", "-T", "factory")
         _run(env, *execute, "git", "init", "--initial-branch=main", "/repositories/example")
         _run(env, *execute, "code-factory-container", "track", "/repositories/example")
+        began = time.monotonic()
+        _crash_and_wait(env)
+        crash_s = time.monotonic() - began
+        with opener.open(base + "/api/repositories", timeout=10) as response:
+            if b'"example"' not in response.read():
+                msg = "the owner lost the tracked repository after a board crash"
+                raise RuntimeError(msg)
         _run(env, "docker", "compose", "down")
         began = time.monotonic()
         _run(env, "sh", "scripts/compose.sh")
@@ -62,7 +107,7 @@ def main() -> int:
         _run(env, "docker", "compose", "down", "--volumes")
     print(
         "Compose sign-in and persistence passed. "
-        f"First start {first_s:.1f}s, restart {restart_s:.1f}s."
+        f"First start {first_s:.1f}s, crash recovery {crash_s:.1f}s, recreation {restart_s:.1f}s."
     )
     return 0
 
