@@ -68,3 +68,13 @@ def test_the_shards_of_a_large_folder_are_close_to_even(tmp_path: Path, count: i
     assert sum(sizes) == 40
     assert min(sizes) > 0
     assert max(sizes) <= 0.7 * 40
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_empty_or_missing_suite_is_an_error(tmp_path: Path, *, missing: bool) -> None:
+    suite = tmp_path / "suite"
+    if not missing:
+        suite.mkdir()
+    result = shard(suite, "1/2")
+    assert result.returncode == 2
+    assert "no test files found" in result.stderr

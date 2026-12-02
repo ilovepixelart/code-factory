@@ -280,6 +280,20 @@ part_tests() {
     return
   fi
   files=$(uv run --no-sync python scripts/gate_shard.py "$1" "$shard") || return 2
+  if [ -z "$files" ]; then
+    echo "gate: no test files assigned to shard $shard of $1"
+    # CI combines one branch-coverage artifact per shard, including empty shards.
+    if [ -n "${COVERAGE_FILE:-}" ]; then
+      uv run --no-sync python -c '
+from coverage import Coverage
+coverage = Coverage()
+coverage.erase()
+coverage.get_data().add_arcs({})
+coverage.save()
+' || return 1
+    fi
+    return 0
+  fi
   set -f
   # shellcheck disable=SC2086  # one test file path per word; paths hold no spaces
   uv run --no-sync pytest -n "$PYTEST_WORKERS" --dist worksteal --cov-fail-under=0 $files
