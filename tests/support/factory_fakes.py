@@ -68,11 +68,15 @@ class FakePulls(_Fake):
             or (p.merged_at is not None and since <= p.merged_at < until)
         ]
 
-    async def known_merge(self, ticket: str, url: str) -> bool:
-        self._record("known_merge", ticket, url)
-        return any(
-            p.ticket_id == ticket and p.url == url and p.merged_at is not None
-            for p in _told("FakePulls", self.held)
+    async def merged_ticket(self, url: str) -> str | None:
+        self._record("merged_ticket", url)
+        return next(
+            (
+                p.ticket_id
+                for p in _told("FakePulls", self.held)
+                if p.url == url and p.merged_at is not None
+            ),
+            None,
         )
 
 

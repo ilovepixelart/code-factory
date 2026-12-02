@@ -41,8 +41,8 @@ class PullsPort(Protocol):
         """Pull requests opened or merged in `[since, until)`."""
         ...
 
-    async def known_merge(self, ticket: str, url: str) -> bool:
-        """Whether delivery recorded this exact pull request as merged for the ticket."""
+    async def merged_ticket(self, url: str) -> str | None:
+        """Return the canonical ticket ID for a recorded merge."""
         ...
 
 

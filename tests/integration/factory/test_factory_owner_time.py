@@ -1,6 +1,7 @@
 """The migrated table keeps the latest input per pull and reads only named tickets."""
 
 import httpx
+import pytest
 
 from code_factory.delivery.models import PullReading
 from code_factory.delivery.repository import DeliveryRepository
@@ -34,8 +35,13 @@ async def test_owner_time_is_replaced_per_pull_and_read_in_bulk(uow: UnitOfWork)
     assert await service.recorded(["CF-3"]) == {("CF-3", f"{PULLS}/1"): first}
 
 
+@pytest.mark.parametrize("padding", ["", "00"])
 async def test_the_owner_api_records_a_known_merge_without_ticket_activity(
-    client: httpx.AsyncClient, uow: UnitOfWork, tickets: TicketService, activity: ActivityService
+    client: httpx.AsyncClient,
+    uow: UnitOfWork,
+    tickets: TicketService,
+    activity: ActivityService,
+    padding: str,
 ) -> None:
     ticket = await tickets.create(NewTicket(repository="sample", title="Merged work"), by=OWNER)
     url = f"{PULLS}/1"
@@ -47,7 +53,8 @@ async def test_the_owner_api_records_a_known_merge_without_ticket_activity(
             PullReading(state="merged", created_on_host=NOW, merged_on_host=NOW),
             NOW,
         )
-    path = f"/api/factory/tickets/{ticket.id}/owner-time"
+    requested_id = ticket.id.replace("CF-", f"CF-{padding}")
+    path = f"/api/factory/tickets/{requested_id}/owner-time"
     entry = {"pull_url": url, "active_minutes": 25, "hourly_rate_usd": 120}
 
     response = await client.put(path, json=entry)
