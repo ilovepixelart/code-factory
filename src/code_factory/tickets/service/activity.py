@@ -21,6 +21,7 @@ from code_factory.tickets.rules import (
     check_kind,
     check_note,
     describe,
+    lookup_numbers,
     ticket_id,
     ticket_number,
 )
@@ -45,7 +46,21 @@ def to_activity(row: TicketActivityRow) -> Activity:
 
 
 def _cursor(text: str | None) -> int | None:
-    return int(text) if text is not None and text.isdigit() else None
+    if text is None or not text.isdecimal():
+        return None
+    try:
+        value = int(text)
+    except ValueError:
+        return None
+    return value if value <= MAX_NUMBER else None
+
+
+def _heads(heads: Mapping[str, str]) -> dict[int, str]:
+    return {
+        number: head
+        for ticket, head in heads.items()
+        if (number := ticket_number(ticket)) <= MAX_NUMBER
+    }
 
 
 def _entry(row: TicketActivityRow) -> ActivityEntry:
@@ -133,12 +148,11 @@ class ActivityService:
 
     async def spec_heads(self, heads: Mapping[str, str]) -> set[str]:
         """Identify exact ticket heads already recorded as outputs of Spec."""
-        if not heads:
+        numbers = _heads(heads)
+        if not numbers:
             return set()
         async with self._uow() as session:
-            matched = await TicketRepository(session).spec_heads(
-                {ticket_number(ticket): head for ticket, head in heads.items()}
-            )
+            matched = await TicketRepository(session).spec_heads(numbers)
         return {ticket_id(number) for number in matched}
 
     async def unanswered_latest(
@@ -192,20 +206,22 @@ class ActivityService:
 
     async def feed_entries(self, ticket: str, limit: int) -> list[ActivityEntry]:
         """Up to `limit` visible entries, with their run finishes for folding."""
+        number = ticket_number(ticket)
+        if number > MAX_NUMBER:
+            return []
         async with self._uow() as session:
-            rows = await TicketRepository(session).feed_of(ticket_number(ticket), limit)
+            rows = await TicketRepository(session).feed_of(number, limit)
         return [_entry(row) for row in rows]
 
     async def selected_entries(
         self, tickets: Sequence[str], *, kinds: frozenset[str], newest: int
     ) -> dict[str, list[ActivityEntry]]:
         """The requested kinds and recent entries for tickets the caller has read."""
-        if not tickets:
+        numbers = lookup_numbers(tickets)
+        if not numbers:
             return {}
         async with self._uow() as session:
-            rows = await TicketRepository(session).selected_activity(
-                [ticket_number(ticket) for ticket in tickets], kinds, newest
-            )
+            rows = await TicketRepository(session).selected_activity(numbers, kinds, newest)
         found: dict[str, list[ActivityEntry]] = {}
         for row in rows:
             found.setdefault(ticket_id(row.ticket_number), []).append(_entry(row))
@@ -213,8 +229,11 @@ class ActivityService:
 
     async def evidence_entries(self, ticket: str, head: str = "") -> list[ActivityEntry]:
         """Stage and evidence records for a ticket that has already been read."""
+        number = ticket_number(ticket)
+        if number > MAX_NUMBER:
+            return []
         async with self._uow() as session:
-            rows = await TicketRepository(session).evidence_of(ticket_number(ticket), head)
+            rows = await TicketRepository(session).evidence_of(number, head)
         return [_entry(row) for row in rows]
 
     async def records_of(self, tickets: list[str], kind: str) -> dict[str, list[Activity]]:
@@ -222,7 +241,7 @@ class ActivityService:
 
         A ticket with none, or an id that names no ticket, is absent from the answer.
         """
-        numbers = [ticket_number(t) for t in tickets]
+        numbers = lookup_numbers(tickets)
         if not numbers:
             return {}
         async with self._uow() as session:
@@ -265,17 +284,20 @@ class ActivityService:
 
     async def latest_gate_check(self, ticket: str, head: str) -> Activity | None:
         """The most recent attempt eligible to supply this commit's delivery verdict."""
+        number = ticket_number(ticket)
+        if number > MAX_NUMBER:
+            return None
         async with self._uow() as session:
-            row = await TicketRepository(session).latest_gate_check(ticket_number(ticket), head)
+            row = await TicketRepository(session).latest_gate_check(number, head)
             return to_activity(row) if row is not None else None
 
     async def latest_checks(
         self, heads: Mapping[str, str], excluded_codes: frozenset[int]
     ) -> dict[str, Activity]:
         """One matching check per ticket, with an empty head matching any commit."""
-        if not heads:
+        numbers = _heads(heads)
+        if not numbers:
             return {}
-        numbers = {ticket_number(ticket): head for ticket, head in heads.items()}
         async with self._uow() as session:
             rows = await TicketRepository(session).latest_checks(numbers, excluded_codes)
         return {ticket_id(row.ticket_number): to_activity(row) for row in rows}
@@ -285,7 +307,7 @@ class ActivityService:
 
         A ticket with no record is absent from the answer.
         """
-        numbers = [ticket_number(t) for t in tickets]
+        numbers = lookup_numbers(tickets)
         if not numbers:
             return {}
         async with self._uow() as session:
