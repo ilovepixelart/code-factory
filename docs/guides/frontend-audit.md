@@ -1,6 +1,20 @@
 # Code Factory frontend audit and delivery plan
 
-December 2, 2026. Audited the frontend tree at `256c16f`, the head of PR #177. This is a planning checkpoint. Findings describe that revision. The owner's working checkout also contains in-progress changes, particularly around Agents. Reconcile those before opening implementation PRs.
+December 2, 2026. Audited the frontend tree at `256c16f`, the head of PR #177. The inventory below records the original planning checkpoint. Findings describe that revision. The owner's working checkout also contains in-progress changes, particularly around Agents. Reconcile those before opening implementation PRs.
+
+## Implementation and verification checkpoint
+
+Verified through commit `2b4691b` on the implementation branch. The screen inventory below is the baseline and acceptance plan. Individual results have different scopes.
+
+| User journey | Verified result | Evidence and limits |
+| --- | --- | --- |
+| Decide whether to merge | Pending or unavailable findings hold Merge. Retry can recover from an incomplete response. A stale reviewed commit changes the action label. | `TicketStatus.test.ts` mounts the ticket form, delays the findings response, retries, and checks the resulting action. All 30 cases passed. |
+| Start work or answer a decision | Filing the first ticket no longer depends on a provider connection. A token link waits for its item before announcing its type and preserves a permission decision after a temporary submission failure. | `TicketsPage.test.ts` checks the suggested step. `vue_reply.spec.ts` exercises the isolated reply page, including retry and spent links. |
+| Inspect work and its context | Sessions can reveal hidden ended sessions from the empty state. The sidebar identifies a deep-linked ticket's repository. The Flow threshold and repair-round denominator are visible. | Sessions, sidebar, Flow and Factory page component tests cover these behaviors. The Factory fixture includes an open-only cohort and two merged PRs out of three resolved PRs. |
+| Use keyboard, reduced motion and zoom | The first Tab reaches Skip to content, Enter focuses main, and the loading indicators tested honor reduced motion. At actual 200% Chromium tab zoom the ticket question and Answer control remain reachable without document overflow. | Two seeded browser tests passed in `demo_pages.spec.ts`. A trial click checked reachability without answering the question. Screen-reader speech and focus announcements still need direct verification. |
+| Deliver through local agents | A ticket created on the board went through Claude Spec and Codex Build. Shipping and merging returned success, the board showed Merged, and local Git main matched the shipped commit. | One isolated 1.9-minute run used a real database, agent processes and Git. The driver requested ship and merge through the API. A simulated GitHub CLI handled the local remote. This trial did not exercise a hosted pull request. |
+
+The remaining end-to-end scenario combines a failing gate, an operator answer, a subsequent run and an exact-commit merge for **one ticket**. Tests for the individual transitions already exist. The combined journey and a real screen-reader walkthrough remain open. The route-by-route matrix also contains cases beyond those verified above.
 
 ## What should change first
 
