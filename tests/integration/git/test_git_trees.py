@@ -394,6 +394,9 @@ async def test_pinned_review_requires_the_current_branch_commit(
     tree = await service.start_worktree(root.name, "CF-1", review_head=head)
     assert git(Path(tree.path), "rev-parse", "HEAD") == head
     assert tree.name == f"CF-1-review-{head}"
+    reused = await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert reused.path == tree.path
+    assert not reused.made
 
     builder = await service.start_worktree(root.name, "CF-1")
     commit(tree_of(root, tree.name), "Review notes only")
@@ -415,6 +418,7 @@ async def test_pinned_review_requires_the_current_branch_commit(
 
 
 async def test_read_only_commit_is_not_a_shippable_change(root: Path, service: GitService) -> None:
+    assert not await service.holds_code(root.name, "main", "HEAD")
     git(root, "switch", "-c", "trial-read")
     git(root, "commit", "--allow-empty", "-m", "Independent read completed")
     assert not await service.holds_code(root.name, "main", "HEAD")
