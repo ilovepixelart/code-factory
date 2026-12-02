@@ -12,7 +12,11 @@ from code_factory.follower.rules import NOT_STARTED, recurring_due
 from code_factory.follower.rules.queue import iter_queue
 from code_factory.platform.background import PassObserver
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +152,8 @@ class FollowerService:
                 )
             else:
                 await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
+        except DatabaseBusyError, DatabaseUnavailableError:
+            raise  # The pass reports infrastructure failures and retries on its next tick.
         except CodeFactoryError as refused:
             return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
         return planned
