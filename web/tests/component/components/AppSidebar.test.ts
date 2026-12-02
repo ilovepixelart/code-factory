@@ -16,7 +16,11 @@ const shell = { search: vi.fn(), newTicket: vi.fn(), shortcuts: vi.fn(), toggleT
 let wrapper: VueWrapper | null = null
 
 async function sidebarAt(address: string): Promise<VueWrapper> {
-  const router = memoryRouter([{ path: '/:rest(.*)*', component: { render: () => h('p') } }])
+  const component = { render: () => h('p') }
+  const router = memoryRouter([
+    { path: '/tickets/:repository/:id', component },
+    { path: '/:rest(.*)*', component },
+  ])
   await router.push(address)
   const attention = { count: ref(2), latest: ref('') } as unknown as Attention
   wrapper = mount(
@@ -125,4 +129,15 @@ test('the_foot_opens_the_shortcut_sheet_and_switches_the_theme', async () => {
           item.attributes('data-action') ?? item.find('[data-action]').attributes('data-action'),
       ),
   ).toEqual(['shortcuts', 'theme'])
+})
+
+test('the switcher follows the ticket identity and only advertises active filters', async () => {
+  const view = await sidebarAt('/tickets/shop-api/CF-1?repository=web')
+  const switcher = view.get('[data-repository-switcher]')
+  expect(switcher.text()).toContain('shop-api')
+  const router = view.vm.$router
+  await router.push('/tickets/web/CF-1')
+  expect(switcher.text()).toContain('web')
+  await router.push('/inbox?repository=web')
+  expect(switcher.text()).toContain('All repositories')
 })

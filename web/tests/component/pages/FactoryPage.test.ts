@@ -120,6 +120,7 @@ describe('the tiles', () => {
     const text = (id: string): string =>
       document.getElementById(id)?.closest('section')?.textContent ?? ''
     expect(text('fix-rounds-heading')).toContain('66.7%')
+    expect(text('fix-rounds-heading')).toContain('No completed PRs')
     expect(text('fix-rounds-heading')).toContain('Closed unmerged')
     expect(text('role-notes-heading')).toContain('25%')
     expect(rows('role-notes-heading').map((row) => row[0])).toEqual(['tests', 'qa'])

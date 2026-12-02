@@ -24,6 +24,7 @@ const columns: DataTableColumn<RoleNoteOutcome>[] = [
     heading="role-notes-heading"
     title="Review role notes"
     :count="rows.length"
+    show-description
     description="Notes posted in this range. A note counts as linked to a fix when its finding is marked fixed."
   >
     <DataTable
