@@ -20,7 +20,7 @@ _MAX_EXIT_CODE = 2**31 - 1
 def _open_regular(path: Path) -> int | None:
     """A descriptor for the regular file at `path`; `None` for a missing one, a link, a folder."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return None
     if stat.S_ISREG(os.fstat(fd).st_mode):

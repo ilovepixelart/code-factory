@@ -1,4 +1,5 @@
 import asyncio
+import os
 import stat
 from pathlib import Path
 
@@ -33,6 +34,23 @@ async def test_a_missing_log_has_no_tail(tmp_path: Path) -> None:
 
 async def test_a_folder_has_no_tail(tmp_path: Path) -> None:
     assert await read_tail(tmp_path, 10) is None
+
+
+async def test_exit_reader_skips_a_named_pipe_without_waiting_for_a_writer(tmp_path: Path) -> None:
+    path = tmp_path / "run.exit"
+    os.mkfifo(path)
+    reader = asyncio.create_task(read_exit(path))
+    try:
+        done, _ = await asyncio.wait({reader}, timeout=2)
+        assert reader in done
+        assert reader.result() is None
+    finally:
+        # Release a blocked reader even when the regression assertion fails.
+        release = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        try:
+            await reader
+        finally:
+            os.close(release)
 
 
 async def test_a_link_is_never_followed(tmp_path: Path) -> None:
