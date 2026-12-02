@@ -23,6 +23,7 @@ from code_factory.delivery.rules import (
     status_body,
     triage,
 )
+from code_factory.delivery.rules.pulls import protection_detail
 
 CASES = json.loads(
     (Path(__file__).parents[2] / "support/golden/formats/delivery/cases.json").read_text()
@@ -204,7 +205,10 @@ def test_all_guards_holding_merge_with_the_match_head_argv() -> None:
         ),
         (
             _facts(live=_live(merge_state="BLOCKED")),
-            "GitHub does not call it mergeable yet: BLOCKED",
+            (
+                "GitHub does not call it mergeable yet: BLOCKED; "
+                "check its branch rules; automatic merges recheck on the next eligible pass"
+            ),
         ),
         (_facts(live=_live(draft=True)), NOT_READY),
     ],
@@ -263,3 +267,18 @@ def test_the_card_carries_the_size_a_zero_included() -> None:
     unknown = _pull().as_card()
     assert (card["additions"], card["deletions"], card["changed_files"]) == (12, 0, 1)
     assert "additions" not in unknown
+
+
+def test_protection_detail_names_the_review_or_check_reported_by_github() -> None:
+    assert (
+        protection_detail({"reviewDecision": "REVIEW_REQUIRED"})
+        == "an approving review is required"
+    )
+    assert (
+        protection_detail({"reviewDecision": "CHANGES_REQUESTED"}) == "a reviewer requested changes"
+    )
+    assert (
+        protection_detail({"statusCheckRollup": [{"name": "Web", "status": "QUEUED"}]})
+        == "Web: pending"
+    )
+    assert protection_detail({"statusCheckRollup": []}) == ""

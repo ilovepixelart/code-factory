@@ -30,9 +30,12 @@ async def card_facts(
     runs = await sources.runs.card_runs(ids)
     pulls = await sources.delivery.pulls(ids)
     card_pulls = {t.id: pulls.get(t.id) or _own_pull(t) for t in tickets}
-    checks = await sources.checks.latest_checks(
-        {ticket: pull.head if pull else "" for ticket, pull in card_pulls.items()}
-    )
+    heads = {
+        ticket: (pull.head if pull else "")
+        or (assessment.head if (assessment := world.placements.get(ticket)) else "")
+        for ticket, pull in card_pulls.items()
+    }
+    checks = await sources.checks.latest_checks(heads)
     events = await sources.delivery.events(ids)
     holders = await sources.queue.holders(ids)
     relations = world.relations()
@@ -57,7 +60,7 @@ async def card_facts(
             name=ticket.repository
         )
         pull = card_pulls[ticket.id]
-        head = pull.head if pull else ""
+        head = heads[ticket.id]
         ticket_runs = runs.get(ticket.id, TicketRuns())
         queue_note = planned.get(ticket.id)
         overlap = None
@@ -71,6 +74,7 @@ async def card_facts(
             CardFacts(
                 ticket=ticket,
                 placement=world.placement(ticket),
+                head=head,
                 stage_since=stamp(world.entered(ticket)),
                 repository_path=repository.path,
                 open_questions=asked.get(ticket.id, 0),

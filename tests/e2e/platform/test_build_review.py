@@ -153,6 +153,17 @@ async def start_build(client: httpx.AsyncClient, env: dict[str, str]) -> None:
     assert response.status_code in {201, 409}, response.text
 
 
+async def assert_replacement_waits_for_its_check(client: httpx.AsyncClient, head: str) -> None:
+    page = (await client.get(TICKET)).json()
+    assert page["card"]["stage"] == "build"
+    assert page["checking_head"] == head
+    assert page["card"]["head"] == head
+    assert page["card"]["check"] is None
+    assert page["check"] is None
+    assert page["summary"]["gate"] is None
+    assert not page["runs"]
+
+
 @pytest.mark.parametrize("scenario", ["ordinary", "restart", "new-head"])
 @pytest.mark.timeout(100)
 async def test_checked_build_dispatches_one_reviewer(
@@ -206,11 +217,7 @@ async def test_checked_build_dispatches_one_reviewer(
                         and "commit"=$1 and state='running'""",
                         expected,
                     )
-                    page = (await client.get(TICKET)).json()
-                    assert page["card"]["stage"] == "build"
-                    assert page["checking_head"] == expected
-                    assert page["check"]["commit"] == built
-                    assert not page["runs"]
+                    await assert_replacement_waits_for_its_check(client, expected)
                     (tmp_path / "allow-check").touch()
                 await scalar_until(
                     conn, "select id from runs where stage='review' and pid is not null"

@@ -95,6 +95,7 @@ export interface Pull {
 }
 
 export interface Card {
+  head?: string
   id: string
   title: string
   type: string

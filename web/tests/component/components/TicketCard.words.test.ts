@@ -88,3 +88,21 @@ describe('a card says each fact once, in words', () => {
     expect(said).not.toMatch(/blocked|archived/)
   })
 })
+
+test('a ticket moving from failed Build to Review shows the current evidence', () => {
+  const first = {
+    stage: 'build' as const,
+    head: '123456789',
+    hold: { stage: 'build' as const, detail: 'passing checks' },
+    check: { commit: '123456789', passed: false },
+    runs: [],
+  }
+  expect(text(first)).toContain('Commit 1234567')
+  expect(text(first)).toContain('Build needs passing checks')
+  const updated = { ...first, head: 'abcdef012', check: null }
+  expect(text(updated)).toContain('Commit abcdef0')
+  expect(text({ ...updated, holder: 'builder' })).not.toContain('Build needs')
+  const reviewed = text({ ...updated, stage: 'review', hold: null })
+  expect(reviewed).toContain('Commit abcdef0')
+  expect(reviewed).not.toContain('Build needs')
+})

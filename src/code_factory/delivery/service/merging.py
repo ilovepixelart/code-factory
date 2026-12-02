@@ -20,6 +20,7 @@ from code_factory.delivery.rules import (
     next_retry,
     recorded_merge_refusal,
 )
+from code_factory.delivery.rules.pulls import protection_detail
 from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
 from code_factory.platform.errors import (
     CodeFactoryError,
@@ -29,7 +30,9 @@ from code_factory.platform.errors import (
     UnavailableError,
 )
 
-LIVE_FIELDS = "state,baseRefName,headRefOid,mergeStateStatus,isDraft"
+LIVE_FIELDS = (
+    "state,baseRefName,headRefOid,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup"
+)
 NO_TICKET = "no such ticket"
 
 
@@ -46,6 +49,7 @@ class MergingMixin(Collaborators):
             base=str(data.get("baseRefName") or ""),
             head=str(data.get("headRefOid") or ""),
             merge_state=str(data.get("mergeStateStatus") or ""),
+            protection_detail=protection_detail(data),
             draft=data.get("isDraft") is True,
         )
 

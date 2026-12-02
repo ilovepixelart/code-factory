@@ -193,7 +193,9 @@ async def test_merge_passes_skip_cached_red_and_check_the_exact_head_after_refre
         }
     assert not gh.calls
 
-    live_fields = "state,baseRefName,headRefOid,mergeStateStatus,isDraft"
+    live_fields = (
+        "state,baseRefName,headRefOid,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup"
+    )
     live_view = ("pr", "view", URL, "--json", live_fields)
     with pytest.raises(NotReadyError, match="its pull request is not open and green"):
         await delivery.merge(ticket.id, by="owner")

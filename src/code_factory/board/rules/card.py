@@ -38,6 +38,8 @@ def card_pull(pull: PullFacts | None) -> dict[str, Any] | None:
 
 def _optional(facts: CardFacts) -> dict[str, Any]:
     extra: dict[str, Any] = {}
+    if facts.head:
+        extra["head"] = facts.head
     if facts.runs.spent_estimated:
         extra["spent_estimated"] = True
     if facts.delivery_event is not None:

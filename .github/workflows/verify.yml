@@ -9,6 +9,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      coverage_base:
+        description: Base ref for changed-line coverage
+        required: true
+        default: origin/main
 
 permissions:
   contents: read
@@ -269,11 +274,14 @@ jobs:
           uv run --no-sync coverage report --skip-covered
           uv run --no-sync coverage xml -o coverage/python.xml
       - name: Require coverage on changed lines
-        if: github.event_name == 'pull_request'
+        id: delta
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || inputs.coverage_base || github.event.before }}
         run: |
-          base=$(git --no-replace-objects merge-base "${PR_BASE_SHA:?}" HEAD)
+          head=$(git rev-parse HEAD)
+          base_ref=$(git rev-parse --verify --end-of-options "${COVERAGE_BASE:?}^{commit}")
+          base=$(git --no-replace-objects merge-base "$base_ref" HEAD)
+          echo "Changed-line coverage compares \`$base\` to \`$head\`." >> "$GITHUB_STEP_SUMMARY"
           uv run --no-sync coverage json --fail-under=0 -o coverage/python.json
           uv run --no-sync python scripts/gate_coverage.py "$base" coverage/python.json lcov.info
       # vitest writes lcov paths relative to web/, and the scanner resolves them from the root.
@@ -286,6 +294,7 @@ jobs:
         run: pnpm --dir web install --frozen-lockfile --ignore-scripts
       # Skipped when SONAR_TOKEN is absent (forks, Dependabot), so the check stays green there.
       - name: SonarCloud scan
+        id: sonar
         if: env.SONAR_TOKEN
         uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
@@ -301,3 +310,13 @@ jobs:
             -Dsonar.javascript.lcov.reportPaths=coverage/web.info
             -Dsonar.exclusions=scripts/**,site/**,web/perf/**,web/demo/**,web/public/**,.code-factory/**,.github/**,Dockerfile,src/code_factory/platform/db/alembic/**,src/code_factory/platform/web/static/docs-assets/swagger-ui/**,web/src/components/ui/**,web/src/styles/shadcn-vue.css,web/src/generated/**,web/tests/**,**/*.test.ts,**/*.spec.ts,**/*.json
             -Dsonar.coverage.exclusions=web/src/main.ts
+
+      - name: Summarize coverage gates
+        if: always()
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          CHANGED_LINES: ${{ steps.delta.outcome }}
+          SONAR_SCAN: ${{ steps.sonar.outcome }}
+        run: |
+          printf 'Tested commit %s. Changed-line coverage %s. SonarCloud scan %s.\n' \
+            "$HEAD_SHA" "$CHANGED_LINES" "$SONAR_SCAN" >> "$GITHUB_STEP_SUMMARY"

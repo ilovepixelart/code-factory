@@ -129,7 +129,16 @@ def test_a_failure_names_the_reason_it_was_recorded_with(
 
 
 def test_a_ship_failure_shows_when_there_is_no_pull() -> None:
-    assert delivery_event([rec("ship_failed", head="zzz")], None, "h1") is not None
+    history = [rec("ship_failed", head="first")]
+    assert delivery_event(history, None, "first") is not None
+
+
+def test_pre_pull_shipping_follows_the_observed_branch_head() -> None:
+    for kind in ("ship_started", "ship_pushed", "ship_failed"):
+        history = [rec(kind, head="first")]
+        assert delivery_event(history, None, "first") is not None
+        assert delivery_event(history, None, "") is not None
+        assert delivery_event(history, None, "replacement") is None
 
 
 def test_ship_started_shows_only_before_a_pull_exists() -> None:

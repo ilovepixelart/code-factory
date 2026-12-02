@@ -12,7 +12,8 @@ from typing import Any, cast
 import pytest
 from fastapi import FastAPI
 
-from board_fakes import FakeRuns
+from board_fakes import FakeDelivery, FakeRuns
+from code_factory.board.models import ActivityRecord
 from code_factory.board.module import board_sources
 from code_factory.board.service import BoardService, BoardSources
 from code_factory.platform.db import UnitOfWork
@@ -23,7 +24,7 @@ from code_factory.stages.models import EvidenceItem, StageAssessment
 from code_factory.talk.models import Choice
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import Review, Ticket
-from code_factory.tickets.service import ReviewService
+from code_factory.tickets.service import ReviewService, TicketService
 
 NOW = datetime(2026, 11, 23, 9, 30, tzinfo=UTC)
 PUBLISHED = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
@@ -193,3 +194,38 @@ async def test_a_released_ticket_has_no_card_and_the_archive_names_its_release(
     assert [(r["id"], r["stage"], r["release"], r["archived_at"]) for r in rows] == [
         (gone, "released", "0.3.0", PUBLISHED.timestamp())
     ]
+
+
+async def test_build_replacement_and_review_use_the_same_head_across_board_reads(
+    sources: BoardSources, services: Services, uow: UnitOfWork, board_ids: dict[str, str]
+) -> None:
+    ticket = board_ids["A bug in flight"]
+    tickets = services.get(TicketService)
+    await tickets.record_activity(ticket, "checks", {"commit": "old", "exit_code": 1}, by="checks")
+    hold = {"stage": "build", "detail": "passing checks"}
+    failed = ActivityRecord(kind="ship_failed", at=1, data={"head": "old", "reason": "push failed"})
+    delivery = FakeDelivery(events={ticket: [failed]})
+    for head, stage, reason in (
+        ("old", "build", hold),
+        ("new", "build", hold),
+        ("new", "review", None),
+    ):
+        if stage == "review":
+            await tickets.record_activity(
+                ticket, "checks", {"commit": head, "exit_code": 0}, by="checks"
+            )
+        stages = Stages(sources.stages, **{ticket: {"head": head, "stage": stage, "hold": reason}})
+        board = served(sources, uow, stages=stages, delivery=delivery)
+        page = await board.ticket_page("sample", ticket)
+        card = await board.ticket_card("sample", ticket)
+        assert card is not None
+        assert card == page["card"]
+        assert ("delivery_event" in card) == (head == "old")
+        assert (card["head"], card["stage"], card["hold"]) == (head, stage, reason)
+        if head == "new" and stage == "build":
+            assert card["check"] is None
+            assert page["check"] is None
+            assert (await board.evidence_summary(ticket))["gate"] is None
+        else:
+            assert card["check"] == {"passed": stage == "review", "commit": head}
+            assert page["summary"]["gate"]["commit"] == head

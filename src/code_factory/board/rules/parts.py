@@ -44,9 +44,11 @@ def _event_applies(record: ActivityRecord, pull: PullFacts | None, head: str) ->
                 and record.text("head") == head
             )
         case "ship_failed":
-            return pull is None or not pull.url or (bool(head) and record.text("head") == head)
+            return record.text("head") == head if head else pull is None or not pull.url
         case "ship_started" | "ship_pushed":
-            return pull is None
+            return pull is None and (
+                not head or not record.text("head") or record.text("head") == head
+            )
         case "pull_request" | "branch_pushed" | "merged_pull_request":
             return True
         case _:

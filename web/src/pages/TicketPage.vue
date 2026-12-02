@@ -43,9 +43,21 @@ function loaded(view: TicketView): void {
 }
 
 watch([repository, id], () => {
+  revision.value = 0
   missing.value = false
   branch.value = ''
 })
+
+// Router links change the fragment before the asynchronous ticket form mounts.
+watch(
+  [() => route.hash, () => revision.value > 0],
+  ([hash, ready]) => {
+    if (ready && hash === '#checklist-heading') {
+      document.getElementById('checklist-heading')?.scrollIntoView({ block: 'start' })
+    }
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
