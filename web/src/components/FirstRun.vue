@@ -89,7 +89,7 @@ async function track(): Promise<void> {
             <Input
               :id="`${uid}-repository`"
               :model-value="path"
-              placeholder="Path to the repository on the Factory machine"
+              placeholder="Local repository path"
               autocomplete="off"
               :aria-invalid="refusal ? true : undefined"
               :aria-describedby="refusal ? `${uid}-repository-error` : undefined"
@@ -101,6 +101,18 @@ async function track(): Promise<void> {
             <Spinner v-if="sending" data-icon="inline-start" />Track
           </Button>
         </form>
+      </FirstRunStep>
+      <FirstRunStep step="file" :done="false" :current="next === 'file'" :icon="Rocket01Icon">
+        <ItemTitle>File your first ticket</ItemTitle>
+        <ItemDescription v-if="!tracked">Track a repository to create a ticket.</ItemDescription>
+        <Button
+          type="button"
+          :variant="next === 'file' ? 'default' : 'secondary'"
+          class="mt-2 self-start"
+          :disabled="!tracked"
+          @click="openNew()"
+          >New ticket</Button
+        >
       </FirstRunStep>
       <FirstRunStep step="connect" :done="connected" :current="false" :icon="PlugSocketIcon">
         <ItemTitle>Choose how your agent runs (optional)</ItemTitle>
@@ -116,18 +128,6 @@ async function track(): Promise<void> {
             >Open Connections</RouterLink
           >
         </Button>
-      </FirstRunStep>
-      <FirstRunStep step="file" :done="false" :current="next === 'file'" :icon="Rocket01Icon">
-        <ItemTitle>File your first ticket</ItemTitle>
-        <ItemDescription v-if="!tracked">Track a repository to create a ticket.</ItemDescription>
-        <Button
-          type="button"
-          :variant="next === 'file' ? 'default' : 'secondary'"
-          class="mt-2 self-start"
-          :disabled="!tracked"
-          @click="openNew()"
-          >New ticket</Button
-        >
       </FirstRunStep>
     </ItemGroup>
   </SectionCard>

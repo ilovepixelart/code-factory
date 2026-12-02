@@ -233,8 +233,8 @@ describe('the first run checklist', () => {
 
     expect(steps()).toEqual([
       ['track', 'false'],
-      ['connect', 'false'],
       ['file', 'false'],
+      ['connect', 'false'],
     ])
     expect(page.get('[aria-current="step"]').attributes('data-step')).toBe('track')
     expect(page.get('[role="progressbar"]').attributes('aria-valuetext')).toBe(
@@ -249,8 +249,8 @@ describe('the first run checklist', () => {
 
     expect(steps()).toEqual([
       ['track', 'true'],
-      ['connect', 'true'],
       ['file', 'false'],
+      ['connect', 'true'],
     ])
     page.unmount()
   })
