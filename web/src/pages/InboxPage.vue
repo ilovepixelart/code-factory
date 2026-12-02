@@ -250,7 +250,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
           heading="inbox-mergeable"
           title="Ready to merge"
           :count="inbox.mergeable.length"
-          description="CI passed; the merge waits for you"
+          description="Pull requests awaiting your merge decision"
         >
           <ItemGroup class="gap-3">
             <template v-for="(item, n) in mergeable.paged.rows.value" :key="page(item)">
@@ -266,7 +266,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
                   <Button
                     type="button"
                     :variant="primary('mergeable', mergeable.offset.value + n)"
-                    :disabled="busy.has(actionKeys.mergeable(item))"
+                    :disabled="!item.head || busy.has(actionKeys.mergeable(item))"
                     @click="
                       run(actionKeys.mergeable(item), 'POST', `${ticketApi(item)}/merge`, {
                         expected_head: item.head,

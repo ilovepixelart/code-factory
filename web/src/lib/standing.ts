@@ -40,13 +40,17 @@ function checkItem(check: Card['check'], configured: boolean): MergeItem {
 export function mergeItems(card: Card, findingsOpen: number): MergeItem[] {
   const pull = card.pull
   if (pull?.state !== 'open') return []
-  const ci = pull.ci === 'passed' || pull.ci === 'none' || !pull.ci
+  const noCI = pull.ci === 'none'
   return [
     pull.draft
       ? { done: false, text: 'Pull request is a draft' }
       : { done: true, text: 'Pull request open' },
     checkItem(card.check, Boolean(card.checks_configured)),
-    { done: ci, text: ci ? 'CI passed' : `CI ${pull.ci}` },
+    {
+      done: noCI || pull.ci === 'passed',
+      text: noCI ? 'No CI checks reported' : `CI ${pull.ci || 'unknown'}`,
+    },
+    ...(!pull.head ? [{ done: false, text: 'Waiting for the pull request commit' }] : []),
     findingsOpen
       ? { done: false, text: `${String(findingsOpen)} review findings open` }
       : { done: true, text: 'No open review findings' },
