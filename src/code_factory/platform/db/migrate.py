@@ -63,10 +63,11 @@ def _unknown_revision(revision: str) -> SchemaMismatchError:
     return SchemaMismatchError(msg)
 
 
-def upgrade(revision: str = "head") -> None:
+def upgrade(revision: str = "head", *, settings: Settings | None = None) -> None:
     """Run `alembic upgrade`. Blocking: Alembic's env.py starts its own event loop."""
-    settings = load_settings()
+    settings = settings or load_settings()
     config = alembic_config()
+    config.attributes["settings"] = settings
     try:
         command.upgrade(config, revision)
     except CommandError as error:

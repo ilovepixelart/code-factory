@@ -211,3 +211,16 @@ async def test_a_label_given_padded_is_stored_trimmed_and_its_undo_applies(
     await undo.undo(answer.undo, OWNER)
 
     assert (await tickets.get(one.id)).labels == []
+
+
+async def test_bulk_counts_a_ticket_once_when_its_id_is_also_zero_padded(
+    writes: TicketWriteService, tickets: TicketService, undo: UndoService
+) -> None:
+    ticket = await file(tickets, "One", priority="high")
+    ref = address(ticket)
+    padded = ref.model_copy(update={"id": ticket.id.replace("CF-", "CF-0")})
+    result = await writes.bulk([ref, padded], "priority", "low", OWNER)
+    assert result.notice == "Set low priority on 1 ticket"
+    assert result.undo is not None
+    await undo.undo(result.undo, OWNER)
+    assert (await tickets.get(ticket.id)).priority == "high"

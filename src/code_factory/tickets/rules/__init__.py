@@ -39,6 +39,7 @@ from code_factory.tickets.rules.tickets import (
     column_of,
     field_text,
     is_outside,
+    lookup_numbers,
     ticket_id,
     ticket_number,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "findings_of",
     "is_outside",
     "listing_order",
+    "lookup_numbers",
     "merge_entries",
     "mock_type",
     "plain_rule",

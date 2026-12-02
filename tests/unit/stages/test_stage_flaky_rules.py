@@ -97,3 +97,10 @@ def test_a_real_failure_after_a_run_with_no_verdict_still_counts() -> None:
     history = [checks(-1, "log-a"), checks(1, "log-b"), checks(0, "log-c")]
 
     assert flaky_failure(history, "t1") == "log-b"
+
+
+def test_a_check_without_a_numeric_verdict_cannot_trigger_or_hide_a_flaky_failure() -> None:
+    for data in ({}, {"exit_code": None}, {"exit_code": False}, {"exit_code": "1"}):
+        incomplete = Record(kind="checks", at=AT, data={"tree": "t1", "log": "partial", **data})
+        assert flaky_failure([incomplete, checks(0, "pass")], "t1") is None
+        assert flaky_failure([incomplete, checks(1, "failed"), checks(0, "pass")], "t1") == "failed"

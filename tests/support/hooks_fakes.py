@@ -140,7 +140,6 @@ class FakeTickets:
     recorded: list[tuple[str, str, dict[str, object], str]] = field(default_factory=list)
     fail_record: bool = False
     sources: dict[tuple[str, str], TicketFacts] = field(default_factory=dict)
-    report_counts: dict[str, int] = field(default_factory=dict)
     bugs: list[NewBug] = field(default_factory=list)
     records: list[tuple[str, Activity]] = field(default_factory=list)
     raced_by: TicketFacts | None = None  # another report files the source first
@@ -166,8 +165,11 @@ class FakeTickets:
     async def by_source(self, repository: str, source: str) -> TicketFacts | None:
         return self.sources.get((repository, source))
 
-    async def reports(self, ticket_id: str) -> int:
-        return self.report_counts.get(ticket_id, 0)
+    async def record_report(self, ticket_id: str, message: str, by: str) -> int:
+        await self.record(ticket_id, "reported", {"message": message}, by)
+        return sum(
+            1 for ticket, kind, _, _ in self.recorded if ticket == ticket_id and kind == "reported"
+        )
 
     async def create_bug(self, bug: NewBug) -> str:
         if self.raced_by is not None:

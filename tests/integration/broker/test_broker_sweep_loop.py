@@ -96,21 +96,26 @@ async def test_a_failing_pass_is_logged_and_the_loop_goes_on(
     service = make(broker_sweep_interval_s=0.05)
     passes = 0
 
+    recovered = asyncio.Event()
+
     async def flaky() -> SweepReport:
         nonlocal passes
         passes += 1
         if passes == 1:
             msg = "the database is busy"
             raise RuntimeError(msg)
+        recovered.set()
         return SweepReport()
 
     monkeypatch.setattr(service, "sweep", flaky)
     stop = asyncio.Event()
     with caplog.at_level(logging.ERROR):
         task = asyncio.create_task(service.sweep_loop(stop))
-        await asyncio.sleep(0.25)
-        stop.set()
-        await asyncio.wait_for(task, 1)
+        try:
+            await asyncio.wait_for(recovered.wait(), 5)
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, 1)
     assert passes >= 2
     assert any("a broker sweep failed" in r.getMessage() for r in caplog.records)
 

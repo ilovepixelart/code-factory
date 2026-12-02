@@ -54,7 +54,6 @@ async def test_a_repeat_is_counted_on_the_ticket_with_its_message() -> None:
     )
 
     second = await fakes.service().report_error("sample", REPORT, NOW)
-    fakes.tickets.report_counts["CF-9"] = 1
     third = await fakes.service().report_error("sample", REPORT, NOW)
 
     assert (second, third) == (
