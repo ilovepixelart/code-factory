@@ -26,7 +26,8 @@ def ticket_number(text: str) -> int:
     digits = text.removeprefix(PREFIX)
     if digits == text or not (digits.isascii() and digits.isdigit()):
         number = 0
-    else:  # a longer digit string than the column holds is beyond it without being parsed
+    else:
+        digits = digits.lstrip("0") or "0"
         number = int(digits) if len(digits) <= len(str(MAX_NUMBER)) else MAX_NUMBER + 1
     if number == 0:
         msg = f"{text!r} is not a ticket id CF-<n>: write CF and a number from 1, as in CF-12"
