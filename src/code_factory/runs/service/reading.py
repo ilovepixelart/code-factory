@@ -141,6 +141,11 @@ class Reading(ServiceBase):
         async with self._uow() as session:
             return await RunRepository(session).by_ids(ids)
 
+    async def active_ticket_keys(self) -> set[str]:
+        """Tickets owned by an unfinished run, including attempts awaiting collection."""
+        async with self._uow() as session:
+            return await RunRepository(session).active_ticket_keys()
+
     async def active_runs(self) -> list[ActiveRun]:
         """Every run with no exit and whether its process lives; one not started yet is alive."""
         async with self._uow() as session:

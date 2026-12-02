@@ -177,6 +177,9 @@ class _InboxRead:
                     items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
                 elif item.reason != reason:
                     item.note, item.reason = item.reason, reason
+        if items:
+            for ticket in await runs.active_ticket_keys():
+                items.pop(ticket, None)
         return [item for item in items.values() if item.ticket is not None]
 
     async def _waits(self, repository: str) -> bool:
