@@ -12,7 +12,7 @@ import DeliveryStatus from '../DeliveryStatus.vue'
 import StageGlyph from '../StageGlyph.vue'
 import PullSize from '../PullSize.vue'
 import StatusBadge from '../StatusBadge.vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useDeliveryClock } from '../../lib/delivery'
 import { keys } from '../../lib/queryKeys'
 import { failedStep, failureWords, mergeItems as itemsOfMerge } from '../../lib/standing'
@@ -54,16 +54,22 @@ const event = computed(() => card.value?.delivery_event)
 const failure = computed(() => failureWords(event.value, clock.value / 1000))
 const failed = computed(() => failedStep(event.value))
 const pull = computed(() => card.value?.pull ?? null)
+const client = useQueryClient()
+const findingsKey = computed(() => keys.findings(view.repository, String(view.ticket.id)))
 const findings = useQuery<{ findings?: { state: string }[] }>({
-  queryKey: computed(() => keys.findings(view.repository, String(view.ticket.id))),
+  queryKey: findingsKey,
   enabled: false,
 })
+const findingsUnavailable = computed(
+  () =>
+    findings.isError.value ||
+    (!findings.isPending.value && !Array.isArray(findings.data.value?.findings)),
+)
 const mergeItems = computed(() => {
   if (view.current_stage !== 'review' || !card.value) return []
-  if (findings.isError.value) return itemsOfMerge(card.value, 'unavailable')
+  if (findingsUnavailable.value) return itemsOfMerge(card.value, 'unavailable')
   const listed = findings.data.value?.findings
-  if (!Array.isArray(listed))
-    return itemsOfMerge(card.value, findings.isPending.value ? 'pending' : 'unavailable')
+  if (!Array.isArray(listed)) return itemsOfMerge(card.value, 'pending')
   const open = listed.filter((f) => f.state === 'open').length
   return itemsOfMerge(card.value, open)
 })
@@ -230,6 +236,14 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
           />{{ item.text }}
         </li>
       </ul>
+      <Button
+        v-if="findingsUnavailable"
+        type="button"
+        variant="secondary"
+        :disabled="findings.isFetching.value"
+        @click="client.refetchQueries({ queryKey: findingsKey, exact: true })"
+        >Retry review findings</Button
+      >
       <code v-if="mergeReady && pull?.head" :title="pull.head" class="ml-auto self-center text-sm">
         {{ pull.head.slice(0, 8) }}
       </code>

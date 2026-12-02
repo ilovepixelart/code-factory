@@ -393,7 +393,13 @@ describe('the merge path at Review', () => {
       '/findings': {},
     })
     expect(items(page)).toContain('false:Review findings unavailable')
-    expect(page.find('[data-status="merge"] button').exists()).toBe(false)
+    const retry = page.get('[data-status="merge"] button')
+    expect(retry.text()).toBe('Retry review findings')
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ findings: [] }))
+    await retry.trigger('click')
+    await flushPromises()
+    expect(items(page)).toContain('true:No open review findings')
+    expect(page.get('[data-status="merge"] button').text()).toBe('Merge')
     page.unmount()
   })
 
