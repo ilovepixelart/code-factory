@@ -136,3 +136,5 @@ main = 'test -f package.json || { echo "missing root package.json"; exit 1; }'
     assert passed.commit == failed.commit
     assert passed.verdict == "passed"
     assert passed.diagnostic == ""
+    original = await setup_result(REPO, queued.id, checks)
+    assert original.diagnostic == failed.diagnostic

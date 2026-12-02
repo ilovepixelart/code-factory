@@ -156,7 +156,7 @@ class MainMixin(RemoteMixin):
 
     async def _run_main(self, row: CheckRun, root: Path, config: RunConfig) -> None:
         """Run `[checks] main` on a copy of the tip and record it; search for a merge on a break."""
-        log = self._logs.path_for(row.repository, MAIN, int(self._now().timestamp()))
+        log = self._logs.path_for(row.repository, MAIN, row.id)
         in_setup = False
         asleep = False
         try:
