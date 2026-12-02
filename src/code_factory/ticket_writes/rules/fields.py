@@ -4,16 +4,14 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 
 from code_factory.platform.text import is_iso_date, quoted_list
-from code_factory.platform.text.numbers import bounded_budget
+from code_factory.platform.text.numbers import bounded_budget, ticket_attempts
 from code_factory.ticket_writes.models import PRIORITIES
 
 _LINE_BREAKS = frozenset("\n\r\v\f\x85") | {chr(0x2028), chr(0x2029)}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
-_DIGITS = re.compile(r"\d+", re.ASCII)
 _ARCHIVED = {"": "", "false": "", "true": "true", "on": "true"}
 BUDGET_REFUSED = "budget must be a number of dollars"
 PARALLEL_REFUSED = "parallel must be 1 to 4"
-_MAX_PARALLEL = 4
 
 
 def unknown_fields(names: Iterable[str], known: Collection[str]) -> str | None:
@@ -85,7 +83,5 @@ def parallel_text(text: str) -> str:
     trimmed = text.strip()
     if not trimmed:
         return ""
-    if not _DIGITS.fullmatch(trimmed):
-        return PARALLEL_REFUSED
-    count = trimmed.lstrip("0")  # compared as text: converting thousands of digits is refused
-    return count if count in {str(n) for n in range(1, _MAX_PARALLEL + 1)} else PARALLEL_REFUSED
+    count = ticket_attempts(trimmed)
+    return str(count) if count is not None else PARALLEL_REFUSED

@@ -38,3 +38,9 @@ def bounded_budget(text: str) -> Decimal | None:
     except InvalidOperation, OverflowError:
         return None
     return value
+
+
+def ticket_attempts(text: str) -> int | None:
+    """A ticket can request one through four attempts, optionally padded with zeros."""
+    digits = text.strip().lstrip("0")
+    return int(digits) if digits in ("1", "2", "3", "4") else None
