@@ -99,6 +99,12 @@ test('an_agent_card_names_its_runtime_s_gaps', async () => {
     'its Stop hook runs inside srt',
   ])
   expect(named?.map((span) => span.attributes('tabindex'))).toStrictEqual(['0', '0'])
+  const gap = builder.get<HTMLElement>('[title="its hook never runs"]')
+  expect(gap.attributes('aria-description')).toBe('its hook never runs')
+  gap.element.focus()
+  await flushPromises()
+  expect(document.activeElement).toBe(gap.element)
+  expect(gap.attributes('data-state')).toBe('instant-open')
   expect(wrapper.get('[role="listitem"][aria-label="writer"]').text()).not.toContain('Lacks:')
 })
 
