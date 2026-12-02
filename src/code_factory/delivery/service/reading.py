@@ -40,6 +40,11 @@ class ReadingMixin(Collaborators):
         async with self._uow() as session:
             return await DeliveryRepository(session).pulls(ids)
 
+    async def open_paths(self, repositories: set[str]) -> list[tuple[str, str, list[str]]]:
+        """File paths from the latest readings of open pulls in these repositories."""
+        async with self._uow() as session:
+            return await DeliveryRepository(session).open_paths(repositories)
+
     async def events(self, ids: list[str]) -> dict[str, list[DeliveryEvent]]:
         """Each ticket's delivery events, oldest first; one query."""
         async with self._uow() as session:

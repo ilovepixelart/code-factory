@@ -8,6 +8,7 @@ from code_factory.board.rules.parts import delivery_event, latest_check, queue_f
 from code_factory.board.service.sources import BoardSources
 from code_factory.board.service.world import World
 from code_factory.platform.text import stamp
+from code_factory.team.service import TeamService
 from code_factory.tickets.models import Ticket
 
 DEFAULT_BRANCH = "main"
@@ -40,6 +41,16 @@ async def card_facts(
     for agent in world.at_work:
         if agent.ticket in sessions:
             subagents.setdefault(agent.ticket, []).append(agent.model_dump())
+    planned = {
+        t.id: world.queue_plan[t.id]
+        for t in tickets
+        if t.id in world.queue_plan
+        and (repo := world.repositories.get(t.repository))
+        and repo.path
+        and not runs.get(t.id, TicketRuns()).runs
+    }
+    ready = {t.repository for t in tickets if t.id in planned and not planned[t.id].note}
+    changes = await sources.delivery.open_changes(ready) if ready else {}
     found = []
     for ticket in tickets:
         repository = world.repositories.get(ticket.repository) or RepositoryFacts(
@@ -48,9 +59,14 @@ async def card_facts(
         pull = card_pulls[ticket.id]
         head = pull.head if pull else ""
         ticket_runs = runs.get(ticket.id, TicketRuns())
-        queue_note = (
-            world.queue_plan.get(ticket.id) if repository.path and not ticket_runs.runs else None
-        )
+        queue_note = planned.get(ticket.id)
+        overlap = None
+        if queue_note is not None and not queue_note.note:
+            overlap = TeamService.overlap_note(
+                f"{ticket.title} {ticket.description}",
+                ticket.id,
+                changes.get(ticket.repository, []),
+            )
         found.append(
             CardFacts(
                 ticket=ticket,
@@ -69,7 +85,7 @@ async def card_facts(
                 subagents=subagents.get(ticket.id, []),
                 delivery_event=delivery_event(events.get(ticket.id, []), pull, head),
                 checks_configured=repository.checks_configured,
-                queue=queue_fields(queue_note, holders.get(ticket.id)),
+                queue=queue_fields(queue_note, holders.get(ticket.id), overlap),
             )
         )
     return found

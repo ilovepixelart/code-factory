@@ -7,6 +7,7 @@ issue is never imported again. Times are `timestamptz`; every field is a column.
 from datetime import datetime
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -73,6 +74,7 @@ class PullRow(Base):
     merge_state: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     additions: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deletions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_paths: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     changed_files: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_on_host: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_on_host: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

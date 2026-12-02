@@ -942,6 +942,7 @@ A ticket's pull request as last read, and the commit the board shipped to it.
 | `merge_state` | `TEXT` | no | `''` |  |
 | `additions` | `INTEGER` | yes |  |  |
 | `deletions` | `INTEGER` | yes |  |  |
+| `file_paths` | `TEXT[]` | no | `'{}'` |  |
 | `changed_files` | `INTEGER` | yes |  |  |
 | `created_on_host` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |
 | `updated_on_host` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |

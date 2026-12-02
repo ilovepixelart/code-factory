@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 PULL_FIELDS = (
     "url,state,reviewDecision,headRefOid,baseRefName,isDraft,mergeable,mergeStateStatus,"
-    "statusCheckRollup,reviews,additions,deletions,changedFiles,createdAt,updatedAt,mergedAt"
+    "statusCheckRollup,reviews,additions,deletions,changedFiles,files,createdAt,updatedAt,mergedAt"
 )
 SHIELD_S = 5.0
 

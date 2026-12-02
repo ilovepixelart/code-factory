@@ -13,7 +13,6 @@ from code_factory.board.models import (
 
 # A run killed by the system or never started says nothing about the code.
 NO_VERDICT_CODES = frozenset({137, -1})
-OVERLAP_PREFIX = "next, "
 _WORKTREES = (".code-factory", "worktrees")
 _HIDDEN_EVENTS = frozenset({"branch_pushed", "merged_pull_request"})
 _FAILURES = frozenset({"ship_failed", "merge_failed"})
@@ -101,7 +100,9 @@ def session_chips(
     return chips
 
 
-def queue_fields(decision: QueueNote | None, holder: str | None) -> dict[str, str]:
+def queue_fields(
+    decision: QueueNote | None, holder: str | None, overlap: str | None = None
+) -> dict[str, str]:
     """`queue`, `overlap` and `holder`; a key with nothing to say is absent."""
     fields: dict[str, str] = {}
     if decision is not None:
@@ -109,9 +110,9 @@ def queue_fields(decision: QueueNote | None, holder: str | None) -> dict[str, st
         if decision.waiting_for_capacity:
             fields["queue_reason"] = "waiting_for_capacity"
             fields["queue"] = reason
-        elif reason.startswith(OVERLAP_PREFIX):
+        elif not reason and overlap is not None:
             fields["queue"] = "next"
-            fields["overlap"] = reason.removeprefix(OVERLAP_PREFIX)
+            fields["overlap"] = overlap
         else:
             fields["queue"] = reason or "next"
     if holder is not None and holder != "":
