@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from code_factory.platform.errors import BadRequestError
+from code_factory.platform.text.numbers import bounded_budget
 from code_factory.tickets.models import Column, PullRequestState, WrittenFields
 
 PREFIX = "CF-"
@@ -164,6 +165,13 @@ def _matching(name: str, pattern: re.Pattern[str], shape: str) -> Callable[[str]
     return check
 
 
+def _budget(value: str) -> str:
+    text = value.strip()
+    if text and (not _AMOUNT.fullmatch(text) or bounded_budget(text) is None):
+        raise BadRequestError(f"bad budget {text}: write an amount of dollars such as 5 or 2.50")
+    return text
+
+
 def _parent(value: str) -> int | None:
     text = value.strip()
     return ticket_number(text) if text else None
@@ -180,7 +188,7 @@ def _labels(values: list[str]) -> list[str]:
 _CHECKS: dict[str, Callable[[Any], object]] = {
     "title": _title,
     "due": _due,
-    "budget": _matching("budget", _AMOUNT, "an amount of dollars such as 5 or 2.50"),
+    "budget": _budget,
     "parallel": _matching("parallel", _WHOLE, "a whole number of attempts"),
     "parent": _parent,
     "blocked_by": _ids,
