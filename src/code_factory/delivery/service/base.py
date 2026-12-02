@@ -16,6 +16,7 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
     DatabaseBusyError,
     DatabaseUnavailableError,
+    NotFoundError,
     UnavailableError,
 )
 
@@ -40,7 +41,7 @@ def delivery_attempt(operation: str, repository: str, ticket: str = "") -> Gener
         yield
     except DatabaseBusyError, DatabaseUnavailableError:
         raise
-    except UnavailableError as error:
+    except (UnavailableError, NotFoundError) as error:
         logger.warning(
             "delivery: %s deferred for %s: %s",
             operation,

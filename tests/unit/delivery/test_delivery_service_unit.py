@@ -11,6 +11,7 @@ from code_factory.delivery.service import DeliveryService
 from code_factory.platform.errors import (
     DatabaseBusyError,
     DatabaseUnavailableError,
+    NotFoundError,
     UnavailableError,
 )
 from delivery_fakes import (
@@ -130,7 +131,10 @@ async def test_merge_pass_reports_database_failure_resolving_checkout(
 
 @pytest.mark.parametrize("step", ["ship_finished", "ship_added"])
 @pytest.mark.parametrize("failure_at", ["settings", "operation"])
-async def test_shipping_continues_after_unavailable_ticket(step: str, failure_at: str) -> None:
+@pytest.mark.parametrize("problem", [UnavailableError, NotFoundError])
+async def test_shipping_continues_after_unavailable_ticket(
+    step: str, failure_at: str, problem: type[UnavailableError | NotFoundError]
+) -> None:
     candidates = [
         Candidate(id=name, repository=name, title=name, branch=name, column="build")
         for name in ("CF-1", "CF-2")
@@ -139,7 +143,7 @@ async def test_shipping_continues_after_unavailable_ticket(step: str, failure_at
     ports.tickets.candidates = AsyncMock(return_value=candidates)
     service = DeliveryService(Mock(), ports, Mock())
     enabled = Switches(ship=True)
-    unavailable = UnavailableError("repository offline")
+    unavailable = problem("repository offline")
     ports.places.switches = AsyncMock(
         side_effect=[unavailable if failure_at == "settings" else enabled, enabled]
     )
