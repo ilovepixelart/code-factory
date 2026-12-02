@@ -10,8 +10,11 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db.migrate import alembic_config, create_migration_engine
 
 
-@pytest.mark.usefixtures("migrated")
-def test_recover_replaced_pull_from_events_and_preserve_current_pull(settings: Settings) -> None:
+def test_recover_replaced_pull_from_events_and_preserve_current_pull(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
     config = alembic_config()
     command.downgrade(config, "a65e20cf7c84")
 
