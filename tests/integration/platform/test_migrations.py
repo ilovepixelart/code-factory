@@ -363,8 +363,11 @@ def test_env_py_builds_its_engine_through_the_migration_engine_factory(
     assert len(built) == 1
 
 
-@pytest.mark.usefixtures("migrated")
-def test_eval_costs_survive_populated_migration_boundaries(settings: Settings) -> None:
+def test_eval_costs_survive_populated_migration_boundaries(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
     config = alembic_config()
     receipt_revision = "89d508c0afb2"
     command.downgrade(config, receipt_revision)
