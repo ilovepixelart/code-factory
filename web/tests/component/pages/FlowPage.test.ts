@@ -415,6 +415,9 @@ describe('the flow page', () => {
 
   test('the_stuck_description_says_what_stuck_means_in_plain_words', async () => {
     await pageAt('/analytics')
+    expect(document.getElementById('stuck-heading-about')?.classList.contains('sr-only')).toBe(
+      false,
+    )
 
     expect(
       document

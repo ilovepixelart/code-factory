@@ -7,6 +7,7 @@ import { computed, h, inject, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import SearchBox from '../components/SearchBox.vue'
+import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
 import { act, ask } from '../lib/actions'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -195,6 +196,7 @@ async function remove(row: ArchivedRow): Promise<void> {
     </form>
   </Teleport>
   <div v-if="archive" id="archive-table" class="page-wide">
+    <StaleReadNotice :reason="failed" @retry="void refresh()" />
     <SectionCard
       heading="archive-heading"
       title="Archived tickets"

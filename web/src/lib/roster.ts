@@ -6,6 +6,7 @@ import type { Last as LastRun } from '../generated/Last'
 import type { ModelCheck } from '../generated/ModelCheck'
 import { STAGE_LABELS, type Stage } from './board'
 import { thousands } from './format'
+import { needsAttention, reachOf, type ConnectionList, type ConnectionStatus } from './connections'
 
 export type { Doing }
 /** An agent's latest run, its column one of the board's stages. */
@@ -316,4 +317,24 @@ export function runOrder(list: AgentList): { column: Stage; agents: AgentDefinit
   return list.roles
     .map((column) => ({ column, agents: list.agents.filter((a) => a.roles.includes(column)) }))
     .filter((entry) => entry.agents.length > 0)
+}
+
+/** Keep the visible order while someone is interacting with a card. New agents follow it. */
+export function rosterCards(
+  list: AgentList | null,
+  connections: ConnectionList | null,
+  status: ConnectionStatus | null,
+  names: string[] | null,
+): AgentDefinition[] {
+  if (!list) return []
+  const unreachable = new Set(
+    list.agents
+      .filter((agent) => needsAttention(reachOf(agent, connections, status)))
+      .map((agent) => agent.name),
+  )
+  const agents = byAttention(list, (name) => unreachable.has(name))
+  if (!names) return agents
+  const positions = new Map(names.map((name, index) => [name, index]))
+  const position = (agent: AgentDefinition) => positions.get(agent.name) ?? names.length
+  return [...agents].sort((a, b) => position(a) - position(b))
 }

@@ -10,6 +10,7 @@ import SectionCard from '../components/SectionCard.vue'
 import { ItemGroup } from '@/components/ui/item'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import PageNav from '../components/PageNav.vue'
+import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
 import RunOrderSection from '../components/RunOrderSection.vue'
 import ScorersSection from '../components/ScorersSection.vue'
@@ -18,7 +19,6 @@ import type { Unread } from '../generated/Unread'
 import type { Scorer } from '../lib/scorers'
 import {
   modelsByConnection,
-  needsAttention,
   reachOf,
   runsHere,
   type ConnectionList,
@@ -32,7 +32,7 @@ import { readAgain, useApplied, usePolledRead } from '../lib/queries'
 import { keys, POLL } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { FieldError } from '@/components/ui/field'
-import { bodyOf, byAttention, changesOf, type AgentDraft, type AgentList } from '../lib/roster'
+import { bodyOf, rosterCards, changesOf, type AgentDraft, type AgentList } from '../lib/roster'
 import { Button } from '@/components/ui/button'
 import LocalHarnesses from '../components/LocalHarnesses.vue'
 import AgentsTabs from '../components/AgentsTabs.vue'
@@ -79,20 +79,7 @@ function hold(by: 'pointer' | 'focus', on: boolean): void {
 const focusLeft = (event: FocusEvent): void => {
   hold('focus', (event.currentTarget as Element).contains(event.relatedTarget as Node))
 }
-const cards = computed(() => {
-  const read = list.value
-  if (!read) return []
-  const unreachable = (name: string) => {
-    const agent = read.agents.find((a) => a.name === name)
-    return !!agent && needsAttention(reachOf(agent, connections.value, status.value))
-  }
-  const ranked = byAttention(read, unreachable)
-  const kept = held.value
-  if (!kept) return ranked
-  // An agent added while the order is held has no place in it yet and goes last.
-  const place = (name: string) => (kept.includes(name) ? kept.indexOf(name) : kept.length)
-  return [...ranked].sort((a, b) => place(a.name) - place(b.name))
-})
+const cards = computed(() => rosterCards(list.value, connections.value, status.value, held.value))
 
 const paged = usePaged(() => (list.value ? cards.value : null), 'agents_')
 const router = useRouter()
@@ -215,6 +202,10 @@ async function add(draft: AgentDraft): Promise<void> {
   </Teleport>
   <output aria-label="Agent activity" aria-live="polite" class="sr-only">{{ said }}</output>
   <div v-if="read" class="page-wide grid grid-cols-1 gap-6">
+    <StaleReadNotice
+      :reason="onConnections ? connectionsRefusal : listRefusal"
+      @retry="void (onConnections ? readConnections() : agents.refresh())"
+    />
     <FieldError v-if="list?.problem" key="problem">{{ list.problem }}</FieldError>
     <FieldError v-if="checkRefusal" key="check">{{ checkFailed }}</FieldError>
     <LocalHarnesses

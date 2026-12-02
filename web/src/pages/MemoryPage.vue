@@ -18,6 +18,7 @@ import MemoryMeter from '../components/MemoryMeter.vue'
 import MemoryProposals from '../components/MemoryProposals.vue'
 import MemoryQueue from '../components/MemoryQueue.vue'
 import MemoryResults from '../components/MemoryResults.vue'
+import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
 import { act, ask } from '../lib/actions'
 import { clock, thousands } from '../lib/format'
@@ -177,6 +178,7 @@ onScopeDispose(search.cancel)
     </Button>
   </Teleport>
   <div v-if="memory" class="page-wide grid grid-cols-1 gap-6 wrap-anywhere">
+    <StaleReadNotice :reason="failed" @retry="void refresh()" />
     <MemoryMeter
       :active="active"
       :loaded="memory.loaded_chars"

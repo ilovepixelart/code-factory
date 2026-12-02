@@ -37,7 +37,10 @@ function checkItem(check: Card['check'], configured: boolean): MergeItem {
 }
 
 /** What the merge of an open pull request waits on, each ticked or open. */
-export function mergeItems(card: Card, findingsOpen: number): MergeItem[] {
+export function mergeItems(
+  card: Card,
+  findingsOpen: number | 'pending' | 'unavailable',
+): MergeItem[] {
   const pull = card.pull
   if (pull?.state !== 'open') return []
   const noCI = pull.ci === 'none'
@@ -51,8 +54,17 @@ export function mergeItems(card: Card, findingsOpen: number): MergeItem[] {
       text: noCI ? 'No CI checks reported' : `CI ${pull.ci || 'unknown'}`,
     },
     ...(!pull.head ? [{ done: false, text: 'Waiting for the pull request commit' }] : []),
-    findingsOpen
-      ? { done: false, text: `${String(findingsOpen)} review findings open` }
-      : { done: true, text: 'No open review findings' },
+    typeof findingsOpen === 'string'
+      ? {
+          done: false,
+          text:
+            findingsOpen === 'pending' ? 'Checking review findings' : 'Review findings unavailable',
+        }
+      : findingsOpen
+        ? {
+            done: false,
+            text: `${String(findingsOpen)} review finding${findingsOpen === 1 ? '' : 's'} open`,
+          }
+        : { done: true, text: 'No open review findings' },
   ]
 }

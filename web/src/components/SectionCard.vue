@@ -20,6 +20,7 @@ const {
   title: string
   /** The number of rows when the section is a list, or "n of m" while a filter narrows it. */
   count?: number | string | null
+  showDescription?: boolean
   description?: string
   /** Whether the section shows its `empty` slot, at the top of its content. */
   empty?: boolean
@@ -56,7 +57,7 @@ defineSlots<{
           }}</span></template
         ><slot name="title" />
         <span
-          v-if="description"
+          v-if="description && !showDescription"
           data-section-about
           :title="description"
           aria-hidden="true"
@@ -64,18 +65,18 @@ defineSlots<{
           ><HugeiconsIcon :icon="InformationCircleIcon" class="size-3.5"
         /></span>
       </h2>
-      <p
-        v-if="description"
-        :id="`${heading}-about`"
-        data-slot="section-description"
-        class="sr-only"
-      >
-        {{ description }}
-      </p>
       <div v-if="$slots.action" data-slot="section-action" class="shrink-0">
         <slot name="action" />
       </div>
     </div>
+    <p
+      v-if="description"
+      :id="`${heading}-about`"
+      data-slot="section-description"
+      :class="showDescription ? 'text-sm text-muted-foreground' : 'sr-only'"
+    >
+      {{ description }}
+    </p>
     <div data-section-body data-slot="section-content" class="min-w-0">
       <div v-if="$slots.toolbar" class="mb-3"><slot name="toolbar" /></div>
       <ContentCard

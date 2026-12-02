@@ -16,17 +16,17 @@
   if (!navigator.clipboard) return // the text stays select-all, as it is without script
   document.querySelectorAll('[data-copy]').forEach(function (button) {
     var source = button.parentElement.querySelector('[data-install]')
+    var status = button.parentElement.querySelector('[data-copy-status]')
     button.hidden = false
     button.addEventListener('click', function () {
       navigator.clipboard.writeText(source.textContent).then(
         function () {
-          button.textContent = 'copied'
-          setTimeout(function () {
-            button.textContent = 'copy'
-          }, 1500)
+          status.textContent = 'Copied'
         },
         function () {
-          window.getSelection().selectAllChildren(source) // a denied clipboard leaves the selection
+          var selection = window.getSelection()
+          if (selection) selection.selectAllChildren(source)
+          status.textContent = 'Copy the command manually.'
         },
       )
     })

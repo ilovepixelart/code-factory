@@ -32,8 +32,8 @@ test('act_answers_a_change_and_throws_a_refusal', async () => {
     headers: { Accept: 'application/json' },
     body: undefined,
   })
-  expect(refused).toEqual(new Refused('no such ticket'))
-  expect(broken).toEqual(new Refused('Refused (502)'))
+  expect(refused).toEqual(new Refused('no such ticket', 404))
+  expect(broken).toEqual(new Refused('Refused (502)', 502))
 })
 
 test('only_the_request_helper_calls_fetch', () => {

@@ -399,10 +399,9 @@ describe('no session to list', () => {
   test('ended_sessions_hidden_say_how_to_list_them', async () => {
     const view = await page({ ...paged([]), ended_hidden: 2 })
 
-    expect(said()).toStrictEqual([
-      'No live sessions',
-      '2 ended sessions are hidden; turn on Show ended to list them.',
-    ])
+    expect(said()).toStrictEqual(['No live sessions', '2 ended sessions are hidden.'])
+    await view.get('[aria-labelledby="sessions-heading"] button').trigger('click')
+    expect(toggle().getAttribute('aria-checked')).toBe('true')
     view.unmount()
   })
 })

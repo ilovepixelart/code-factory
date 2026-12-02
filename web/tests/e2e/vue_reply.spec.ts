@@ -57,7 +57,21 @@ test('e2e_a_permission_is_allowed_from_its_reply_link', async ({ page }) => {
       if (path.startsWith('/api/')) asked.push(path)
     })
 
+    let release!: () => void
+    const loaded = new Promise<void>((done) => {
+      release = done
+    })
+    await page.route(
+      '**/api/reply/*',
+      async (route) => {
+        await loaded
+        await route.continue()
+      },
+      { times: 1 },
+    )
     await page.goto(link)
+    await expect(page.getByRole('heading', { name: 'Reply', exact: true })).toBeVisible()
+    release()
 
     await expect(page.getByText('CF-1', { exact: true })).toBeVisible({ timeout: TIMEOUT })
     await expect(page.getByText('pnpm --dir web test')).toBeVisible()
@@ -67,6 +81,18 @@ test('e2e_a_permission_is_allowed_from_its_reply_link', async ({ page }) => {
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
     expect(sideways).toBe(false)
 
+    await page.route(
+      '**/api/reply/*',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { detail: 'Temporarily unavailable' },
+        }),
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: 'Allow' }).click()
+    await expect(page.getByRole('alert')).toHaveText('Temporarily unavailable')
+    await expect(page.getByText('pnpm --dir web test')).toBeVisible()
     await page.getByRole('button', { name: 'Allow' }).click()
 
     await expect(page.getByText('Allowed', { exact: true })).toBeVisible({ timeout: TIMEOUT })
