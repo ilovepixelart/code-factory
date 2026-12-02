@@ -21,6 +21,10 @@ class ConflictError(CodeFactoryError):
     """The request conflicts with the current state."""
 
 
+class StaleDispatchError(ConflictError):
+    """The scheduled head changed before dispatch. Re-evaluate on the next pass."""
+
+
 class PreconditionFailedError(CodeFactoryError):
     """The thing changed since the caller read it (a stale `If-Match`)."""
 
