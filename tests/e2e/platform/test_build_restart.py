@@ -16,25 +16,34 @@ from code_factory.platform.db.engine import connection_url
 from git_support import commit, git, make_repo
 
 
-@pytest.mark.timeout(90)
-async def test_active_build_survives_board_restart(
-    serve_env: dict[str, str], tmp_path: Path, settings: Settings
-) -> None:
+def build_repo(tmp_path: Path) -> Path:
     repo = make_repo(tmp_path, "trial")
     commit(repo, "Configure checks", **{".code-factory/config.toml": CHECK_CONFIG})
     git(repo, "push", "origin", "main")
-    release = tmp_path / "release-build"
-    marker = tmp_path / "started"
+    return repo
+
+
+def install_cli(tmp_path: Path, marker: Path, release: Path) -> None:
     cli = tmp_path / "claude"
     cli.write_text(
         "#!/bin/sh\nset -eu\n"
         f"echo started >> {shlex.quote(str(marker))}\n"
         f"while [ ! -f {shlex.quote(str(release))} ]; do sleep 0.1; done\n"
-        "echo built > work.txt\ngit add work.txt\ngit commit -qm 'Finish build'\n"
+        "echo built > work.txt\ngit add work.txt\n"
+        "git -c user.name=Builder -c user.email=builder@example.test commit -qm 'Finish build'\n"
     )
     cli.chmod(0o755)
+
+
+@pytest.mark.timeout(90)
+async def test_active_build_survives_board_restart(
+    serve_env: dict[str, str], tmp_path: Path, settings: Settings
+) -> None:
+    repo = build_repo(tmp_path)
+    release = tmp_path / "release-build"
+    marker = tmp_path / "started"
+    install_cli(tmp_path, marker, release)
     port = free_port()
-    base = f"http://127.0.0.1:{port}"
     env = {
         **serve_env,
         "PATH": f"{tmp_path}:{serve_env['PATH']}",
@@ -44,9 +53,8 @@ async def test_active_build_survives_board_restart(
             for key in ("STATE", "RUN", "RELEASES")
         },
     }
-    url = connection_url(settings).set(drivername="postgresql")
     conn = await asyncpg.connect(
-        url.render_as_string(hide_password=False),
+        connection_url(settings).set(drivername="postgresql").render_as_string(hide_password=False),
         server_settings={"search_path": env["CODE_FACTORY_DB_SCHEMA"]},
     )
     try:
@@ -55,6 +63,7 @@ async def test_active_build_survives_board_restart(
                               values('trial','Resume build','ticket/cf-1');
                               insert into stage_declarations(ticket_number,stage,at)
                               values(1,'build',now())""")
+        base = f"http://127.0.0.1:{port}"
         async with httpx.AsyncClient(base_url=base, headers={"Origin": base}) as client:
             path = "/api/tickets/trial/CF-1"
             with board(env, port):
@@ -77,12 +86,20 @@ async def test_active_build_survives_board_restart(
                 (resumed,) = (await client.get(path)).json()["runs"]
                 assert resumed["id"] == original["id"]
                 release.touch()
-                async with asyncio.timeout(30):
-                    while True:
-                        page = (await client.get(path)).json()
-                        if page["check"] and page["check"].get("producer_run_ids"):
-                            break
-                        await asyncio.sleep(0.2)
+                page = {}
+                try:
+                    async with asyncio.timeout(30):
+                        while True:
+                            page = (await client.get(path)).json()
+                            if page["check"] and page["check"].get("producer_run_ids"):
+                                break
+                            await asyncio.sleep(0.2)
+                except TimeoutError:
+                    run_log = tmp_path / "state" / "runs" / f"{original['id']}.log"
+                    pytest.fail(
+                        f"Build did not produce a check: {page.get('activity')!r}\n"
+                        f"Build output: {run_log.read_text()}"
+                    )
                 assert page["check"]["producer_run_ids"] == [original["id"]]
                 assert page["check"]["exit_code"] == 0
                 assert page["check"]["commit"] == git(repo, "rev-parse", "ticket/cf-1")
