@@ -394,11 +394,35 @@ async def test_pinned_review_requires_the_current_branch_commit(
     tree = await service.start_worktree(root.name, "CF-1", review_head=head)
     assert git(Path(tree.path), "rev-parse", "HEAD") == head
     assert tree.name == f"CF-1-review-{head}"
+    reused = await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert reused.path == tree.path
+    assert not reused.made
 
     builder = await service.start_worktree(root.name, "CF-1")
     commit(tree_of(root, tree.name), "Review notes only")
     await service.fetch_back(root.name, tree.name, branch)
     assert git(root, "rev-parse", branch) == head
+    previous = git(Path(tree.path), "rev-parse", "HEAD")
+    draft = Path(tree.path) / "review-draft"
+    draft.write_text("pending notes")
+    with pytest.raises(ConflictError, match="uncommitted"):
+        await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert draft.read_text() == "pending notes"
+    draft.unlink()
+    again = await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert git(Path(again.path), "rev-parse", "HEAD") == head
+    assert git(Path(again.path), "rev-parse", f"refs/review-history/{previous}") == previous
     built = commit(tree_of(root, builder.name), "Implement change", result="done")
     await service.fetch_back(root.name, builder.name, branch)
     assert git(root, "rev-parse", branch) == built
+
+
+async def test_read_only_commit_is_not_a_shippable_change(root: Path, service: GitService) -> None:
+    assert not await service.holds_code(root.name, "main", "HEAD")
+    git(root, "switch", "-c", "trial-read")
+    git(root, "commit", "--allow-empty", "-m", "Independent read completed")
+    assert not await service.holds_code(root.name, "main", "HEAD")
+    write(root, "guide.md", "A verified presenter walkthrough")
+    git(root, "add", "guide.md")
+    git(root, "commit", "-m", "Document the walkthrough")
+    assert await service.holds_code(root.name, "main", "HEAD")

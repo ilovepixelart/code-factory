@@ -138,12 +138,15 @@ class ReadsMixin(GitBase):
         )  # fmt: skip
 
     async def holds_code(self, repository: str, base: str, tip: str) -> bool:
-        """Whether `tip` has a non-merge commit `base` lacks."""
+        """Whether the branch contributes a non-merge commit and a net change since its fork."""
         root = await self._root(repository)
         out = await self._runner.ok(
             root, ["log", "--no-merges", "-1", "--format=%H", f"{base}..{tip}"]
         )
-        return bool(out)
+        if not bool(out):
+            return False
+        diff = await self._runner.run(root, ["diff", "--quiet", f"{base}...{tip}"])
+        return diff.code == 1
 
     async def changed_paths(self, repository: str, base: str, tip: str) -> list[str]:
         """The paths that differ between two commits."""
