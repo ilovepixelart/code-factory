@@ -6,6 +6,7 @@ import {
   QueryClient,
   useQuery,
   useQueryClient,
+  type Query,
   type QueryKey,
 } from '@tanstack/vue-query'
 import {
@@ -88,23 +89,35 @@ export interface Unanswered {
 
 export function useUnanswered(): Readonly<Ref<Unanswered>> {
   const cache = useQueryClient().getQueryCache()
-  const scan = (): Unanswered => {
-    const failing = cache
-      .getAll()
-      .filter(
-        (q) =>
-          q.getObserversCount() > 0 &&
-          q.state.status === 'error' &&
-          !(q.state.error instanceof Refused),
-      )
-    const shown = failing
-      .filter((q) => q.state.data !== undefined)
-      .map((q) => q.state.dataUpdatedAt)
-    return { failing: failing.length > 0, since: shown.length ? Math.min(...shown) : null }
+  const failures = new Map<Query, number | null>()
+  function update(query: Query): boolean {
+    if (
+      query.getObserversCount() === 0 ||
+      query.state.status !== 'error' ||
+      query.state.error instanceof Refused
+    )
+      return failures.delete(query)
+    const since = query.state.data === undefined ? null : query.state.dataUpdatedAt
+    if (failures.get(query) === since) return false
+    failures.set(query, since)
+    return true
   }
-  const state = shallowRef(scan())
-  const stop = cache.subscribe(() => {
-    const next = scan()
+  function summary(): Unanswered {
+    let since: number | null = null
+    for (const time of failures.values()) {
+      if (time !== null && (since === null || time < since)) since = time
+    }
+    return { failing: failures.size > 0, since }
+  }
+  for (const query of cache.getAll()) update(query)
+  const state = shallowRef(summary())
+  const stop = cache.subscribe(({ type, query }) => {
+    const changed =
+      type === 'removed' || cache.get(query.queryHash) !== query
+        ? failures.delete(query)
+        : update(query)
+    if (!changed) return
+    const next = summary()
     if (next.failing !== state.value.failing || next.since !== state.value.since) state.value = next
   })
   onScopeDispose(stop)
