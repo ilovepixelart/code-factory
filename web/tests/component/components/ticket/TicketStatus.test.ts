@@ -87,6 +87,26 @@ test.each([
   },
 )
 
+test('a waiting ticket shows its capacity hold and the scheduler pass time', async () => {
+  const at = '2026-12-01T10:00:00.000Z'
+  const card = {
+    ...golden.card,
+    runs: [],
+    holder: undefined,
+    queue: 'sample 1 of 1',
+    queue_reason: 'waiting_for_capacity' as const,
+  }
+  const { page } = await form(standing({ card }), false, {
+    '/api/health/workers': {
+      workers: [{ name: 'follower', last_success_at: at, last_failure_at: null }],
+    },
+  })
+  expect(row(page, 'stage')).toContain('Held: sample 1 of 1')
+  expect(page.text()).toContain('Waiting for a slot')
+  expect(page.find(`time[datetime="${at}"]`).exists()).toBe(true)
+  page.unmount()
+})
+
 test.each(['Another build is using the slot', 'next'])(
   'a capacity wait preserves scheduler wording: %s',
   async (note) => {
