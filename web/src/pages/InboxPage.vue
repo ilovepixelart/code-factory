@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import ReadState from '../components/ReadState.vue'
 import InboxRow from '../components/inbox/InboxRow.vue'
+import InboxPullLink from '../components/InboxPullLink.vue'
 import PullSize from '../components/PullSize.vue'
 import {
   actionKeys,
@@ -260,13 +261,8 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
                 :error="errors[actionKeys.mergeable(item)] ?? ''"
               >
                 <template #actions>
-                  <code v-if="item.head" :title="item.head" class="text-sm">{{
-                    item.head.slice(0, 8)
-                  }}</code>
                   <PullSize :pull="item.size" />
-                  <Button as-child variant="ghost"
-                    ><a :href="item.reason">Open pull request</a></Button
-                  >
+                  <InboxPullLink :url="item.reason" :head="item.head" />
                   <Button
                     type="button"
                     :variant="primary('mergeable', mergeable.offset.value + n)"

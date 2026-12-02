@@ -381,8 +381,11 @@ describe('the merge path at Review', () => {
     expect(changes).toContain('POST /api/tickets/sample/CF-1/merge')
     const post = vi
       .mocked(fetch)
-      .mock.calls.find(([url, init]) => String(url).endsWith('/merge') && init?.method === 'POST')
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ expected_head: pull.head })
+      .mock.calls.find(
+        ([url, init]) =>
+          typeof url === 'string' && url.endsWith('/merge') && init?.method === 'POST',
+      )
+    expect(post?.[1]?.body).toBe(JSON.stringify({ expected_head: pull.head }))
     page.unmount()
   })
 

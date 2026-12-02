@@ -209,8 +209,11 @@ describe('the inbox', () => {
     const pending = merge().attributes('disabled')
     const post = vi
       .mocked(fetch)
-      .mock.calls.find(([url, init]) => String(url).endsWith('/merge') && init?.method === 'POST')
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ expected_head: mergeable.head })
+      .mock.calls.find(
+        ([url, init]) =>
+          typeof url === 'string' && url.endsWith('/merge') && init?.method === 'POST',
+      )
+    expect(post?.[1]?.body).toBe(JSON.stringify({ expected_head: mergeable.head }))
     answer(json({ detail: 'GitHub refused the merge: the base branch policy prohibits it' }, 409))
     await flushPromises()
 
