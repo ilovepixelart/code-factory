@@ -72,6 +72,21 @@ describe('the ticket page', () => {
     expect(crumb.querySelector('h1')?.textContent.trim()).toBe('CF-9')
   })
 
+  test('the evidence link scrolls after the first read and preserves position on refresh', async () => {
+    const { page } = await pageAt('/tickets/sample/CF-9#checklist-heading')
+    const heading = document.createElement('h2')
+    heading.id = 'checklist-heading'
+    heading.scrollIntoView = vi.fn()
+    document.getElementById('form')?.append(heading)
+    const form = page.getComponent(FormStub)
+    form.vm.$emit('loaded', read('feature'))
+    await flushPromises()
+    expect(heading.scrollIntoView).toHaveBeenCalledTimes(1)
+    form.vm.$emit('loaded', read('feature'))
+    await flushPromises()
+    expect(heading.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
   test('the_form_shows_the_ticket_the_address_names_in_page_mode', async () => {
     const { page } = await pageAt('/tickets/r%23x/CF-9')
 

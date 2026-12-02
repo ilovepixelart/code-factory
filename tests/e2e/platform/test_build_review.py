@@ -209,7 +209,10 @@ async def test_checked_build_dispatches_one_reviewer(
                     page = (await client.get(TICKET)).json()
                     assert page["card"]["stage"] == "build"
                     assert page["checking_head"] == expected
-                    assert page["check"]["commit"] == built
+                    assert page["card"]["head"] == expected
+                    assert page["card"]["check"] is None
+                    assert page["check"] is None
+                    assert page["summary"]["gate"] is None
                     assert not page["runs"]
                     (tmp_path / "allow-check").touch()
                 await scalar_until(
