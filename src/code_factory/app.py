@@ -53,7 +53,7 @@ from code_factory.platform.db import (
     create_engine,
     create_session_factory,
 )
-from code_factory.platform.errors import NotFoundError, SettingsError
+from code_factory.platform.errors import SettingsError
 from code_factory.platform.mcp import Access, build_mcp
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.runtime import run_on_stop, running
@@ -125,15 +125,7 @@ class _Directory(RepositoryDirectory):
 
     @override
     async def by_path(self, path: Path) -> str:
-        found = [
-            r
-            for r in await self._services.get(RepositoryService).list()
-            if path.is_relative_to(r.path)
-        ]
-        if not found:
-            msg = f"{path} is not inside a tracked repository"
-            raise NotFoundError(msg)
-        return max(found, key=lambda r: len(r.path)).name
+        return await self._services.get(RepositoryService).name_for_path(path)
 
 
 class _GitTickets(TicketPort):
