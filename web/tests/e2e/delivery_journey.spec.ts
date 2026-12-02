@@ -1,5 +1,6 @@
 // Exercise the served board, PostgreSQL and real Git. Only the GitHub CLI is substituted.
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { Browser } from '@playwright/test'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import {
@@ -16,7 +17,7 @@ import {
 
 const JOURNEY_TIMEOUT = 90_000
 
-test('a ticket reaches Merged on the exact commit shipped from Build', async ({ browser }) => {
+async function exerciseJourney(browser: Browser, interrupt: boolean) {
   test.setTimeout(JOURNEY_TIMEOUT)
   const schema = prepareSample('empty')
   const directory = mkdtempSync(join(tmpdir(), 'factory-journey-'))
@@ -41,22 +42,43 @@ test('a ticket reaches Merged on the exact commit shipped from Build', async ({ 
     git(repo, 'push', '-u', 'origin', 'main')
     git(repo, 'remote', 'set-head', 'origin', 'main')
 
+    if (interrupt) {
+      writeFileSync(join(directory, 'interrupt-create'), '')
+      writeFileSync(join(directory, 'interrupt-merge'), '')
+    }
     const gh = join(directory, 'gh')
     writeFileSync(
       gh,
       `#!/bin/sh
 set -eu
 url=https://github.com/example/journey/pull/1
+state_dir=$(dirname "$0")
+interrupt_once() {
+  if test -f "$state_dir/interrupt-$1"; then
+    rm "$state_dir/interrupt-$1"
+    # This CLI is spawned directly by the isolated board.
+    ps -p "$PPID" -o command= | grep -q 'code-factory serve' || exit 2
+    kill -KILL "$PPID"
+    exit 1
+  fi
+}
 case "$1 $2" in
   'pr list') echo '[]' ;;
-  'pr create') echo "$url" ;;
+  'pr create')
+    interrupt_once create
+    echo created >> "$state_dir/creates"
+    echo "$url" ;;
   'pr view')
     head=$(git rev-parse refs/remotes/origin/ticket/cf-1)
-    printf '{"url":"%s","number":1,"headRefOid":"%s","baseRefName":"main","state":"OPEN","mergeStateStatus":"CLEAN","isDraft":false,"statusCheckRollup":[]}\\n' "$url" "$head" ;;
+    state=OPEN
+    if test -f "$state_dir/merges"; then state=MERGED; fi
+    printf '{"url":"%s","number":1,"headRefOid":"%s","baseRefName":"main","state":"%s","mergeStateStatus":"CLEAN","isDraft":false,"statusCheckRollup":[]}\\n' "$url" "$head" "$state" ;;
   'pr merge')
     test "$3" = "$url" && test "$4" = --merge && test "$5" = --match-head-commit
     test "$6" = "$(git rev-parse refs/remotes/origin/ticket/cf-1)"
-    git push origin "$6:refs/heads/main" ;;
+    git push origin "$6:refs/heads/main"
+    echo merged >> "$state_dir/merges"
+    interrupt_once merge ;;
   *) exit 1 ;;
 esac
 `,
@@ -64,9 +86,9 @@ esac
     chmodSync(gh, 0o700)
     codeFactory(['track', repo], env)
     codeFactory(['halt'], env)
-    const server = await start(schema, { env })
+    let server = await start(schema, { env })
     stop = server.stop
-    const served = new Served(server.url, schema)
+    let served = new Served(server.url, schema)
     const page = await browser.newPage()
     await page.goto(server.url + '/tickets')
     const repos = Promise.withResolvers<boolean>()
@@ -108,19 +130,53 @@ esac
     await page.reload()
     await expect(card('Build')).toBeVisible()
     const path = '/api/tickets/journey/CF-1'
+    async function restartDuring(action: string) {
+      const request = served.api('POST', path + action)
+      await expect(request).rejects.toThrow()
+      await expect
+        .poll(() => server.server.exitCode !== null || server.server.signalCode !== null)
+        .toBe(true)
+      server.stop()
+      server = await start(schema, { env })
+      stop = server.stop
+      served = new Served(server.url, schema)
+      await page.goto(server.url + '/tickets')
+    }
+    if (interrupt) await restartDuring('/ship')
     const ship = await served.api('POST', path + '/ship')
     expect(ship, JSON.stringify(ship.json)).toMatchObject({ status: 200 })
     await page.reload()
     await expect(card('Review')).toBeVisible()
+    if (interrupt) await restartDuring('/merge')
     const merge = await served.api('POST', path + '/merge')
     expect(merge, JSON.stringify(merge.json)).toMatchObject({ status: 200 })
     await page.reload()
     await expect(card('Merged')).toBeVisible()
     expect(git(origin, 'rev-parse', 'main')).toBe(head)
     await page.close()
+    return {
+      creates: readFileSync(join(directory, 'creates'), 'utf8').trim().split('\n'),
+      merges: readFileSync(join(directory, 'merges'), 'utf8').trim().split('\n'),
+    }
   } finally {
     stop?.()
     dropSample(schema)
     rmSync(directory, { recursive: true, force: true })
   }
+}
+
+test('a ticket reaches Merged on the exact commit shipped from Build', async ({ browser }) => {
+  expect(await exerciseJourney(browser, false)).toStrictEqual({
+    creates: ['created'],
+    merges: ['merged'],
+  })
+})
+
+test('retrying interrupted delivery creates one PR and merges the shipped commit once', async ({
+  browser,
+}) => {
+  expect(await exerciseJourney(browser, true)).toStrictEqual({
+    creates: ['created'],
+    merges: ['merged'],
+  })
 })
