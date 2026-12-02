@@ -196,7 +196,7 @@ class BoardAdapter(_Neighbour):
                 last_end=last_end,
                 limited_until=limited_until,
                 review_due=review_due,
-                review_retry_head=retry_head,
+                review_head=retry_head or (facts.head if review_due and facts else ""),
                 fix_due=fix_due,
                 repair=repair,
                 run_stage=due_roles[0] if due_roles else "",

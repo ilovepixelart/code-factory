@@ -158,12 +158,10 @@ class FollowerService:
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:
             return planned
-        stage = "review" if card.review_retry_head else (card.run_stage or card.stage)
+        stage = card.run_stage or card.stage
         try:
-            if card.review_retry_head:
-                await self._ports.work.start(
-                    planned.id, "review", expected_head=card.review_retry_head
-                )
+            if card.review_head:
+                await self._ports.work.start(planned.id, stage, expected_head=card.review_head)
             else:
                 await self._ports.work.start(planned.id, stage, card.repair)
         except DatabaseBusyError, DatabaseUnavailableError:

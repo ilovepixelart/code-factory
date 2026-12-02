@@ -88,9 +88,9 @@ class CardChecksAdapter:
             log=record.log,
         )
 
-    async def running(self, ticket_ids: Sequence[str]) -> set[str]:
+    async def running_heads(self, ticket_ids: Sequence[str]) -> dict[str, str]:
         """The tickets whose checks are queued or run now."""
-        return await self._checks.running(ticket_ids)
+        return await self._checks.running_heads(ticket_ids)
 
     async def log_tail(self, ticket_id: str, log: str, lines: int) -> str:
         """The last lines of the selected check log belonging to this ticket."""

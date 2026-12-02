@@ -181,11 +181,21 @@ class TreesAdapter:
         return self._services.get(GitService)
 
     async def start(
-        self, repository: str, ticket_id: str, attempt: int, *, declare_branch: bool = True
+        self,
+        repository: str,
+        ticket_id: str,
+        attempt: int,
+        *,
+        declare_branch: bool = True,
+        review_head: str = "",
     ) -> Tree:
         """The ticket's clone for an attempt."""
         info = await self._git.start_worktree(
-            repository, ticket_id, attempt=attempt, declare_branch=declare_branch
+            repository,
+            ticket_id,
+            attempt=attempt,
+            declare_branch=declare_branch,
+            review_head=review_head,
         )
         return Tree(name=info.name, path=Path(info.path), branch=info.branch, made=info.made)
 

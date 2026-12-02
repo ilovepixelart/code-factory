@@ -130,6 +130,7 @@ export interface TicketView {
   runner_log?: string
   checks_configured: boolean
   /** Whether the board runs the checks for the ticket now. */
+  checking_head?: string
   checking: boolean
   activity: ActivityEntry[]
 }
@@ -244,6 +245,7 @@ interface TicketStatus {
 }
 
 export interface ActivityEntry {
+  head?: string
   at: number
   sentence: string
   kind: string

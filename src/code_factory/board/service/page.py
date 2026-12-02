@@ -75,6 +75,7 @@ class PageReader:
         documents, requirements = await self._documents(ticket)
         placed = world.placement(ticket)
         assessed = world.placements.get(ticket.id)
+        checking = await sources.checks.running_heads([ticket.id])
         same = [t for t in world.tickets if t.repository == ticket.repository]
         link = world.relations().link(ticket)
         return {
@@ -102,7 +103,8 @@ class PageReader:
             **await self._check(ticket, latest),
             "checks_configured": bool(repository and repository.checks_configured),
             "activity": await self._activity(ticket.id),
-            "checking": ticket.id in await sources.checks.running([ticket.id]),
+            "checking": ticket.id in checking,
+            **({"checking_head": checking[ticket.id]} if bool(checking.get(ticket.id)) else {}),
             "month_budget": await self._month_budget(ticket.repository, world),
             "subagents": facts.subagents,
             "card": card,

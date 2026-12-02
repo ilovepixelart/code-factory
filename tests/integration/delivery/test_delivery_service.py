@@ -672,3 +672,22 @@ async def test_discovery_continues_after_unavailable_lookup(
     assert await delivery.record_opened([first, healthy]) == 1
     assert failed
     assert await delivery.pull(healthy.id) is not None
+
+
+async def test_automatic_shipping_waits_for_configured_checks(
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh
+) -> None:
+    _ready_to_ship(gh)
+    ticket_id = fakes.ticket.id
+    fakes.checks_verdict = "missing"
+    waiting = await delivery.ship(ticket_id, automatic=True)
+    assert not waiting.shipped
+    assert waiting.reason == f"waiting for required checks on {TIP}"
+    assert fakes.queued == [(ticket_id, TIP)]
+
+    fakes.checks_verdict = "failed"
+    failed = await delivery.ship(ticket_id, automatic=True)
+    assert failed.reason == f"required checks failed on {TIP}"
+    assert not gh.calls
+    fakes.checks_configured = False
+    assert (await delivery.ship(ticket_id, automatic=True)).shipped

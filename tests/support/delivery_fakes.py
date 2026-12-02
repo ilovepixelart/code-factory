@@ -67,6 +67,7 @@ class Fakes:
     ticket: Candidate
     pushed: list[tuple[str, str]] = field(default_factory=list)
     commit_messages: list[str] = field(default_factory=list)
+    checks_configured: bool = True
     checks_verdict: str = "passed"
     switches: Switches = field(default_factory=lambda: Switches(ship=True, merge_waits=False))
     created: list[NewIssueTicket] = field(default_factory=list)
@@ -156,7 +157,7 @@ class Fakes:
         return self.checks_verdict
 
     async def configured(self, repository: str) -> bool:  # noqa: ARG002
-        return True
+        return self.checks_configured
 
     async def recover_shipped_check(self, repository: str, ticket_id: str, head: str) -> None:
         """This fake never holds a ticket slot."""

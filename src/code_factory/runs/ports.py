@@ -197,7 +197,13 @@ class Trees(Protocol):
     """The git module's trees."""
 
     async def start(
-        self, repository: str, ticket_id: str, attempt: int, *, declare_branch: bool = True
+        self,
+        repository: str,
+        ticket_id: str,
+        attempt: int,
+        *,
+        declare_branch: bool = True,
+        review_head: str = "",
     ) -> Tree:
         """The ticket's tree for an attempt, made when it is not there."""
         ...

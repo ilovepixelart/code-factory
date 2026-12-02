@@ -126,9 +126,15 @@ class FakeTrees:
         self.made = False  # whether `start` says it made the tree
 
     async def start(
-        self, repository: str, ticket_id: str, attempt: int, *, declare_branch: bool = True
+        self,
+        repository: str,
+        ticket_id: str,
+        attempt: int,
+        *,
+        declare_branch: bool = True,
+        review_head: str = "",
     ) -> Tree:
-        del repository, declare_branch
+        del repository, declare_branch, review_head
         self.calls.add("tree")
         if self.fail_start and self.fail_attempt in {None, attempt}:
             raise self.fail_start

@@ -14,7 +14,9 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db.engine import connection_url
 from git_support import commit, git
 
-CHECK_CONFIG = "[checks]\ncommand = 'test -f work.txt'\n[agents]\nsandbox = false\n"
+# This fixture exercises an owner-queued check. Disable automatic shipping so only the
+# HTTP request can enqueue it before the crash.
+CHECK_CONFIG = "[checks]\ncommand = 'test -f work.txt'\n[agents]\nsandbox = false\nship = false\n"
 ROWS = """select id, state, "commit", verdict from check_runs where subject = 'CF-1'"""
 
 

@@ -14,6 +14,7 @@ from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
     NotFoundError,
+    StaleDispatchError,
     UnavailableError,
 )
 from code_factory.platform.services import Services
@@ -377,3 +378,19 @@ async def test_a_new_agent_clone_does_not_create_folders_through_a_link(
         await service.start_worktree("sample", "CF-1")
 
     assert list(outside.iterdir()) == []
+
+
+async def test_pinned_review_requires_the_current_branch_commit(
+    service: GitService, root: Path, fakes: Fakes
+) -> None:
+    branch = "ticket/cf-1"
+    fakes.tickets["CF-1"] = ticket_ref("CF-1", branch)
+    git(root, "branch", branch)
+    head = git(root, "rev-parse", branch)
+    with pytest.raises(BadRequestError, match="commit ID"):
+        await service.start_worktree(root.name, "CF-1", review_head="main")
+    with pytest.raises(StaleDispatchError, match="changed"):
+        await service.start_worktree(root.name, "CF-1", review_head="a" * 40)
+    tree = await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert git(Path(tree.path), "rev-parse", "HEAD") == head
+    assert tree.name == f"CF-1-review-{head}"

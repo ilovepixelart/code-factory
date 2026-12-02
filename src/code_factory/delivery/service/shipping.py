@@ -31,7 +31,9 @@ def _unrecorded(
 class ShippingMixin(Collaborators):
     """Ship, ship added commits, refresh and record pull requests opened by hand."""
 
-    async def ship(self, ticket_id: str, *, retry: bool = False) -> ShipOutcome:
+    async def ship(
+        self, ticket_id: str, *, retry: bool = False, automatic: bool = False
+    ) -> ShipOutcome:
         """Push the branch tip by id and open (or recognise) its pull request.
 
         `retry` is the owner asking again: a recorded failure of the head no longer holds it.
@@ -40,9 +42,11 @@ class ShippingMixin(Collaborators):
         pull = await self._pull_of(ticket_id)
         if pull is not None and pull.url and pull.head:
             return ShipOutcome(ticket_id=ticket_id, shipped=False, url=pull.url, reason="shipped")
-        return await self._first_ship(ticket, retry=retry)
+        return await self._first_ship(ticket, retry=retry, automatic=automatic)
 
-    async def _first_ship(self, ticket: Candidate, *, retry: bool = False) -> ShipOutcome:  # noqa: PLR0911
+    async def _first_ship(  # noqa: PLR0911
+        self, ticket: Candidate, *, retry: bool = False, automatic: bool = False
+    ) -> ShipOutcome:
         git, repository = self._ports.git, ticket.repository
         default = await git.default_branch(repository)
         tip, _ = await git.tip(repository, ticket.branch)
@@ -52,6 +56,8 @@ class ShippingMixin(Collaborators):
             return self._not(ticket, "the branch holds no code of its own")
         if await self._ports.tickets.is_spec_head(ticket.id, tip):
             return self._not(ticket, "waiting for a Build commit after Spec")
+        if automatic and (hold := await self._check_hold(ticket, tip)):
+            return self._not(ticket, hold)
         events = await self._events_of(ticket.id)
         if not retry and not ship_due(events, tip, self._clock()):
             return self._not(ticket, "a failed ship of this head waits")
@@ -79,6 +85,17 @@ class ShippingMixin(Collaborators):
         if found is not None:
             return await self._adopt(ticket, found, tip)
         return await self._push_and_open(ticket, default, tip, events)
+
+    async def _check_hold(self, ticket: Candidate, head: str) -> str:
+        """Queue a missing required check before automatically publishing this commit."""
+        checks = self._ports.checks
+        if not await checks.configured(ticket.repository):
+            return ""
+        verdict = await checks.verdict(ticket.repository, ticket.id, head)
+        if verdict == "missing":
+            await checks.queue(ticket.id, head)
+            return f"waiting for required checks on {head}"
+        return "" if verdict == "passed" else f"required checks failed on {head}"
 
     async def _adopt(self, ticket: Candidate, found: tuple[str, str], tip: str) -> ShipOutcome:
         url, head = found
