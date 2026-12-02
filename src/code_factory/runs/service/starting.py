@@ -337,7 +337,10 @@ class Starting(Reading):
                     run.id,
                     RunEnd(exit_code=UNKNOWN, ended_at=self._clock(), halted=_reason(failure)),
                 )
-            await self._ports.tokens.revoke(run.id)
+            try:
+                await self._ports.tokens.revoke(run.id)
+            except CodeFactoryError, OSError:
+                logger.exception("token revocation for %s will retry during settlement", run.id)
         if begin.tree is not None and begin.tree.made:
             await self._remove_made(begin)
         if release_claim:
@@ -355,7 +358,7 @@ class Starting(Reading):
             await self._ports.trees.remove(facts.repository, tree)
             if begin.stage != "spec" and begin.options.attempt == 0 and not facts.branch:
                 await self._ports.tickets.clear_branch(facts.id)
-        except CodeFactoryError:
+        except CodeFactoryError, OSError:
             logger.warning("the tree of a failed start of %s stays", facts.id, exc_info=True)
 
 

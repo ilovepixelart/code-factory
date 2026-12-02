@@ -116,6 +116,8 @@ def test_a_run_that_is_free_costed_or_still_running_does_not_make_a_review_unpai
     [
         ("3", None, 3),
         ("4", None, 4),
+        ("0004", None, 4),
+        pytest.param("9" * 5000, 3, 3, id="oversized-uses-configured"),
         ("1", 4, 1),
         (" 2 ", 5, 2),
         ("5", 3, 3),

@@ -1,6 +1,7 @@
 import asyncio
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -655,3 +656,46 @@ async def test_a_repair_uses_one_build_run_and_passes_the_task_as_a_nudge(
     assert fakes.flow.reservations == [(facts.id, repair, run.id)]
     assert fakes.flow.released == []
     assert fakes.agents.plans[0].nudge == repair.task
+
+
+async def test_oversized_parallel_value_starts_the_default_run(
+    runs: RunService, fakes: Fakes, facts: TicketFacts
+) -> None:
+    fakes.tickets.facts_by_id[facts.id] = facts.model_copy(update={"parallel": "9" * 5000})
+    (run,) = (await runs.start(facts.id)).runs
+    assert run.attempt == 0
+    assert run.pid is not None
+
+
+async def test_failed_tree_cleanup_preserves_launch_error_and_releases_claim(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes.trees.made = True
+    fakes.agents.launch_error = UnavailableError("no command")
+    monkeypatch.setattr(fakes.trees, "remove", AsyncMock(side_effect=OSError("disk unavailable")))
+    with pytest.raises(UnavailableError, match="no command"):
+        await runs.start(facts.id)
+    assert fakes.calls.log[-1] == "end_claim"
+    assert f"clear_branch:{facts.id}" not in fakes.calls.log
+
+
+async def test_abandoned_run_retries_failed_token_revocation_during_settlement(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    run_repo: RunRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fakes.trees.made = True
+    fakes.agents.launch_error = UnavailableError("no command")
+    with monkeypatch.context() as patch:
+        patch.setattr(fakes.tokens, "revoke", AsyncMock(side_effect=UnavailableError("auth busy")))
+        with pytest.raises(UnavailableError, match="no command"):
+            await runs.start(facts.id)
+    assert fakes.calls.log[-1] == "end_claim"
+    assert "remove_tree" in fakes.calls.log
+    (pending,) = await run_repo.unsettled()
+    assert pending.halted == "no command"
+    await runs.collect()
+    assert "revoke" in fakes.calls.log
+    assert await run_repo.unsettled() == []
