@@ -12,6 +12,9 @@ import anyio.to_thread
 
 _files = anyio.CapacityLimiter(4)
 _PRIVATE = 0o600
+_EXIT_BYTES = 64
+_MIN_EXIT_CODE = -(2**31)
+_MAX_EXIT_CODE = 2**31 - 1
 
 
 def _open_regular(path: Path) -> int | None:
@@ -53,11 +56,14 @@ def _exit(path: Path) -> int | None:
     if fd is None:
         return None
     with os.fdopen(fd, "rb") as handle:
-        text = handle.read(64).decode(errors="replace").strip()
+        data = handle.read(_EXIT_BYTES + 1)
+    if len(data) > _EXIT_BYTES:
+        return None
     try:
-        return int(text)
+        code = int(data.decode(errors="replace"))
     except ValueError:
         return None
+    return code if _MIN_EXIT_CODE <= code <= _MAX_EXIT_CODE else None
 
 
 async def read_exit(path: Path) -> int | None:

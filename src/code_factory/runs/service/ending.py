@@ -157,7 +157,11 @@ class Ending(Reading):
                 pending = await store.unsettled()
             ended: list[Ended] = []
             for run in active:
-                result = await self._collect_one(run)
+                try:
+                    result = await self._collect_one(run)
+                except (CodeFactoryError, OSError) as error:
+                    logger.warning("run %s collection will retry: %s", run.id, masked(str(error)))
+                    continue
                 if result is not None:
                     ended.append(result)
             for run in pending:

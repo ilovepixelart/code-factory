@@ -47,7 +47,7 @@ async def test_the_exit_file_holds_the_code_the_wrapper_wrote(tmp_path: Path) ->
     assert await read_exit(path) == -15
 
 
-@pytest.mark.parametrize("text", ["", "x", "1.5", "12 13"])
+@pytest.mark.parametrize("text", ["", "x", "1.5", "12 13", str(-(2**31) - 1), "0" * 64 + "3"])
 async def test_an_exit_file_that_is_not_a_whole_number_is_no_exit(
     tmp_path: Path, text: str
 ) -> None:
