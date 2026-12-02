@@ -123,9 +123,9 @@ class DeliveredPulls:
             )
         return facts
 
-    async def known_merge(self, ticket: str, url: str) -> bool:
-        """Whether delivery recorded this exact pull as merged for the ticket."""
-        return await self._services.get(DeliveryService).known_merge(ticket, url)
+    async def merged_ticket(self, url: str) -> str | None:
+        """Return the canonical ticket ID for a recorded merge."""
+        return await self._services.get(DeliveryService).merged_ticket(url)
 
 
 def _event(event: DeliveryEvent) -> ActivityRecord:

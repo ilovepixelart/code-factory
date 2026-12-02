@@ -138,19 +138,13 @@ class DeliveryRepository(IntakeRepository):
             for row, total in result
         ]
 
-    async def known_merge(self, ticket: str, url: str) -> bool:
-        """Whether this exact pull request recorded a merge for the named ticket."""
+    async def merged_ticket(self, url: str) -> str | None:
+        """Return the canonical ticket ID for a recorded merge."""
         pull = PullHistoryRow
-        return (
-            await self._session.scalar(
-                select(pull.url).where(
-                    pull.ticket_number == ticket_number(ticket),
-                    pull.url == url,
-                    pull.merged_at.is_not(None),
-                )
-            )
-            is not None
+        number = await self._session.scalar(
+            select(pull.ticket_number).where(pull.url == url, pull.merged_at.is_not(None))
         )
+        return ticket_id(number) if number is not None else None
 
     async def known_urls(self, repository: str) -> set[str]:
         """The pull request urls recorded for the repository."""
