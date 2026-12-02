@@ -187,7 +187,7 @@ web_checks() (
     timed web-typecheck pnpm --dir web typecheck &&
     timed web-format pnpm --dir web format:check &&
     timed web-unused pnpm --dir web unused &&
-    timed web-test pnpm --dir web test --maxWorkers="$WEB_TEST_WORKERS"
+    timed web-test pnpm --dir web run "${CODE_FACTORY_WEB_TEST_SCRIPT:-test}" --maxWorkers="$WEB_TEST_WORKERS"
 )
 # The build empties and rewrites the directory the app serves, which pytest reads while it builds
 # its app, so it runs after pytest has finished.

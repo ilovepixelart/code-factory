@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --coverage --project unit",
+    "test:coverage": "vitest run --coverage --project unit --project component",
     "test:component": "vitest run --project component",
     "e2e": "playwright test",
     "demo": "playwright test --config playwright.demo.config.ts",
