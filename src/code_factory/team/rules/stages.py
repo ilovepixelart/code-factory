@@ -26,28 +26,25 @@ def median(values: Sequence[float]) -> Median:
     return Median(median=ordered[max(math.ceil(0.5 * len(ordered)), 1) - 1], count=len(ordered))
 
 
-def _seconds(tickets: Sequence[TicketFacts], stage: int, since: float) -> list[float]:
-    """Seconds from filing to a stage, for the tickets that reached it at or after `since`."""
-    found: list[float] = []
-    for ticket in tickets:
-        reached = milestones(ticket)
-        filed, at = reached[0], reached[stage]
-        if filed is not None and at is not None and at >= since and at >= filed:
-            found.append(at - filed)
-    return found
-
-
 def stage_times(
     tickets: Sequence[TicketFacts], today: float, since: float
 ) -> tuple[StageTimes, ...]:
-    """Each stage's median seconds from filing, today and this cycle."""
+    """Read each ticket's history once for today's and the cycle's stage medians."""
+    windows: list[tuple[list[float], list[float]]] = [([], []) for _ in STAGES]
+    for ticket in tickets:
+        filed, *reached = milestones(ticket)
+        if filed is None:
+            continue
+        for at, (daily, cycle) in zip(reached, windows, strict=True):
+            if at is None or at < filed:
+                continue
+            if at >= today:
+                daily.append(at - filed)
+            if at >= since:
+                cycle.append(at - filed)
     return tuple(
-        StageTimes(
-            stage=stage,
-            today=median(_seconds(tickets, number, today)),
-            cycle=median(_seconds(tickets, number, since)),
-        )
-        for number, stage in enumerate(STAGES, start=1)
+        StageTimes(stage=stage, today=median(daily), cycle=median(cycle))
+        for stage, (daily, cycle) in zip(STAGES, windows, strict=True)
     )
 
 
