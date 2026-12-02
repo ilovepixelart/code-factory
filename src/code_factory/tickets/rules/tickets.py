@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any
 
 from code_factory.platform.errors import BadRequestError
-from code_factory.platform.text.numbers import bounded_budget
+from code_factory.platform.text.numbers import bounded_budget, ticket_attempts
 from code_factory.tickets.models import Column, PullRequestState, WrittenFields
 
 PREFIX = "CF-"
@@ -131,7 +131,6 @@ def check_branch(name: str) -> str:
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 _AMOUNT = re.compile(r"\d+(\.\d+)?", re.ASCII)
-_WHOLE = re.compile(r"\d+", re.ASCII)
 
 
 def _title(value: str) -> str:
@@ -155,14 +154,11 @@ def _due(value: str) -> str:
     return due
 
 
-def _matching(name: str, pattern: re.Pattern[str], shape: str) -> Callable[[str], str]:
-    def check(value: str) -> str:
-        text = value.strip()
-        if text and not pattern.fullmatch(text):
-            raise BadRequestError(f"bad {name} {text}: write {shape}")
-        return text
-
-    return check
+def _parallel(value: str) -> str:
+    text = value.strip()
+    if text and ticket_attempts(text) is None:
+        raise BadRequestError(f"bad parallel {text}: write 1 to 4 attempts")
+    return text
 
 
 def _budget(value: str) -> str:
@@ -189,7 +185,7 @@ _CHECKS: dict[str, Callable[[Any], object]] = {
     "title": _title,
     "due": _due,
     "budget": _budget,
-    "parallel": _matching("parallel", _WHOLE, "a whole number of attempts"),
+    "parallel": _parallel,
     "parent": _parent,
     "blocked_by": _ids,
     "caused_by": _ids,

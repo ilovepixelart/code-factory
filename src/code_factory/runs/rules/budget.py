@@ -7,10 +7,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from code_factory.agents.service import StartKit
+from code_factory.platform.text.numbers import ticket_attempts
 from code_factory.runs.models import BudgetScope, RunCost
 
 LIMIT_FLOOR_S = 300.0  # the least a ticket waits after a run ended on a usage limit
-OWN_ATTEMPTS = {"1": 1, "2": 2, "3": 3, "4": 4}  # what a ticket's own `parallel` may ask for
 CONFIGURED_ATTEMPTS = range(2, 6)  # what `[agents] attempts` may ask for
 
 
@@ -30,7 +30,7 @@ def attempt_count(parallel: str, configured: int | None) -> int:
 
     The ticket's own `parallel` (1 to 4), else the agents setting (2 to 5), else one.
     """
-    own = OWN_ATTEMPTS.get(parallel.strip().lstrip("0"))
+    own = ticket_attempts(parallel)
     if own is not None:
         return own
     if configured is not None and configured in CONFIGURED_ATTEMPTS:

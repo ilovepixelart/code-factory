@@ -132,6 +132,8 @@ def test_empty_optional_values_clear_the_field() -> None:
         (TicketFields(budget="nan"), "bad budget nan"),
         (TicketFields(budget="9" * 309), "bad budget"),
         (TicketFields(budget="0." + "0" * 30 + "1"), "bad budget"),
+        (TicketFields(parallel="0"), "bad parallel 0"),
+        (TicketFields(parallel="5"), "bad parallel 5"),
         (TicketFields(parallel="1_0"), "bad parallel 1_0"),
         (TicketFields(parent="WX-1"), "'WX-1' is not a ticket id"),
         (TicketFields(caused_by=["CF-x"]), "'CF-x' is not a ticket id"),
