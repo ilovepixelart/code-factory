@@ -5,6 +5,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -14,12 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _run(env: dict[str, str], *argv: str) -> str:
+    print(f"Running {' '.join(argv)}", file=sys.stderr, flush=True)
     result = subprocess.run(  # noqa: S603  # fixed Compose commands and an isolated project
-        argv, cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=300
+        argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True, check=True, timeout=300
     )
-    if result.returncode:
-        msg = f"{' '.join(argv)} failed: {result.stderr.strip()}"
-        raise RuntimeError(msg)
     return result.stdout
 
 
