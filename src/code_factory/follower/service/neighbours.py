@@ -20,7 +20,7 @@ from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import retry_reviews
 from code_factory.metrics.service import MetricsService
-from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.errors import ConflictError, NotFoundError, StaleDispatchError
 from code_factory.platform.services import Services
 from code_factory.platform.text.numbers import budget_amount
 from code_factory.repositories.service import RepositoryService
@@ -285,6 +285,16 @@ class WorkAdapter(_Neighbour):
         """Start the stage, supplying the check evidence when it is a repair."""
         if repair is not None:
             repair = await self._current_repair(ticket_id, repair)
+        if expected_head:
+            ticket = await self._services.get(TicketService).get(ticket_id)
+            checks = self._services.get(CheckService)
+            if await checks.configured(ticket.repository):
+                verdict = await checks.verdict(ticket.repository, ticket_id, expected_head)
+                if verdict == "missing":
+                    await checks.queue_head(ticket_id, expected_head, review_fix=True)
+                if verdict != "passed":
+                    msg = f"Review waits for required checks on {expected_head[:12]} ({verdict})"
+                    raise StaleDispatchError(msg)
         options = StartOptions(
             looping=stage in {"spec", "build"}, repair=repair, expected_head=expected_head
         )

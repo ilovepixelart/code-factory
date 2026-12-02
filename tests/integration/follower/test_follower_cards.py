@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app_lifespan import IDLE_MODULES
 from code_factory.app import build_services
+from code_factory.checks.service import CheckService
 from code_factory.checks.tables import CheckMainRecordRow
 from code_factory.delivery.models import PullReading
 from code_factory.delivery.service import DeliveryService
@@ -26,7 +27,7 @@ from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
-from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.errors import ConflictError, StaleDispatchError, UnavailableError
 from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
 from code_factory.releases.service import ReleaseService
@@ -664,3 +665,16 @@ async def test_dispatch_replans_races_and_only_escalates_an_invalid_replacement(
         for run in await runs.runs_on_ticket(ticket.id):
             if run.exit_code is None:
                 await runs.stop(run.id)
+
+
+async def test_review_dispatch_waits_for_checks_on_the_repair_commit(
+    repair_board: Services, in_review: Ticket, checkout: Path
+) -> None:
+    (checkout / ".code-factory/config.toml").write_text("[checks]\ncommand='true'\n")
+    work = WorkAdapter(repair_board)
+    with pytest.raises(StaleDispatchError, match="Review waits for required checks"):
+        await work.start(in_review.id, "review", expected_head="a" * 40)
+    assert await repair_board.get(RunService).active_runs() == []
+    assert await repair_board.get(CheckService).running_heads([in_review.id]) == {
+        in_review.id: "a" * 40
+    }
