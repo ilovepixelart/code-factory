@@ -27,7 +27,7 @@ from code_factory.tickets.models import (
 )
 from code_factory.tickets.repository import TicketRepository
 from code_factory.tickets.repository.intake import IntakeLinks
-from code_factory.tickets.rules import MAX_NUMBER, ticket_id, ticket_number
+from code_factory.tickets.rules import lookup_numbers, ticket_id, ticket_number
 from code_factory.tickets.service.activity import ActivityService
 from code_factory.tickets.service.common import to_ticket, utc_now
 from code_factory.tickets.service.fieldwrite import read_ticket
@@ -81,7 +81,7 @@ class TicketLookups:
         async with self._uow() as session:
             tickets = TicketRepository(session)
             number = ticket_number(address.id)
-            row = await tickets.find(number) if number <= MAX_NUMBER else None
+            row = await tickets.find(number)
             if row is None or row.repository != address.repository:
                 return None
             ticket = await read_ticket(tickets, row)
@@ -135,7 +135,7 @@ class TicketLookups:
         if not ids:
             return {}
         async with self._uow() as session:
-            numbers = [number for i in ids if (number := ticket_number(i)) <= MAX_NUMBER]
+            numbers = lookup_numbers(ids)
             blocked = await IntakeLinks(session).blockers(numbers)
         return {ticket_id(number): targets for number, targets in blocked.items()}
 
@@ -200,7 +200,7 @@ class TicketLookups:
 
     async def merged(self, repository: str, ids: builtins.list[str]) -> frozenset[str]:
         """The ids among `ids`, tickets of `repository`, whose work is merged."""
-        numbers = [ticket_number(i) for i in ids]
+        numbers = lookup_numbers(ids)
         if not numbers:
             return frozenset()
         async with self._uow() as session:
@@ -212,7 +212,7 @@ class TicketLookups:
         if not ids:
             return {}
         async with self._uow() as session:
-            found = await TicketRepository(session).titles([ticket_number(i) for i in ids])
+            found = await TicketRepository(session).titles(lookup_numbers(ids))
         return {ticket_id(number): title for number, title in found.items()}
 
     async def open_titles(self, repository: str) -> builtins.list[tuple[str, str]]:
@@ -242,7 +242,7 @@ class TicketLookups:
 
         `ids` and `stages` narrow the answer; a move is a `stage` record, oldest first.
         """
-        wanted = None if ids is None else [ticket_number(i) for i in ids]
+        wanted = None if ids is None else lookup_numbers(ids)
         async with self._uow() as session:
             tickets = TicketRepository(session)
             rows = await tickets.flow_rows(repository, wanted)

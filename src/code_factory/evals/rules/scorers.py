@@ -86,7 +86,7 @@ def pass_rate(c: Counts) -> float | None:
 def _instant(source: str) -> int:
     try:
         return round(float(source.rsplit("@", 1)[1]) * 1_000_000)
-    except IndexError, ValueError:
+    except IndexError, ValueError, OverflowError:
         return 0
 
 

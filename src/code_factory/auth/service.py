@@ -19,7 +19,7 @@ from code_factory.auth.models import (
     TokenInfo,
     TokenKind,
 )
-from code_factory.auth.repository import TokenRepository
+from code_factory.auth.repository import LAST_USE_RESOLUTION, TokenRepository
 from code_factory.auth.tables import AuthToken
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.identity import Actor, Role
@@ -176,7 +176,8 @@ class AuthService:
             info = await unit.tokens.find_live(rules.digest(token), actor_kinds, unit.now)
             if info is None:
                 return None
-            await unit.tokens.touch(info.id, unit.now)
+            if info.last_used_at is None or unit.now - info.last_used_at >= LAST_USE_RESOLUTION:
+                await unit.tokens.touch(info.id, unit.now)
             return _actor(info)
 
     async def is_live(self, token_id: int) -> bool:

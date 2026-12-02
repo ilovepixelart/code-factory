@@ -8,7 +8,13 @@ import pytest
 from pydantic import SecretStr
 
 from code_factory.checks.models import PullHead
-from code_factory.delivery.models import MergeRefusedError, NotReadyError, Tracker, TrackerItem
+from code_factory.delivery.models import (
+    DeliveryEvent,
+    MergeRefusedError,
+    NotReadyError,
+    Tracker,
+    TrackerItem,
+)
 from code_factory.delivery.module import ChecksForge, GitForge
 from code_factory.delivery.ports import Candidate, DeliveryPorts, Switches
 from code_factory.delivery.repository import DeliveryRepository
@@ -351,6 +357,31 @@ async def test_a_refused_merge_is_recorded_and_waits_before_the_next_try(
     events = (await delivery.events([fakes.ticket.id]))[fakes.ticket.id]
     failed = [e for e in events if e.kind == "merge_failed"]
     assert [(e.head, e.retry_at) for e in failed] == [(TIP, START + timedelta(seconds=5))]
+
+
+@pytest.mark.parametrize("previous_delay", [0, 45])
+async def test_replacement_pull_has_its_own_merge_retry_budget(
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, uow: UnitOfWork, previous_delay: int
+) -> None:
+    await _shipped(delivery, fakes, gh)
+    async with uow() as session:
+        await DeliveryRepository(session).record(
+            DeliveryEvent(
+                ticket_id=fakes.ticket.id,
+                kind="merge_failed",
+                url=URL + "0",
+                head=TIP,
+                at=START,
+                retry_at=START + timedelta(seconds=previous_delay),
+            )
+        )
+    gh.answer(("pr", "merge"), "HTTP 503", ok=False)
+    with pytest.raises(MergeRefusedError, match="HTTP 503"):
+        await delivery.merge(fakes.ticket.id)
+    events = (await delivery.events([fakes.ticket.id]))[fakes.ticket.id]
+    assert [e.retry_at for e in events if e.kind == "merge_failed" and e.url == URL] == [
+        START + timedelta(seconds=5)
+    ]
 
 
 async def test_the_pass_ships_and_merges_a_repository_that_does_not_wait(
