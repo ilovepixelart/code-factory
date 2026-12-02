@@ -10,7 +10,6 @@ from code_factory.agents.service import StartKit
 from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 from code_factory.platform.text import masked
 from code_factory.runs.adapters import files
-from code_factory.runs.adapters.processes import Target
 from code_factory.runs.models import (
     BUILD_UNVERIFIED_CODE,
     BUILD_UNVERIFIED_REASON,
@@ -48,12 +47,6 @@ def _tree_of(run: Run) -> Tree:
     return Tree(name=path.name, path=path, branch=run.branch)
 
 
-def _target(run: Run, exit_file: Path) -> Target | None:
-    if run.pid is None:
-        return None
-    return Target(run.pid, run.pid_started_at, exit_file)
-
-
 class Ending(Reading):
     """Stopping, halting and collecting."""
 
@@ -87,7 +80,7 @@ class Ending(Reading):
             self._stopping.pop(run_id, None)
 
     async def _stopped(self, run: Run, halted: str) -> Run:
-        target = _target(run, self.exit_file_of(run))
+        target = self._target(run)
         if target is not None:
             await self._registry.stop(target)
         redirected = await self._redirection(run)
@@ -131,7 +124,7 @@ class Ending(Reading):
         """End every run's process group at once; the records follow one by one."""
         async with asyncio.TaskGroup() as group:
             for run in runs:
-                if (target := _target(run, self.exit_file_of(run))) is not None:
+                if (target := self._target(run)) is not None:
                     group.create_task(self._registry.stop(target))
 
     async def resume(self) -> None:
@@ -157,7 +150,11 @@ class Ending(Reading):
                 pending = await store.unsettled()
             ended: list[Ended] = []
             for run in active:
-                result = await self._collect_one(run)
+                try:
+                    result = await self._collect_one(run)
+                except (CodeFactoryError, OSError) as error:
+                    logger.warning("run %s collection will retry: %s", run.id, masked(str(error)))
+                    continue
                 if result is not None:
                     ended.append(result)
             for run in pending:
@@ -179,7 +176,7 @@ class Ending(Reading):
         recorded = await files.read_exit(self.exit_file_of(run))
         if recorded is not None:
             return recorded
-        target = _target(run, self.exit_file_of(run))
+        target = self._target(run)
         if target is None:
             young = run.started_at > self._clock() - UNSPAWNED_AFTER
             return None if young else UNKNOWN_CODE
@@ -297,7 +294,7 @@ class Ending(Reading):
     async def _settle(self, run: Run) -> None:
         """The effects of an end, each safe to repeat: a crash between them runs them again."""
         ports = self._ports
-        target = _target(run, self.exit_file_of(run))
+        target = self._target(run)
         if target is not None:
             self._registry.end_leftovers(target)
         await ports.tokens.revoke(run.id)

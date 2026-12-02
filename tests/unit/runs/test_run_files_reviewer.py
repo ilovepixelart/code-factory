@@ -1,4 +1,5 @@
 import asyncio
+import os
 import stat
 from pathlib import Path
 
@@ -35,6 +36,23 @@ async def test_a_folder_has_no_tail(tmp_path: Path) -> None:
     assert await read_tail(tmp_path, 10) is None
 
 
+async def test_exit_reader_skips_a_named_pipe_without_waiting_for_a_writer(tmp_path: Path) -> None:
+    path = tmp_path / "run.exit"
+    os.mkfifo(path)
+    reader = asyncio.create_task(read_exit(path))
+    try:
+        done, _ = await asyncio.wait({reader}, timeout=2)
+        assert reader in done
+        assert reader.result() is None
+    finally:
+        # Release a blocked reader even when the regression assertion fails.
+        release = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        try:
+            await reader
+        finally:
+            os.close(release)
+
+
 async def test_a_link_is_never_followed(tmp_path: Path) -> None:
     (tmp_path / "secret").write_text("private\n")
     (tmp_path / "run.log").symlink_to(tmp_path / "secret")
@@ -47,7 +65,7 @@ async def test_the_exit_file_holds_the_code_the_wrapper_wrote(tmp_path: Path) ->
     assert await read_exit(path) == -15
 
 
-@pytest.mark.parametrize("text", ["", "x", "1.5", "12 13"])
+@pytest.mark.parametrize("text", ["", "x", "1.5", "12 13", str(-(2**31) - 1), "0" * 64 + "3"])
 async def test_an_exit_file_that_is_not_a_whole_number_is_no_exit(
     tmp_path: Path, text: str
 ) -> None:

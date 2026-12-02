@@ -7,7 +7,6 @@ from pathlib import Path
 from code_factory.agents.service import StartKit
 from code_factory.platform.errors import CodeFactoryError, NotFoundError
 from code_factory.runs.adapters import files
-from code_factory.runs.adapters.processes import Target
 from code_factory.runs.models import (
     ActiveRun,
     BudgetScope,
@@ -148,11 +147,8 @@ class Reading(ServiceBase):
             active = await RunRepository(session).active()
         found: list[ActiveRun] = []
         for run in active:
-            alive = True
-            if run.pid is not None:
-                alive = await self._registry.alive(
-                    Target(run.pid, run.pid_started_at, self.exit_file_of(run))
-                )
+            target = self._target(run)
+            alive = target is None or await self._registry.alive(target)
             found.append(ActiveRun(run=run, alive=alive))
         return found
 

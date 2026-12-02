@@ -3,10 +3,12 @@
 import asyncio
 import signal
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
 from code_factory.platform.errors import NotFoundError
+from code_factory.runs.adapters import files
 from code_factory.runs.models import Run
 from code_factory.runs.ports import Given, Limit, LogUsage, TicketFacts
 from code_factory.runs.repository import RunEnd, RunRepository
@@ -278,3 +280,39 @@ async def test_a_fetch_back_that_fails_is_told_on_the_ticket_and_the_run_still_s
     assert [e[3]["reason"] for e in refused] == ["no tree cf-1-0 is recorded for sample"]
     assert fakes.calls.log.count("end_claim") == 1
     assert await run_repo.unsettled() == []
+
+
+async def test_oversized_exit_status_does_not_block_the_next_run(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    first = a_run(facts.number, "aaaaaaaaaaaa", started_at=NOW - timedelta(minutes=2))
+    second = a_run(None, "bbbbbbbbbbbb", stage="coordinate", started_at=NOW - timedelta(minutes=1))
+    for run, code in ((first, str(2**31)), (second, "3")):
+        await run_repo.insert(run)
+        path = runs.exit_file_of(run)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(code)
+    ended = await runs.collect()
+    assert [(e.run.id, e.run.exit_code) for e in ended] == [(first.id, -1), (second.id, 3)]
+    assert await run_repo.unsettled() == []
+
+
+async def test_one_exit_read_error_allows_other_runs_to_settle_and_is_retried(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = a_run(facts.number, "aaaaaaaaaaaa", started_at=NOW - timedelta(minutes=2))
+    second = a_run(None, "bbbbbbbbbbbb", stage="coordinate", started_at=NOW - timedelta(minutes=1))
+    await run_repo.insert(first)
+    await run_repo.insert(second)
+
+    async def read_exit(path: Path) -> int:
+        if path == runs.exit_file_of(first):
+            raise OSError("temporary read error")
+        return 3
+
+    with monkeypatch.context() as patch:
+        patch.setattr(files, "read_exit", read_exit)
+        assert [e.run.id for e in await runs.collect()] == [second.id]
+    assert (await runs.get(second.id)).settled_at == NOW
+    assert (await runs.get(first.id)).exit_code is None
+    assert [e.run.id for e in await runs.collect()] == [first.id]
