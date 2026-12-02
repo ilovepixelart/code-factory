@@ -64,7 +64,7 @@ const blocked = ref('Notification' in window && Notification.permission === 'den
 // items opens the page of its section that holds it (CF-1196), then scrolls the page's own scroll
 // area to it; later refreshes leave the scroll to the owner. `scrollIntoView` would also scroll
 // the app's overflow-hidden panel and hide the top bar.
-let aimed = false
+let aimed = ''
 
 async function openPageOf(id: string): Promise<void> {
   for (const section of SECTIONS) {
@@ -82,11 +82,12 @@ async function openPageOf(id: string): Promise<void> {
   }
 }
 
-function aimAt(id: string): void {
+function aimAt(id: string): boolean {
   const item = id ? document.getElementById(id) : null
   const area = item?.closest('[data-scroller]')
-  if (item && area)
-    area.scrollTop += item.getBoundingClientRect().top - area.getBoundingClientRect().top
+  if (!item || !area) return false
+  area.scrollTop += item.getBoundingClientRect().top - area.getBoundingClientRect().top
+  return true
 }
 
 const client = useQueryClient()
@@ -98,15 +99,20 @@ const failed = computed(() =>
   inbox.value === null && read.query.error.value ? refusalText(read.query.error.value) : '',
 )
 watch(
-  read.query.dataUpdatedAt,
-  async () => {
+  [read.query.dataUpdatedAt, () => route.hash],
+  async ([, hash], [, previousHash], onCleanup) => {
+    if (hash !== previousHash) aimed = ''
     if (!inbox.value) return
     now.value = Date.now() / 1000
-    if (aimed) return
-    aimed = true
-    await openPageOf(route.hash.slice(1))
+    const id = hash.slice(1)
+    if (!id || aimed === id) return
+    const navigation = new AbortController()
+    onCleanup(() => {
+      navigation.abort()
+    })
+    await openPageOf(id)
     await nextTick()
-    aimAt(route.hash.slice(1))
+    if (!navigation.signal.aborted && route.hash === hash && aimAt(id)) aimed = id
   },
   { immediate: true },
 )

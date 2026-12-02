@@ -1104,42 +1104,56 @@ describe('the rows a push names', () => {
 // the scroll to the owner on later refreshes. Hand-worked: the item drawn 600 px down, the scroll
 // area's top at 100 px, so the area scrolls by 500 px.
 describe('opening the inbox from a push', () => {
-  test('a_push_link_scrolls_its_item_into_view', async () => {
-    vi.useFakeTimers()
-    const both = { ...inbox(), questions: [question] } as Inbox
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.resolve(json(both))),
-    )
-    const target = 'question-sample-CF-1-brd.md-1'
-    const drawn = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      return new DOMRect(0, this.id === target ? 600 : 100, 390, 50)
-    })
-    const main = document.body.appendChild(document.createElement('div'))
-    main.dataset.scroller = ''
-    const router = memoryRouter()
-    await router.push(`/inbox#${target}`)
-    const page = mount(InboxPage, {
-      attachTo: main.appendChild(document.createElement('div')),
-      global: {
-        provide: { [ATTENTION as symbol]: { refresh: () => Promise.resolve() } },
-        plugins: [router],
-        stubs: { RouterLink: true, teleport: true },
-      },
-    })
-    try {
-      await flushPromises()
-      await vi.advanceTimersByTimeAsync(5000)
-      await flushPromises()
+  test.each(['initial load', 'next refresh', 'another link'])(
+    'scrolls once on %s',
+    async (when) => {
+      vi.useFakeTimers()
+      const both = { ...inbox(), questions: [question, notices] } as Inbox
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn(() => Promise.resolve(json(both)))
+          .mockImplementationOnce(() =>
+            Promise.resolve(json(when === 'next refresh' ? inbox() : both)),
+          ),
+      )
+      const target = 'question-sample-CF-1-brd.md-1'
+      const drawn = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          return new DOMRect(0, this.id === target ? 600 : 100, 390, 50)
+        })
+      const main = document.body.appendChild(document.createElement('div'))
+      main.dataset.scroller = ''
+      const router = memoryRouter()
+      await router.push(
+        when === 'another link' ? '/inbox#question-sample-CF-1-uat.md-1' : `/inbox#${target}`,
+      )
+      const page = mount(InboxPage, {
+        attachTo: main.appendChild(document.createElement('div')),
+        global: {
+          provide: { [ATTENTION as symbol]: { refresh: () => Promise.resolve() } },
+          plugins: [router],
+          stubs: { RouterLink: true, teleport: true },
+        },
+      })
+      try {
+        await flushPromises()
+        if (when === 'another link') await router.push(`/inbox#${target}`)
+        if (when === 'next refresh') await vi.advanceTimersByTimeAsync(5000)
+        await flushPromises()
 
-      expect(main.scrollTop).toBe(500)
-      expect(document.documentElement.scrollTop).toBe(0)
-    } finally {
-      page.unmount()
-      main.remove()
-      drawn.mockRestore()
-    }
-  })
+        expect(main.scrollTop).toBe(500)
+        expect(document.documentElement.scrollTop).toBe(0)
+        main.scrollTop = 25
+        await vi.advanceTimersByTimeAsync(5000)
+        await flushPromises()
+        expect(main.scrollTop).toBe(25)
+      } finally {
+        page.unmount()
+        main.remove()
+        drawn.mockRestore()
+      }
+    },
+  )
 })
