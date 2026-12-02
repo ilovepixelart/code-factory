@@ -511,6 +511,14 @@ async def test_missing_review_submission_can_retry_only_once_and_on_the_same_hea
         assert not repair_agents.agents.plans
         notes = await repair_board.get(QueueService).plan()
         assert notes[in_review.id].endswith("the review head changed before the retry could start")
+        queue = repair_board.get(QueueService)
+        assert in_review.id not in await queue.owner_actions()
+        branch_facts.give(in_review.id, head="h2", local=True, pushed=True, has_commits=True)
+        await stage.observe([in_review.id])
+        await follower.run_pass(("start_queued",))
+        assert in_review.id not in await queue.plan()
+        assert not repair_agents.agents.plans
+        assert [r.id for r in await runs.runs_on_ticket(in_review.id)] == [first_id]
         return
 
     newest, first = await runs.runs_on_ticket(in_review.id)

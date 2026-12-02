@@ -16,6 +16,7 @@ from code_factory.platform.errors import (
     CodeFactoryError,
     DatabaseBusyError,
     DatabaseUnavailableError,
+    StaleDispatchError,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,6 +167,8 @@ class FollowerService:
                 await self._ports.work.start(planned.id, card.run_stage or card.stage, card.repair)
         except DatabaseBusyError, DatabaseUnavailableError:
             raise  # The pass reports infrastructure failures and retries on its next tick.
+        except StaleDispatchError as stale:
+            return Planned(id=planned.id, reason=str(stale))
         except CodeFactoryError as refused:
             return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
         return planned
