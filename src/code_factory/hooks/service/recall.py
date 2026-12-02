@@ -1,5 +1,7 @@
 """At the start of a session: its standing rules and its ticket, handed back within the cap."""
 
+from hashlib import sha256
+
 from code_factory.hooks.models import RecalledText, RecallParts
 from code_factory.hooks.ports import MemoryContext, MemoryRecall, TicketFacts
 from code_factory.hooks.rules.recall import ticket_lines, within
@@ -45,7 +47,27 @@ class RecallMixin(Collaborators):
         )
         if not (memory.kept or memory.left or memory.overflow is not None or memory.index or lines):
             return None
-        return within(parts)
+        output = within(parts)
+        if ticket is not None and actor is not None and actor.run_id is not None:
+            emitted = memory.kept[: output.memory_kept]
+            omitted = memory.kept[output.memory_kept :] + memory.left
+            await self._ports.tickets.record(
+                ticket.id,
+                "context_formatted",
+                {
+                    "run_id": actor.run_id,
+                    "stage": actor.stage,
+                    "characters": len(output.text),
+                    "digest": sha256(output.text.encode()).hexdigest(),
+                    "emitted": [
+                        {"id": entry, "digest": sha256(line.encode()).hexdigest()}
+                        for entry, line in emitted
+                    ],
+                    "omitted": [entry for entry, _ in omitted],
+                },
+                actor.subject,
+            )
+        return output
 
     async def _memory(
         self, repository: str, ticket: TicketFacts | None, actor: Actor | None

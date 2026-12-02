@@ -65,9 +65,9 @@ const today = computed(() => live?.board.value?.today ?? dateOf(Date.now() / 100
 const when = (date: string): string => day(date, date, today.value)
 const runs = computed(() => record.received_count ?? record.received_by.length)
 const received = computed(() => {
-  if (!runs.value) return 'No run has received it yet'
+  if (!runs.value) return 'No runs selected yet'
   const count = `${String(runs.value)} ${runs.value === 1 ? 'run' : 'runs'}`
-  return record.last_received ? `${count}, last received ${when(record.last_received)}` : count
+  return record.last_received ? `${count}, last selected ${when(record.last_received)}` : count
 })
 const tickets = computed(() => [...new Set(record.received_by.map((r) => r.ticket_id))])
 const sourceless = computed(() => record.source.trim() === '')
@@ -138,7 +138,7 @@ function save(draft: MemoryDraft): void {
         >Cites gone: {{ record.stale_cites.join(', ') }}</StatusBadge
       >
       <StatusBadge v-if="record.unused" key="badge-3" tone="warning"
-        >No run received it in 30 days</StatusBadge
+        >No selections in 30 days</StatusBadge
       >
       <StatusBadge
         v-if="overdue && !record.stale_cites?.length && !record.unused"
@@ -287,7 +287,7 @@ function save(draft: MemoryDraft): void {
             >
           </span>
           <span v-if="tickets.length" class="text-muted-foreground text-sm wrap-anywhere"
-            >Received by runs of {{ tickets.join(', ') }}</span
+            >Selected for runs of {{ tickets.join(', ') }}</span
           >
           <Work />
         </div>

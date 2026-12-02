@@ -49,6 +49,13 @@ commits, check states and verdicts, review findings and decisions, repair rounds
 pull request history. Log paths identify local evidence files. The report can contain private
 ticket text and findings.
 
+The report separates memory selected by the recall budget from the entries in the final
+formatted hook response. Each ticket-backed response records its character count, content hash,
+and the IDs and hashes of included entries. On-demand searches record the IDs and hashes of
+the rows returned on that page. These receipts describe what Factory returned. They cannot
+establish whether a model acted on a lesson. Older runs can lack receipts. Use the run ID to
+look up the launch harness and starting commit.
+
 A check names a producer only when the same repository and ticket record that commit as a run
 output. Multiple matching runs remain visible. A lost check has no verdict. A run exit code
 describes the agent process, while a check verdict describes the checked commit.

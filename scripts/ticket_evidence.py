@@ -49,7 +49,15 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
         "documents": await rows("""select name, version, updated_at, updated_by
             from ticket_documents where ticket_number=:number order by name"""),
         "runs": runs,
+        "launch_context": await rows("""select at, data from ticket_activity
+            where ticket_number=:number and kind='run.started' order by at,id"""),
         "checks": checks,
+        "memory_selection": await rows("""select run_id, entry_id, left_out, delivered_at
+            from memory_deliveries where repository=:repo and ticket_id=:ticket
+            order by delivered_at,run_id,entry_id"""),
+        "context_receipts": await rows("""select id, at, kind, data from ticket_activity
+            where ticket_number=:number and kind in ('context_formatted','context_search_result')
+            order by at,id"""),
         "reviews": await rows("""select id, run_id, head, outcome, reason, at
             from review_verdicts where ticket_number=:number order by at,id"""),
         "findings": await rows("""select id, at, kind, data from ticket_activity

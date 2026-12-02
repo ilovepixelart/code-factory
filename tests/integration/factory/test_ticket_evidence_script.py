@@ -32,7 +32,15 @@ async def test_ticket_report_keeps_exact_and_unknown_producers(connection: Async
                ('trial',:ticket,'reached','unknown','lost',null,'none','board','test',now(),now())"""),
         {"ticket": ticket},
     )
+    await connection.execute(
+        text("""insert into ticket_activity(ticket_number, at, kind, data)
+            values (:number, now(), 'context_formatted', '{"run_id":"builder"}'),
+                   (:number, now(), 'run.started', '{"harness":"claude"}')"""),
+        {"number": number},
+    )
     result = await report(connection, "trial", ticket)
+    assert [row["data"] for row in result["context_receipts"]] == [{"run_id": "builder"}]
+    assert [row["data"] for row in result["launch_context"]] == [{"harness": "claude"}]
     failed, lost = result["checks"]
     assert (failed["verdict"], failed["producer_run_ids"]) == ("failed", ["builder"])
     assert (lost["state"], lost["verdict"], lost["attribution"]) == ("lost", None, "unknown")

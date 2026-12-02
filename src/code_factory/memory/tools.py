@@ -1,5 +1,6 @@
 """The memory tools: read the owner's standing rules and lessons, propose a new lesson."""
 
+from hashlib import sha256
 from typing import Annotated
 
 from fastmcp import FastMCP
@@ -20,6 +21,7 @@ from code_factory.platform.mcp.hints import APPENDS, READ_ONLY
 from code_factory.platform.mcp.quota import quota_lock
 from code_factory.platform.mcp.results import Page, PageLimit, page_after
 from code_factory.platform.services import Services
+from code_factory.tickets.service import TicketService
 
 TEXT_LIMIT = 1500  # characters of a statement or a reason a list carries
 
@@ -91,7 +93,26 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
             repository=policy.scope_repository(actor, repository), kinds=kinds, status=status
         )
         rows = [_row(entry) for entry in await memory.search(query, where)]
-        return page_after(rows, limit, cursor, lambda row: f"{row.repository}:{row.id}")
+        page = page_after(rows, limit, cursor, lambda row: f"{row.repository}:{row.id}")
+        if actor.run_id is not None and actor.ticket_id is not None:
+            await services.get(TicketService).record_activity(
+                actor.ticket_id,
+                "context_search_result",
+                {
+                    "run_id": actor.run_id,
+                    "stage": actor.stage,
+                    "entries": [
+                        {
+                            "id": row.id,
+                            "repository": row.repository,
+                            "digest": sha256(row.model_dump_json().encode()).hexdigest(),
+                        }
+                        for row in page.items
+                    ],
+                },
+                by=actor.subject,
+            )
+        return page
 
     @mcp.tool(annotations=APPENDS)
     async def propose_memory(
