@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
 import ContentCard from './ContentCard.vue'
 import SectionCard from './SectionCard.vue'
 import { Search01Icon } from '@hugeicons/core-free-icons'
@@ -10,6 +11,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/comp
 
 // What a search of the docs, tickets and memory found, a page at a time (CF-368).
 defineProps<{ memory: Pick<Memory, 'results' | 'matched' | 'page' | 'size'>; query: string }>()
+const emit = defineEmits<{ clear: [] }>()
 </script>
 
 <template>
@@ -28,6 +30,8 @@ defineProps<{ memory: Pick<Memory, 'results' | 'matched' | 'page' | 'size'>; que
           ><EmptyTitle>No matches</EmptyTitle
           ><EmptyDescription
             >Nothing in the docs, tickets or memory matches every word.</EmptyDescription
+          ><Button type="button" size="sm" variant="secondary" @click="emit('clear')"
+            >Clear search</Button
           ></EmptyHeader
         ></Empty
       >

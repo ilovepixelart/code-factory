@@ -149,9 +149,11 @@ const addressed = computed(() => (typeof route.query.q === 'string' ? route.quer
 watch(addressed, (text) => {
   if (text !== typed.value) typed.value = text
 })
-const search = useDebounceFn((text: string) => {
-  if (text !== addressed.value) void router.replace({ query: text ? { q: text } : {} })
-}, SEARCH_DELAY_MS)
+function applySearch(text: string): void {
+  if (text === addressed.value) return
+  void router.replace({ query: { ...route.query, page: undefined, q: text || undefined } })
+}
+const search = useDebounceFn(applySearch, SEARCH_DELAY_MS)
 watch(typed, search)
 onScopeDispose(search.cancel)
 </script>
@@ -195,7 +197,7 @@ onScopeDispose(search.cancel)
       >
     </MemoryMeter>
     <div v-if="query" id="memory-results">
-      <MemoryResults :memory="memory" :query="query" />
+      <MemoryResults :memory="memory" :query="query" @clear="applySearch('')" />
     </div>
     <Alert v-if="memory.filing" variant="destructive">
       <AlertDescription>
