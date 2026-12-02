@@ -6,6 +6,7 @@ The runs, checks, delivery and queue ports are the fakes in `tests/board_fakes.p
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -23,6 +24,7 @@ from code_factory.board.module import board_sources
 from code_factory.board.service import BoardService, BoardSources
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
+from code_factory.repositories.service import RepositoryService
 from code_factory.talk.models import Choice
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import TicketFields
@@ -102,8 +104,13 @@ async def test_an_open_question_shows_on_its_ticket_card(
 
 
 async def test_runs_and_their_spend_show_on_the_card(
-    sources: BoardSources, uow: UnitOfWork, board_ids: dict[str, str]
+    sources: BoardSources,
+    uow: UnitOfWork,
+    board_ids: dict[str, str],
+    repositories: RepositoryService,
+    tmp_path: Path,
 ) -> None:
+    await repositories.track(tmp_path / "sample")
     run = RunCard(
         id="aaaaaaaaaaaa",
         stage="build",
@@ -156,13 +163,25 @@ async def test_the_checks_and_the_pull_request_show_on_the_card(
 
 
 async def test_the_queue_and_the_holder_show_on_the_card(
-    sources: BoardSources, uow: UnitOfWork, board_ids: dict[str, str]
+    sources: BoardSources,
+    uow: UnitOfWork,
+    board_ids: dict[str, str],
+    repositories: RepositoryService,
+    tmp_path: Path,
 ) -> None:
+    root = tmp_path / "sample"
+    await repositories.track(root)
     bug = board_ids["A bug in flight"]
     queue = FakeQueue({bug: "next, touches CF-9"}, {bug: "claude"})
     service = with_ports(sources, uow, queue=queue)
     [card] = json.loads((await service.board()).body)["columns"]["build"]
     assert (card["queue"], card["overlap"], card["holder"]) == ("next", "touches CF-9", "claude")
+    assert await repositories.untrack(root)
+    [untracked] = json.loads((await service.board()).body)["columns"]["build"]
+    assert untracked["repository_path"] == ""
+    assert "queue" not in untracked
+    assert "overlap" not in untracked
+    assert untracked["holder"] == "claude"
 
 
 async def test_column_limits_are_the_boards_limits(sources: BoardSources, uow: UnitOfWork) -> None:

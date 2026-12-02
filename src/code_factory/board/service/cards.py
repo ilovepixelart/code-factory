@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from code_factory.board.models import CardFacts, PullFacts, TicketRuns
+from code_factory.board.models import CardFacts, PullFacts, RepositoryFacts, TicketRuns
 from code_factory.board.rules.card import build_card
 from code_factory.board.rules.parts import delivery_event, latest_check, queue_fields, session_chips
 from code_factory.board.service.sources import BoardSources
@@ -42,17 +42,21 @@ async def card_facts(
             subagents.setdefault(agent.ticket, []).append(agent.model_dump())
     found = []
     for ticket in tickets:
-        repository = world.repositories.get(ticket.repository)
+        repository = world.repositories.get(ticket.repository) or RepositoryFacts(
+            name=ticket.repository
+        )
         pull = card_pulls[ticket.id]
         head = pull.head if pull else ""
         ticket_runs = runs.get(ticket.id, TicketRuns())
-        queue_note = None if ticket_runs.runs else world.queue_plan.get(ticket.id)
+        queue_note = (
+            world.queue_plan.get(ticket.id) if repository.path and not ticket_runs.runs else None
+        )
         found.append(
             CardFacts(
                 ticket=ticket,
                 placement=world.placement(ticket),
                 stage_since=stamp(world.entered(ticket)),
-                repository_path=repository.path if repository else "",
+                repository_path=repository.path,
                 open_questions=asked.get(ticket.id, 0),
                 open_blockers=relations.open_blockers(ticket),
                 children=len(relations.children(ticket)),
@@ -60,11 +64,11 @@ async def card_facts(
                 pull=pull,
                 check=latest_check(checks.get(ticket.id, []), head, pull),
                 runs=ticket_runs,
-                repository_budget=repository.budget_usd if repository else None,
+                repository_budget=repository.budget_usd,
                 sessions=sessions[ticket.id],
                 subagents=subagents.get(ticket.id, []),
                 delivery_event=delivery_event(events.get(ticket.id, []), pull, head),
-                checks_configured=bool(repository and repository.checks_configured),
+                checks_configured=repository.checks_configured,
                 queue=queue_fields(queue_note, holders.get(ticket.id)),
             )
         )
