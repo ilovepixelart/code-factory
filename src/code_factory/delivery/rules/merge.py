@@ -78,6 +78,7 @@ def merge_due(facts: MergeFacts, now: datetime) -> bool:
     for event in facts.events:
         if (
             event.kind == "merge_failed"
+            and event.url == pull.url
             and event.head == pull.shipped_head
             and event.retry_at is not None
             and event.retry_at > now

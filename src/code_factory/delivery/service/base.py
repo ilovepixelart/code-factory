@@ -91,22 +91,23 @@ class Collaborators:
         async with self._uow() as session:
             return (await DeliveryRepository(session).events([ticket_id])).get(ticket_id, [])
 
-    async def _read_pull(
+    async def _read_pull(  # noqa: PLR0913  # host freshness and stored shipment are separate guards
         self,
         ticket_id: str,
         repository: str,
         url: str,
         *,
         shipped_head: str = "",
-        expected_head: str = "",
+        expected_head: str | None = None,
+        require_host_head: bool = True,
     ) -> PullView | None:
         """Ask GitHub for the pull request and store what it says."""
         answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
         if not isinstance(answer, dict) or answer.get("url") != url:
             return None
         reading = reduce_pull(answer)
-        expected = shipped_head or expected_head
-        if expected and reading.head != expected:
+        expected = shipped_head or (expected_head if require_host_head else None)
+        if bool(expected) and reading.head != expected:
             return None
         return await self.record_reading(
             ticket_id,
@@ -125,7 +126,7 @@ class Collaborators:
         reading: PullReading,
         *,
         shipped_head: str = "",
-        expected_head: str = "",
+        expected_head: str | None = None,
     ) -> PullView | None:
         """Store a pull reading and optionally import the commit it was shipped with."""
         async with self._uow() as session:

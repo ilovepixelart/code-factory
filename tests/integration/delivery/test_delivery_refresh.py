@@ -127,8 +127,9 @@ async def test_a_recent_push_ignores_old_head_status_and_bounds_failed_refresh_a
     assert {vars(record)["shipped_head"] for record in records} == {NEW_HEAD}
 
 
+@pytest.mark.parametrize("delay", [10, 120], ids=["recent-push", "idle-poll"])
 async def test_a_delayed_refresh_does_not_overwrite_a_newer_shipped_head(
-    pushed: AfterPush, monkeypatch: pytest.MonkeyPatch
+    pushed: AfterPush, monkeypatch: pytest.MonkeyPatch, delay: int
 ) -> None:
     delivery, gh, clock, fakes = pushed
     ticket = fakes.ticket
@@ -143,7 +144,7 @@ async def test_a_delayed_refresh_does_not_overwrite_a_newer_shipped_head(
         return result
 
     monkeypatch.setattr(gh, "run", delayed)
-    clock.now = START + timedelta(seconds=10)
+    clock.now = START + timedelta(seconds=delay)
     gh.answer(("pr", "view"), pull_answer(head=NEW_HEAD))
     refreshing = asyncio.create_task(delivery.refresh_pulls())
     try:

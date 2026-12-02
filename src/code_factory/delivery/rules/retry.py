@@ -46,9 +46,13 @@ def ship_due(events: Iterable[DeliveryEvent], head: str, now: datetime) -> bool:
     return True
 
 
-def attempts(events: Iterable[DeliveryEvent], kind: str, head: str) -> int:
-    """How many failures of `kind` name `head`."""
-    return sum(1 for e in events if e.kind == kind and e.head == head)
+def attempts(
+    events: Iterable[DeliveryEvent], kind: str, head: str, *, url: str | None = None
+) -> int:
+    """Failures of this head, scoped to the target pull when retrying a merge."""
+    return sum(
+        1 for e in events if e.kind == kind and e.head == head and (url is None or e.url == url)
+    )
 
 
 def settled(events: Iterable[DeliveryEvent], url: str, shipped: str) -> bool:
