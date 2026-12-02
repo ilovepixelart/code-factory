@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { inQuery } from '../../support/query'
-import { usePolledRead } from '@/lib/queries'
+import { usePolledRead, useUnanswered } from '@/lib/queries'
 
 const TICK = 3000
 
@@ -55,4 +55,48 @@ test('a_read_that_acts_while_hidden_keeps_polling', async () => {
   page.stop()
 
   expect(reads - shown).toBe(3)
+})
+
+test('updating one cached query does not rescan unrelated queries', () => {
+  const shell = inQuery(useUnanswered)
+  try {
+    for (let id = 0; id < 100; id++) shell.client.setQueryData(['ticket', id], id)
+    const scans = vi.spyOn(shell.client.getQueryCache(), 'getAll')
+    for (let value = 0; value < 20; value++) shell.client.setQueryData(['ticket', 0], value)
+    expect(scans).toHaveBeenCalledTimes(0)
+    expect(shell.value.value).toEqual({ failing: false, since: null })
+  } finally {
+    shell.stop()
+  }
+})
+
+test('the indicator tracks the oldest visible failed answer through recovery and removal', async () => {
+  const shell = inQuery(useUnanswered)
+  const cleanups: (() => void)[] = []
+  const down = () => Promise.reject(new TypeError('offline'))
+  try {
+    shell.client.setQueryData(['older'], 'old', { updatedAt: 100 })
+    shell.client.setQueryData(['newer'], 'new', { updatedAt: 200 })
+    cleanups.push(
+      shell.beside(() => {
+        usePolledRead(['older'], down, false)
+        usePolledRead(['newer'], down, false)
+      }),
+    )
+    const leave = shell.beside(() => {
+      usePolledRead(['unanswered'], down, false)
+    })
+    cleanups.push(leave)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(shell.value.value).toEqual({ failing: true, since: 100 })
+    shell.client.setQueryData(['older'], 'recovered')
+    expect(shell.value.value).toEqual({ failing: true, since: 200 })
+    shell.client.removeQueries({ queryKey: ['newer'] })
+    expect(shell.value.value).toEqual({ failing: true, since: null })
+    leave()
+    expect(shell.value.value).toEqual({ failing: false, since: null })
+  } finally {
+    for (const stop of cleanups) stop()
+    shell.stop()
+  }
 })
