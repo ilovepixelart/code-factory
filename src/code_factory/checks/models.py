@@ -105,6 +105,16 @@ class CheckRun(_Value):
     workspace: str = ""
 
 
+class SetupCheck(_Value):
+    """A default-branch verification requested before creating a ticket."""
+
+    id: int
+    commit: str
+    state: RunState
+    verdict: Verdict | None
+    diagnostic: str = ""
+
+
 class ChecksView(_Value):
     """The latest run of a ticket and a page of its log."""
 

@@ -26,7 +26,13 @@ const lines = computed(() => log.split('\n'))
 // The failing lines, else the last line, where a gate says how it ended.
 const failing = computed(() => {
   const found = lines.value.filter((line) => FAILURE.test(line))
-  return (found.length > 0 ? found : lines.value.slice(-1)).join('\n')
+  return (
+    found.length > 0
+      ? found
+      : lines.value
+          .filter((line) => line.trim() && !line.startsWith('code-factory checks '))
+          .slice(-1)
+  ).join('\n')
 })
 const failed = computed(() => check.exit_code !== 0)
 const title = computed(() => {
@@ -39,6 +45,9 @@ const title = computed(() => {
 
 <template>
   <Trace>
+    <p v-if="failed && check.command" class="text-muted-foreground text-sm">
+      Configured check · <code class="wrap-anywhere">{{ check.command }}</code>
+    </p>
     <TraceCollapsible v-if="log" :default-open="failed" :unmount-on-hide="false">
       <TraceCollapsibleTrigger>
         <TraceLine v-bind="failed ? { status: 'error' as const } : {}">

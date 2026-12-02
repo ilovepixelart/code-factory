@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from code_factory.checks.models import Scope
+from code_factory.checks.models import Scope, SetupCheck
 from code_factory.checks.service import CheckService
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
@@ -33,3 +33,15 @@ async def start_checks(
     ticket = await tickets.locate(repository, ticket_id)
     await checks.start(str(ticket.id), Scope.REACHED, by="owner:owner")
     return Changed(notice="", undo=None)
+
+
+@router.post("/repositories/{repository}/setup-checks", status_code=201)
+async def verify_setup(repository: str, checks: ChecksDep) -> SetupCheck:
+    """Queue the configured main check in a clean checkout of the default branch."""
+    return await checks.setup_check(repository, await checks.start_main(repository))
+
+
+@router.get("/repositories/{repository}/setup-checks/{check_id}")
+async def setup_result(repository: str, check_id: int, checks: ChecksDep) -> SetupCheck:
+    """Return the verdict for the exact setup check the owner started."""
+    return await checks.setup_check(repository, check_id)

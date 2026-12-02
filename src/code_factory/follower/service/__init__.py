@@ -48,10 +48,10 @@ class QueueService:
         """Each queued ticket's note: `''` next up, the cap that holds it, or why it waits."""
         return {ticket: decision.reason for ticket, decision in (await self.decisions()).items()}
 
-    async def decisions(self) -> dict[str, Planned]:
+    async def decisions(self, *, timestamp: bool = False) -> dict[str, Planned]:
         """Read the decisions from the most recent scheduler pass."""
         async with self._uow() as session:
-            return await QueueRepository(session).decisions()
+            return await QueueRepository(session).decisions(timestamp=timestamp)
 
     async def owner_actions(self) -> dict[str, str]:
         """Explanations for decisions the scheduler marked for the owner."""

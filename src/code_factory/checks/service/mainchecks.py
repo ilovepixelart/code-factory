@@ -11,6 +11,8 @@ from code_factory.checks.models import (
     MainFailure,
     MainRecord,
     Scope,
+    SetupCheck,
+    Verdict,
 )
 from code_factory.checks.rules import (
     Bisection,
@@ -28,7 +30,13 @@ from code_factory.checks.service.command import Place, Timing
 from code_factory.checks.service.concluding import verdict_of
 from code_factory.checks.service.config import RunConfig
 from code_factory.checks.service.remote import RemoteMixin
-from code_factory.platform.errors import BadRequestError, CodeFactoryError, ConflictError
+from code_factory.platform.errors import (
+    BadRequestError,
+    CodeFactoryError,
+    ConflictError,
+    NotFoundError,
+)
+from code_factory.platform.text import masked
 
 logger = logging.getLogger(__name__)
 SHORT = 7
@@ -81,6 +89,24 @@ class MainMixin(RemoteMixin):
         self._wake.set()
         return row.id
 
+    async def setup_check(self, repository: str, check_id: int) -> SetupCheck:
+        """Report the requested run even after another default-branch check has begun."""
+        row = await self.get(check_id)
+        if row.repository != repository or row.subject != MAIN:
+            raise NotFoundError("No such repository setup check.")
+        diagnostic = ""
+        if row.verdict in {Verdict.FAILED, Verdict.NO_VERDICT}:
+            path = await self._logs.within(repository, MAIN, row.log_path)
+            if path is not None:
+                diagnostic = masked(log_tail(await self._logs.text_of(path) or ""))[-4096:]
+        return SetupCheck(
+            id=row.id,
+            commit=row.commit,
+            state=row.state,
+            verdict=row.verdict,
+            diagnostic=diagnostic,
+        )
+
     async def blame_ticket(self, repository: str, merge: str) -> str:
         """The ticket a merge brought in: its branch's id, else its second parent's subject."""
         git = self._deps.git
@@ -130,7 +156,7 @@ class MainMixin(RemoteMixin):
 
     async def _run_main(self, row: CheckRun, root: Path, config: RunConfig) -> None:
         """Run `[checks] main` on a copy of the tip and record it; search for a merge on a break."""
-        log = self._logs.path_for(row.repository, MAIN, int(self._now().timestamp()))
+        log = self._logs.path_for(row.repository, MAIN, row.id)
         in_setup = False
         asleep = False
         try:

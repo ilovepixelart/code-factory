@@ -8,6 +8,7 @@ from typing import Any
 
 import anyio
 
+from code_factory.agents.adapters.probe import harness_version
 from code_factory.agents.models.agents import AgentChange, AgentDefinition
 from code_factory.agents.models.answers import AgentList, Changed, RenameGuard, UndoStep
 from code_factory.agents.models.constants import ROLES, RUNTIMES
@@ -55,6 +56,16 @@ class RosterService(Shared):
         programs = (*RUNTIMES, SANDBOX_PROGRAM, "pi", "fm")
         found = await asyncio.gather(*(find_program(name, places) for name in programs))
         return {name: binary is not None for name, binary in zip(programs, found, strict=True)}
+
+    @staticmethod
+    async def verify_harness(runtime: str, state_dir: Path) -> dict[str, str]:
+        """Verify startup without loading the owner's project or initiating a model turn."""
+        version = await harness_version(runtime, (Path.cwd(), state_dir))
+        if not version:
+            raise BadRequestError(
+                f"Could not start {runtime}. Check its installation on the Factory machine."
+            )
+        return {"runtime": runtime, "version": version}
 
     async def list_definitions(self) -> AgentList:
         """The roster, the runtimes with their gaps, and each agent's current check."""

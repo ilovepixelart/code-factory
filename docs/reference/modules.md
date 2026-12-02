@@ -58,6 +58,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `GET /api/agent-definitions`
 - `GET /api/harnesses`
+- `POST /api/harnesses/{runtime}/verify`
 - `POST /api/agent-definitions`
 - `PATCH /api/agent-definitions/{name}`
 - `DELETE /api/agent-definitions/{name}`
@@ -107,6 +108,8 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 ## checks
 
 - `POST /api/tickets/{repository}/{ticket_id}/checks`
+- `POST /api/repositories/{repository}/setup-checks`
+- `GET /api/repositories/{repository}/setup-checks/{check_id}`
 
 ## metrics
 

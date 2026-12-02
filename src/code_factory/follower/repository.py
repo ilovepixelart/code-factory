@@ -32,7 +32,7 @@ class QueueRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def decisions(self) -> dict[str, Planned]:
+    async def decisions(self, *, timestamp: bool = False) -> dict[str, Planned]:
         """The last scheduler decision for each queued ticket."""
         rows = await self._session.execute(
             select(
@@ -40,13 +40,18 @@ class QueueRepository:
                 QueuePlanRow.note,
                 QueuePlanRow.requires_owner,
                 QueuePlanRow.waiting_for_capacity,
+                QueuePlanRow.planned_at,
             )
         )
         decisions = {}
-        for number, note, owner, capacity in rows:
+        for number, note, owner, capacity, at in rows:
             ticket = f"{PREFIX}{number}"
             decisions[ticket] = Planned(
-                id=ticket, reason=note, requires_owner=owner, waiting_for_capacity=capacity
+                id=ticket,
+                reason=note,
+                requires_owner=owner,
+                waiting_for_capacity=capacity,
+                planned_at=at.isoformat() if timestamp else "",
             )
         return decisions
 

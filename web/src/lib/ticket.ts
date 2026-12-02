@@ -125,6 +125,7 @@ export interface TicketView {
     log: string
     tree: string
     reason?: string
+    command?: string
   } | null
   check_log: string
   /** What the latest run, when a runner on another machine reported it, sent of its log. */

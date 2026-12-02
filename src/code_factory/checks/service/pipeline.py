@@ -22,6 +22,7 @@ from code_factory.checks.service.config import RunConfig, run_config
 from code_factory.checks.service.permit import Permit
 from code_factory.checks.service.releasing import ReleasingMixin
 from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.text import masked
 
 logger = logging.getLogger(__name__)
 ATTEMPTS = 2
@@ -102,6 +103,8 @@ class PipelineMixin(ReleasingMixin):
             action = kill_policy(runs)
             if not action.rerun:
                 extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
+                if attempt.ran.code != 0:
+                    extra["command"] = masked(config.command(row.scope))
                 await self._conclude(row, attempt, extra)
                 if (
                     row.scope is Scope.FAST

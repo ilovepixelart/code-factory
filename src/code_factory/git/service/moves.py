@@ -20,7 +20,13 @@ from code_factory.git.models import (
     Updating,
 )
 from code_factory.git.rules import facts as fact_rules
-from code_factory.git.rules.branches import LEFT_OUT, branch_refusal, is_plain_segment, wip_ref
+from code_factory.git.rules.branches import (
+    LEFT_OUT,
+    branch_refusal,
+    is_commit_id,
+    is_plain_segment,
+    wip_ref,
+)
 from code_factory.git.rules.folders import fast_forward_merge
 from code_factory.git.service.trees import TreesMixin
 from code_factory.platform.errors import BadRequestError, CodeFactoryError, ConflictError
@@ -49,7 +55,10 @@ class MovesMixin(TreesMixin):
     async def fetch_back(self, repository: str, tree: str, branch: str) -> None:
         """Bring the clone's branch into the main repository as one checked commit, forward only."""
         folders = await self._folders(repository, tree)
-        if not folders.is_clone or not branch:
+        # Pinned review clones may acquire tool-generated commits. Their findings belong
+        # to the reviewed head; their local branch must never advance the builder's ref.
+        _, marker, reviewed = tree.rpartition("-review-")
+        if not folders.is_clone or not branch or (marker and is_commit_id(reviewed)):
             return
         root = await self._root(repository)
         named, source = f"refs/heads/{branch}", folders.worktree

@@ -136,6 +136,7 @@ export interface Card {
   hold: { stage: Stage; detail: string; summary?: string } | null
   /** While its latest run's usage limit holds it: when it starts again, epoch seconds. */
   limited_until: number | null
+  queue_decided_at?: string
   queue_reason?: 'waiting_for_capacity'
   queue?: string
   /** With `queue` next: the open pull request its text likely overlaps (CF-1453). */

@@ -46,6 +46,7 @@ code-factory
 │   └── routes
 │       ├── GET /api/agent-definitions
 │       ├── GET /api/harnesses
+│       ├── POST /api/harnesses/{runtime}/verify
 │       ├── POST /api/agent-definitions
 │       ├── PATCH /api/agent-definitions/{name}
 │       ├── DELETE /api/agent-definitions/{name}
@@ -167,7 +168,9 @@ code-factory
 │   │   ├── check_runs
 │   │   └── check_verify_runs
 │   └── routes
-│       └── POST /api/tickets/{repository}/{ticket_id}/checks
+│       ├── POST /api/tickets/{repository}/{ticket_id}/checks
+│       ├── POST /api/repositories/{repository}/setup-checks
+│       └── GET /api/repositories/{repository}/setup-checks/{check_id}
 ├── metrics: Flow and time reports: what merged, how long it took, whether it held, and what it cost.
 │   ├── commands
 │   │   └── metrics: reports on how work moves: step times, the merge ledger, forecast and yields

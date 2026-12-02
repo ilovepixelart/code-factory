@@ -394,3 +394,11 @@ async def test_pinned_review_requires_the_current_branch_commit(
     tree = await service.start_worktree(root.name, "CF-1", review_head=head)
     assert git(Path(tree.path), "rev-parse", "HEAD") == head
     assert tree.name == f"CF-1-review-{head}"
+
+    builder = await service.start_worktree(root.name, "CF-1")
+    commit(tree_of(root, tree.name), "Review notes only")
+    await service.fetch_back(root.name, tree.name, branch)
+    assert git(root, "rev-parse", branch) == head
+    built = commit(tree_of(root, builder.name), "Implement change", result="done")
+    await service.fetch_back(root.name, builder.name, branch)
+    assert git(root, "rev-parse", branch) == built

@@ -69,6 +69,7 @@ class Planned(Frozen):
     reason: str
     waiting_for_capacity: bool = Field(default=False, exclude=True)
     requires_owner: bool = Field(default=False, exclude=True)
+    planned_at: str = Field(default="", exclude=True)
 
 
 class PassReport(Frozen):

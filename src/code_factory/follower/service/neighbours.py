@@ -384,8 +384,10 @@ class QueueAdapter(_Neighbour, CardQueue):
     @override
     async def queue_plan(self) -> dict[str, QueueNote]:
         return {
-            ticket: QueueNote(note=d.reason, waiting_for_capacity=d.waiting_for_capacity)
-            for ticket, d in (await self._queue.decisions()).items()
+            ticket: QueueNote(
+                note=d.reason, waiting_for_capacity=d.waiting_for_capacity, planned_at=d.planned_at
+            )
+            for ticket, d in (await self._queue.decisions(timestamp=True)).items()
         }
 
     @override
