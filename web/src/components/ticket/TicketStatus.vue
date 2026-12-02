@@ -13,7 +13,7 @@ import StageGlyph from '../StageGlyph.vue'
 import PullSize from '../PullSize.vue'
 import StatusBadge from '../StatusBadge.vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { useDeliveryClock } from '../../lib/delivery'
+import { deliveryStatus, useDeliveryClock } from '../../lib/delivery'
 import { keys } from '../../lib/queryKeys'
 import { failedStep, failureWords, mergeItems as itemsOfMerge } from '../../lib/standing'
 import { useTicketForm } from './context'
@@ -87,6 +87,26 @@ const conflict = computed(() => view.status?.conflict ?? null)
 const stage = computed((): Stage => view.current_stage)
 const archived = computed(() => Boolean(view.ticket.archived))
 const blocked = computed(() => Boolean(view.ticket.blocked))
+// A missing queue entry alone does not establish that the scheduler has stopped.
+const idle = computed(() => {
+  const current = card.value
+  return (
+    current?.repository_path &&
+    ['spec', 'build'].includes(stage.value) &&
+    !archived.value &&
+    !blocked.value &&
+    !view.checking &&
+    !view.runs.length &&
+    !view.subagents?.length &&
+    !current.queue &&
+    !current.limited_until &&
+    !current.links?.open_blockers.length &&
+    !deliveryStatus(current)
+  )
+})
+const lastEvent = computed(() =>
+  view.activity.find((entry) => entry.sentence && !entry.kind.startsWith('context_')),
+)
 </script>
 
 <template>
@@ -137,6 +157,26 @@ const blocked = computed(() => Boolean(view.ticket.blocked))
         ><PullSize :pull="pull"
       /></span>
     </div>
+    <Alert v-if="idle" key="idle" role="note">
+      <AlertTitle>No agent is running or queued.</AlertTitle>
+      <AlertDescription>
+        <span v-if="lastEvent" class="line-clamp-2 wrap-anywhere">
+          Last activity · {{ lastEvent.sentence }}
+        </span>
+        <span class="flex flex-wrap gap-x-4 gap-y-2">
+          <a href="#agent-heading" class="underline underline-offset-4">View agent options</a>
+          <a v-if="lastEvent" href="#activity-heading" class="underline underline-offset-4">
+            View activity
+          </a>
+        </span>
+      </AlertDescription>
+    </Alert>
+    <a
+      v-if="card?.open_questions && view.questions.some((question) => !question.answer)"
+      href="#questions-heading"
+      class="justify-self-start text-sm underline underline-offset-4"
+      >View open questions</a
+    >
     <template
       v-if="
         card &&

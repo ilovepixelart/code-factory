@@ -47,6 +47,7 @@ test('ticket_status_shows_a_named_agent_and_a_pending_retry', async () => {
     }),
   )
   expect(working.page.find('[data-delivery-status] [role="status"]').text()).toBe('Claude · Build')
+  expect(working.page.text()).not.toContain('No agent is running or queued.')
   working.page.unmount()
 
   const interrupted = await form(
@@ -486,5 +487,40 @@ test('ticket_status_names_a_failed_ships_reason_and_offers_a_retry', async () =>
   expect([retry.text(), retry.attributes('aria-label')]).toEqual(['Retry', 'Retry ship'])
   await retry.trigger('click')
   expect(changes).toContain('POST /api/tickets/sample/CF-1/ship')
+  page.unmount()
+})
+
+test('idle build links to agent options and the last user-facing activity', async () => {
+  const { page } = await form(
+    standing({
+      runs: [],
+      checking: false,
+      subagents: [],
+      ticket: { ...(view as { ticket: object }).ticket, blocked: '', archived: false },
+      activity: [
+        { kind: 'context_formatted', sentence: 'Context formatted', at: 20 },
+        { kind: 'evidence', sentence: 'Build checks failed', at: 10 },
+      ],
+      card: {
+        ...golden.card,
+        stage: 'build',
+        repository_path: '/repos/sample',
+        runs: [],
+        holder: '',
+        open_questions: 0,
+        links: null,
+        delivery_event: null,
+        pull: null,
+        limited_until: null,
+        queue: undefined,
+        archived: false,
+      },
+    }),
+  )
+  const status = page.get('[aria-label="Status"]')
+  expect(status.text()).toContain('No agent is running or queued.')
+  expect(status.text()).toContain('Last activity · Build checks failed')
+  expect(status.get('a[href="#agent-heading"]').text()).toBe('View agent options')
+  expect(page.find('#agent-heading').exists()).toBe(true)
   page.unmount()
 })
