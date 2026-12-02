@@ -28,7 +28,9 @@ def main() -> int:
     if found is None or int(found[1]) > int(found[2]):
         parser.error(f"the shard is INDEX/COUNT with 1 <= INDEX <= COUNT, not {args.shard!r}")
     index, count = int(found[1]), int(found[2])
-    files = sorted(str(p) for p in args.folder.rglob("test_*.py"))
+    files = sorted(str(p) for p in args.folder.rglob("test_*.py") if p.is_file())
+    if not files:
+        parser.error(f"no test files found under {args.folder}")
     sys.stdout.writelines(f"{path}\n" for path in files if shard_of(path, count) == index)
     return 0
 

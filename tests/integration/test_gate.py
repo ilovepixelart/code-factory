@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from coverage import CoverageData
 
 from git_support import make_repo, write
 
@@ -188,6 +189,7 @@ def _run_part(
 printf '%s\\n' "$*" >> "{seen}"
 case "$*" in
   *"gate_delta.py base") echo base ;;
+  "run --no-sync python -c "*) shift 3; exec "{sys.executable}" "$@" ;;
   *"gate_shard.py tests/integration 2/3")
     echo tests/integration/a/test_x.py
     echo tests/integration/test_y.py
@@ -317,3 +319,19 @@ def test_semgrep_reports_findings_for_changed_files_without_failing(tmp_path: Pa
     args = seen.read_text(encoding="utf-8").splitlines()
     assert "--error" in args
     assert args[args.index("--") + 1 :] == ["changed.py"]
+
+
+def test_empty_shard_finishes_without_starting_pytest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    artifact = tmp_path / ".coverage.shard"
+    monkeypatch.setenv("COVERAGE_FILE", str(artifact))
+    result, lines = _run_part(tmp_path, "--part", "backend-unit", "--shard", "1/1000", test_code=1)
+    assert result.returncode == 0
+    assert "no test files assigned" in result.stdout
+    assert not any("pytest -n" in line for line in lines)
+    assert artifact.is_file()
+    data = CoverageData(basename=str(artifact))
+    data.read()
+    assert data.has_arcs()
+    assert not data.measured_files()
