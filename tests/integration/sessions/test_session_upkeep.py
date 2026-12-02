@@ -10,11 +10,13 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, UnavailableError
 from code_factory.sessions.models import Failure, PruneReport, Recurrence, ReportedTokens
 from code_factory.sessions.repository.ledger import LOCK_KEY
 from code_factory.sessions.rules import capture
 from code_factory.sessions.service import SessionService
+from code_factory.settings.service import SettingsService
 from sessions_harness import Clock, Committed
 from sessions_values import NOW
 
@@ -260,10 +262,12 @@ async def two_old_and_one_new(sessions: SessionService, state_dir: Path) -> tupl
 
 
 async def test_a_dry_run_lists_what_pruning_would_remove_and_removes_nothing(
-    sessions: SessionService, state_dir: Path, db_session: AsyncSession
+    sessions: SessionService, state_dir: Path, db_session: AsyncSession, uow: UnitOfWork
 ) -> None:
     old, older, _ = await two_old_and_one_new(sessions, state_dir)
-    report = await sessions.prune_spools(30, apply=False)
+    await SettingsService(uow).set_board_setting("prune_days", 30)
+    assert (await sessions.prune_spools(60, apply=False)).spools == 1
+    report = await sessions.prune_spools(apply=False)
     assert report == PruneReport(2, 2, 1, old.stat().st_size + older.stat().st_size)
     assert old.exists()
     assert older.exists()
@@ -399,3 +403,15 @@ async def test_a_prune_that_cannot_take_the_ingest_lock_removes_nothing(
     async with committed.admin.connect() as connection:
         found = await connection.scalar(text("select count(*) from session_events"))
     assert found == 1
+
+
+async def test_prune_uses_board_retention_and_refuses_invalid_cutoffs(
+    sessions: SessionService, uow: UnitOfWork
+) -> None:
+    with pytest.raises(BadRequestError, match="prune_days"):
+        await sessions.prune_spools(apply=True)
+    await SettingsService(uow).set_board_setting("prune_days", 30)
+    assert await sessions.prune_spools(apply=False) == await sessions.prune_spools(30, apply=False)
+    for days in (-1, 2**31):
+        with pytest.raises(BadRequestError, match="retention"):
+            await sessions.prune_spools(days, apply=True)

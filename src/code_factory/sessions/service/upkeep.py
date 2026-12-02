@@ -3,7 +3,7 @@
 import shlex
 import sys
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from code_factory.platform.db import UnitOfWork
@@ -23,6 +23,7 @@ from code_factory.sessions.repository import (
 from code_factory.sessions.rules import capture, repeats, telemetry
 from code_factory.sessions.rules.redaction import redaction_text
 from code_factory.sessions.service.ingest import LOCK_BUSY, LOCK_WAIT_MS
+from code_factory.settings.service import prune_cutoff
 
 NOT_AN_OBJECT = "the telemetry export must be a JSON object"
 
@@ -109,7 +110,7 @@ class Upkeep:
             raise UnavailableError(LOCK_BUSY)
 
     async def prune_spools(
-        self, older_than_days: int, *, apply: bool, now: datetime
+        self, older_than_days: int | None, *, apply: bool, now: datetime
     ) -> PruneReport:
         """The spools last written before the cutoff, and with `apply` their rows and files.
 
@@ -117,7 +118,7 @@ class Upkeep:
         lock; the files go after it, and a spool's progress only once its file is gone, so a file
         that cannot be removed is not taken in again.
         """
-        cutoff = now - timedelta(days=older_than_days)
+        cutoff = await prune_cutoff(self._uow, now, older_than_days)
         names = await self._spool.names()
         stats = await self._spool.stats(names)
         old = {

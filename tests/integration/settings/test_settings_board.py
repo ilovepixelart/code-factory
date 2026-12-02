@@ -48,6 +48,8 @@ async def test_zero_is_a_value_not_an_absence(service: SettingsService) -> None:
     ("key", "value", "message"),
     [
         ("theme", 1, "unknown board setting theme: agent_slots or prune_days"),
+        ("agent_slots", 2**31, "agent_slots must be at most 2147483647"),
+        ("prune_days", 2**31, "prune_days must be at most 2147483647"),
         ("agent_slots", -1, "agent_slots is a whole number of 0 or more, not -1"),
         ("prune_days", True, "prune_days is a whole number of 0 or more, not True"),
         ("prune_days", 1.5, "prune_days is a whole number of 0 or more, not 1.5"),

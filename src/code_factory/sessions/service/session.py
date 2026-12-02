@@ -157,7 +157,7 @@ class SessionService:
         """Derive every session's view again from its events."""
         return await self._rebuild.rebuild(batch=batch, stale_only=stale_only)
 
-    async def prune_spools(self, older_than_days: int, *, apply: bool) -> PruneReport:
+    async def prune_spools(self, older_than_days: int | None = None, *, apply: bool) -> PruneReport:
         """The spools last written before the cutoff, removed with their rows when `apply`."""
         return await self._upkeep.prune_spools(older_than_days, apply=apply, now=self._clock())
 

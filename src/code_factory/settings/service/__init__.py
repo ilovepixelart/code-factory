@@ -55,7 +55,10 @@ from code_factory.settings.service.paths import (
     REVIEW_GUIDE_FILE,
     TIMED_OUT,
 )
+from code_factory.settings.service.retention import prune_cutoff
 from code_factory.settings.tables import BOARD_SETTING_KEYS
+
+_MAX_SETTING = 2**31 - 1  # board_settings.value is a PostgreSQL integer
 
 
 def _utcnow() -> datetime:
@@ -261,6 +264,8 @@ class SettingsService:
             raise BadRequestError(f"unknown board setting {key}: agent_slots or prune_days")
         if value is not None and not _whole(value):
             raise BadRequestError(f"{key} is a whole number of 0 or more, not {value}")
+        if value is not None and value > _MAX_SETTING:
+            raise BadRequestError(f"{key} must be at most {_MAX_SETTING}")
         async with self._uow() as session:
             repository = BoardSettingsRepository(session)
             await repository.write(key, value)
@@ -281,4 +286,11 @@ class SettingsService:
         return await self._checks.check_repository(root)
 
 
-__all__ = ["CONFIG_FILE", "EXCEPTIONS_FILE", "REVIEW_GUIDE_FILE", "TIMED_OUT", "SettingsService"]
+__all__ = [
+    "CONFIG_FILE",
+    "EXCEPTIONS_FILE",
+    "REVIEW_GUIDE_FILE",
+    "TIMED_OUT",
+    "SettingsService",
+    "prune_cutoff",
+]
