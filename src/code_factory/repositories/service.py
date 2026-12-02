@@ -31,6 +31,15 @@ class RepositoryService:
         async with self._uow() as session:
             return [_record(row) for row in await RepositoryStore(session).all()]
 
+    async def name_for_path(self, path: Path) -> str:
+        """The deepest tracked checkout containing the given path."""
+        async with self._uow() as session:
+            name = await RepositoryStore(session).containing(path)
+        if name is None:
+            msg = f"{path} is not inside a tracked repository"
+            raise NotFoundError(msg)
+        return name
+
     async def get(self, name: str) -> Path:
         """The main checkout of the repository called `name`.
 
