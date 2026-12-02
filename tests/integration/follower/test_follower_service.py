@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select, text
@@ -17,7 +18,7 @@ from code_factory.follower.service.neighbours import BoardAdapter
 from code_factory.follower.tables import QueuePlanRow
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, DatabaseBusyError, DatabaseUnavailableError
 from code_factory.platform.services import Services
 from code_factory.runs.models import Repair
 from code_factory.team.service import TeamService
@@ -218,6 +219,24 @@ async def test_a_refused_start_becomes_the_tickets_note(
         first: "not started: start refused",
         second: "sample 1 of 1" if already_running else "",
     }
+
+
+@pytest.mark.parametrize("error", [DatabaseBusyError, DatabaseUnavailableError])
+async def test_database_start_failure_is_retried_without_an_owner_action(
+    follower: FollowerService,
+    fakes: Fakes,
+    uow: UnitOfWork,
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[DatabaseBusyError | DatabaseUnavailableError],
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(fakes, "start", AsyncMock(side_effect=error("temporary database failure")))
+        report = await follower.run_pass(("start_queued",))
+    assert report.failed_steps == ("start_queued",)
+    assert "temporary database failure" in report.steps["start_queued"]
+    assert await QueueService(uow).owner_actions() == {}
+    await follower.run_pass(("start_queued",))
+    assert fakes.started == [(fakes.ids[0], "build")]
 
 
 async def test_a_ticket_whose_run_just_failed_waits_and_the_next_one_starts(
