@@ -18,7 +18,7 @@ from code_factory.follower.service import QueueService
 from code_factory.follower.service.readiness import prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
-from code_factory.follower.service.review_retry import retry_reviews
+from code_factory.follower.service.review_retry import require_checked_head, retry_reviews
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.platform.services import Services
@@ -285,6 +285,8 @@ class WorkAdapter(_Neighbour):
         """Start the stage, supplying the check evidence when it is a repair."""
         if repair is not None:
             repair = await self._current_repair(ticket_id, repair)
+        if expected_head:
+            await require_checked_head(self._services, ticket_id, expected_head)
         options = StartOptions(
             looping=stage in {"spec", "build"}, repair=repair, expected_head=expected_head
         )

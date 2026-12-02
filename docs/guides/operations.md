@@ -20,6 +20,13 @@ In **Activity**, find the Review run and compare its checkout commit with the
 passing check. Hover over the abbreviated commit for the full SHA or over the
 run age for its UTC start time. The run’s **Log** link opens its output.
 
+When a reviewer requests changes, open the ticket’s findings to see what the
+builder needs to fix. The replacement commit gets its own check. While that
+check is outstanding, the scheduler records the commit it is waiting for and
+retries automatically. After a board restart, compare the next review’s SHA
+with the passing check and inspect the original finding to see whether the
+reviewer kept it open or marked it fixed.
+
 ## The process
 
 `code-factory serve` is one process on one port (`CODE_FACTORY_PORT`, 4000): the Vue app, the API
