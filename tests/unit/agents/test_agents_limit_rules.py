@@ -166,3 +166,19 @@ def test_no_full_window_a_full_one_without_a_reset_or_no_answer_gives_none() -> 
         "[1]",
     ]
     assert [codex_reset(answer) for answer in answers] == [None] * len(answers)
+
+
+@pytest.mark.parametrize("invalid", [True, 10**400, 10**15, float("inf"), float("nan")])
+def test_unusable_reset_leaves_a_limit_without_a_time_and_preserves_other_windows(
+    invalid: object,
+) -> None:
+    rejected = {
+        "type": "rate_limit_event",
+        "rate_limit_info": {"status": "rejected", "resetsAt": invalid},
+    }
+    assert usage_limit(lines(rejected, claude("Quota exceeded", is_error=True))) == Limit(
+        reset=None
+    )
+    bad_window = {"usedPercent": 100, "resetsAt": invalid}
+    assert codex_reset(limits(bad_window, None)) is None
+    assert codex_reset(limits(bad_window, window(100, 1_795_000_300))) == 1_795_000_300
