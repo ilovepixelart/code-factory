@@ -5,6 +5,13 @@ import { computed } from 'vue'
 import { STAGE_LABELS, pullNumber as numberOf, queueWords, type Stage } from '../../lib/board'
 import { span } from '../../lib/format'
 import type { TicketView } from '../../lib/ticket'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import SchedulerPass from './SchedulerPass.vue'
@@ -157,18 +164,20 @@ const lastEvent = computed(() =>
         ><PullSize :pull="pull"
       /></span>
     </div>
-    <div v-if="idle" class="grid gap-1 rounded-xl bg-muted/40 p-4 text-sm">
-      <p class="font-medium">No agent is running or queued.</p>
-      <p v-if="lastEvent" class="line-clamp-2 wrap-anywhere text-muted-foreground">
-        Last activity · {{ lastEvent.sentence }}
-      </p>
-      <div class="flex flex-wrap gap-x-4 gap-y-2">
+    <Empty v-if="idle" class="rounded-xl bg-muted/40">
+      <EmptyHeader>
+        <EmptyTitle>No agent is running or queued.</EmptyTitle>
+        <EmptyDescription v-if="lastEvent" class="line-clamp-2 wrap-anywhere">
+          Last activity · {{ lastEvent.sentence }}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent class="flex-row flex-wrap justify-center gap-x-4 gap-y-2">
         <a href="#agent-heading" class="underline underline-offset-4">View agent options</a>
         <a v-if="lastEvent" href="#activity-heading" class="underline underline-offset-4">
           View activity
         </a>
-      </div>
-    </div>
+      </EmptyContent>
+    </Empty>
     <a
       v-if="card?.open_questions && view.questions.some((question) => !question.answer)"
       href="#questions-heading"
