@@ -402,3 +402,13 @@ async def test_pinned_review_requires_the_current_branch_commit(
     built = commit(tree_of(root, builder.name), "Implement change", result="done")
     await service.fetch_back(root.name, builder.name, branch)
     assert git(root, "rev-parse", branch) == built
+
+
+async def test_read_only_commit_is_not_a_shippable_change(root: Path, service: GitService) -> None:
+    git(root, "switch", "-c", "trial-read")
+    git(root, "commit", "--allow-empty", "-m", "Independent read completed")
+    assert not await service.holds_code(root.name, "main", "HEAD")
+    write(root, "guide.md", "A verified presenter walkthrough")
+    git(root, "add", "guide.md")
+    git(root, "commit", "-m", "Document the walkthrough")
+    assert await service.holds_code(root.name, "main", "HEAD")
