@@ -3,6 +3,7 @@
 import pytest
 
 from code_factory.memory.models import MemoryEdit, MemoryFilter, NewMemory
+from code_factory.memory_extras.models import Restore
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from memory_extras_bench import Bench
 from memory_extras_values import OWNER
@@ -49,6 +50,15 @@ async def test_an_add_to_a_repository_that_is_not_tracked_is_refused(bench: Benc
 async def test_undoing_an_add_removes_the_entry(bench: Bench) -> None:
     changed = await bench.service.add(draft(), OWNER)
     await bench.service.restore(changed.restore)
+    assert await rows(bench) == {}
+
+
+async def test_restore_reads_a_persisted_image_from_before_digests(bench: Bench) -> None:
+    changed = await bench.service.add(draft(), OWNER)
+    payload = changed.restore.model_dump(mode="json")
+    (image,) = payload["images"]
+    assert image.pop("after_digest")
+    await bench.service.restore(Restore.model_validate(payload))
     assert await rows(bench) == {}
 
 
