@@ -134,6 +134,8 @@ class TreesMixin(PlainMixin):
             raise ConflictError(LINKED.format(path=existing.path, ticket=ticket_id))
         branch = attempt_branch(own, attempt)
         if existing is not None and await threaded(tree.is_dir):
+            if review_head:
+                await self._restore_review_head(repository, tree, review_head)
             return _info(existing)
         if existing is not None:  # the row outlived its folder
             async with self._uow() as session:
@@ -153,6 +155,20 @@ class TreesMixin(PlainMixin):
             await self._ports.tickets.record_branch(repository, ticket_id, branch)
         self.invalidate(repository)
         return _info(record).model_copy(update={"made": True})
+
+    async def _restore_review_head(self, repository: str, tree: Path, head: str) -> None:
+        """Start the next review role on the pinned commit and retain earlier review commits."""
+        await self._folders(repository, tree.name)
+        run = self._runner
+        current = await run.checked(tree, ["rev-parse", "HEAD"], clone=True)
+        if current == head:
+            return
+        if await run.checked(tree, ["status", "--porcelain"], clone=True):
+            raise ConflictError("the review checkout has uncommitted changes")
+        await run.checked(
+            tree, ["update-ref", f"refs/review-history/{current}", current], clone=True
+        )
+        await run.checked(tree, ["switch", "--detach", head], clone=True)
 
     async def _cut_from(
         self, repository: str, ticket_id: str, own: str, attempt: int, facts: GitFacts

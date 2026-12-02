@@ -399,6 +399,16 @@ async def test_pinned_review_requires_the_current_branch_commit(
     commit(tree_of(root, tree.name), "Review notes only")
     await service.fetch_back(root.name, tree.name, branch)
     assert git(root, "rev-parse", branch) == head
+    previous = git(Path(tree.path), "rev-parse", "HEAD")
+    draft = Path(tree.path) / "review-draft"
+    draft.write_text("pending notes")
+    with pytest.raises(ConflictError, match="uncommitted"):
+        await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert draft.read_text() == "pending notes"
+    draft.unlink()
+    again = await service.start_worktree(root.name, "CF-1", review_head=head)
+    assert git(Path(again.path), "rev-parse", "HEAD") == head
+    assert git(Path(again.path), "rev-parse", f"refs/review-history/{previous}") == previous
     built = commit(tree_of(root, builder.name), "Implement change", result="done")
     await service.fetch_back(root.name, builder.name, branch)
     assert git(root, "rev-parse", branch) == built
