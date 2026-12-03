@@ -36,6 +36,19 @@ for (const remote of [false, true]) {
       await draft.fill('Unfinished draft')
       const badge = bob.getByRole('link', { name: /^Inbox/ })
       const before = await badge.getAttribute('aria-label')
+      // Wait for an unchanged poll so initial detail reads have settled.
+      await cara.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+      )
+      let unrelatedReads = 0
+      cara.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/tickets/sample/CF-2') unrelatedReads++
+      })
+      const boardChanged = cara.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/board' && response.status() === 200,
+      )
       await alice.getByRole('radio', { name: 'Blue' }).check()
       const delivered = socket.waitForEvent(
         'framereceived',
@@ -52,6 +65,12 @@ for (const remote of [false, true]) {
       await expect(detail.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
       await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
       await expect.poll(() => badge.getAttribute('aria-label')).not.toBe(before)
+      await boardChanged
+      await cara.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+      )
+      expect(unrelatedReads).toBe(0)
       await expect(draft).toBeFocused()
       await expect(draft).toHaveValue('Unfinished draft')
     } finally {

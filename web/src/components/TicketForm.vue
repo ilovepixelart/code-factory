@@ -11,6 +11,7 @@ import { BOARD } from '../lib/live'
 import { perform, refusalText, refused } from '../lib/notice'
 import { vRendered } from '../lib/rendered'
 import { dropBlankTitle, fieldsOf, type TicketView } from '../lib/ticket'
+import { boardRefreshesTicket } from '../lib/ticketBoard'
 import { useTicketRead } from './ticket/read'
 import { setArchived } from '../lib/ticketActions'
 import { SECTION_LEVEL, TICKET_FORM, useTicketTasks } from './ticket/context'
@@ -104,7 +105,9 @@ watch(
 // The views of the ticket follow the board; the fields keep what is being typed.
 watch(
   () => live?.board.value,
-  () => void load(),
+  (after, before) => {
+    if (boardRefreshesTicket(before, after, repository, id)) void load()
+  },
 )
 
 // The fields keep what is typed: a save refreshes the views of the ticket, not its fields, so a
