@@ -156,6 +156,19 @@ class TalkRepository:
         )
         return {row.question_id: row for row in rows}
 
+    async def notify_question(self, number: int, ticket: str) -> None:
+        """Wake readers of this question only once the surrounding transaction commits."""
+        await self._session.execute(
+            text("""
+            SELECT pg_notify('factory_live_' || md5(current_schema()),
+                json_build_object('type', 'question', 'repository', repository,
+                                  'ticket', cast(:ticket as text),
+                                  'views', array['inbox', 'ticket'])::text)
+            FROM tickets WHERE number = :number
+        """),
+            {"number": number, "ticket": ticket},
+        )
+
     async def add_answer(self, values: dict[str, Any]) -> AnswerRow:
         """Append an answer."""
         row = AnswerRow(**values)

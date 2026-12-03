@@ -18,12 +18,23 @@ export default defineConfig({
     // `vite` serves the app, the server the API and the sign-in link. The server answers only a
     // loopback `Host` on its own port and only a change whose `Origin` is its own, so both are
     // rewritten to the target; the cookie it sets is the browser's for the page's own host.
-    proxy: Object.fromEntries(
-      ['/api', '/owner'].map((path) => [
-        path,
-        { target: SERVER, changeOrigin: true, headers: { Origin: SERVER } },
-      ]),
-    ),
+    proxy: {
+      '/api/live': {
+        target: SERVER,
+        changeOrigin: true,
+        ws: true,
+        configure(proxy) {
+          proxy.on('proxyReqWs', (outgoing, incoming) => {
+            const host = incoming.headers.host ?? ''
+            const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)
+            const sameOrigin = incoming.headers.origin === `http://${host}`
+            outgoing.setHeader('Origin', local && sameOrigin ? SERVER : 'null')
+          })
+        },
+      },
+      '/api': { target: SERVER, changeOrigin: true, headers: { Origin: SERVER } },
+      '/owner': { target: SERVER, changeOrigin: true, headers: { Origin: SERVER } },
+    },
   },
   build: {
     // Package data of the Python package, so a wheel carries the app (platform/web/webapp.py).

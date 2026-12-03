@@ -2,7 +2,7 @@
 
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { TIMEOUT, expect, seedInbox, serve, test } from './fixtures'
+import { TIMEOUT, expect, liveProbe, seedInbox, serve, test } from './fixtures'
 
 const PHONE = { width: 390, height: 844 }
 const REFUSAL = 'this link was used, has expired or is not known'
@@ -145,7 +145,11 @@ test('e2e_a_question_is_answered_from_its_reply_link', async ({ page }) => {
       )
     await expect.poll(() => found()?.reply ?? '', { timeout: PUSHED_WITHIN }).toMatch(/\/reply\//)
 
-    await page.goto(found()?.reply ?? '')
+    const reply = new URL(found()?.reply ?? '')
+    liveProbe(served, 'reply', reply.pathname.split('/').pop() ?? '')
+    const sockets: string[] = []
+    page.on('websocket', socket => { sockets.push(socket.url()) })
+    await page.goto(reply.href)
 
     await expect(page.getByText('Which page shows it?', { exact: true })).toBeVisible({
       timeout: TIMEOUT,
@@ -165,6 +169,7 @@ test('e2e_a_question_is_answered_from_its_reply_link', async ({ page }) => {
 
     await expect(page.getByText('Answered', { exact: true })).toBeVisible({ timeout: TIMEOUT })
     expect(posted).toHaveLength(1)
+    expect(sockets).toHaveLength(0)
     const ticket = await served.api('GET', '/api/tickets/sample/CF-1')
     expect(ticket.json).toMatchObject({ questions: [{ answer: 'Flow' }] })
 

@@ -1,0 +1,120 @@
+import { expect, liveProbe, seedInbox, start, test } from './fixtures'
+import { OWNER_TOKEN } from './owner'
+
+for (const remote of [false, true]) {
+  test(`a committed answer reaches another tab across ${remote ? 'two processes' : 'one process'}`, async ({
+    page: alice,
+    browser,
+    served,
+  }) => {
+    // eslint-disable-next-line playwright/no-conditional-in-test -- exercise both server topologies
+    const peer = remote ? await start(served.schema) : undefined
+    const bobContext = await browser.newContext({
+      storageState: await alice.context().storageState(),
+    })
+    const bob = await bobContext.newPage()
+    const detail = await bobContext.newPage()
+    const cara = await browser.newPage({ storageState: await alice.context().storageState() })
+    try {
+      seedInbox(served, {
+        ticket: 'CF-1',
+        question: { text: 'Which colour?', choices: [{ text: 'Blue' }, { text: 'Red' }] },
+      })
+      const connected = bob.waitForEvent('websocket', (socket) =>
+        socket.url().endsWith('/api/live'),
+      )
+      await Promise.all([
+        alice.goto(served.url + '/inbox'),
+        detail.goto((peer?.url ?? served.url) + '/tickets/sample/CF-1'),
+        cara.goto(served.url + '/tickets/sample/CF-2'),
+        bob.goto((peer?.url ?? served.url) + '/inbox'),
+      ])
+      const socket = await connected
+      const questions = bob.getByRole('region', { name: 'Questions' })
+      await expect(questions).toContainText('Which colour?')
+      const draft = cara.getByRole('textbox', { name: 'Title', exact: true })
+      await draft.fill('Unfinished draft')
+      const badge = bob.getByRole('link', { name: /^Inbox/ })
+      const before = await badge.getAttribute('aria-label')
+      await alice.getByRole('radio', { name: 'Blue' }).check()
+      const delivered = socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'question',
+      )
+      await alice.getByRole('button', { name: 'Answer', exact: true }).click()
+      const frame = await delivered
+      expect(JSON.parse(String(frame.payload))).toStrictEqual({
+        type: 'question',
+        ticket: 'CF-1',
+        repository: 'sample',
+      })
+      await expect(questions).toBeHidden()
+      await expect(detail.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
+      await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
+      await expect.poll(() => badge.getAttribute('aria-label')).not.toBe(before)
+      await expect(draft).toBeFocused()
+      await expect(draft).toHaveValue('Unfinished draft')
+    } finally {
+      await cara.close()
+      await bobContext.close()
+      peer?.stop()
+    }
+  })
+}
+
+test('a database listener reconnect refreshes the visible Inbox', async ({ page, served }) => {
+  const connected = page.waitForEvent('websocket')
+  await page.goto(served.url + '/inbox')
+  const socket = await connected
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toBeVisible()
+  const ready = socket.waitForEvent(
+    'framereceived',
+    (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+  )
+  const snapshot = page.waitForResponse(
+    (response) => response.url().endsWith('/api/inbox') && response.ok(),
+  )
+  liveProbe(served, 'interrupt', OWNER_TOKEN)
+  await ready
+  expect((await snapshot).status()).toBe(200)
+  await expect(page.getByRole('region', { name: 'Questions' })).toContainText(
+    'Missed while the listener was down?',
+  )
+})
+
+test('only a live owner session from this origin receives team events', ({ served }) => {
+  expect(() => {
+    liveProbe(served, 'expire', OWNER_TOKEN)
+  }).not.toThrow()
+})
+
+test('a disconnected tab reads missed changes when its socket reconnects', async ({
+  page,
+  served,
+}) => {
+  let drop: (() => Promise<void>) | undefined
+  let resume: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.routeWebSocket('**/api/live', async (route) => {
+    if (drop) await gate
+    const upstream = route.connectToServer()
+    drop = async () => {
+      await Promise.all([upstream.close(), route.close()])
+    }
+  })
+  await page.goto(served.url + '/inbox')
+  const questions = page.getByRole('region', { name: 'Questions' })
+  await expect.poll(() => typeof drop).toBe('function')
+  await drop?.()
+  seedInbox(served, { ticket: 'CF-1', question: { text: 'Posted while disconnected?' } })
+  const snapshot = page.waitForResponse(
+    (response) => response.url().endsWith('/api/inbox') && response.ok(),
+  )
+  const started = performance.now()
+  resume?.()
+  await snapshot
+  await expect(questions).toContainText('Posted while disconnected?')
+  console.log(JSON.stringify({ recoveryMs: performance.now() - started }))
+})

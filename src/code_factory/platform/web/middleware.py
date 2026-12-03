@@ -117,7 +117,8 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 INVALID_HOST_SENTENCE = "invalid host header"
 
 
-def _host_allowed(host_header: str, port: int) -> bool:
+def host_allowed(host_header: str, port: int) -> bool:
+    """Whether HTTP and socket requests may address this host and port."""
     name, separator, given_port = host_header.lower().rpartition(":")
     if not separator or name.endswith(":") or "]" in given_port:
         name, given_port = host_header.lower(), ""  # no port: `localhost` or `[::1]`
@@ -150,7 +151,7 @@ class HostGuard:
             await self.app(scope, receive, send)
             return
         host = Headers(scope=scope).get("host", "")
-        if not _host_allowed(host, self.port):
+        if not host_allowed(host, self.port):
             await error_response(400, INVALID_HOST_SENTENCE)(scope, receive, send)
             return
         if _moves(scope, host):
