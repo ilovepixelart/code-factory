@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../../support/unstubbed-fetch'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ESTIMATE_NOTE } from '@/lib/format'
@@ -205,9 +206,9 @@ test('the_agent_panel_reads_progress_again_while_a_run_is_active', async () => {
   try {
     const active = await form(running(known))
     const atFirst = reads()
-    await vi.advanceTimersByTimeAsync(5000)
+    await testQueryClient().invalidateQueries({ queryKey: ['tickets'] })
     const afterOne = reads()
-    await vi.advanceTimersByTimeAsync(5000)
+    await testQueryClient().invalidateQueries({ queryKey: ['tickets'] })
     const afterTwo = reads()
     active.page.unmount()
 
@@ -251,7 +252,7 @@ test('the_agent_panel_stops_reading_progress_while_the_tab_is_hidden', async () 
     const back = reads() - before - hidden
     active.page.unmount()
 
-    expect({ hidden, back }).toEqual({ hidden: 0, back: 1 })
+    expect({ hidden, back }).toEqual({ hidden: 0, back: 0 })
   } finally {
     seen('visible')
     vi.useRealTimers()

@@ -120,6 +120,7 @@ export function turns(entries: Entry[], earlierPrompts = 0): Turn[] {
  * `counts` are the sessions under each state and `repositories` the rows of each repository
  * under that state, over every page. */
 export interface PagedSessions {
+  next_change_seconds?: number | null
   waiting: Session[]
   rows: Session[]
   total: number

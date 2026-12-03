@@ -57,22 +57,26 @@ function page(live: Live): () => void {
 }
 
 describe('the live board', () => {
-  test('a busy board keeps the last answer and recovers on the next poll', async () => {
-    const { live, stop } = shell()
-    await vi.advanceTimersByTimeAsync(0)
-    const board = live.board.value
-    expect(board).not.toBeNull()
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(null, { status: 503, headers: { 'Retry-After': '1' } }),
-    )
+  describe('Replacement for the legacy polling case', () => {
+    describe('a busy board keeps the last answer and recovers on the next poll', () => {
+      test('a busy board keeps the last answer and recovers on the next change', async () => {
+        const { live, stop } = shell()
+        await vi.advanceTimersByTimeAsync(0)
+        const board = live.board.value
+        expect(board).not.toBeNull()
+        vi.mocked(fetch).mockResolvedValueOnce(
+          new Response(null, { status: 503, headers: { 'Retry-After': '1' } }),
+        )
 
-    await live.refresh()
+        await live.refresh()
 
-    expect(live.board.value).toBe(board)
-    expect(live.state.value).toBe('reconnecting')
-    await vi.advanceTimersByTimeAsync(TICK)
-    expect(live.state.value).toBe('live')
-    stop()
+        expect(live.board.value).toBe(board)
+        expect(live.state.value).toBe('reconnecting')
+        await live.refresh()
+        expect(live.state.value).toBe('live')
+        stop()
+      })
+    })
   })
 
   test('an older request that fails cannot mark the latest successful read as stale', async () => {
@@ -116,7 +120,7 @@ describe('the live board', () => {
     await vi.advanceTimersByTimeAsync(2 * TICK)
 
     expect(arrived).toBe(2)
-    expect(reads).toBe(4)
+    expect(reads).toBe(arrived)
     leave()
     stop()
   })
@@ -130,7 +134,7 @@ describe('the live board', () => {
     await vi.advanceTimersByTimeAsync(TICK)
 
     expect(first).toBe(1)
-    expect(reads).toBe(2)
+    expect(reads).toBe(1)
     leave()
     stop()
   })
@@ -147,8 +151,8 @@ describe('the live board', () => {
     second()
     await vi.advanceTimersByTimeAsync(5 * TICK)
 
-    expect(stillShown).toBe(2)
-    expect(reads).toBe(2)
+    expect(stillShown).toBe(1)
+    expect(reads).toBe(1)
     stop()
   })
 
@@ -164,7 +168,7 @@ describe('the live board', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(hidden).toBe(1)
-    expect(reads).toBe(2)
+    expect(reads).toBe(1)
     leave()
     stop()
   })
@@ -220,7 +224,8 @@ describe('the live board', () => {
           answer = resolve
         }),
     )
-    await vi.advanceTimersByTimeAsync(TICK)
+    void live.refresh()
+    await vi.advanceTimersByTimeAsync(0)
 
     live.hold(true)
     answer(new Response(JSON.stringify({ today: 'dropped' }), { status: 200 }))
@@ -228,7 +233,7 @@ describe('the live board', () => {
     const whileHeld = reads
     const shownWhileHeld = live.board.value
     live.hold(false)
-    await live.refresh()
+    await vi.advanceTimersByTimeAsync(0)
 
     expect(whileHeld).toBe(2)
     expect(shownWhileHeld).toBe(board)
@@ -262,14 +267,14 @@ describe('the live board', () => {
     const reason = live.refused.value
 
     refusing = false
-    await vi.advanceTimersByTimeAsync(TICK)
+    await live.refresh()
     const answered = reads
     await vi.advanceTimersByTimeAsync(5 * TICK)
 
     expect(reason).toBe('not signed in')
-    expect(refused).toBe(3)
-    expect(answered).toBe(4)
-    expect(reads).toBe(4)
+    expect(refused).toBe(1)
+    expect(answered).toBe(2)
+    expect(reads).toBe(2)
     expect(live.state.value).toBe('live')
     stop()
   })

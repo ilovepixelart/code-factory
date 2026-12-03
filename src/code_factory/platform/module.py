@@ -6,9 +6,9 @@ these descriptions, so adding a module changes no platform file. The framework t
 """
 
 import argparse
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
@@ -18,6 +18,9 @@ from code_factory.platform.services import Services
 if TYPE_CHECKING:
     from fastapi import APIRouter
     from fastmcp import FastMCP
+
+
+type LiveWatch = Callable[[tuple[str, ...], Callable[[], None]], Coroutine[Any, Any, None]]
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class Resources:
     engine: AsyncEngine
     uow: UnitOfWork
     tasks: BackgroundTasks
+    live_watches: dict[str, LiveWatch] = field(default_factory=dict)
     on_stopping: list[Callable[[], None]] = field(default_factory=list)
     on_stop: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
 

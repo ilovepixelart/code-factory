@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -115,6 +115,10 @@ class SessionService:
     async def usage(self, session_ids: tuple[str, ...] = ()) -> dict[str, dict[str, object]]:
         """The tokens and cost of each named known session, or of every session."""
         return await self._usage.usage(session_ids)
+
+    async def watch_usage(self, ids: tuple[str, ...], changed: Callable[[], None]) -> None:
+        """Observe changes to the transcripts used by this tab."""
+        await self._usage.watch(ids, changed)
 
     def event_stream(self, after: int, stop: asyncio.Event) -> AsyncIterator[str]:
         """The frames of every event past `after`, then each new one; ends when `stop` is set."""

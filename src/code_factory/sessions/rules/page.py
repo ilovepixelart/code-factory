@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable
 
 from code_factory.platform.text import Paging, page_of
 from code_factory.sessions.models import Action, SessionState, SessionView, StateFilter
-from code_factory.sessions.rules.settle import doing
+from code_factory.sessions.rules.settle import ENDED_AFTER_SECONDS, STALE_AFTER_SECONDS, doing
 
 UNKNOWN_REPOSITORY = "unknown repository"
 # The page draws one line of at most this many characters of a prompt or a tool summary.
@@ -97,6 +97,22 @@ def list_json(view: SessionView, now: float) -> dict[str, object]:
     return row
 
 
+def _next_change(views: list[SessionView], now: float) -> float | None:
+    """Seconds until clock settling can change a row, count, filter or page boundary."""
+    deadlines: list[float] = []
+    for view in views:
+        if view.state in (SessionState.WORKING, SessionState.IDLE):
+            deadlines.append(view.last_event_at + ENDED_AFTER_SECONDS)
+        if view.state == SessionState.WORKING and not view.stale:
+            deadlines.append(view.last_event_at + STALE_AFTER_SECONDS)
+        for agent in view.subagents:
+            if agent.running:
+                deadlines.append(agent.last_event_at + ENDED_AFTER_SECONDS)
+                if agent.current_action is not None and not agent.stale:
+                    deadlines.append(agent.last_event_at + STALE_AFTER_SECONDS)
+    return min((at - now for at in deadlines if at >= now), default=None)
+
+
 def page_json(  # noqa: PLR0913  # the page's parameters are its query
     views: Iterable[SessionView],
     now: float,
@@ -141,6 +157,7 @@ def page_json(  # noqa: PLR0913  # the page's parameters are its query
     answer: dict[str, object] = {
         "waiting": [list_json(view, now) for view in blocked] if show_waiting else [],
         "ended_hidden": 0 if ended else ended_hidden,
+        "next_change_seconds": _next_change(views, now),
         "counts": counts,
         "repositories": {name: len(members) for name, members in by_activity},
     }

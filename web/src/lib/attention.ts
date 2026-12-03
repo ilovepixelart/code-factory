@@ -1,14 +1,8 @@
-// What waits on the owner, kept current for the sidebar's count and the tab title: polled every
-// few seconds and after each inbox change. When the count grows while the tab is hidden, one
-// desktop notification says what arrived; a page's first count only sets the baseline. A browser
-// asks for permission only after a gesture: the first click or key press asks, once.
-
 import { useQuery } from '@tanstack/vue-query'
 import { useTitle } from '@vueuse/core'
 import { ref, toValue, watch, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue'
 import { ask } from './actions'
-import { polled } from './queries'
-import { keys, POLL } from './queryKeys'
+import { keys } from './queryKeys'
 import { loadText, saveText } from './storage'
 
 const NOTIFY = 'codeFactoryNotify'
@@ -91,11 +85,10 @@ export function useAttention(page: MaybeRefOrGetter<string> = ''): Attention {
   let known: number | null = null
   const title = useTitle(null, { restoreOnUnmount: false })
 
-  // Polled while the tab is hidden too: that is when a notification is due.
+  // Live changes refresh this query even in a hidden tab, where notifications are due.
   const query = useQuery({
     queryKey: keys.inboxCount,
     queryFn: ({ signal }) => ask<{ count: number; latest: string }>('/api/inbox/count', signal),
-    ...polled(POLL.inboxCount, { background: true }),
   })
   watch(query.data, (answer) => {
     if (!answer) return

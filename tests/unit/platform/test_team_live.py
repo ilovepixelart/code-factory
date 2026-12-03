@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI, WebSocketDisconnect
@@ -102,3 +102,43 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
 @pytest.mark.parametrize("payload", ["invalid", "{}", '{"type":"question","ticket":1}'])
 def test_unrecognized_notifications_are_ignored(payload: str) -> None:
     assert live._live_change(payload) is None
+
+
+def test_scoped_changes_expose_only_the_group_and_ticket() -> None:
+    event = {"type": "views", "group": "work", "ticket": "CF-1"}
+    assert json.loads(live._live_change(json.dumps(event | {"other": True})) or "null") == event
+    assert live._live_change('{"type":"views","group":"unknown"}') is None
+
+
+async def test_usage_subscription_is_replaced_and_closed_on_invalid_input(
+    offline_settings: Settings,
+) -> None:
+    resources = build_resources(offline_settings)
+    ended = asyncio.Event()
+    watching = asyncio.Event()
+    messages = iter([{"type": "usage", "sessions": ["one"]}, {"type": "usage"}, {"type": "bad"}])
+
+    async def observe(ids: tuple[str, ...], changed: Callable[[], None]) -> None:
+        assert ids == ("one",)
+        changed()
+        watching.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ended.set()
+
+    async def receive() -> object:
+        message = next(messages)
+        if "sessions" not in message:
+            await asyncio.wait_for(watching.wait(), 2)
+        return message
+
+    socket = Mock()
+    socket.receive_json = receive
+    socket.close = AsyncMock()
+    resources.live_watches["usage"] = observe
+    notify = Mock()
+    await live._subscriptions(socket, resources, notify, AsyncMock(return_value=True))
+    assert ended.is_set()
+    notify.assert_called_once_with('{"type": "usage"}')
+    socket.close.assert_awaited_once_with(code=1008)

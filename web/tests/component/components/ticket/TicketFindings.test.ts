@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../../support/unstubbed-fetch'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryRouter, provideBoard } from '../../../support/board'
@@ -172,7 +173,7 @@ test('findings_are_read_again_with_the_tickets_poll', async () => {
     await flushPromises()
     const before = page.findAll('[aria-label="Review findings"] > li').length
     filed = FINDINGS
-    await vi.advanceTimersByTimeAsync(5000)
+    await testQueryClient().invalidateQueries({ queryKey: ['tickets'] })
     await flushPromises()
     const after = page.findAll('[aria-label="Review findings"] > li').length
     page.unmount()

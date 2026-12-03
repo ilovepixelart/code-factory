@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-358: the Agents page lists the agents defined on this machine, says what none means, shows
 // every refusal where it happened and disables a change's button while it is sent. CF-373: each
 // agent is a card saying what it is doing, the cards needing attention first, and only changes
@@ -719,7 +720,7 @@ test('the_page_announces_only_changes', async () => {
   ;(edit.element as HTMLButtonElement).focus()
 
   doing = { writer: WORKING }
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
   await flushPromises()
   const said = region.text()
   let changes = 0
@@ -728,7 +729,7 @@ test('the_page_announces_only_changes', async () => {
     childList: true,
     characterData: true,
   })
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
   await flushPromises()
 
   expect(region.attributes('aria-live')).toBe('polite')
@@ -1510,7 +1511,7 @@ test('a_meter_crossing_a_threshold_is_announced', async () => {
   const region = wrapper.get('output[aria-live="polite"]')
   const next = async (now: Doing): Promise<string> => {
     doing = { writer: now }
-    await vi.advanceTimersByTimeAsync(3000)
+    await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
     await flushPromises()
     return region.text()
   }
@@ -1781,7 +1782,7 @@ test('the_cards_keep_their_order_while_pointed_at', async () => {
 
   grid.dispatchEvent(new Event('pointerenter'))
   doing = { c: { state: 'over limit', repository: 'sample', id: 'CF-4' } }
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
   await flushPromises()
   const pointed = order()
   grid.dispatchEvent(new Event('pointerleave'))
@@ -1800,11 +1801,11 @@ test('pausing_and_resuming_are_announced', async () => {
   const region = wrapper.get('output[aria-live="polite"]')
 
   current = { ...writer, paused_at: 1_790_000_000 }
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
   await flushPromises()
   const paused = region.text()
   current = writer
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
   await flushPromises()
 
   expect(paused).toBe('writer paused')

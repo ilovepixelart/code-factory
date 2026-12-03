@@ -1,0 +1,28 @@
+import asyncio
+from pathlib import Path
+
+from code_factory.platform.file_changes import watch_files
+
+
+async def test_native_watch_follows_new_directories_and_atomic_replacement(tmp_path: Path) -> None:
+    path = tmp_path / "nested" / "session.jsonl"
+    agents = tmp_path / "agents"
+    changed = asyncio.Event()
+    task = asyncio.create_task(watch_files({path}, {agents}, changed.set))
+    try:
+        await asyncio.wait_for(changed.wait(), 5)
+        changed.clear()
+        path.parent.mkdir()
+        agents.mkdir()
+        await asyncio.wait_for(changed.wait(), 5)
+        changed.clear()
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text("first")
+        temporary.replace(path)
+        await asyncio.wait_for(changed.wait(), 5)
+        changed.clear()
+        (agents / "child.jsonl").write_text("child")
+        await asyncio.wait_for(changed.wait(), 5)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

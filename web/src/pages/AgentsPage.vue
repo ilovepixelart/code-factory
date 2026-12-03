@@ -28,8 +28,8 @@ import { ask } from '../lib/actions'
 import { latest } from '../lib/latest'
 import { linkTo, LIST_SIZE, usePaged } from '../lib/paging'
 import { refusalText, undone, useAction } from '../lib/notice'
-import { readAgain, useApplied, usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { readAgain, useApplied, usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { FieldError } from '@/components/ui/field'
 import { bodyOf, rosterCards, changesOf, type AgentDraft, type AgentList } from '../lib/roster'
@@ -97,10 +97,8 @@ async function editConfigured(name: string): Promise<void> {
   agentCards.value?.find((card) => card.$props.agent.name === name)?.open()
 }
 
-const agents = usePolledRead(
-  keys.agents,
-  (signal) => ask<AgentList>('/api/agent-definitions', signal),
-  POLL.agents,
+const agents = usePageRead(keys.agents, (signal) =>
+  ask<AgentList>('/api/agent-definitions', signal),
 )
 watch(agents.query.errorUpdatedAt, () => {
   if (agents.query.error.value) listRefusal.value = refusalText(agents.query.error.value)

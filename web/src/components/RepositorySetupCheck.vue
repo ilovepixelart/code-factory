@@ -21,10 +21,6 @@ const status = useQuery({
   queryKey: computed(() => ['setup-check', repository, run.value?.id]),
   enabled: computed(() => run.value !== null),
   queryFn: ({ signal }) => ask<Result>(`${path.value}/${String(run.value?.id)}`, signal),
-  refetchInterval: (query) => {
-    const state = query.state.data?.state
-    return state === 'finished' || state === 'lost' ? false : 2000
-  },
 })
 const result = computed(() => status.data.value ?? run.value)
 const pending = computed(

@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
-import { ref, watch, type InjectionKey, type Ref } from 'vue'
+import { inject, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { Inbox } from './metrics'
 import { keys } from './queryKeys'
 
@@ -7,15 +7,38 @@ const FIRST_RETRY_MS = 1500
 const MAX_RETRY_MS = 30000
 
 type LiveEvent =
-  | { type: 'ready' | 'unavailable' | 'heartbeat' }
+  | { type: 'ready' | 'unavailable' | 'heartbeat' | 'usage' }
+  | { type: 'config' }
   | { type: 'question' | 'post'; repository: string; ticket: string }
   | { type: 'session'; session: string }
+  | { type: 'views'; group: keyof typeof affectedViews; ticket?: string }
+
+const affectedViews = {
+  repositories: ['board', 'agents', 'team', 'repositories', 'preview'],
+  tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox'],
+  work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
+  checks: ['board', 'setup-check', 'tickets', 'team', 'inbox'],
+  agents: ['board', 'agents', 'team'],
+  attention: ['inbox', 'board', 'team'],
+  workers: ['health'],
+} as const
 
 interface TeamLive {
   ready: Readonly<Ref<boolean>>
+  usage: (sessions: string[]) => void
   refresh: (key: readonly unknown[]) => Promise<void>
 }
 export const TEAM_LIVE: InjectionKey<TeamLive> = Symbol('team live')
+
+export function useUsageWatch(ids: () => string[]): void {
+  const team = inject(TEAM_LIVE, null)
+  watch(
+    () => JSON.stringify(ids()),
+    () => team?.usage(ids()),
+    { immediate: true },
+  )
+  onScopeDispose(() => team?.usage([]))
+}
 
 async function refreshAttention(client: QueryClient, refresh: TeamLive['refresh']): Promise<void> {
   const items = client.getQueryCache().find({ queryKey: keys.inbox, exact: true })
@@ -36,6 +59,62 @@ async function refreshAttention(client: QueryClient, refresh: TeamLive['refresh'
     }
   }
   await refresh(keys.inboxCount)
+}
+
+function refreshViews(
+  client: QueryClient,
+  refresh: TeamLive['refresh'],
+  event: { type: 'views' | 'config'; group?: keyof typeof affectedViews; ticket?: string },
+) {
+  const families: readonly string[] = affectedViews[event.group ?? 'work']
+  if (families.includes('inbox')) void refreshAttention(client, refresh)
+  for (const query of client.getQueryCache().findAll({ type: 'active' })) {
+    const family = String(query.queryKey[0])
+    if (
+      event.type === 'views' &&
+      family === 'tickets' &&
+      event.ticket &&
+      query.queryKey[2] !== event.ticket
+    )
+      continue
+    if (family !== 'inbox' && families.includes(family)) void refresh(query.queryKey)
+  }
+}
+
+function routeEvent(event: LiveEvent, client: QueryClient, refresh: TeamLive['refresh']): void {
+  const cache = client.getQueryCache()
+  switch (event.type) {
+    case 'ready':
+      void refreshAttention(client, refresh)
+      for (const query of cache.findAll({ type: 'active' })) {
+        if (query.queryKey[0] !== keys.inbox[0]) void refresh(query.queryKey)
+      }
+      break
+    case 'usage':
+      for (const query of cache.findAll({ queryKey: ['sessions', 'usage'], type: 'active' }))
+        void refresh(query.queryKey)
+      break
+    case 'views':
+    case 'config':
+      refreshViews(client, refresh, event)
+      break
+    case 'session':
+      for (const query of cache.findAll({ queryKey: keys.sessionLists, type: 'active' }))
+        void refresh(query.queryKey)
+      void refresh(keys.session(event.session))
+      void refresh(keys.team)
+      void refresh(keys.board)
+      void refreshAttention(client, refresh)
+      break
+    case 'question':
+    case 'post':
+      if (event.type === 'question') {
+        void refreshAttention(client, refresh)
+        void refresh(keys.board)
+      }
+      void refresh(keys.ticket(event.repository, event.ticket))
+      break
+  }
 }
 
 function queryRefresh(client: QueryClient): TeamLive['refresh'] {
@@ -71,6 +150,14 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
   const client = useQueryClient()
   const ready = ref(false)
   const refresh = queryRefresh(client)
+  let subscribed: string[] = []
+  let connection: WebSocket | undefined
+  function usage(sessions: string[]) {
+    subscribed = sessions
+    if (ready.value && connection?.readyState === 1) {
+      connection.send(JSON.stringify({ type: 'usage', sessions }))
+    }
+  }
   watch(
     enabled,
     (on, _, cleanup) => {
@@ -83,34 +170,26 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
         const url = new URL('/api/live', window.location.href)
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
         socket = new WebSocket(url)
+        connection = socket
         socket.onmessage = ({ data }: MessageEvent<string>) => {
           const event = JSON.parse(data) as LiveEvent
           if (event.type === 'unavailable') ready.value = false
           if (event.type === 'ready') {
             ready.value = true
+            if (connection?.readyState === 1) connection.send(JSON.stringify({ type: 'config' }))
+            if (subscribed.length) usage(subscribed)
             retryMs = FIRST_RETRY_MS
-            void refreshAttention(client, refresh)
-            for (const query of client.getQueryCache().findAll({ type: 'active' })) {
-              if (query.queryKey[0] !== keys.inbox[0]) void refresh(query.queryKey)
-            }
-          } else if (event.type === 'session') {
-            for (const list of client
-              .getQueryCache()
-              .findAll({ queryKey: keys.sessionLists, type: 'active' })) {
-              void refresh(list.queryKey)
-            }
-            void refresh(keys.session(event.session))
-          } else if (event.type === 'question' || event.type === 'post') {
-            if (event.type === 'question') {
-              void refreshAttention(client, refresh)
-            }
-            void refresh(keys.ticket(event.repository, event.ticket))
           }
+          if (event.type === 'views' && event.group === 'repositories' && socket.readyState === 1)
+            socket.send(JSON.stringify({ type: 'config' }))
+          if (event.type === 'session' && subscribed.includes(event.session)) usage(subscribed)
+          routeEvent(event, client, refresh)
         }
         socket.onclose = ({ code }) => {
           if (stopped) return
+          const readyBeforeClose = ready.value
           ready.value = false
-          if (code === 1008) void refresh(keys.board)
+          if (code === 1008 && readyBeforeClose) void refresh(keys.board)
           timer = setTimeout(connect, retryMs)
           retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
         }
@@ -126,5 +205,5 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
     },
     { immediate: true },
   )
-  return { ready, refresh }
+  return { ready, refresh, usage }
 }

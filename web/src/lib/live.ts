@@ -1,17 +1,10 @@
-// The board's data: `/api/board` read as the app opens and after a change, and polled with its
-// ETag only while the tab is seen and a page that shows the board follows it or the board has not
-// answered (CF-1235): each read builds the whole board on the server, an unchanged one too. The
-// header shows connecting, live or reconnecting. The reads are one TanStack Query (`keys.board`):
-// a later read cancels an earlier one, and holding the board cancels the read under way.
-
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import { reasonOf, Refused, request } from './actions'
 import type { Board } from './board'
 import { BUILD_HEADER, noteBuild } from './build'
 import { refusalText } from './notice'
-import { polled } from './queries'
-import { keys, POLL } from './queryKeys'
+import { keys } from './queryKeys'
 
 export type LiveState = 'connecting' | 'live' | 'reconnecting'
 
@@ -26,7 +19,7 @@ export interface Live {
   refresh: (options?: Refresh) => Promise<void>
   /** Hold the board still, as while a card is dragged: no poll is read, none applied. */
   hold: (still: boolean) => void
-  /** Poll the board while the calling page's scope lives: for a page that shows the board. */
+  /** Read the board when this page starts following it. */
   follow: () => void
 }
 
@@ -65,17 +58,21 @@ export function useBoard(): Live {
   const held = ref(false)
   const followers = ref(0)
   // Run by the next read as its answer arrives; each read takes it as it starts.
+  let forced = false
   let beforeApply: (() => void) | undefined
 
   async function read(signal: AbortSignal): Promise<Tagged> {
     let before = beforeApply
     beforeApply = undefined
+    const kept = client.getQueryData<Tagged>(keys.board)
+    const skip = held.value && !forced
+    forced = false
+    if (skip && kept) return kept
     const settle = (): void => {
       before?.()
       before = undefined
     }
     try {
-      const kept = client.getQueryData<Tagged>(keys.board)
       const response = await request(
         '/api/board',
         kept?.tag ? { headers: { 'If-None-Match': kept.tag }, signal } : { signal },
@@ -95,17 +92,10 @@ export function useBoard(): Live {
     }
   }
 
-  // Whether the latest read answered; set from the query's status below.
-  const answered = ref(false)
   const query = useQuery({
     queryKey: keys.board,
     queryFn: ({ signal }) => read(signal),
-    // Until it answers, as while this browser is not signed in, every page reads it again.
-    ...polled(POLL.board, {
-      ticks: () => !held.value && (followers.value > 0 || !answered.value),
-    }),
   })
-  watch(query.status, (status) => (answered.value = status === 'success'), { immediate: true })
 
   const board = computed(() => query.data.value?.board ?? null)
   const state = computed<LiveState>(() => {
@@ -129,12 +119,14 @@ export function useBoard(): Live {
     // A read sent before the change must not stand for after it: Query's own cancelRefetch
     // spares a read under way while the board has no answer yet, so it is cancelled here.
     if (query.isFetching.value) await client.cancelQueries({ queryKey: keys.board })
+    forced = force
     beforeApply = before
     await query.refetch()
   }
   function hold(still: boolean): void {
     held.value = still
     if (still) void client.cancelQueries({ queryKey: keys.board })
+    else if (followers.value) void query.refetch({ cancelRefetch: false })
   }
   function follow(): void {
     followers.value += 1

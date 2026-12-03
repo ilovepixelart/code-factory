@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Refused } from '@/lib/actions'
 import { inQuery } from '../../support/query'
-import { usePolledRead, useUnanswered } from '@/lib/queries'
+import { usePageRead, useUnanswered } from '@/lib/queries'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -33,12 +33,12 @@ test('the indicator tracks the oldest visible failed answer through recovery and
     shell.client.setQueryData(['newer'], 'new', { updatedAt: 200 })
     cleanups.push(
       shell.beside(() => {
-        usePolledRead(['older'], down, false)
-        usePolledRead(['newer'], down, false)
+        usePageRead(['older'], down)
+        usePageRead(['newer'], down)
       }),
     )
     const leave = shell.beside(() => {
-      usePolledRead(['unanswered'], down, false)
+      usePageRead(['unanswered'], down)
     })
     cleanups.push(leave)
     await vi.advanceTimersByTimeAsync(0)
@@ -59,7 +59,7 @@ test('an existing observed error is included on mount and a board refusal clears
   const shell = inQuery(useQueryClient)
   let error: Error = new Error('offline')
   const stopPage = shell.beside(() => {
-    usePolledRead(['visible'], () => Promise.reject(error), false)
+    usePageRead(['visible'], () => Promise.reject(error))
   })
   await vi.advanceTimersByTimeAsync(0)
   const stopIndicator = shell.beside(() => {

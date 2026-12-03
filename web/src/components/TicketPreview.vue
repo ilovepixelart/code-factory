@@ -3,8 +3,8 @@ import SectionCard from './SectionCard.vue'
 import { computed, ref } from 'vue'
 import { act, readJson } from '../lib/actions'
 import { perform } from '../lib/notice'
-import { usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
@@ -26,10 +26,9 @@ const path = computed(
   () => `/api/tickets/${encodeURIComponent(repository)}/${encodeURIComponent(id)}/preview`,
 )
 // A refusal reads as no preview; a read the board does not answer leaves the last one.
-const preview = usePolledRead(
+const preview = usePageRead(
   () => keys.preview(path.value),
   (signal) => readJson<PreviewState>(path.value, signal),
-  POLL.preview,
 )
 const state = preview.data
 // The board names the address: another host than the page's, so the browser sends the board's

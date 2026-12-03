@@ -255,3 +255,31 @@ test('ingest refreshes the active session list and matching timeline', async () 
     tab.stop()
   }
 })
+
+test('work notifications refresh the matching ticket and config changes refresh both', async () => {
+  const receive = captureSocket()
+  const first = vi.fn().mockResolvedValue('first')
+  const second = vi.fn().mockResolvedValue('second')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.ticket('repo', 'CF-1'), queryFn: first })
+    useQuery({ queryKey: keys.ticket('repo', 'CF-2'), queryFn: second })
+    return useTeamLive(() => true)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(second).toHaveBeenCalledOnce()
+    })
+    receive({ data: '{"type":"views","group":"work","ticket":"CF-1"}' })
+    await vi.waitFor(() => {
+      expect(first).toHaveBeenCalledTimes(2)
+    })
+    expect(second).toHaveBeenCalledOnce()
+    receive({ data: '{"type":"config"}' })
+    await vi.waitFor(() => {
+      expect(second).toHaveBeenCalledTimes(2)
+    })
+    expect(first).toHaveBeenCalledTimes(3)
+  } finally {
+    tab.stop()
+  }
+})

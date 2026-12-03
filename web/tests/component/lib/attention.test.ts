@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-338: desktop notifications as docs/ui.md (The kanban) sets them, asserted on the request to
 // the browser to show one, not on the system's popup.
 
@@ -5,8 +6,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { notifying, setNotifying, useAttention } from '@/lib/attention'
-
-const POLL_MS = 5000
 
 let shown: { title: string; body: string }[] = []
 let asked = 0
@@ -83,7 +82,7 @@ describe('desktop notifications', () => {
     const view = await host()
     const first = [...shown]
 
-    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
 
     expect(first).toEqual([])
     expect(shown).toEqual([{ title: '2 wait on you', body: 'CF-2 asks: Which size?' }])
@@ -98,7 +97,7 @@ describe('desktop notifications', () => {
     ]
     const view = await host()
 
-    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
 
     expect(shown).toEqual([{ title: '2 wait on you', body: 'CF-2 asks: Which size?' }])
     view.unmount()
@@ -134,7 +133,7 @@ describe('desktop notifications', () => {
     ]
     const view = await host()
 
-    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
 
     expect(asked).toBe(0)
     expect(shown).toEqual([])

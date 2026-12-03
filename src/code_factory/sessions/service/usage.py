@@ -6,10 +6,12 @@ the page draws.
 """
 
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.file_changes import watch_files
 from code_factory.sessions.adapters import (
     TRANSCRIPT_CHUNK_BYTES,
     TRANSCRIPT_LINE_LIMIT_BYTES,
@@ -55,6 +57,13 @@ class UsageReader:
         self._transcripts = transcripts
         self._limit = kept
         self._kept: OrderedDict[str, _Kept] = OrderedDict()
+
+    async def watch(self, ids: tuple[str, ...], changed: Callable[[], None]) -> None:
+        """Watch server-resolved files, including subagent files created after subscription."""
+        async with self._uow() as session:
+            found = await ViewRepository(session).transcripts(ids)
+        files = {Path(name) for name in found.values() if name and Path(name).is_absolute()}
+        await watch_files(files, {path.with_suffix("") / "subagents" for path in files}, changed)
 
     async def usage(self, session_ids: tuple[str, ...] = ()) -> dict[str, dict[str, object]]:
         """The usage of each named known session (every session when none is named)."""

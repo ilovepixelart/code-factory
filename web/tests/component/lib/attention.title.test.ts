@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-847: characterization test, written against the hand-written title assignment before it
 // moved to VueUse and passing before and after: the tab title carries the Inbox count.
 
@@ -5,8 +6,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { pageTitle, useAttention } from '@/lib/attention'
-
-const POLL_MS = 5000
 
 const page = ref('')
 const Host = defineComponent({
@@ -39,7 +38,7 @@ test('the_tab_title_carries_the_inbox_count', async () => {
   await flushPromises()
   expect(document.title).toBe('(3) code-factory')
 
-  await vi.advanceTimersByTimeAsync(POLL_MS)
+  await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
   await flushPromises()
   expect(document.title).toBe('code-factory')
   view.unmount()
@@ -61,7 +60,7 @@ test('a_page_claims_the_tab_title_over_the_inbox_count', async () => {
   pageTitle.value = '(2) Team'
   await flushPromises()
   expect(document.title).toBe('(2) Team · code-factory')
-  await vi.advanceTimersByTimeAsync(POLL_MS)
+  await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
   await flushPromises()
   expect(document.title).toBe('(2) Team · code-factory')
 

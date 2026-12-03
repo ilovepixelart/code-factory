@@ -40,8 +40,8 @@ import { clock } from '../lib/format'
 import { SECTIONS, type Inbox, type InboxItem, type Section } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
 import { fromAddress, LIST_SIZE, linkTo } from '../lib/paging'
-import { usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -92,7 +92,7 @@ function aimAt(id: string): boolean {
 }
 
 const client = useQueryClient()
-const read = usePolledRead(keys.inbox, (signal) => ask<Inbox>('/api/inbox', signal), POLL.inbox)
+const read = usePageRead(keys.inbox, (signal) => ask<Inbox>('/api/inbox', signal))
 const inbox = read.data
 const refresh = read.refresh
 // Once the board has answered, the page stands until the next tick reads it.
@@ -100,7 +100,7 @@ const failed = computed(() =>
   inbox.value === null && read.query.error.value ? refusalText(read.query.error.value) : '',
 )
 watch(
-  [read.query.dataUpdatedAt, () => route.hash],
+  [read.data, () => route.hash],
   async ([, hash], [, previousHash], onCleanup) => {
     if (hash !== previousHash) aimed = ''
     if (!inbox.value) return
