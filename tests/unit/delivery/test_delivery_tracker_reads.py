@@ -174,3 +174,32 @@ async def test_linear_retries_page_and_finds_blocker_on_second_relation_page() -
         page = await linear_page(client, tracker, "")
     assert page.items[0].blocked_by == ["parent-url"]
     assert page.items[0].reference_ids == {"parent-url": "parent"}
+
+
+async def test_linear_stops_when_relation_pages_cycle() -> None:
+    cursors: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        cursor = json.loads(request.content)["variables"]["after"]
+        cursors.append(cursor)
+        assert len(cursors) <= 3
+        relations = {
+            "nodes": [],
+            "pageInfo": {"hasNextPage": True, "endCursor": "b" if cursor == "a" else "a"},
+        }
+        issue = {"id": "child", "url": "child-url", "inverseRelations": relations}
+        data = (
+            {"issue": issue}
+            if cursor
+            else {
+                "organization": {"id": "org"},
+                "issues": {"nodes": [issue], "pageInfo": {"hasNextPage": False}},
+            }
+        )
+        return httpx.Response(200, json={"data": data})
+
+    tracker = Tracker(kind="linear", url="https://api.linear.app/graphql", key=SecretStr("k"))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        with pytest.raises(TrackerError, match="repeated a relation cursor"):
+            await linear_page(client, tracker, "")
+    assert cursors == [None, "a", "b"]
