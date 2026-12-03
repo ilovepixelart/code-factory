@@ -181,3 +181,39 @@ async def test_cloud_list_errors_and_empty_pages(code: int, raw: object) -> None
     assert repo.review_number(repo.review_url(17)) == 17
     assert repo.review_number("https://gitlab.com/other/tools/-/merge_requests/17") is None
     assert repo.review_number(repo.review_url(17) + "?query=bad") is None
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ([], "no required policies"),
+        ([("approved", True), ("rejected", False)], "required policies satisfied"),
+        ([("queued", True)], "required policies pending"),
+        ([("broken", True)], "required policy failed"),
+        ([("running", None)], "policies unknown"),
+    ],
+)
+async def test_azure_policies_use_project_identity_and_required_evaluations(
+    entries: list[tuple[str, bool | None]], expected: str
+) -> None:
+    repo = hosted_repository("https://dev.azure.com/org/project/_git/repo")
+    assert repo is not None
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/17"):
+            return httpx.Response(200, json=AZ | {"repository": {"project": {"id": "project-id"}}})
+        assert request.url.path == "/org/project/_apis/policy/evaluations"
+        assert request.url.params["artifactId"] == "vstfs:///CodeReview/CodeReviewId/project-id/17"
+        return httpx.Response(
+            200,
+            json={
+                "value": [
+                    {"configuration": {"isBlocking": blocking}, "status": status}
+                    for status, blocking in entries
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        review = await AzureReviews(repo, client).read(17)
+        assert review.reading.merge_state == expected

@@ -3,7 +3,7 @@
 import os
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from typing import Protocol
 from urllib.parse import quote
@@ -294,10 +294,51 @@ class AzureReviews(_Cloud):
         return self._review(raw)
 
     async def read(self, number: int) -> HostedReview:
-        """Read a review by its repository-local number."""
-        return self._review(
-            await self.request("GET", f"{self.path}/{number}", params={"api-version": "7.1"})
+        """Read the request and the policies applied to this Azure project and PR."""
+        raw = await self.request("GET", f"{self.path}/{number}", params={"api-version": "7.1"})
+        review = self._review(raw)
+        if review.number != number:
+            raise UnavailableError("Azure Repos returned a different review")
+        project_id = _project_id(raw)
+        if not project_id or review.reading.state != "open":
+            return review
+        endpoint = self.path.split("/_apis/git/", 1)[0] + "/_apis/policy/evaluations"
+        policies = await self.request(
+            "GET",
+            endpoint,
+            params={
+                "api-version": "7.1-preview.1",
+                "artifactId": f"vstfs:///CodeReview/CodeReviewId/{project_id}/{number}",
+                "$top": str(PAGE_SIZE),
+            },
         )
+        state = _policy_state(policies)
+        return replace(review, reading=review.reading.model_copy(update={"merge_state": state}))
+
+
+def _project_id(raw: object) -> str:
+    repo = raw.get("repository") if isinstance(raw, dict) else None
+    project = repo.get("project") if isinstance(repo, dict) else None
+    value = project.get("id") if isinstance(project, dict) else None
+    return value if isinstance(value, str) else ""
+
+
+def _policy_state(raw: object) -> str:
+    entries = raw.get("value") if isinstance(raw, dict) else None
+    if not isinstance(entries, list) or len(entries) >= PAGE_SIZE:
+        return "policies unknown"
+    outcomes = set()
+    for entry in entries:
+        config = entry.get("configuration") if isinstance(entry, dict) else None
+        if not isinstance(config, dict) or not isinstance(config.get("isBlocking"), bool):
+            return "policies unknown"
+        if config["isBlocking"] and config.get("isEnabled", True):
+            outcomes.add(str(entry.get("status")))
+    if outcomes & {"rejected", "broken"}:
+        return "required policy failed"
+    if outcomes - {"approved", "notApplicable"}:
+        return "required policies pending"
+    return "required policies satisfied" if outcomes else "no required policies"
 
 
 @asynccontextmanager
