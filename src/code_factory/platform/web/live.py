@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from functools import partial
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -58,14 +57,16 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
     """Share a schema-scoped database listener among this process's sockets."""
     queues: set[asyncio.Queue[str]] = set()
 
+    def enqueue(queue: asyncio.Queue[str], payload: str) -> None:
+        if queue.full() or payload in (READY, UNAVAILABLE):
+            while not queue.empty():
+                queue.get_nowait()
+            payload = READY if listening else UNAVAILABLE
+        queue.put_nowait(payload)
+
     def broadcast(payload: str) -> None:
         for queue in queues:
-            if queue.full() or payload in (READY, UNAVAILABLE):
-                while not queue.empty():
-                    queue.get_nowait()
-                queue.put_nowait(READY if listening else UNAVAILABLE)
-            else:
-                queue.put_nowait(payload)
+            enqueue(queue, payload)
 
     resources.tasks.on_status = lambda name: _worker_changed(name, broadcast)
     listening = False
@@ -112,7 +113,9 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
             await socket.accept()
             async with asyncio.TaskGroup() as tasks:
                 receiver = tasks.create_task(
-                    _subscriptions(socket, resources, queue, lambda: check(cookie))
+                    _subscriptions(
+                        socket, resources, partial(enqueue, queue), lambda: check(cookie)
+                    )
                 )
                 sender = tasks.create_task(_stream(socket, queue, cookie, check))
                 await asyncio.wait((receiver, sender), return_when=asyncio.FIRST_COMPLETED)
@@ -125,7 +128,7 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
 async def _subscriptions(
     socket: WebSocket,
     resources: Resources,
-    queue: asyncio.Queue[str],
+    notify: Callable[[str], None],
     authorized: Callable[[], Awaitable[bool]],
 ) -> None:
     watchers: dict[str, asyncio.Task[None]] = {}
@@ -151,9 +154,7 @@ async def _subscriptions(
             observe = resources.live_watches.get(topic)
             if observe and (ids or topic == "config"):
                 frame = json.dumps({"type": topic})
-                watchers[topic] = asyncio.create_task(
-                    observe(tuple(ids), partial(_enqueue, queue, frame))
-                )
+                watchers[topic] = asyncio.create_task(observe(tuple(ids), partial(notify, frame)))
     except WebSocketDisconnect:
         return
     except ValueError:
@@ -162,11 +163,6 @@ async def _subscriptions(
         for watcher in watchers.values():
             watcher.cancel()
         await asyncio.gather(*watchers.values(), return_exceptions=True)
-
-
-def _enqueue(queue: asyncio.Queue[str], frame: str) -> None:
-    with suppress(asyncio.QueueFull):
-        queue.put_nowait(frame)
 
 
 async def _stream(
