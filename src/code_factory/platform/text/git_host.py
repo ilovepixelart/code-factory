@@ -35,6 +35,14 @@ class HostedRepository:
         domain = "github.com" if self.host == GitHost.GITHUB else "gitlab.com"
         return f"https://{domain}/{'/'.join(parts)}"
 
+    def file_url(self, path: str) -> str:
+        """Open a repository-relative file on the provider's default branch."""
+        encoded = quote(path, safe="/-_.!~*'()")
+        if self.host == GitHost.AZURE:
+            return f"{self.web}?path=/{encoded}"
+        route = "-/blob" if self.host == GitHost.GITLAB else "blob"
+        return f"{self.web}/{route}/HEAD/{encoded}"
+
     def review_url(self, number: int) -> str:
         """Link to a repository-scoped review request."""
         route = {
