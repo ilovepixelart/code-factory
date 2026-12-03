@@ -781,19 +781,8 @@ def forge(uow: UnitOfWork, ports: DeliveryPorts, gh: ScriptedGh) -> DeliveryForg
     return DeliveryForge(uow, ports, gh)
 
 
-@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
-async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
-    gitlab: bool,
-    delivery: DeliveryService,
-    fakes: Fakes,
-    forge: DeliveryForge,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
-    url = origin + ("/-/merge_requests/17" if gitlab else "/pullrequest/17")
-    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
-    branch = fakes.ticket.branch
-    review = (
+def _cloud_review(gitlab: bool, branch: str) -> dict[str, object]:
+    return (
         {
             "iid": 17,
             "source_branch": branch,
@@ -812,6 +801,21 @@ async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
             "lastMergeSourceCommit": {"commitId": TIP},
         }
     )
+
+
+@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
+async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
+    gitlab: bool,
+    delivery: DeliveryService,
+    fakes: Fakes,
+    forge: DeliveryForge,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
+    url = origin + ("/-/merge_requests/17" if gitlab else "/pullrequest/17")
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    branch = fakes.ticket.branch
+    review = _cloud_review(gitlab, branch)
     creations = []
     statuses = []
 
@@ -914,3 +918,41 @@ async def test_unsupported_host_never_dispatches_to_github(
     with pytest.raises(UnavailableError, match="unavailable for this Git origin"):
         await forge.open_pull("sample", branch="work", head=TIP, base="main", title="Land")
     assert gh.calls == []
+
+
+@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
+async def test_discovery_persists_an_existing_cloud_review_once(
+    gitlab: bool,
+    delivery: DeliveryService,
+    fakes: Fakes,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
+    url = origin + ("/-/merge_requests/17" if gitlab else "/pullrequest/17")
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    review = _cloud_review(gitlab, fakes.ticket.branch)
+    reads = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        if request.url.path.endswith("/17"):
+            reads.append(request.url.path)
+            return httpx.Response(200, json=review)
+        other = _cloud_review(gitlab, "unrelated")
+        other["iid" if gitlab else "pullRequestId"] = 18
+        rows = [other, review]
+        return httpx.Response(200, json=rows if gitlab else {"value": rows})
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    first = await delivery.run_pass(("record_opened",))
+    assert first.steps == {"record_opened": "1 recorded"}
+    pull = await delivery.pull(fakes.ticket.id)
+    assert pull is not None
+    assert (pull.url, pull.head) == (url, TIP)
+    clock.now += timedelta(minutes=1)
+    second = await delivery.run_pass(("record_opened",))
+    assert second.steps == {"record_opened": "0 recorded"}
+    assert len(reads) == 1
