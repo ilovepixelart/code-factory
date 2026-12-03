@@ -268,3 +268,27 @@ async def test_response_for_another_review_cannot_confirm_the_requested_one(oper
             response = GitLabReviews(repo, client).read(17)
         with pytest.raises(UnavailableError, match="different review"):
             await response
+
+
+@pytest.mark.parametrize(
+    ("remote", "payload"),
+    [
+        ("https://gitlab.com/o/r", GL | {"source_project_id": 99}),
+        ("https://dev.azure.com/o/p/_git/r", AZ | {"forkSource": {}}),
+    ],
+)
+async def test_direct_review_lookup_refuses_a_fork_with_the_same_branch_and_sha(
+    remote: str, payload: dict[str, Any]
+) -> None:
+    repo = hosted_repository(remote)
+    assert repo is not None
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    ) as client:
+        provider = (
+            GitLabReviews(repo, client)
+            if repo.host == GitHost.GITLAB
+            else AzureReviews(repo, client)
+        )
+        with pytest.raises(UnavailableError, match="fork"):
+            await provider.read(17)

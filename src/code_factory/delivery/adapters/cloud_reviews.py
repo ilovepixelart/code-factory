@@ -147,6 +147,8 @@ class GitLabReviews(_Cloud):
 
     def _review(self, raw: object) -> HostedReview:
         item = _MergeRequest.model_validate(raw)
+        if item.source_project_id != item.target_project_id:
+            raise UnavailableError("GitLab review originates in a fork")
         return HostedReview(
             item.iid,
             self.repo.review_url(item.iid),
@@ -239,6 +241,8 @@ class AzureReviews(_Cloud):
         return f"https://dev.azure.com/{org}/{project}/_apis/git/repositories/{repo}/pullrequests"
 
     def _review(self, raw: object) -> HostedReview:
+        if isinstance(raw, dict) and raw.get("forkSource") is not None:
+            raise UnavailableError("Azure Repos review originates in a fork")
         item = _PullRequest.model_validate(raw)
         return HostedReview(
             item.pull_request_id,
@@ -286,7 +290,7 @@ class AzureReviews(_Cloud):
             if not isinstance(raw, dict) or not isinstance(items := raw.get("value"), list):
                 raise UnavailableError("Azure Repos returned an invalid pull request list")
             for item in items:
-                if isinstance(item, dict) and not item.get("forkSource"):
+                if isinstance(item, dict) and item.get("forkSource") is None:
                     yield self._review(item)
             if len(items) < PAGE_SIZE:
                 return
