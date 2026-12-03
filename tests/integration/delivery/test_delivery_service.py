@@ -956,3 +956,39 @@ async def test_discovery_persists_an_existing_cloud_review_once(
     second = await delivery.run_pass(("record_opened",))
     assert second.steps == {"record_opened": "0 recorded"}
     assert len(reads) == 1
+
+
+@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
+async def test_shipping_recovers_a_lost_create_response_without_republishing(
+    gitlab: bool, delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    ticket = fakes.ticket
+    url = origin + ("/-/merge_requests/17" if gitlab else "/pullrequest/17")
+    review = _cloud_review(gitlab, ticket.branch)
+    creations = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            creations.append(request.url.path)
+            raise httpx.ReadTimeout("response lost after creation")
+        if request.url.path.endswith("/17"):
+            return httpx.Response(200, json=review)
+        rows = [review] if creations else []
+        return httpx.Response(200, json=rows if gitlab else {"value": rows})
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    first = await delivery.ship(ticket.id)
+    assert not first.shipped
+    assert await delivery.pull(ticket.id) is None
+    recovered = await delivery.ship(ticket.id, retry=True)
+    assert recovered.shipped
+    assert recovered.url == url
+    pull = await delivery.pull(ticket.id)
+    assert pull is not None
+    assert (pull.url, pull.shipped_head) == (url, TIP)
+    assert fakes.pushed == [(TIP, ticket.branch)]
+    assert len(creations) == 1
