@@ -97,6 +97,22 @@ def test_hosted_merge_templates_identify_reviews(
     ]
 
 
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Merge unrelated branches",
+        "Merge branch 'work' into 'main",
+        "Merge branch 'work'",
+        "Merge branch '' into 'main'",
+        "Merge branch 'work' into ''",
+    ],
+)
+def test_gitlab_trailer_alone_cannot_identify_a_review(subject: str) -> None:
+    message = f"{subject}\n\nSee merge request team/repo!7"
+    log = record("m", "base head", 1500, message)
+    assert parse_merges(log, 0.0, hosted_repository("https://gitlab.com/team/repo")) == []
+
+
 def test_only_the_first_parent_line_counts() -> None:
     # m9 is reachable only through the second parent of m1: not a merge into main.
     log = "".join(
