@@ -47,7 +47,7 @@ class HostedRepository:
     def review_number(self, url: str) -> int | None:
         """Decode a canonical review URL belonging to this exact repository."""
         raw = url.rsplit("/", 1)[-1]
-        if not re.fullmatch(r"[1-9][0-9]{0,11}", raw):
+        if not re.fullmatch(r"[1-9]\d{0,11}", raw, re.ASCII):
             return None
         number = int(raw)
         return number if self.review_url(number) == url else None

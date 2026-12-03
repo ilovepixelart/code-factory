@@ -3,7 +3,7 @@
 import os
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Protocol, override
 from urllib.parse import quote
@@ -333,7 +333,12 @@ class AzureReviews(_Cloud):
             },
         )
         state = _policy_state(policies)
-        return replace(review, reading=review.reading.model_copy(update={"merge_state": state}))
+        return HostedReview(
+            review.number,
+            review.url,
+            review.branch,
+            review.reading.model_copy(update={"merge_state": state}),
+        )
 
 
 def _project_id(raw: object) -> str:
