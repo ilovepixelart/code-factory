@@ -72,6 +72,9 @@ resets the cursor for the next scan. Changing the filter or credential starts a 
 Receipts identify a Jira issue by site and issue ID, and a Linear issue by workspace and UUID,
 within the destination repository. On the first scan after upgrading, an existing receipt with
 a matching URL acquires the provider ID. Later renames update the link shown on the ticket.
+A parent or blocker reference can establish the target's identity before it is imported.
+Only an issue returned by the configured intake filter creates a ticket. Linear reads all
+pages of an issue's incoming relations before delivery files tickets from that issue page.
 Conflicting identities cause the intake pass to report an error before advancing its cursor.
 
 ## Rules worth knowing

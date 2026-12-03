@@ -253,16 +253,16 @@ def test_a_linear_issue_names_its_parent_and_the_issues_that_block_it() -> None:
         "https://linear.app/a/issue/E-1/p",
         ["https://linear.app/a/issue/E-2/b"],
     )
-    assert "inverseRelations { nodes { type issue { url } } }" in linear_query("", assigned=False)
+    assert "nodes { type issue { id url } }" in linear_query("", assigned=False)
 
 
 def test_a_jira_issue_names_its_parent_and_its_inward_blockers_only() -> None:
     blocks = {"name": "Blocks", "inward": "is blocked by", "outward": "blocks"}
     fields = {
         "summary": "X",
-        "parent": {"key": "S-1"},
+        "parent": {"key": "S-1", "id": "parent"},
         "issuelinks": [
-            {"type": blocks, "inwardIssue": {"key": "S-2"}},
+            {"type": blocks, "inwardIssue": {"key": "S-2", "id": "blocker"}},
             {"type": blocks, "outwardIssue": {"key": "S-3"}},
             {"type": {"name": "Relates"}, "inwardIssue": {"key": "S-4"}},
         ],
@@ -270,6 +270,10 @@ def test_a_jira_issue_names_its_parent_and_its_inward_blockers_only() -> None:
 
     [item] = jira_items({"issues": [{"key": "S-5", "fields": fields}]}, "https://j")
 
+    assert item.reference_ids == {
+        "https://j/browse/S-1": "parent",
+        "https://j/browse/S-2": "blocker",
+    }
     assert (item.parent, item.blocked_by) == ("https://j/browse/S-1", ["https://j/browse/S-2"])
 
 

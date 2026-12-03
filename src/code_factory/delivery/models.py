@@ -201,6 +201,9 @@ class MergeRefusedError(ConflictError):
 class TrackerItem(BaseModel):
     """An external issue or message and its current display URL."""
 
+    reference_ids: dict[str, str] = {}
+    """Stable issue IDs keyed by the URLs used in parent and blocker links."""
+
     external_id: str = ""
     namespace: str = ""
 
