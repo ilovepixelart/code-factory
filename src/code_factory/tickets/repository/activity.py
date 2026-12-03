@@ -18,7 +18,7 @@ class ActivityQueries:
     _session: AsyncSession
 
     async def spec_heads(self, heads: dict[int, str]) -> set[int]:
-        """Tickets whose observed tip was produced by one of their Spec runs."""
+        """Tickets whose observed tip was produced during specification or its independent read."""
         tips = (
             values(column("number", BigInteger), column("head", Text))
             .data(list(heads.items()))
@@ -30,7 +30,7 @@ class ActivityQueries:
             .join(TicketActivityRow, TicketActivityRow.ticket_number == tips.c.number)
             .where(
                 TicketActivityRow.kind == "run.ended",
-                TicketActivityRow.data["stage"].astext == "spec",
+                TicketActivityRow.data["stage"].astext.in_(("spec", "read")),
                 TicketActivityRow.data["commits"].bool_op("?")(tips.c.head),
             )
         )
