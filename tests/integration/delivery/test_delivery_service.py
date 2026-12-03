@@ -708,8 +708,9 @@ async def test_owner_cannot_submit_an_unseen_shipped_head(
     assert not any(call[:2] == ["pr", "merge"] for call in gh.calls)
 
 
-async def test_gitlab_rejects_changed_head_and_records_refusal(
-    delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("outcome", ["stale", "merged", "lost-response"])
+async def test_gitlab_merge_records_only_the_confirmed_revision(
+    outcome: str, delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     origin = "https://gitlab.com/team/project"
     url = origin + "/-/merge_requests/17"
@@ -719,8 +720,11 @@ async def test_gitlab_rejects_changed_head_and_records_refusal(
     def respond(request: httpx.Request) -> httpx.Response:
         if request.method == "PUT":
             requested.append(json.loads(request.content)["sha"])
-            return httpx.Response(409)
-        head = "b" * 40 if requested else TIP
+            if outcome == "stale":
+                return httpx.Response(409)
+            if outcome == "lost-response":
+                raise httpx.ReadTimeout("merge response lost")
+        head = "b" * 40 if requested and outcome == "stale" else TIP
         return httpx.Response(
             200,
             json={
@@ -729,7 +733,7 @@ async def test_gitlab_rejects_changed_head_and_records_refusal(
                 "target_branch": "main",
                 "source_project_id": 1,
                 "target_project_id": 1,
-                "state": "opened",
+                "state": "merged" if requested and outcome != "stale" else "opened",
                 "sha": head,
                 "detailed_merge_status": "mergeable",
                 "head_pipeline": {"sha": head, "status": "success"},
@@ -746,6 +750,13 @@ async def test_gitlab_rejects_changed_head_and_records_refusal(
         PullReading(state="open", base="main", head=TIP, ci="passed"),
         shipped_head=TIP,
     )
+    if outcome != "stale":
+        result = await delivery.merge(fakes.ticket.id)
+        assert (result.url, result.head) == (url, TIP)
+        assert requested == [TIP]
+        events = (await delivery.events([fakes.ticket.id]))[fakes.ticket.id]
+        assert [(e.url, e.head) for e in events if e.kind == "merged_pull_request"] == [(url, TIP)]
+        return
     with pytest.raises(
         MergeRefusedError, match="GitLab refused the merge: gitlab returned HTTP 409"
     ):
