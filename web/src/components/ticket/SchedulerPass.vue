@@ -20,7 +20,7 @@ const pass = computed(() => {
   if (!worker) return null
   const success = Date.parse(worker.last_success_at ?? '')
   const failure = Date.parse(worker.last_failure_at ?? '')
-  if (Number.isFinite(failure) && !(success >= failure)) {
+  if (Number.isFinite(failure) && (Number.isNaN(success) || success < failure)) {
     return {
       label: `Scheduler pass failed (${worker.last_failure.join(', ')})`,
       at: new Date(failure),

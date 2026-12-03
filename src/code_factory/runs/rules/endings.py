@@ -24,6 +24,21 @@ def ending_words(halted: str, exit_code: int) -> str:
     return halted.split(":", maxsplit=1)[0]
 
 
+def _tool_name(line: str) -> str:
+    try:
+        event = json.loads(line)
+    except ValueError, RecursionError:
+        return ""
+    if not isinstance(event, dict):
+        return ""
+    item = event.get("item")
+    if isinstance(item, dict) and item.get("type") == "mcp_tool_call":
+        name = item.get("tool")
+        if isinstance(name, str) and re.fullmatch(r"[\w.-]{1,100}", name):
+            return name
+    return ""
+
+
 def failure_context(log: str, exit_code: int) -> str:
     """Summarize observed tool names and diagnostics from the redacted log tail."""
     tool = error = ""
@@ -31,17 +46,7 @@ def failure_context(log: str, exit_code: int) -> str:
         if line.startswith(("failed printing to stdout:", "ERROR:", "Error:")):
             error = masked(line[:500])
         elif line.startswith("{"):
-            try:
-                event = json.loads(line)
-            except ValueError, RecursionError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            item = event.get("item")
-            if isinstance(item, dict) and item.get("type") == "mcp_tool_call":
-                name = item.get("tool")
-                if isinstance(name, str) and re.fullmatch(r"[\w.-]{1,100}", name):
-                    tool = name
+            tool = _tool_name(line) or tool
     parts = [f"Agent exited with code {exit_code}."]
     if tool:
         parts.append(f"Last recorded MCP tool: {tool}.")

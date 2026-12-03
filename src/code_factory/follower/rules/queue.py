@@ -195,6 +195,17 @@ def plan_queue(  # noqa: PLR0913  # the board's facts, all named
     )
 
 
+def _prior_hold(card: Card, now: datetime | None) -> Planned | None:
+    reason = card.intake_hold or card.repair_hold or spec_hold(card)
+    if reason:
+        return Planned(id=card.id, reason=reason)
+    if now is not None:
+        wait = _wait_decision(card, now)
+        if wait.reason:
+            return wait
+    return None
+
+
 def iter_queue(  # noqa: PLR0913
     cards: Sequence[Card],
     active: Sequence[ActiveRunFact],
@@ -221,15 +232,9 @@ def iter_queue(  # noqa: PLR0913
         c for c in cards if slots.get(c.repository, 0) > 0 and ready(c) and c.id not in running
     ]
     for card in sorted(candidates, key=_order):
-        reason = card.intake_hold or card.repair_hold or spec_hold(card)
-        if reason:
-            yield Planned(id=card.id, reason=reason)
+        if held := _prior_hold(card, now):
+            yield held
             continue
-        if now is not None:
-            wait = _wait_decision(card, now)
-            if wait.reason:
-                yield wait
-                continue
         capacity = _hold(
             card,
             used=used,

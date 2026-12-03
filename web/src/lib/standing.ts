@@ -36,6 +36,17 @@ function checkItem(check: Card['check'], configured: boolean): MergeItem {
   return { done: check.passed, text: `Checks ${words} on ${check.commit.slice(0, 7)}` }
 }
 
+function findingItem(count: number | 'pending' | 'unavailable'): MergeItem {
+  if (typeof count === 'string') {
+    return {
+      done: false,
+      text: count === 'pending' ? 'Checking review findings' : 'Review findings unavailable',
+    }
+  }
+  if (!count) return { done: true, text: 'No open review findings' }
+  return { done: false, text: `${String(count)} review finding${count === 1 ? '' : 's'} open` }
+}
+
 /** What the merge of an open pull request waits on, each ticked or open. */
 export function mergeItems(
   card: Card,
@@ -54,17 +65,6 @@ export function mergeItems(
       text: noCI ? 'No CI checks reported' : `CI ${pull.ci || 'unknown'}`,
     },
     ...(!pull.head ? [{ done: false, text: 'Waiting for the pull request commit' }] : []),
-    typeof findingsOpen === 'string'
-      ? {
-          done: false,
-          text:
-            findingsOpen === 'pending' ? 'Checking review findings' : 'Review findings unavailable',
-        }
-      : findingsOpen
-        ? {
-            done: false,
-            text: `${String(findingsOpen)} review finding${findingsOpen === 1 ? '' : 's'} open`,
-          }
-        : { done: true, text: 'No open review findings' },
+    findingItem(findingsOpen),
   ]
 }

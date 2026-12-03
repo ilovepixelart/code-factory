@@ -211,6 +211,22 @@ class FollowerService:
                 filed += 1
         return f"{filed} filed"
 
+    async def _run_if_leading(
+        self, lead: Callable[[], Awaitable[bool]], report: PassObserver | None
+    ) -> None:
+        try:
+            async with asyncio.timeout(STEP_S):
+                leading = await lead()
+        except (CodeFactoryError, OSError) as error:
+            logger.warning("follower: leadership check failed: %s", error)
+            if report is not None:
+                report(("leadership",))
+        else:
+            if leading:
+                outcome = await self.run_pass()
+                if report is not None:
+                    report(outcome.failed_steps)
+
     async def run(
         self,
         every: float,
@@ -220,18 +236,7 @@ class FollowerService:
     ) -> None:
         """The long task: lead, pass, wait `every` seconds or a wake; never ends on its own."""
         while True:
-            try:
-                async with asyncio.timeout(STEP_S):
-                    leading = await lead()
-            except (CodeFactoryError, OSError) as error:
-                logger.warning("follower: leadership check failed: %s", error)
-                if report is not None:
-                    report(("leadership",))
-            else:
-                if leading:
-                    outcome = await self.run_pass()
-                    if report is not None:
-                        report(outcome.failed_steps)
+            await self._run_if_leading(lead, report)
             try:
                 async with asyncio.timeout(max(every, 2.0)):
                     await self._wake.wait()

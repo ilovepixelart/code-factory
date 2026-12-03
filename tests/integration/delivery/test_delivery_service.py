@@ -189,10 +189,9 @@ async def test_landing_rejects_an_open_pull_to_another_base_before_adoption(
     uow: UnitOfWork, ports: DeliveryPorts, gh: ScriptedGh
 ) -> None:
     gh.answer(("pr", "view"), pull_answer() | {"baseRefName": "release", "number": 9})
+    forge = DeliveryForge(uow, ports, gh)
     with pytest.raises(ConflictError, match="does not target main"):
-        await DeliveryForge(uow, ports, gh).open_pull(
-            "sample", branch="ticket/cf-1", head=TIP, base="main", title="Fix"
-        )
+        await forge.open_pull("sample", branch="ticket/cf-1", head=TIP, base="main", title="Fix")
     assert len(gh.calls) == 1
 
 

@@ -53,16 +53,34 @@ def _worker_changed(name: str, broadcast: Callable[[str], None]) -> None:
         broadcast('{"type":"views","group":"workers"}')
 
 
+def _enqueue(queue: asyncio.Queue[str], payload: str, listening: bool) -> None:
+    if queue.full() or payload in (READY, UNAVAILABLE):
+        while not queue.empty():
+            queue.get_nowait()
+        payload = READY if listening else UNAVAILABLE
+    queue.put_nowait(payload)
+
+
+async def _owner_cookie(socket: WebSocket, port: int, check: SessionCheck) -> str:
+    host = socket.headers.get("host", "")
+    scheme = "https" if socket.url.scheme == "wss" else "http"
+    cookie = socket.cookies.get(OWNER_COOKIE, "")
+    if (
+        not host_allowed(host, port)
+        or socket.headers.get("origin") != f"{scheme}://{host}"
+        or not cookie
+        or not await check(cookie)
+    ):
+        return ""
+    return cookie
+
+
 def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: int) -> None:
     """Share a schema-scoped database listener among this process's sockets."""
     queues: set[asyncio.Queue[str]] = set()
 
     def enqueue(queue: asyncio.Queue[str], payload: str) -> None:
-        if queue.full() or payload in (READY, UNAVAILABLE):
-            while not queue.empty():
-                queue.get_nowait()
-            payload = READY if listening else UNAVAILABLE
-        queue.put_nowait(payload)
+        _enqueue(queue, payload, listening)
 
     def broadcast(payload: str) -> None:
         for queue in queues:
@@ -92,15 +110,8 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket) -> None:
-        host = socket.headers.get("host", "")
-        scheme = "https" if socket.url.scheme == "wss" else "http"
-        cookie = socket.cookies.get(OWNER_COOKIE, "")
-        if (
-            not host_allowed(host, port)
-            or socket.headers.get("origin") != f"{scheme}://{host}"
-            or not cookie
-            or not await check(cookie)
-        ):
+        cookie = await _owner_cookie(socket, port, check)
+        if not cookie:
             await socket.close(code=1008)
             return
         if "team-live" not in resources.tasks.names:

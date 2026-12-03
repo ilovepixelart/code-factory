@@ -116,6 +116,24 @@ class MergingMixin(Collaborators):
                 raise NotReadyError("the pull request no longer holds the commit being landed")
             return await self._merge(ticket_id, "owner:owner", landing=(url, head))
 
+    async def _refused_merge(
+        self, ticket_id: str, facts: MergeFacts, pull: PullView, verdict: MergeVerdict
+    ) -> Merged:
+        if await self._recover_live_merge(facts, pull):
+            return Merged(url=pull.url, head=pull.shipped_head)
+        self._owner_holds.pop(ticket_id, None)
+        if verdict.record_base_unread:
+            await self._record(
+                self._event(
+                    ticket_id,
+                    "merge_base_unread",
+                    url=pull.url,
+                    head=pull.head,
+                    reason=verdict.reason,
+                )
+            )
+        raise NotReadyError(verdict.reason)
+
     async def _merge(
         self,
         ticket_id: str,
@@ -146,20 +164,7 @@ class MergingMixin(Collaborators):
                 facts = await self._with_live(repository, facts)
             verdict = merge_decision(facts)
         if not verdict.ready:
-            if await self._recover_live_merge(facts, pull):
-                return Merged(url=pull.url, head=pull.shipped_head)
-            self._owner_holds.pop(ticket_id, None)
-            if verdict.record_base_unread:
-                await self._record(
-                    self._event(
-                        ticket_id,
-                        "merge_base_unread",
-                        url=pull.url,
-                        head=pull.head,
-                        reason=verdict.reason,
-                    )
-                )
-            raise NotReadyError(verdict.reason)
+            return await self._refused_merge(ticket_id, facts, pull, verdict)
         if not by:
             await self._check_automatic_policy(ticket_id, pull.shipped_head)
         return await self._submit_merge(pull, facts, verdict, by)

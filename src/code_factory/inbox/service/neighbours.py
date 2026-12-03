@@ -154,6 +154,14 @@ class _InboxRead:
             for e in entries
         ]
 
+    async def _add_owner_actions(self, items: dict[str, Item]) -> None:
+        for ticket, reason in (await self._services.get(QueueService).owner_actions()).items():
+            item = items.get(ticket)
+            if item is None:
+                items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
+            elif item.reason != reason:
+                item.note, item.reason = item.reason, reason
+
     async def _stopped(self, now: datetime) -> list[Item]:
         runs = self._services.get(RunService)
         latest: dict[str, tuple[datetime, str]] = {}
@@ -168,12 +176,7 @@ class _InboxRead:
             for ticket, (ended, halted) in latest.items()
             if halted and (held or halted != HALTED)
         }
-        for ticket, reason in (await self._services.get(QueueService).owner_actions()).items():
-            item = items.get(ticket)
-            if item is None:
-                items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
-            elif item.reason != reason:
-                item.note, item.reason = item.reason, reason
+        await self._add_owner_actions(items)
         if items:
             for ticket in await runs.active_ticket_keys():
                 items.pop(ticket, None)

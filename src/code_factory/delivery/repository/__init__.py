@@ -163,6 +163,18 @@ class DeliveryRepository(IntakeRepository):
         )
         return set(rows)
 
+    @staticmethod
+    def _matches_shipment(
+        row: PullRow | None, repository: str, url: str, reading: PullReading
+    ) -> bool:
+        return (
+            row is not None
+            and (row.repository, row.url, row.shipped_head) == (repository, url, reading.head)
+            and reading.state == "merged"
+            and bool(reading.head)
+            and bool(reading.base)
+        )
+
     async def record_pull(  # noqa: PLR0913  # guard the expected head before recording
         self,
         ticket: str,
@@ -189,13 +201,7 @@ class DeliveryRepository(IntakeRepository):
             and reading.state != "merged"
         ):
             return False
-        matches_shipment = (
-            row is not None
-            and (row.repository, row.url, row.shipped_head) == (repository, url, reading.head)
-            and reading.state == "merged"
-            and reading.head
-            and bool(reading.base)
-        )
+        matches_shipment = self._matches_shipment(row, repository, url, reading)
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
         since = entered_since(last, reading, now)  # ty: ignore[invalid-argument-type]
         values = reading.model_dump() | {"url": url, "read_at": now, "since": since}

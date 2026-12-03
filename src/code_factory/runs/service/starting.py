@@ -130,6 +130,18 @@ class Starting(Reading):
             return str(error)
         return ""
 
+    async def _prepare_build(self, begin: _Start, ticket_id: str, stage: str | None) -> None:
+        facts = begin.facts
+        if begin.stage == "build" and await self._ports.flow.prepare_build(facts.id):
+            if await self._halted():
+                raise ConflictError(HALTED)
+            facts = await self._ports.tickets.facts(ticket_id)
+            if stage is None and facts.column != begin.stage:
+                msg = "the ticket changed stage while its spec checks ran; start it again"
+                raise ConflictError(msg)
+            self._check_ask(facts, begin.stage, begin.options)
+            begin.facts = facts
+
     async def start(
         self,
         ticket_id: str,
@@ -152,15 +164,8 @@ class Starting(Reading):
             if begin.stage != "build" or begin.options.attempt != 0:
                 raise BadRequestError("a repair needs one Build run on the ticket branch")
             await self._ports.flow.admit_repair(facts.id, repair)
-        if begin.stage == "build" and await self._ports.flow.prepare_build(facts.id):
-            if await self._halted():
-                raise ConflictError(HALTED)
-            facts = await self._ports.tickets.facts(ticket_id)
-            if stage is None and facts.column != begin.stage:
-                msg = "the ticket changed stage while its spec checks ran; start it again"
-                raise ConflictError(msg)
-            self._check_ask(facts, begin.stage, begin.options)
-            begin.facts = facts
+        await self._prepare_build(begin, ticket_id, stage)
+        facts = begin.facts
         begin.settings = await self._ports.config.settings(facts.repository)
         claimed = await self._ports.teams.claim_for_run(ticket_id, begin.stage, begin.settings)
         if repair is None:

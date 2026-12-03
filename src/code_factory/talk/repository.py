@@ -5,10 +5,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import ScalarSelect, extract, func, select, text, update
+from sqlalchemy import ColumnElement, ScalarSelect, extract, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError
@@ -39,6 +40,26 @@ def _position() -> ScalarSelect[int]:
         )
         .scalar_subquery()
     )
+
+
+def _after_cursor(
+    columns: tuple[InstrumentedAttribute[datetime], InstrumentedAttribute[int]],
+    rank: int,
+    cursor: tuple[datetime, int, int],
+    *,
+    newest_first: bool,
+    reverse_ties: bool,
+) -> ColumnElement[bool]:
+    at, key = columns
+    when, cursor_rank, last = cursor
+    later = at < when if newest_first else at > when
+    rank_follows = rank < cursor_rank if reverse_ties else rank > cursor_rank
+    if rank == cursor_rank:
+        key_follows = key < last if reverse_ties else key > last
+        later |= (at == when) & key_follows
+    elif rank_follows:
+        later |= at == when
+    return later
 
 
 class TalkRepository:
@@ -307,14 +328,9 @@ class TalkRepository:
             query = select(PostRow).where(PostRow.ticket_number == number, PostRow.kind == kind)
             at, key = PostRow.created_at, PostRow.id
         if cursor is not None:
-            when, cursor_rank, last = cursor
-            later = at < when if newest_first else at > when
-            rank_follows = rank < cursor_rank if reverse_ties else rank > cursor_rank
-            if rank == cursor_rank:
-                key_follows = key < last if reverse_ties else key > last
-                later |= (at == when) & key_follows
-            elif rank_follows:
-                later |= at == when
+            later = _after_cursor(
+                (at, key), rank, cursor, newest_first=newest_first, reverse_ties=reverse_ties
+            )
             query = query.where(later)
         order = (at.desc() if newest_first else at.asc(), key.desc() if reverse_ties else key.asc())
         result = await self._session.execute(query.order_by(*order).limit(limit))
