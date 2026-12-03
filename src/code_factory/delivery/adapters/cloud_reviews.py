@@ -2,10 +2,10 @@
 
 import os
 from collections.abc import AsyncGenerator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass, replace
 from http import HTTPStatus
-from typing import Protocol
+from typing import Protocol, override
 from urllib.parse import quote
 
 import httpx
@@ -39,6 +39,10 @@ class ReviewProvider(Protocol):
 
     async def status(self, commit: str, state: str, context: str, description: str) -> None:
         """Report a named check on one source commit."""
+        ...
+
+    def opened(self, branch: str = "", base: str = "") -> AsyncGenerator[HostedReview]:
+        """Iterate open reviews originating in this repository."""
         ...
 
     async def find(self, branch: str, base: str) -> HostedReview | None:
@@ -97,10 +101,19 @@ class _PullRequest(BaseModel):
     merge_status: str = Field("", alias="mergeStatus")
 
 
-class _Cloud:
+class _Cloud(ReviewProvider):
     def __init__(self, repo: HostedRepository, client: httpx.AsyncClient) -> None:
         self.repo = repo
         self.client = client
+
+    @override
+    async def find(self, branch: str, base: str) -> HostedReview | None:
+        """Check the returned branches even when the host applies query filters."""
+        async with aclosing(self.opened(branch, base)) as listing:
+            async for review in listing:
+                if review.branch == branch and review.reading.base == base:
+                    return review
+        return None
 
     async def request(
         self,
@@ -154,6 +167,7 @@ class GitLabReviews(_Cloud):
         raw = await self.request("PUT", f"{self.path}/{number}/merge", body={"sha": expected_head})
         return self._review(raw)
 
+    @override
     async def status(self, commit: str, state: str, context: str, description: str) -> None:
         """Report a named check on one source commit."""
         path = self.path.removesuffix("/merge_requests")
@@ -167,35 +181,28 @@ class GitLabReviews(_Cloud):
             },
         )
 
-    async def find(self, branch: str, base: str) -> HostedReview | None:
-        """Find an open review for these source and target branches."""
+    @override
+    async def opened(self, branch: str = "", base: str = "") -> AsyncGenerator[HostedReview]:
+        """Iterate open reviews originating in this repository."""
+        filters = {"state": "opened", "per_page": str(PAGE_SIZE)}
+        if branch:
+            filters["source_branch"] = branch
+        if base:
+            filters["target_branch"] = base
         page = 1
         while True:
-            raw = await self.request(
-                "GET",
-                self.path,
-                params={
-                    "state": "opened",
-                    "source_branch": branch,
-                    "target_branch": base,
-                    "page": str(page),
-                    "per_page": str(PAGE_SIZE),
-                },
-            )
+            raw = await self.request("GET", self.path, params=filters | {"page": str(page)})
             if not isinstance(raw, list):
                 raise UnavailableError("GitLab returned an invalid merge request list")
             for record in raw:
                 item = _MergeRequest.model_validate(record)
-                if (
-                    item.source_project_id == item.target_project_id
-                    and item.source_branch == branch
-                    and item.target_branch == base
-                ):
-                    return self._review(record)
+                if item.source_project_id == item.target_project_id:
+                    yield self._review(record)
             if len(raw) < PAGE_SIZE:
-                return None
+                return
             page += 1
 
+    @override
     async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
         """Open a review for a branch already pushed to the host."""
         raw = await self.request(
@@ -210,6 +217,7 @@ class GitLabReviews(_Cloud):
         )
         return self._review(raw)
 
+    @override
     async def read(self, number: int) -> HostedReview:
         """Read a review by its repository-local number."""
         return self._review(await self.request("GET", f"{self.path}/{number}"))
@@ -243,6 +251,7 @@ class AzureReviews(_Cloud):
             ),
         )
 
+    @override
     async def status(self, commit: str, state: str, context: str, description: str) -> None:
         """Report a named check on one source commit."""
         path = self.path.removesuffix("/pullrequests")
@@ -257,27 +266,27 @@ class AzureReviews(_Cloud):
             },
         )
 
-    async def find(self, branch: str, base: str) -> HostedReview | None:
-        """Find an open review for these source and target branches."""
-        raw = await self.request(
-            "GET",
-            self.path,
-            params={
-                "api-version": "7.1",
-                "searchCriteria.status": "active",
-                "searchCriteria.source_ref_name": f"refs/heads/{branch}",
-                "searchCriteria.target_ref_name": f"refs/heads/{base}",
-            },
-        )
-        if not isinstance(raw, dict) or not isinstance(items := raw.get("value"), list):
-            raise UnavailableError("Azure Repos returned an invalid pull request list")
-        for item in items:
-            if isinstance(item, dict) and not item.get("forkSource"):
-                review = self._review(item)
-                if review.branch == branch and review.reading.base == base:
-                    return review
-        return None
+    @override
+    async def opened(self, branch: str = "", base: str = "") -> AsyncGenerator[HostedReview]:
+        """Iterate open reviews originating in this repository."""
+        filters = {"api-version": "7.1", "searchCriteria.status": "active", "$top": str(PAGE_SIZE)}
+        if branch:
+            filters["searchCriteria.sourceRefName"] = f"refs/heads/{branch}"
+        if base:
+            filters["searchCriteria.targetRefName"] = f"refs/heads/{base}"
+        skip = 0
+        while True:
+            raw = await self.request("GET", self.path, params=filters | {"$skip": str(skip)})
+            if not isinstance(raw, dict) or not isinstance(items := raw.get("value"), list):
+                raise UnavailableError("Azure Repos returned an invalid pull request list")
+            for item in items:
+                if isinstance(item, dict) and not item.get("forkSource"):
+                    yield self._review(item)
+            if len(items) < PAGE_SIZE:
+                return
+            skip += len(items)
 
+    @override
     async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
         """Open a review for a branch already pushed to the host."""
         raw = await self.request(
@@ -293,6 +302,7 @@ class AzureReviews(_Cloud):
         )
         return self._review(raw)
 
+    @override
     async def read(self, number: int) -> HostedReview:
         """Read the request and the policies applied to this Azure project and PR."""
         raw = await self.request("GET", f"{self.path}/{number}", params={"api-version": "7.1"})

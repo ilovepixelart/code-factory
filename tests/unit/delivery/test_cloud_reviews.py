@@ -217,3 +217,33 @@ async def test_azure_policies_use_project_identity_and_required_evaluations(
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         review = await AzureReviews(repo, client).read(17)
         assert review.reading.merge_state == expected
+
+
+@pytest.mark.parametrize("gitlab", [False, True])
+async def test_open_review_discovery_pages_past_forks(gitlab: bool) -> None:
+    repo = hosted_repository(
+        "https://gitlab.com/team/repo" if gitlab else "https://dev.azure.com/org/proj/_git/repo"
+    )
+    assert repo is not None
+    pages = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        pages.append(params["page"] if gitlab else params["$skip"])
+        if not gitlab:
+            assert params["searchCriteria.sourceRefName"] == "refs/heads/work"
+            assert params["searchCriteria.targetRefName"] == "refs/heads/main"
+        if len(pages) == 1:
+            rows = [
+                GL | {"source_project_id": 99} if gitlab else AZ | {"forkSource": {"name": "fork"}}
+            ] * 100
+        else:
+            rows = [GL if gitlab else AZ]
+        return httpx.Response(200, json=rows if gitlab else {"value": rows})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        adapter = GitLabReviews(repo, client) if gitlab else AzureReviews(repo, client)
+        found = await adapter.find("work", "main")
+        assert found is not None
+        assert found.number == 17
+    assert pages == (["1", "2"] if gitlab else ["0", "100"])

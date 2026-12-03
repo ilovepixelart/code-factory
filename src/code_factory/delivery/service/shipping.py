@@ -310,17 +310,24 @@ class ShippingMixin(Collaborators):
             if not await repo.claim_poll(f"pulls:{repository}", self._clock()):
                 return 0
             known = await repo.known_urls(repository)
-        if await self._cloud_repo(repository):
-            return 0
-        listed = await self._gh_json(
-            repository, ["pr", "list", "--state", "open", "--json", LIST_FIELDS]
-        )
+        if remote := await self._cloud_repo(repository):
+            async with cloud_reviews(remote) as reviews:
+                candidates = [
+                    (by_branch[r.branch], r.url)
+                    async for r in reviews.opened()
+                    if r.branch in by_branch and r.url not in known
+                ]
+        else:
+            listed = await self._gh_json(
+                repository, ["pr", "list", "--state", "open", "--json", LIST_FIELDS]
+            )
+            candidates = (
+                [match for pull in listed if (match := _unrecorded(pull, by_branch, known))]
+                if isinstance(listed, list)
+                else []
+            )
         recorded = 0
-        for pull in listed if isinstance(listed, list) else []:
-            unrecorded = _unrecorded(pull, by_branch, known)
-            if unrecorded is None:
-                continue
-            ticket, url = unrecorded
+        for ticket, url in candidates:
             if await self._pull_of(ticket.id) is not None:
                 continue
             with delivery_attempt("discovery", repository, ticket.id):
