@@ -894,3 +894,20 @@ async def test_azure_approved_policies_do_not_enable_automatic_completion(
     assert requests == []
     events = (await delivery.events([fakes.ticket.id])).get(fakes.ticket.id, [])
     assert all(event.kind not in {"merge_started", "merged_pull_request"} for event in events)
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://example.org/team/repo.git",
+        "git@example.org:team/repo.git",
+        "alice@example.org:team/repo.git",
+    ],
+)
+async def test_unsupported_host_never_dispatches_to_github(
+    origin: str, forge: DeliveryForge, fakes: Fakes, gh: ScriptedGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    with pytest.raises(UnavailableError, match="unavailable for this Git origin"):
+        await forge.open_pull("sample", branch="work", head=TIP, base="main", title="Land")
+    assert gh.calls == []

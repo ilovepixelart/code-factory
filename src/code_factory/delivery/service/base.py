@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -72,7 +73,13 @@ class Collaborators:
         self._owner_holds: dict[str, tuple[str, str]] = {}
 
     async def _cloud_repo(self, repository: str) -> HostedRepository | None:
-        remote = hosted_repository(await self._ports.git.remote_url(repository) or "")
+        origin = (await self._ports.git.remote_url(repository) or "").strip()
+        remote = hosted_repository(origin)
+        network_origin = ("://" in origin and not origin.startswith("file://")) or re.match(
+            r"^(?:[^/@:]+@)?[a-zA-Z0-9_.-]+:(?![/\\])", origin
+        )
+        if remote is None and network_origin:
+            raise UnavailableError("hosted delivery is unavailable for this Git origin")
         return remote if remote and remote.host != GitHost.GITHUB else None
 
     async def _host_reading(self, repository: str, url: str) -> PullReading | None:
