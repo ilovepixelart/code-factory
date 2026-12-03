@@ -18,6 +18,7 @@ import { ATTENTION, useAttention } from './lib/attention'
 import { dialogOpen, gPending, sequence, typing } from './lib/keys'
 import { AFTER_G } from './lib/shortcuts'
 import { BOARD, useBoard } from './lib/live'
+import { useTeamLive } from './lib/teamLive'
 import { useNoticeToasts } from './lib/noticeToasts'
 import { NEW_TICKET } from './lib/openTicket'
 import { hourMinute } from './lib/format'
@@ -29,6 +30,9 @@ import { Toaster } from '@/components/ui/sonner'
 const route = useRoute()
 const router = useRouter()
 const live = useBoard()
+useTeamLive(
+  () => live.state.value === 'live' && route.matched.length > 0 && route.meta.teamLive !== false,
+)
 provide(BOARD, live)
 const toastLift = useNoticeToasts(() => live.refresh())
 

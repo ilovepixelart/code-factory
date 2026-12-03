@@ -1,0 +1,85 @@
+"""Delivery boundaries shared by signed-in tabs in one server process."""
+
+import asyncio
+import json
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+from unittest.mock import Mock
+
+import pytest
+from fastapi import FastAPI, WebSocketDisconnect
+from starlette.testclient import TestClient
+
+from code_factory.app import build_resources
+from code_factory.platform.config import Settings
+from code_factory.platform.web import live
+
+ORIGIN = "http://127.0.0.1:4000"
+EVENT = '{"type":"question","repository":"sample","ticket":"CF-1"}'
+
+
+def test_overflow_resyncs_tabs_and_revocation_closes_them(
+    monkeypatch: pytest.MonkeyPatch, offline_settings: Settings
+) -> None:
+    resources = build_resources(offline_settings)
+    allowed = True
+    deliver = Mock()
+
+    def listener(
+        _dsn: str, _channel: str, ready: Callable[[], None], publish: Callable[[str], None]
+    ) -> Mock:
+        deliver.side_effect = publish
+
+        async def run() -> None:
+            ready()
+            await asyncio.Event().wait()
+
+        return Mock(run=run)
+
+    async def check(cookie: str) -> bool:
+        return allowed and cookie == "session"
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        async with resources.tasks.run():
+            yield
+
+    monkeypatch.setattr(live, "ListenConnection", listener)
+    app = FastAPI(lifespan=lifespan)
+    live.install_live(app, resources, check, 4000)
+    headers = {"origin": ORIGIN}
+
+    def burst() -> None:
+        for _ in range(33):
+            deliver(EVENT)
+
+    with TestClient(app, base_url=ORIGIN) as client:
+        client.cookies.set("code_factory_owner", "session")
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect(
+                "ws://127.0.0.1:4000/api/live", headers={"origin": "http://other"}
+            ),
+        ):
+            pytest.fail("unexpected socket acceptance")
+        with client.websocket_connect("ws://127.0.0.1:4000/api/live", headers=headers) as first:
+            assert first.receive_json() == {"type": "ready"}
+            with client.websocket_connect(
+                "ws://127.0.0.1:4000/api/live", headers=headers
+            ) as second:
+                assert second.receive_json() == {"type": "ready"}
+                assert client.portal is not None
+                client.portal.call(burst)
+                assert first.receive_json() == second.receive_json() == {"type": "ready"}
+                client.portal.call(deliver, EVENT)
+                assert first.receive_json() == second.receive_json() == json.loads(EVENT)
+                allowed = False
+                client.portal.call(deliver, EVENT)
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    first.receive_text()
+                assert closed.value.code == 1008
+
+
+@pytest.mark.parametrize("payload", ["invalid", "{}", '{"type":"question","ticket":1}'])
+def test_unrecognized_notifications_are_ignored(payload: str) -> None:
+    assert live._question(payload) is None

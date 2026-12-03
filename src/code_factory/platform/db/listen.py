@@ -19,14 +19,21 @@ APPLICATION_NAME = "code_factory_sessions_listen"
 class ListenConnection:
     """`LISTEN` on a channel over a connection of its own, not from the pool.
 
-    `on_wake` runs on every notification and after every (re)connection, so a reader does a
-    catch-up read and a notification lost while the connection was down costs nothing.
+    On connection, on_wake signals a snapshot read. Notifications call on_payload when
+    supplied, otherwise they wake the reader for another snapshot.
     """
 
-    def __init__(self, dsn: str, channel: str, on_wake: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        channel: str,
+        on_wake: Callable[[], None],
+        on_payload: Callable[[str], None] | None = None,
+    ) -> None:
         self._dsn = dsn
         self._channel = channel
         self._on_wake = on_wake
+        self._on_payload = on_payload or (lambda _: on_wake())
 
     @staticmethod
     def application_name(channel: str) -> str:
@@ -40,7 +47,7 @@ class ListenConnection:
             try:
                 await self._listen_once()
                 pause = FIRST_RETRY_S
-            except OSError, asyncpg.PostgresError, asyncpg.InterfaceError:
+            except OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError:
                 logger.warning("the session listener lost its connection; retrying", exc_info=True)
             await asyncio.sleep(pause)
             pause = min(pause * 2, LAST_RETRY_S)
@@ -56,7 +63,9 @@ class ListenConnection:
         try:
             connection.add_termination_listener(lambda _connection: closed.set())
             async with asyncio.timeout(CALL_TIMEOUT_S):
-                await connection.add_listener(self._channel, lambda *_args: self._on_wake())
+                await connection.add_listener(
+                    self._channel, lambda _conn, _pid, _channel, payload: self._on_payload(payload)
+                )
             self._on_wake()
             while not closed.is_set():
                 try:
@@ -73,5 +82,5 @@ class ListenConnection:
         try:
             async with asyncio.timeout(CLOSE_TIMEOUT_S):
                 await connection.close()
-        except OSError, asyncpg.PostgresError, asyncpg.InterfaceError:
+        except OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError:
             connection.terminate()

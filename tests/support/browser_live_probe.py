@@ -1,0 +1,89 @@
+"""Exercise transport recovery and session expiry inside one disposable browser schema."""
+
+import asyncio
+import hashlib
+import os
+import re
+import sys
+
+import asyncpg
+import pytest
+import websockets
+from websockets.exceptions import InvalidStatus
+from websockets.typing import Origin
+
+from database_guard import assert_test_database
+
+
+async def main(action: str, origin: str, session: str) -> None:
+    url = os.environ["CODE_FACTORY_DATABASE_URL"]
+    schema = os.environ["CODE_FACTORY_DB_SCHEMA"]
+    assert_test_database(url)
+    if not re.fullmatch(r"e2e_[0-9a-f]{12}", schema):
+        raise ValueError("expected a disposable browser schema")
+    endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
+
+    if action == "interrupt":
+        connection = await asyncpg.connect(
+            url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
+        )
+        try:
+            channel = (
+                "factory_live_" + hashlib.md5(schema.encode(), usedforsecurity=False).hexdigest()
+            )
+            name = ("code_factory_sessions_listen_" + channel)[:63]
+            async with connection.transaction():
+                await connection.execute("""
+                    INSERT INTO talk_questions (ticket_number, text, asked_by, created_at)
+                    VALUES (1, 'Missed while the listener was down?', 'recovery test', now())
+                """)
+                rows = await connection.fetch(
+                    "select pg_terminate_backend(pid) from pg_stat_activity "
+                    "where application_name = $1",
+                    name,
+                )
+                assert len(rows) == 1
+                assert rows[0][0]
+        finally:
+            await connection.close()
+        return
+
+    async def refused(token: str, site: str) -> None:
+        with pytest.raises(InvalidStatus) as caught:
+            async with websockets.connect(
+                endpoint,
+                origin=Origin(site),
+                additional_headers={"Cookie": f"code_factory_owner={token}"},
+            ):
+                raise AssertionError("unauthorized socket accepted")
+        assert caught.value.response.status_code == 403
+
+    if action == "reply":
+        await refused(session, origin)
+        return
+
+    await refused(session, "http://localhost:1")
+    await refused("a" * 64, origin)
+    headers = {"Cookie": f"code_factory_owner={session}"}
+    async with websockets.connect(
+        endpoint, origin=Origin(origin), additional_headers=headers
+    ) as socket:
+        assert await socket.recv() == '{"type":"ready"}'
+        connection = await asyncpg.connect(url.replace("+asyncpg", "", 1))
+        try:
+            await connection.execute("select set_config('search_path', $1, false)", schema)
+            updated = await connection.execute(
+                "update auth_tokens set expires_at = now() where digest = $1",
+                hashlib.sha256(session.encode()).hexdigest(),
+            )
+            assert updated == "UPDATE 1"
+        finally:
+            await connection.close()
+        await asyncio.wait_for(socket.wait_closed(), timeout=20)
+        assert socket.close_code == 1008
+
+    await refused(session, origin)
+
+
+if __name__ == "__main__":
+    asyncio.run(main(*sys.argv[1:]))

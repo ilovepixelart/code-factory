@@ -18,6 +18,7 @@ from code_factory.platform.web import docs, webapp
 from code_factory.platform.web.errors import install_error_handlers
 from code_factory.platform.web.guard import OwnerGuard, SessionCheck, WriteOrigin
 from code_factory.platform.web.lifespan import StartupLines, app_lifespan
+from code_factory.platform.web.live import install_live
 from code_factory.platform.web.middleware import (
     ErrorBoundary,
     HostGuard,
@@ -75,6 +76,9 @@ def create_web_app(
     app.state.services = services
     app.state.resources = resources
     if session_check is not None:
+        install_live(
+            app, resources, session_check, services.get(Served).port or resources.settings.port
+        )
         app.add_middleware(OwnerGuard, check=session_check)
         app.add_middleware(WriteOrigin)
     # Last added is outermost: the request id wraps the headers, which wrap the error boundary.

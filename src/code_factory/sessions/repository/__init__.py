@@ -1,5 +1,6 @@
 """Queries over the sessions tables, and the connection that listens for new events."""
 
+from code_factory.platform.db.listen import ListenConnection
 from code_factory.sessions.repository.ledger import (
     CHANNEL,
     LOCK_KEY,
@@ -7,7 +8,6 @@ from code_factory.sessions.repository.ledger import (
     channel_for,
     to_datetime,
 )
-from code_factory.sessions.repository.listen import ListenConnection
 from code_factory.sessions.repository.runs import RunRequestRepository
 from code_factory.sessions.repository.views import NewView, StoredView, ViewRepository
 

@@ -90,9 +90,13 @@ export const router = createRouter({
     { path: '/memory', component: MemoryPage, meta: { title: 'Memory' } },
     { path: '/agents', component: AgentsPage, meta: { title: 'Agents' } },
     { path: '/team', component: TeamPage, meta: { title: 'Team' } },
-    { path: '/design', component: DesignPage, meta: { title: 'Design' } },
-    { path: '/reply/:token([0-9a-f]{64})', component: ReplyPage, meta: { title: 'Reply' } },
-    { path: '/:rest(.*)*', component: NotFound, meta: { title: 'Not found' } },
+    { path: '/design', component: DesignPage, meta: { title: 'Design', teamLive: false } },
+    {
+      path: '/reply/:token([0-9a-f]{64})',
+      component: ReplyPage,
+      meta: { title: 'Reply', teamLive: false },
+    },
+    { path: '/:rest(.*)*', component: NotFound, meta: { title: 'Not found', teamLive: false } },
   ],
 })
 

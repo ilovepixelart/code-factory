@@ -5,10 +5,11 @@ import re
 
 import httpx
 import pytest
+from starlette.routing import WebSocketRoute
 
 from code_factory.app import create_app
 from code_factory.platform.config import Settings
-from contract_catalogue import NOT_CALLED, PENDING_OWNERS, ROUTES, TICKETS_GOLDEN
+from contract_catalogue import NOT_CALLED, PENDING_OWNERS, ROUTES, TICKETS_GOLDEN, WEBSOCKETS
 from contract_catalogue import _ticket_page as ticket_page_shape
 from contract_shapes import conforms
 from repo_files import ROOT
@@ -46,10 +47,15 @@ def _calls() -> set[str]:
 
 
 def test_every_path_the_web_app_names_is_in_the_catalogue() -> None:
-    catalogued = [route.path for route in ROUTES]
+    catalogued = [*(route.path for route in ROUTES), *WEBSOCKETS]
     assert len(_calls()) > 30
     missing = sorted(c for c in _calls() if not any(_matches(c, r) for r in catalogued))
     assert missing == []
+
+
+def test_catalogued_team_sockets_are_served(offline_settings: Settings) -> None:
+    app = create_app(offline_settings)
+    assert {r.path for r in app.routes if isinstance(r, WebSocketRoute)} == WEBSOCKETS
 
 
 def test_every_path_the_web_app_builds_from_a_base_ends_in_a_catalogued_action() -> None:

@@ -4,9 +4,12 @@ Sentences and limits are the inbox spec's; expected values are worked by hand.
 """
 
 import asyncio
+import hashlib
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import asyncpg
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -18,6 +21,7 @@ from code_factory.talk.models import Choice, QuestionAsked, QuestionFilter, Repl
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket, Ticket
 from code_factory.tickets.service import TicketService
+from isolated_sessions import isolated_sessions
 from talk_values import OWNER, RUN
 
 COLOUR = "Which colour?"
@@ -376,3 +380,40 @@ async def test_a_deleted_ticket_takes_its_talk_with_it(
         {"n": int(bare_ticket.removeprefix("CF-")), "q": asked.question_id},
     )
     assert tuple(left.one()) == (0, 0, 0)
+
+
+async def test_only_committed_answers_wake_other_processes(
+    settings: Settings,
+    connection: AsyncConnection,
+) -> None:
+    channel = (
+        "factory_live_"
+        + hashlib.md5(settings.db_schema.encode(), usedforsecurity=False).hexdigest()
+    )
+    listener = await asyncpg.connect(
+        settings.database_url.get_secret_value().replace("+asyncpg", "", 1)
+    )
+    frames: asyncio.Queue[str] = asyncio.Queue()
+    try:
+        async with committed_ticket(settings) as (talk, ticket):
+            asked = await ask(talk, ticket)
+            await listener.add_listener(channel, lambda _c, _p, _ch, data: frames.put_nowait(data))
+            async with connection.begin_nested() as transaction:
+                staged = TalkService(UnitOfWork(isolated_sessions(connection)))
+                await staged.answer(
+                    asked.question_id, Reply(text="draft"), by=OWNER, channel="http"
+                )
+                await transaction.rollback()
+            assert (await talk.get(asked.question_id)).status == "open"
+            # A committed marker on the same listener orders the assertion without a sleep.
+            await listener.execute("select pg_notify($1, 'barrier')", channel)
+            assert await asyncio.wait_for(frames.get(), 3) == "barrier"
+            await talk.answer(asked.question_id, Reply(text="final"), by=OWNER, channel="mcp")
+            assert json.loads(await asyncio.wait_for(frames.get(), 3)) == {
+                "type": "question",
+                "repository": "sample",
+                "ticket": ticket,
+                "views": ["inbox", "ticket"],
+            }
+    finally:
+        await listener.close()
