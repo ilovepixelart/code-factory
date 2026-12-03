@@ -94,6 +94,7 @@ def test_a_jira_issue_becomes_a_ticket_and_a_done_one_is_left_out() -> None:
     answer = {
         "issues": [
             {
+                "id": "10007",
                 "key": "SHOP-7",
                 "fields": {
                     "summary": "Export totals",
@@ -115,6 +116,8 @@ def test_a_jira_issue_becomes_a_ticket_and_a_done_one_is_left_out() -> None:
 
     assert jira_items(answer, "https://acme.atlassian.net/") == [
         TrackerItem(
+            external_id="10007",
+            namespace="https://acme.atlassian.net",
             url="https://acme.atlassian.net/browse/SHOP-7",
             title="Export totals",
             body="Totals are off.\n\n- run `make`",
@@ -318,3 +321,18 @@ def test_bad_heading_level_preserves_the_jira_import_page(level: object) -> None
         "# Plan",
         "Next",
     ]
+
+
+def test_linear_id_survives_a_change_to_the_issue_url() -> None:
+    def issue(url: str) -> TrackerItem:
+        data = {
+            "organization": {"id": "workspace"},
+            "issues": {"nodes": [{"id": "uuid", "url": url}]},
+        }
+        return linear_items({"data": data})[0]
+
+    original = issue("https://linear.app/acme/issue/A-1/old")
+    renamed = issue("https://linear.app/acme/issue/B-2/new")
+    assert original.url != renamed.url
+    assert (original.namespace, original.external_id) == (renamed.namespace, renamed.external_id)
+    assert (renamed.namespace, renamed.external_id) == ("workspace", "uuid")

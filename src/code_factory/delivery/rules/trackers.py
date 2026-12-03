@@ -58,8 +58,10 @@ def linear_query(label: str, *, assigned: bool) -> str:
     if assigned:
         conditions.append("assignee: { isMe: { eq: true } }")
     return (
-        f"{{ issues(first: 100, filter: {{ {', '.join(conditions)} }}) {{ nodes {{ "
-        "url title description priority dueDate labels { nodes { name } } parent { url } "
+        "query Intake($after: String) { organization { id } "
+        f"issues(first: 100, after: $after, filter: {{ {', '.join(conditions)} }}) {{ "
+        "pageInfo { hasNextPage endCursor } nodes { "
+        "id url title description priority dueDate labels { nodes { name } } parent { url } "
         "inverseRelations { nodes { type issue { url } } } } } }"
     )
 
@@ -70,7 +72,9 @@ def _graphql_string(text: str) -> str:
 
 def linear_items(answer: object) -> list[TrackerItem]:
     """The issues of a Linear `issues` query answer."""
-    nodes = _list(_dict(_dict(_dict(answer).get("data")).get("issues")).get("nodes"))
+    data = _dict(_dict(answer).get("data"))
+    namespace = str(_dict(data.get("organization")).get("id") or "")
+    nodes = _list(_dict(data.get("issues")).get("nodes"))
     items = []
     for node in map(_dict, nodes):
         url = str(node.get("url") or "")
@@ -92,6 +96,8 @@ def linear_items(answer: object) -> list[TrackerItem]:
         ]
         items.append(
             TrackerItem(
+                external_id=str(node.get("id") or ""),
+                namespace=namespace,
                 url=url,
                 title=str(node.get("title") or url),
                 body=str(node.get("description") or ""),
@@ -194,6 +200,8 @@ def jira_items(answer: object, site: str) -> list[TrackerItem]:
         ]
         items.append(
             TrackerItem(
+                external_id=str(issue.get("id") or ""),
+                namespace=site.rstrip("/"),
                 url=f"{site.rstrip('/')}/browse/{key}",
                 title=str(fields.get("summary") or key),
                 body=adf_markdown(fields.get("description")),

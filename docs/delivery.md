@@ -64,6 +64,16 @@ Jira and Slack are filed as tickets (`service/intake.py`, `rules/trackers.py`). 
 imported once, ever: `delivery_intake` keeps the receipt. A tracker is read only when its token
 was granted to that repository on this machine.
 
+Jira and Linear read one page of up to 100 issues per intake pass. Each adapter translates its
+provider response into ticket fields, relationships and a continuation cursor. Delivery saves
+the cursor after importing the page. An interrupted page can be retried, and the last page
+resets the cursor for the next scan. Changing the filter or credential starts a new scan.
+
+Receipts identify a Jira issue by site and issue ID, and a Linear issue by workspace and UUID,
+within the destination repository. On the first scan after upgrading, an existing receipt with
+a matching URL acquires the provider ID. Later renames update the link shown on the ticket.
+Conflicting identities cause the intake pass to report an error before advancing its cursor.
+
 ## Rules worth knowing
 
 - `delivery_events` is append only. Its partial unique indexes make each record once-only, so a

@@ -116,24 +116,52 @@ class IntakeMixin(Collaborators):
         return ticket
 
     async def _tracker_intake(self, repository: str, tracker: Tracker) -> list[str]:
+        scope = [
+            repository,
+            tracker.model_dump(mode="json", exclude={"key"}),
+            tracker.key.get_secret_value(),
+        ]
+        key = (
+            tracker.kind
+            + ":"
+            + hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
+        )
+        now = self._clock()
         async with self._uow() as session:
             repo = DeliveryRepository(session)
-            if not await repo.claim_poll(f"{tracker.kind}:{repository}", self._clock()):
+            if not await repo.claim_poll(key, now):
                 return []
-            imported = set(await repo.imported_tickets(repository))
-        listing = await read_tracker(tracker)
+            cursor = await repo.issue_cursor(key)
+        page = await read_tracker(tracker, cursor)
+        listing = page.items
+        async with self._uow() as session:
+            repo = DeliveryRepository(session)
+            sources = await repo.bind_tracker_sources(repository, tracker.kind, listing, now)
+            imported = await repo.completed_sources(
+                repository, [sources.get(item.url, item.url) for item in listing]
+            )
         await self._ports.tickets.remember_intake_links(
-            repository, [edge for item in listing for edge in _tracker_links(item)]
+            repository,
+            [
+                IntakeLink(
+                    sources.get(edge.source, edge.source),
+                    edge.kind,
+                    sources.get(edge.target, edge.target),
+                )
+                for item in listing
+                for edge in _tracker_links(item)
+            ],
         )
         made: list[str] = []
         for item in listing:
-            if item.url in imported:
+            source = sources.get(item.url, item.url)
+            if source in imported:
                 continue
             new = NewIssueTicket(
                 repository=repository,
                 title=item.title,
                 description=intake_description(item.url, item.body),
-                source=item.url,
+                source=source,
                 type=item.kind,
                 priority=item.priority,
                 labels=item.labels,
@@ -141,7 +169,9 @@ class IntakeMixin(Collaborators):
             )
             if (ticket := await self._file_issue(new, tracker.kind)) is not None:
                 made.append(ticket)
-            imported.add(item.url)
+            imported.add(source)
+        async with self._uow() as session:
+            await DeliveryRepository(session).advance_issue_cursor(key, cursor, page.following, now)
         return made
 
     async def _import_issues(

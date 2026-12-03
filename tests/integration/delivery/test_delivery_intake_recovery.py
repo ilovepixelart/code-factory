@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
 
+from code_factory.delivery.adapters.trackers import TrackerPage
 from code_factory.delivery.models import Tracker, TrackerItem
 from code_factory.delivery.ports import Candidate, DeliveryPorts, Switches
 from code_factory.delivery.repository import DeliveryRepository
@@ -85,8 +86,8 @@ async def test_a_committed_ticket_is_recovered_when_the_issue_disappears(
     gh.answer(("api", "graphql"), github_issues_page([issue] if kind == "github" else []))
     gh.answer(("api", "repos/{owner}/{repo}/collaborators/dev/permission"), {"permission": "write"})
 
-    async def read(_: Tracker) -> list[TrackerItem]:
-        return listing
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage(listing, "")
 
     async def crash(*_args: object) -> bool:
         raise CrashError
@@ -120,8 +121,8 @@ async def test_child_first_links_a_parent_and_blocker_even_when_the_child_disapp
     service, clock, _ = trial
     listing = [CHILD] if later else [CHILD, PARENT]
 
-    async def read(_: Tracker) -> list[TrackerItem]:
-        return listing
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage(listing, "")
 
     monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
     child_id, *rest = await service.poll_intake(REPO)
@@ -168,8 +169,8 @@ async def test_a_finished_ticket_retains_each_tracker_blocker_transition_once(
     service, clock, _ = trial
     listing = [CHILD]
 
-    async def read(_: Tracker) -> list[TrackerItem]:
-        return listing
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage(listing, "")
 
     monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
     (child,) = await service.poll_intake(REPO)
@@ -225,8 +226,8 @@ async def test_legacy_source_conflict_recovers_a_trashed_ticket(
     async with tickets.unit([REPO], wait=2) as unit:
         assert await unit.trash(TicketAddress(repository=REPO, id=old.id))
 
-    async def read(_: Tracker) -> list[TrackerItem]:
-        return [CHILD]
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage([CHILD], "")
 
     monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
     assert await service.poll_intake(REPO) == []
@@ -243,9 +244,76 @@ async def test_failed_github_listing_still_imports_a_jira_issue(
     service, _, gh = trial
     gh.answer(("api", "graphql"), "temporary failure", ok=False)
 
-    async def read(_: Tracker) -> list[TrackerItem]:
-        return [PARENT]
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage([PARENT], "")
 
     monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
     (ticket_id,) = await service.poll_intake(REPO)
     assert (await tickets.get(ticket_id)).source == BLOCKER
+
+
+async def test_existing_receipt_acquires_identity_and_survives_rename(
+    client: httpx.AsyncClient,
+    tickets: TicketService,
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    monkeypatch: pytest.MonkeyPatch,
+    uow: UnitOfWork,
+) -> None:
+    service, clock, _ = trial
+    observed = PARENT
+
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage([observed], "")
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    (ticket,) = await service.poll_intake(REPO)
+    observed = observed.model_copy(update={"namespace": JIRA, "external_id": "10002"})
+    assert await restart(service, clock).poll_intake(REPO) == []
+    observed = observed.model_copy(update={"url": JIRA + "/browse/NEW-2"})
+    assert await restart(service, clock).poll_intake(REPO) == []
+    async with uow() as session:
+        assert await DeliveryRepository(session).imported_tickets(REPO) == {BLOCKER: ticket}
+    response = await client.get(f"/api/tickets/{REPO}/{ticket}")
+    assert response.status_code == 200
+    assert response.json()["ticket"]["source"] == observed.url
+    renamed = observed.url
+    observed = CHILD.model_copy(
+        update={
+            "external_id": "10001",
+            "namespace": JIRA,
+            "parent": renamed,
+            "blocked_by": [renamed],
+        }
+    )
+    (child_id,) = await restart(service, clock).poll_intake(REPO)
+    child = await tickets.get(child_id)
+    assert child.parent == ticket
+    assert child.blocked_by == [ticket]
+
+
+async def test_crash_before_checkpoint_replays_page_without_filing_twice(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    monkeypatch: pytest.MonkeyPatch,
+    tickets: TicketService,
+) -> None:
+    service, clock, _ = trial
+    cursors = []
+
+    async def read(_tracker: Tracker, cursor: str) -> TrackerPage:
+        cursors.append(cursor)
+        return TrackerPage([PARENT], "") if cursor else TrackerPage([CHILD], "next-page")
+
+    async def crash(*_args: object) -> None:
+        raise CrashError
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(DeliveryRepository, "advance_issue_cursor", crash)
+        with pytest.raises(CrashError):
+            await service._tracker_intake(REPO, TRACKER)
+
+    assert await restart(service, clock)._tracker_intake(REPO, TRACKER) == []
+    (parent,) = await restart(service, clock)._tracker_intake(REPO, TRACKER)
+    assert cursors == ["", "", "next-page"]
+    assert (await tickets.get(parent)).source == BLOCKER
+    assert sorted(t.source for t in await tickets.list()) == sorted([BLOCKER, ISSUE])

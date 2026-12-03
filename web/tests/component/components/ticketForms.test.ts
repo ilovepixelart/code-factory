@@ -189,6 +189,12 @@ describe('the edit form properties', () => {
     )
   })
 
+  test('the tracker link opens the current issue URL', () => {
+    const url = 'https://linear.app/acme/issue/TEAM-7/renamed'
+    const { wrapper } = properties({ source: url })
+    expect(wrapper.get(`a[href="${url}"]`).text()).toBe('Open source issue')
+  })
+
   test('an_empty_source_reads_none', () => {
     const source = properties({}).wrapper.get<HTMLInputElement>('#CF-1-source')
     expect([source.element.value, source.attributes('placeholder')]).toEqual(['', 'none'])

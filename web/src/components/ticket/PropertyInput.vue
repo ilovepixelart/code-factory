@@ -28,6 +28,8 @@ const {
 }>()
 const emit = defineEmits<{ change: [] }>()
 const text = defineModel<string>({ required: true })
+defineSlots<{ default?: () => unknown }>()
+
 defineOptions({ inheritAttrs: false })
 
 const errorId = computed(() => `${id}-error`)
@@ -61,6 +63,7 @@ function selectAll(event: FocusEvent): void {
         @change="changed()"
         @focus="selectAll($event)"
       />
+      <slot />
       <FieldError v-if="error" :id="errorId">{{ error }}</FieldError>
     </FieldContent>
   </Field>
