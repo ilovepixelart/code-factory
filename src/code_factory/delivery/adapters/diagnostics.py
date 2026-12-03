@@ -44,7 +44,8 @@ def _trusted_head(answer: object, url: str, head: str) -> bool:
     )
 
 
-def _text(value: object) -> str:
+def evidence_text(value: object) -> str:
+    """Bound and redact a provider-controlled diagnostic field."""
     if not isinstance(value, str) or len(value) > _FIELD_LIMIT:
         return ""
     clean = _ANSI.sub("", value)
@@ -62,13 +63,13 @@ def _annotation(annotations: object) -> str:
     for item in annotations[:_ANNOTATIONS]:
         if not isinstance(item, dict) or item.get("annotation_level") != "failure":
             continue
-        message = _text(item.get("message"))
+        message = evidence_text(item.get("message"))
         if not message or message == _REDACTED:
             continue
         if _EXIT_ONLY.fullmatch(message):
             generic = message
             continue
-        path, line = _text(item.get("path")), item.get("start_line")
+        path, line = evidence_text(item.get("path")), item.get("start_line")
         at = (
             f"{path}:{line}"
             if path and type(line) is int and 0 < line <= _MAX_LINE_NUMBER
@@ -85,7 +86,7 @@ def _failed_step(job: Mapping[str, object]) -> str:
             if (
                 isinstance(step, dict)
                 and step.get("conclusion") == "failure"
-                and (name := _text(step.get("name")))
+                and (name := evidence_text(step.get("name")))
             ):
                 return f"Failed step: {name}"
     return ""
@@ -117,7 +118,7 @@ async def _log_excerpt(gh: GhRunner, root: Path, endpoint: str) -> str:
         line = _LOG_TIME.sub("", raw_line)
         if line.startswith("##[") or not _LOG_ERROR.search(line):
             continue
-        message = _text(line)
+        message = evidence_text(line)
         if not message or message == _REDACTED or _EXIT_ONLY.fullmatch(message):
             continue
         if message not in found:
@@ -142,7 +143,7 @@ async def _job_evidence(
         or job.get("conclusion") != str(entry["conclusion"]).lower()
     ):
         return ""
-    name = _text(job.get("name")) or _text(entry.get("name")) or f"Job {job_id}"
+    name = evidence_text(job.get("name")) or evidence_text(entry.get("name")) or f"Job {job_id}"
     summary = f"- {name} ({job['conclusion']}): {link.group()}"
     checks = f"{api}/check-runs/{job_id}"
     annotation = ""

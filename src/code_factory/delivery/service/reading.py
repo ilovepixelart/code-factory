@@ -2,7 +2,9 @@
 
 from datetime import datetime
 
+from code_factory.delivery.adapters.cloud_reviews import GitLabReviews, cloud_reviews
 from code_factory.delivery.adapters.diagnostics import hosted_failure
+from code_factory.delivery.adapters.gitlab_diagnostics import gitlab_failure
 from code_factory.delivery.models import DeliveryEvent, PullHistory, PullView
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.service.base import Collaborators, logger
@@ -27,6 +29,14 @@ class ReadingMixin(Collaborators):
         ):
             return None
         try:
+            if remote := await self._cloud_repo(pull.repository):
+                number = remote.review_number(pull.url)
+                if number is None:
+                    return None
+                async with cloud_reviews(remote) as reviews:
+                    if isinstance(reviews, GitLabReviews):
+                        return await gitlab_failure(reviews, number, head)
+                    return None
             root = await self._ports.places.root(pull.repository)
             return await hosted_failure(self._gh, root, pull.url, head)
         except CodeFactoryError:
