@@ -268,10 +268,8 @@ const restore = async (at: number): Promise<boolean> => {
             <template v-for="(gap, at) in lacks" :key="gap.guarantee">
               <template v-if="at">, </template>
               <Tooltip v-slot="{ open: tipOpen }">
-                <TooltipTrigger as-child>
-                  <span tabindex="0" :title="gap.why" :aria-description="gap.why">{{
-                    gap.guarantee
-                  }}</span>
+                <TooltipTrigger type="button" :title="gap.why" :aria-description="gap.why">
+                  {{ gap.guarantee }}
                 </TooltipTrigger>
                 <TooltipContent v-if="tipOpen">{{ gap.why }}</TooltipContent>
               </Tooltip>
