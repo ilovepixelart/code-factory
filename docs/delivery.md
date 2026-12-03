@@ -1,12 +1,8 @@
 # Delivery
 
-`src/code_factory/delivery` takes a ticket's branch to GitHub and brings GitHub's answer back. It
-pushes the branch, opens and follows the pull request, merges it when every guard allows, and
-imports issues as tickets. It reaches GitHub through the `gh` CLI (`delivery/adapters/gh.py`).
-The service is `delivery/service/`; the pure rules are `delivery/rules/` (tests in
-`tests/unit/delivery/` and `tests/integration/delivery/`).
+Delivery pushes a ticket branch, opens or adopts its review request, follows hosted checks and records the merge decision. The Git host determines which operations are available. See [Using GitHub, GitLab and Azure Repos](guides/git-providers.md) for credentials and provider-specific behavior.
 
-The [delivery pass](diagrams/delivery-pass.md) diagram shows the steps and the merge guards.
+The [delivery pass](diagrams/delivery-pass.md) diagram shows the steps and merge guards.
 
 ## Two background loops
 

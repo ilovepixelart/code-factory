@@ -7,3 +7,4 @@
 | [operations.md](operations.md) | Running the board: the process, probes, logs, files outside the database, the key broker, troubleshooting |
 | [../quickstart.md](../quickstart.md) | Running, upgrading and backing up the board |
 | [../testing.md](../testing.md) | How tests are written here |
+| [git-providers.md](git-providers.md) | Connecting GitHub, GitLab and Azure Repos and checking which delivery operations are available |
