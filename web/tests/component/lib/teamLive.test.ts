@@ -48,3 +48,43 @@ test('a burst during an HTTP read schedules one trailing read for the affected t
     tab.stop()
   }
 })
+
+test('failed connections back off, a ready stream resets the delay, and leaving stops retries', async () => {
+  vi.useFakeTimers()
+  const sockets: Socket[] = []
+  class Socket {
+    onclose?: (event: { code: number }) => void
+    onmessage?: (event: { data: string }) => void
+    constructor() {
+      sockets.push(this)
+    }
+    close() {
+      this.onclose?.({ code: 1000 })
+    }
+  }
+  vi.stubGlobal('WebSocket', Socket)
+  const tab = inQuery(() => {
+    useTeamLive(() => true)
+    return true
+  })
+  try {
+    sockets[0]?.onclose?.({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(sockets).toHaveLength(2)
+    sockets[1]?.onclose?.({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(sockets).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    sockets[2]?.onmessage?.({ data: '{"type":"ready"}' })
+    sockets[2]?.onclose?.({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(sockets).toHaveLength(4)
+    sockets[3]?.onclose?.({ code: 1006 })
+    tab.stop()
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(sockets).toHaveLength(4)
+  } finally {
+    tab.stop()
+    vi.useRealTimers()
+  }
+})

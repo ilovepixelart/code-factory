@@ -82,10 +82,17 @@ test('a database listener reconnect refreshes the visible Inbox', async ({ page,
   )
 })
 
-test('only a live owner session from this origin receives team events', ({ served }) => {
+test('an expired session closes the stream and shows the sign-in notice on the Inbox', async ({
+  page,
+  served,
+}) => {
+  const connected = page.waitForEvent('websocket')
+  await page.goto(served.url + '/inbox')
+  await connected
   expect(() => {
     liveProbe(served, 'expire', OWNER_TOKEN)
   }).not.toThrow()
+  await expect(page.getByRole('heading', { name: 'This browser is not signed in' })).toBeVisible()
 })
 
 test('a disconnected tab reads missed changes when its socket reconnects', async ({
