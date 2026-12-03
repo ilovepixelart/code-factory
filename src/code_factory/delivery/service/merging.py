@@ -57,18 +57,25 @@ class MergingMixin(Collaborators):
             current = await self._host_reading(repository, url)
             if current is None:
                 raise NotReadyError("the tracked repository does not own this review")
-            eligible = (
-                remote.host == GitHost.GITLAB
-                and current.merge_state == "mergeable"
-                and current.ci == "passed"
-            )
+            status = current.merge_state or "unknown"
+            reason = ""
+            if remote.host == GitHost.AZURE:
+                reason = (
+                    "Complete this PR in Azure Repos. Automatic completion is disabled. "
+                    f"Policy status: {status}."
+                )
+            elif status != "mergeable" or current.ci != "passed":
+                reason = (
+                    f"GitLab merge status: {status}. "
+                    f"Pipeline for the reviewed commit: {current.ci}."
+                )
             return LiveRead(
                 state=current.state,
                 head=current.head,
                 base=current.base,
                 draft=current.draft,
-                merge_state="CLEAN" if eligible else "BLOCKED",
-                protection_detail=f"{remote.host}: {current.merge_state or 'unknown'}",
+                merge_state="BLOCKED" if reason else "CLEAN",
+                completion_reason=reason,
             )
         answer = await self._gh_in(repository, ["pr", "view", url, "--json", LIVE_FIELDS])
         if not answer.ok:

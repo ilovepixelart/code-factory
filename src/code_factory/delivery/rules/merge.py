@@ -54,6 +54,8 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
         return _no(HEAD_MOVED)
     if live.state.lower() != "open" or live.draft:
         return _no(NOT_READY)
+    if live.completion_reason:
+        return _no(live.completion_reason)
     if live.merge_state != "CLEAN":
         detail = (
             live.protection_detail

@@ -708,7 +708,7 @@ async def test_owner_cannot_submit_an_unseen_shipped_head(
     assert not any(call[:2] == ["pr", "merge"] for call in gh.calls)
 
 
-@pytest.mark.parametrize("outcome", ["stale", "merged", "lost-response"])
+@pytest.mark.parametrize("outcome", ["stale", "merged", "lost-response", "pending-pipeline"])
 async def test_gitlab_merge_records_only_the_confirmed_revision(
     outcome: str, delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -736,7 +736,10 @@ async def test_gitlab_merge_records_only_the_confirmed_revision(
                 "state": "merged" if requested and outcome != "stale" else "opened",
                 "sha": head,
                 "detailed_merge_status": "mergeable",
-                "head_pipeline": {"sha": head, "status": "success"},
+                "head_pipeline": {
+                    "sha": head,
+                    "status": "running" if outcome == "pending-pipeline" else "success",
+                },
             },
         )
 
@@ -750,6 +753,11 @@ async def test_gitlab_merge_records_only_the_confirmed_revision(
         PullReading(state="open", base="main", head=TIP, ci="passed"),
         shipped_head=TIP,
     )
+    if outcome == "pending-pipeline":
+        with pytest.raises(NotReadyError, match=r"GitLab merge status: mergeable.*commit: pending"):
+            await delivery.merge(fakes.ticket.id)
+        assert requested == []
+        return
     if outcome != "stale":
         result = await delivery.merge(fakes.ticket.id)
         assert (result.url, result.head) == (url, TIP)
@@ -873,7 +881,9 @@ async def test_azure_approved_policies_do_not_enable_automatic_completion(
         PullReading(state="open", base="main", head=TIP, ci="passed"),
         shipped_head=TIP,
     )
-    with pytest.raises(NotReadyError, match="required policies satisfied"):
+    with pytest.raises(
+        NotReadyError, match=r"Complete this PR in Azure Repos\..*required policies satisfied"
+    ):
         await delivery.merge(fakes.ticket.id)
     assert requests == [
         "/o/p/_apis/git/repositories/repo/pullrequests/17",
