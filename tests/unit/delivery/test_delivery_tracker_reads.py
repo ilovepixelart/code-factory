@@ -93,3 +93,42 @@ async def test_linear_reads_the_101st_issue_using_the_returned_cursor() -> None:
     assert cursors == [None, "opaque-token"]
     assert [i.external_id for i in first.items + last.items] == [str(i) for i in range(101)]
     assert last.following == ""
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ({"data": {}}, "issues page"),
+        ({"data": {"issues": {"nodes": []}}}, "page information"),
+        (
+            {
+                "data": {
+                    "issues": {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "prev"}}
+                }
+            },
+            "continuation cursor",
+        ),
+    ],
+)
+async def test_linear_rejects_incomplete_or_repeated_pages(answer: object, reason: str) -> None:
+    tracker = Tracker(kind="linear", url="https://api.linear.app/graphql", key=SecretStr("k"))
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(TrackerError, match=reason):
+            await linear_page(client, tracker, "prev")
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ({}, "issues page"),
+        ({"issues": [], "nextPageToken": "prev"}, "continuation token"),
+        ({"issues": [], "isLast": False}, "page information"),
+    ],
+)
+async def test_jira_rejects_incomplete_or_repeated_pages(answer: object, reason: str) -> None:
+    tracker = Tracker(kind="jira", url=SITE, key=SecretStr("k"))
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(TrackerError, match=reason):
+            await jira_page(client, tracker, "prev")
