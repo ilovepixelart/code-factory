@@ -44,7 +44,11 @@ async function verify(): Promise<void> {
     <Button type="button" variant="secondary" :disabled="sending || pending" @click="verify()">
       Verify {{ repository }} checks
     </Button>
-    <output v-if="result" class="text-muted-foreground text-sm">
+    <output
+      v-if="result"
+      aria-label="Repository setup result"
+      class="text-muted-foreground text-sm"
+    >
       Default branch · <code>{{ result.commit.slice(0, 8) }}</code> ·
       {{ result.verdict ?? result.state }}
     </output>

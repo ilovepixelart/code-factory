@@ -166,7 +166,7 @@ async function answer(): Promise<void> {
               </div>
             </template>
           </template>
-          <output v-else>Loading request…</output>
+          <output v-else aria-label="Request loading status">Loading request…</output>
         </CardContent></Card
       >
     </section>
