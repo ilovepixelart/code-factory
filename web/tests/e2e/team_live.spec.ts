@@ -211,43 +211,51 @@ async function verifyOutageDraft(page: Page, served: Served) {
   return editor
 }
 
-test('an idle ticket preserves its draft through a sustained socket outage', async ({
-  page,
-  served,
-}) => {
-  await page.routeWebSocket('**/api/live', (route) => route.close())
-  await page.goto(served.url + '/tickets/sample/CF-1')
-  const editor = await verifyOutageDraft(page, served)
-  await expect(editor).toBeFocused()
+test.describe('Replacement for the legacy polling case', () => {
+  test.describe('an idle ticket polls through a sustained socket outage', () => {
+    test('an idle ticket preserves its draft through a sustained socket outage', async ({
+      page,
+      served,
+    }) => {
+      await page.routeWebSocket('**/api/live', (route) => route.close())
+      await page.goto(served.url + '/tickets/sample/CF-1')
+      const editor = await verifyOutageDraft(page, served)
+      await expect(editor).toBeFocused()
+    })
+  })
 })
 
-test('an idle ticket preserves its draft through a sustained PostgreSQL listener outage', async ({
-  page,
-  served,
-}) => {
-  const peer = await start(served.schema, { holdLiveReconnect: true })
-  try {
-    const connected = page.waitForEvent('websocket').then(async (socket) => {
-      await socket.waitForEvent(
-        'framereceived',
-        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
-      )
-      return socket
+test.describe('Replacement for the legacy polling case', () => {
+  test.describe('an idle ticket polls through a sustained PostgreSQL listener outage', () => {
+    test('an idle ticket preserves its draft through a sustained PostgreSQL listener outage', async ({
+      page,
+      served,
+    }) => {
+      const peer = await start(served.schema, { holdLiveReconnect: true })
+      try {
+        const connected = page.waitForEvent('websocket').then(async (socket) => {
+          await socket.waitForEvent(
+            'framereceived',
+            (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+          )
+          return socket
+        })
+        await page.goto(peer.url + '/tickets/sample/CF-1')
+        const socket = await connected
+        const down = socket.waitForEvent(
+          'framereceived',
+          (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
+        )
+        liveProbe(served, 'disconnect', OWNER_TOKEN)
+        await down
+        const editor = await verifyOutageDraft(page, served)
+        await expect(editor).toBeFocused()
+        expect(socket.isClosed()).toBe(false)
+      } finally {
+        peer.stop()
+      }
     })
-    await page.goto(peer.url + '/tickets/sample/CF-1')
-    const socket = await connected
-    const down = socket.waitForEvent(
-      'framereceived',
-      (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
-    )
-    liveProbe(served, 'disconnect', OWNER_TOKEN)
-    await down
-    const editor = await verifyOutageDraft(page, served)
-    await expect(editor).toBeFocused()
-    expect(socket.isClosed()).toBe(false)
-  } finally {
-    peer.stop()
-  }
+  })
 })
 
 test('a session committed by another process appears in the open timeline without a poll', async ({
@@ -311,15 +319,22 @@ test('a session committed by another process appears in the open timeline withou
   expect(reads).toBe(0)
 })
 
-test('a disconnected Sessions timeline has no periodic HTTP reads', async ({ page, served }) => {
-  await page.routeWebSocket('**/api/live', (socket) => socket.close())
-  await page.goto(served.url + '/sessions/missing-test-session')
-  await expect(page.getByText('No session missing-test-session')).toBeVisible()
-  let reads = 0
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
+test.describe('Replacement for the legacy polling case', () => {
+  test.describe('a disconnected Sessions timeline keeps reading over HTTP', () => {
+    test('a disconnected Sessions timeline has no periodic HTTP reads', async ({
+      page,
+      served,
+    }) => {
+      await page.routeWebSocket('**/api/live', (socket) => socket.close())
+      await page.goto(served.url + '/sessions/missing-test-session')
+      await expect(page.getByText('No session missing-test-session')).toBeVisible()
+      let reads = 0
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
+      })
+      await page.clock.install()
+      await page.clock.fastForward(10_000)
+      expect(reads).toBe(0)
+    })
   })
-  await page.clock.install()
-  await page.clock.fastForward(10_000)
-  expect(reads).toBe(0)
 })

@@ -4,7 +4,8 @@ import { expect, seedInbox, start, test } from './fixtures'
 
 const MEASUREMENT_TIMEOUT = 240_000
 
-test('local Inbox delivery with websocket', async ({ page, served }) => {
+const mode = 'websocket'
+test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
   test.setTimeout(MEASUREMENT_TIMEOUT)
   const peer = await start(served.schema)
   try {
@@ -71,7 +72,7 @@ test('local Inbox delivery with websocket', async ({ page, served }) => {
     latencies.sort((a, b) => a - b)
     console.log(
       JSON.stringify({
-        mode: 'websocket',
+        mode,
         samples: samples.length,
         idleMs,
         idleRequests,

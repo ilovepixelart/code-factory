@@ -57,22 +57,26 @@ function page(live: Live): () => void {
 }
 
 describe('the live board', () => {
-  test('a busy board keeps the last answer and recovers on the next change', async () => {
-    const { live, stop } = shell()
-    await vi.advanceTimersByTimeAsync(0)
-    const board = live.board.value
-    expect(board).not.toBeNull()
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(null, { status: 503, headers: { 'Retry-After': '1' } }),
-    )
+  describe('Replacement for the legacy polling case', () => {
+    describe('a busy board keeps the last answer and recovers on the next poll', () => {
+      test('a busy board keeps the last answer and recovers on the next change', async () => {
+        const { live, stop } = shell()
+        await vi.advanceTimersByTimeAsync(0)
+        const board = live.board.value
+        expect(board).not.toBeNull()
+        vi.mocked(fetch).mockResolvedValueOnce(
+          new Response(null, { status: 503, headers: { 'Retry-After': '1' } }),
+        )
 
-    await live.refresh()
+        await live.refresh()
 
-    expect(live.board.value).toBe(board)
-    expect(live.state.value).toBe('reconnecting')
-    await live.refresh()
-    expect(live.state.value).toBe('live')
-    stop()
+        expect(live.board.value).toBe(board)
+        expect(live.state.value).toBe('reconnecting')
+        await live.refresh()
+        expect(live.state.value).toBe('live')
+        stop()
+      })
+    })
   })
 
   test('an older request that fails cannot mark the latest successful read as stale', async () => {
