@@ -30,9 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 const route = useRoute()
 const router = useRouter()
 const live = useBoard()
-const teamLive = useTeamLive(
-  () => live.state.value === 'live' && route.matched.length > 0 && route.meta.teamLive !== false,
-)
+const teamLive = useTeamLive(() => route.matched.length > 0 && route.meta.teamLive !== false)
 provide(TEAM_LIVE, teamLive)
 provide(BOARD, live)
 const toastLift = useNoticeToasts(() => live.refresh())
@@ -56,7 +54,10 @@ provide(ATTENTION, attention)
 // read that the board did not answer reconnects too, though the board itself is not read for it.
 const unanswered = useUnanswered()
 const liveState = computed(() =>
-  live.state.value === 'live' && unanswered.value.failing ? 'reconnecting' : live.state.value,
+  live.state.value === 'live' &&
+  (unanswered.value.failing || (route.meta.teamLive !== false && !teamLive.ready.value))
+    ? 'reconnecting'
+    : live.state.value,
 )
 const lastRead = computed(() =>
   unanswered.value.since === null ? '' : hourMinute(unanswered.value.since / 1000),

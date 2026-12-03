@@ -17,8 +17,10 @@ import { ask } from '../lib/actions'
 import { BOARD } from '../lib/live'
 import { refusalText } from '../lib/notice'
 import { LIST_SIZE, fromAddress, linkTo } from '../lib/paging'
-import { usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { useDeliveryClock } from '../lib/delivery'
+import { TEAM_LIVE, useUsageWatch } from '../lib/teamLive'
+import { usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { loadText, saveText } from '../lib/storage'
 import { STATE_FILTERS, filterOf, type StateFilter } from '../lib/session_view'
 import { inRuns, type PagedSessions, type Usage } from '../lib/sessions'
@@ -36,7 +38,9 @@ live?.follow()
 const route = useRoute()
 const router = useRouter()
 // None until the board first answers, so an empty board never reads as nothing waiting.
-const now = ref(Date.now() / 1000)
+const clockMs = useDeliveryClock()
+const now = computed(() => clockMs.value / 1000)
+const team = inject(TEAM_LIVE, null)
 const showEnded = ref(loadText(SHOW_ENDED) === '1')
 const place = computed(() => fromAddress(route.query, '', LIST_SIZE))
 const filter = computed(() => filterOf(route.query.state))
@@ -59,10 +63,9 @@ function usageAddress(listed: PagedSessions): string | null {
 }
 
 // The list is read under its address, so a new page, filter or the ended switch reads by itself.
-const listed = usePolledRead(
+const listed = usePageRead(
   () => keys.sessions(address()),
   (signal) => ask<PagedSessions>(address(), signal),
-  POLL.sessions,
 )
 const sessions = listed.data
 const refresh = listed.refresh
@@ -75,7 +78,6 @@ watch(
   () => {
     const answer = sessions.value
     if (!answer) return
-    now.value = Date.now() / 1000
     // A page past the last was served as the last: the address says which.
     if (route.query.page && answer.page !== place.value.page)
       void router.replace({
@@ -85,14 +87,36 @@ watch(
   },
   { immediate: true },
 )
+watch(
+  [listed.query.dataUpdatedAt, () => team?.ready.value],
+  (_, __, cleanup) => {
+    const delay = sessions.value?.next_change_seconds
+    if (!team?.ready.value || delay == null) return
+    const timeout = setTimeout(
+      () => {
+        void team.refresh(keys.sessions(address()))
+      },
+      Math.max(1, listed.query.dataUpdatedAt.value + delay * 1000 - Date.now() + 1),
+    )
+    cleanup(() => {
+      clearTimeout(timeout)
+    })
+  },
+  { immediate: true },
+)
+
 // Usage reads each shown transcript, seconds after a deploy: the list does not wait on it, and a
 // usage read that fails leaves the last one shown.
 const usageWhere = computed(() => (sessions.value ? usageAddress(sessions.value) : null))
-const used = usePolledRead(
+useUsageWatch(() =>
+  sessions.value
+    ? [...sessions.value.waiting, ...sessions.value.rows].map((row) => row.session_id)
+    : [],
+)
+const used = usePageRead(
   () => keys.sessionUsage(usageWhere.value ?? ''),
   (signal) => ask<Record<string, Usage>>(usageWhere.value ?? '', signal),
-  POLL.sessions,
-  { ticks: () => usageWhere.value !== null },
+  () => usageWhere.value !== null,
 )
 const usage = computed(() => used.data.value ?? {})
 

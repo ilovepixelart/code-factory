@@ -22,7 +22,7 @@ from code_factory.platform.db.migrate import alembic_config
 from code_factory.platform.errors import DatabaseBusyError, SchemaMismatchError
 
 # The head revision of `alembic/versions`; a test fails when it drifts from the script directory.
-EXPECTED_REVISION = "3eb571ac820d"
+EXPECTED_REVISION = "62d198ab340f"
 # The data format this build reads and writes. A migration that changes a persisted format raises
 # it in the same revision (`schema_info.data_format_version`) and this constant with it.
 DATA_FORMAT_VERSION = 1

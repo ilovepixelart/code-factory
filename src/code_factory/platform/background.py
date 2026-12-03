@@ -42,6 +42,7 @@ class BackgroundTasks:
         self._lifespan = asyncio.Lock()
         self._group: asyncio.TaskGroup | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self.on_status: Callable[[str], None] = lambda _: None
         self._statuses: dict[str, WorkerStatus] = {}
 
     def status(self, name: str) -> WorkerStatus:
@@ -59,6 +60,8 @@ class BackgroundTasks:
                 if failure
                 else replace(current, last_success_at=now)
             )
+
+            self.on_status(name)
 
         return completed
 
@@ -85,6 +88,7 @@ class BackgroundTasks:
         )
         task = self._group.create_task(self._supervise(name, work), name=name)
         self._tasks[name] = task
+        self.on_status(name)
         task.add_done_callback(lambda finished: self._stopped(name, finished))
         return task
 
@@ -93,6 +97,8 @@ class BackgroundTasks:
             self._statuses[name] = replace(
                 self._statuses[name], state="stopped", stopped_at=datetime.now(UTC)
             )
+
+            self.on_status(name)
 
     def cancel_all(self) -> None:
         """Ask every running task to stop."""

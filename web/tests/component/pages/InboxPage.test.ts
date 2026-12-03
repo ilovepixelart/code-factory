@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-310: a permission answer disables both its buttons while it is pending, and its refusal
 // shows, in the page's notice once the request has left (CF-434), named for its item (CF-435)
 // (docs/ui.md: non-idempotent actions disable their control; every refusal shows).
@@ -174,7 +175,7 @@ describe('the inbox', () => {
     const { page } = await pageHolding('/api/none', inbox('questions', question))
     await page.get('input[aria-label="Answer to Which size?"]').setValue('large')
 
-    await vi.advanceTimersByTimeAsync(5000)
+    await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
     await flushPromises()
 
     const box = page.get<HTMLInputElement>('input[aria-label="Answer to Which size?"]')
@@ -513,7 +514,7 @@ describe('a question with choices', () => {
     const idle = press(several(), 'Answer').attributes('disabled')
     await present(boxes()[1], 'a choice').trigger('click')
     await present(boxes()[2], 'a choice').trigger('click')
-    await vi.advanceTimersByTimeAsync(5000)
+    await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
     await flushPromises()
     const kept = boxes().map((b) => b.attributes('aria-checked') === 'true')
     const picked = press(several(), 'Answer with 2').attributes('disabled')
@@ -1159,13 +1160,14 @@ describe('opening the inbox from a push', () => {
     try {
       await flushPromises()
       if (when === 'another link') await router.push(`/inbox#${target}`)
-      if (when === 'next refresh') await vi.advanceTimersByTimeAsync(5000)
+      if (when === 'next refresh')
+        await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
       await flushPromises()
 
       expect(main.scrollTop).toBe(500)
       expect(document.documentElement.scrollTop).toBe(0)
       main.scrollTop = 25
-      await vi.advanceTimersByTimeAsync(5000)
+      await testQueryClient().invalidateQueries({ queryKey: ['inbox'] })
       await flushPromises()
       expect(main.scrollTop).toBe(25)
     } finally {

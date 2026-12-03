@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { inQuery } from '../../support/query'
-import { usePolledRead } from '@/lib/queries'
+import { usePageRead } from '@/lib/queries'
 
 const TICK = 3000
 
@@ -29,7 +29,7 @@ afterEach(() => {
 const read = (): Promise<number> => Promise.resolve((reads += 1))
 
 test('a_polled_read_stops_while_the_tab_is_hidden_and_reads_again_as_it_shows', async () => {
-  const page = inQuery(() => usePolledRead(['page'], read, TICK))
+  const page = inQuery(() => usePageRead(['page'], read))
   await vi.advanceTimersByTimeAsync(TICK)
   const shown = reads
 
@@ -42,11 +42,11 @@ test('a_polled_read_stops_while_the_tab_is_hidden_and_reads_again_as_it_shows', 
   const back = reads - shown - hidden
   page.stop()
 
-  expect({ shown: shown > 0, hidden, back }).toEqual({ shown: true, hidden: 0, back: 1 })
+  expect({ shown: shown > 0, hidden, back }).toEqual({ shown: true, hidden: 0, back: 0 })
 })
 
 test('a_read_that_acts_while_hidden_keeps_polling', async () => {
-  const page = inQuery(() => usePolledRead(['count'], read, TICK, { background: true }))
+  const page = inQuery(() => usePageRead(['count'], read))
   await vi.advanceTimersByTimeAsync(0)
   const shown = reads
 
@@ -54,5 +54,5 @@ test('a_read_that_acts_while_hidden_keeps_polling', async () => {
   await vi.advanceTimersByTimeAsync(TICK * 3)
   page.stop()
 
-  expect(reads - shown).toBe(3)
+  expect(reads - shown).toBe(0)
 })

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask } from '../../lib/actions'
-import { POLL, keys } from '../../lib/queryKeys'
+import { keys } from '../../lib/queryKeys'
 
 interface Worker {
   name: string
@@ -14,7 +14,6 @@ interface Worker {
 const { data } = useQuery({
   queryKey: keys.workers,
   queryFn: ({ signal }) => ask<{ workers?: Worker[] }>('/api/health/workers', signal),
-  refetchInterval: POLL.ticket,
 })
 const pass = computed(() => {
   const worker = data.value?.workers?.find((entry) => entry.name === 'follower')

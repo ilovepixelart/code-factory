@@ -20,11 +20,11 @@ import { ask, reasonOf, Refused, request } from '../lib/actions'
 import type { Card as BoardCard } from '../lib/board'
 import { clock, dur, short, thousands, trim } from '../lib/format'
 import { useDeliveryClock } from '../lib/delivery'
-import { TEAM_LIVE } from '../lib/teamLive'
 import { BOARD } from '../lib/live'
 import { refusalText } from '../lib/notice'
-import { usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { useUsageWatch } from '../lib/teamLive'
+import { usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { turns, type Entry, type Session, type Turn, type Usage } from '../lib/sessions'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,7 +48,6 @@ const route = useRoute()
 const live = inject(BOARD)
 live?.follow()
 const id = computed(() => String(route.params.id ?? ''))
-const team = inject(TEAM_LIVE, null)
 const snapshot = ref<Session | null>(null)
 const clockMs = useDeliveryClock()
 const serverOffset = ref<number | null>(null)
@@ -82,8 +81,7 @@ interface Timeline {
 }
 
 // A 404 is an answer, the session is gone; any other refusal is a failed read.
-const timelineFailed = ref(false)
-const timeline = usePolledRead(
+const timeline = usePageRead(
   () => keys.session(id.value),
   async (signal): Promise<Timeline | null> => {
     const path = `/api/sessions/${encodeURIComponent(id.value)}/timeline?last=${String(last.value)}`
@@ -93,11 +91,7 @@ const timeline = usePolledRead(
     if (!response.ok) throw new Refused(reasonOf(body, response.status))
     return body as Timeline
   },
-  () => (team?.ready.value && !timelineFailed.value ? false : POLL.session),
 )
-watch(timeline.query.isError, (failed) => {
-  timelineFailed.value = failed
-})
 const refresh = timeline.refresh
 const missing = computed(() => timeline.query.isSuccess.value && timeline.data.value === null)
 // Once the session is shown, the page stands until the next tick reads it.
@@ -124,10 +118,10 @@ watch(
 )
 // Usage reads the whole transcript, seconds for a long session: the timeline does not wait on it.
 const usageWhere = computed(() => `/api/sessions/usage?session=${encodeURIComponent(id.value)}`)
-const used = usePolledRead(
+useUsageWatch(() => [id.value])
+const used = usePageRead(
   () => keys.sessionUsage(usageWhere.value),
   (signal) => ask<Record<string, Usage>>(usageWhere.value, signal),
-  POLL.session,
 )
 const usage = computed<Usage | null>(() => used.data.value?.[id.value] ?? null)
 

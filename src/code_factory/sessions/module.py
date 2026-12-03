@@ -46,6 +46,7 @@ def _provide(services: Services, resources: Resources) -> None:
         listen_dsn=dsn,
         schema=resources.settings.db_schema,
     )
+    resources.live_watches["usage"] = service.watch_usage
     services.add(SessionService, service)
     services.add(SessionSource, TeamSessions(service))
     resources.on_stopping.append(service.shutdown)

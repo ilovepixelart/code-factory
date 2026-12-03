@@ -1,6 +1,3 @@
-// The app's TanStack Query client and the options a polled read shares. Keys and intervals are
-// in queryKeys.ts.
-
 import {
   keepPreviousData,
   QueryClient,
@@ -22,7 +19,7 @@ import { ask, Refused } from './actions'
 
 /** The client the app provides. A read that fails is not retried: what the page showed stays
  *  until the next poll or change reads it again, and a read that stays failed says so. Nothing is
- *  read again on focus or reconnect unless the read polls (`polled`). */
+ *  read again on focus. The socket requests snapshots on reconnect. */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -46,26 +43,6 @@ export async function readAgain(
 ): Promise<void> {
   if (query.isFetching.value) await client.cancelQueries({ queryKey: key, exact: true })
   await query.refetch()
-}
-
-interface Polled {
-  /** Whether the poll runs now; it reads at once when this turns true. Default: always. */
-  ticks?: MaybeRefOrGetter<boolean>
-  /** Keep polling while the tab is hidden, as the Inbox count does to notify. */
-  background?: boolean
-}
-
-/** The options of a read polled every `every` milliseconds (a value of `POLL`) while `ticks`. */
-export function polled(
-  every: MaybeRefOrGetter<number | false>,
-  { ticks = true, background = false }: Polled = {},
-) {
-  const on = computed(() => toValue(every) !== false && toValue(ticks))
-  return {
-    refetchInterval: computed(() => (on.value ? toValue(every) : false)),
-    refetchIntervalInBackground: background,
-    refetchOnWindowFocus: on,
-  }
 }
 
 /** A one-time read of `path` under `key` whose every answer, a cached one first, is handed to
@@ -127,25 +104,20 @@ export function useUnanswered(): Readonly<Ref<Unanswered>> {
   return state
 }
 
-/** A page's polled read under `key`: its query, its last answer (kept while later reads fail) and
- *  a read now. It stops while the tab is hidden and reads again as the tab shows, unless it says
- *  it must act while hidden (`background`). */
-export function usePolledRead<T>(
+/** Active page snapshots are refreshed by live events and explicit user actions. */
+export function usePageRead<T>(
   key: MaybeRefOrGetter<QueryKey>,
   read: (signal: AbortSignal) => Promise<T>,
-  every: MaybeRefOrGetter<number | false>,
-  { ticks = true, background = false }: Polled = {},
+  enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const client = useQueryClient()
   const queryKey = computed(() => toValue(key))
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(signal),
-    // A read that does not tick is not read at all, as a usage read with no session shown.
-    enabled: computed(() => toValue(ticks)),
+    enabled: computed(() => toValue(enabled)),
     // A new key (another page of the list) keeps the last answer shown until its own arrives.
     placeholderData: keepPreviousData,
-    ...polled(every, { ticks, background }),
   })
   return {
     query,

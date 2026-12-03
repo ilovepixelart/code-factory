@@ -1,7 +1,3 @@
-// Every read the app keeps, named once: the key TanStack Query caches it under and, for a read
-// that is polled, how often. A change invalidates by these keys; a channel that pushes changes
-// can turn a poll off here and invalidate or set the same keys instead.
-
 import type { RangeKey } from './analytics'
 
 /** The cache key of each read. A key's first part is its family: invalidating `['sessions']`
@@ -34,16 +30,3 @@ export const keys = {
   flow: (range: string) => ['flow', range] as const,
   archive: (address: string) => ['archive', address] as const,
 }
-
-/** Milliseconds between the reads of each polled query; `false` would stop that poll. */
-export const POLL = {
-  board: 3000,
-  inboxCount: 5000,
-  inbox: 5000,
-  sessions: 3000,
-  session: 3000,
-  agents: 3000,
-  team: 3000,
-  preview: 5000,
-  ticket: 5000,
-} as const satisfies Record<string, number | false>

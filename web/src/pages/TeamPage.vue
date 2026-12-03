@@ -9,8 +9,8 @@ import { hourMinute } from '../lib/format'
 import { dialogOpen, typing } from '../lib/keys'
 import { refusalText } from '../lib/notice'
 import { usePaged } from '../lib/paging'
-import { usePolledRead } from '../lib/queries'
-import { keys, POLL } from '../lib/queryKeys'
+import { usePageRead } from '../lib/queries'
+import { keys } from '../lib/queryKeys'
 import { GROUPS, GROUP_SIZE, peekKey, type TeamNow } from '../lib/teamNow'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
@@ -24,7 +24,7 @@ const {
   data: team,
   query,
   refresh,
-} = usePolledRead(keys.team, (signal) => ask<TeamNow>('/api/team/now', signal), POLL.team)
+} = usePageRead(keys.team, (signal) => ask<TeamNow>('/api/team/now', signal))
 const failure = computed(() => (query.error.value ? refusalText(query.error.value) : ''))
 const refusal = computed(() =>
   query.error.value instanceof Refused ? query.error.value.message : '',

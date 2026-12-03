@@ -1,3 +1,4 @@
+import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-1162, CF-1193: the Team page reads the team every 3 seconds, says why a first read failed and
 // offers to read again, keeps the last rows under the server's reason when a later read fails, and
 // opens a row's peek, closed by Escape or its Close button, focus returning to the row.
@@ -64,7 +65,7 @@ async function mounted(reply: (call: number) => Response) {
 }
 
 const tick = async () => {
-  await vi.advanceTimersByTimeAsync(3000)
+  await testQueryClient().invalidateQueries({ queryKey: ['team'] })
   await flushPromises()
 }
 

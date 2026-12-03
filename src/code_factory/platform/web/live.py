@@ -3,6 +3,9 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
+from functools import partial
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
@@ -10,6 +13,9 @@ from code_factory.platform.db.listen import ListenConnection
 from code_factory.platform.module import Resources
 from code_factory.platform.web.guard import OWNER_COOKIE, SessionCheck
 from code_factory.platform.web.middleware import host_allowed
+
+MAX_USAGE_IDS = 4096
+MAX_SESSION_ID = 1024
 
 UNAVAILABLE = '{"type":"unavailable"}'
 READY = '{"type":"ready"}'
@@ -22,6 +28,18 @@ def _live_change(payload: str) -> str | None:
         return None
     if not isinstance(event, dict):
         return None
+    if event.get("type") == "views" and event.get("group") in (
+        "tickets",
+        "work",
+        "checks",
+        "repositories",
+        "agents",
+        "attention",
+    ):
+        result = {"type": "views", "group": event["group"]}
+        if isinstance(event.get("ticket"), str):
+            result["ticket"] = event["ticket"]
+        return json.dumps(result)
     if event.get("type") == "session" and isinstance(event.get("session"), str):
         return json.dumps({"type": "session", "session": event["session"]})
     if event.get("type") in ("question", "post"):
@@ -29,6 +47,11 @@ def _live_change(payload: str) -> str | None:
         if isinstance(repo, str) and isinstance(ticket, str):
             return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
     return None
+
+
+def _worker_changed(name: str, broadcast: Callable[[str], None]) -> None:
+    if name in ("follower", "delivery-pass", "delivery-intake"):
+        broadcast('{"type":"views","group":"workers"}')
 
 
 def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: int) -> None:
@@ -44,6 +67,7 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
             else:
                 queue.put_nowait(payload)
 
+    resources.tasks.on_status = lambda name: _worker_changed(name, broadcast)
     listening = False
 
     def ready() -> None:
@@ -87,13 +111,62 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         try:
             await socket.accept()
             async with asyncio.TaskGroup() as tasks:
-                receiver = tasks.create_task(socket.receive())
+                receiver = tasks.create_task(
+                    _subscriptions(socket, resources, queue, lambda: check(cookie))
+                )
                 sender = tasks.create_task(_stream(socket, queue, cookie, check))
                 await asyncio.wait((receiver, sender), return_when=asyncio.FIRST_COMPLETED)
                 receiver.cancel()
                 sender.cancel()
         finally:
             queues.discard(queue)
+
+
+async def _subscriptions(
+    socket: WebSocket,
+    resources: Resources,
+    queue: asyncio.Queue[str],
+    authorized: Callable[[], Awaitable[bool]],
+) -> None:
+    watchers: dict[str, asyncio.Task[None]] = {}
+    try:
+        while True:
+            message = await socket.receive_json()
+            if not isinstance(message, dict) or not await authorized():
+                await socket.close(code=1008)
+                return
+            topic = message.get("type")
+            ids = message.get("sessions", [])
+            if (
+                topic not in ("config", "usage")
+                or not isinstance(ids, list)
+                or len(ids) > MAX_USAGE_IDS
+                or not all(isinstance(i, str) and len(i) <= MAX_SESSION_ID for i in ids)
+            ):
+                await socket.close(code=1008)
+                return
+            if (watcher := watchers.pop(topic, None)) is not None:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
+            observe = resources.live_watches.get(topic)
+            if observe and (ids or topic == "config"):
+                frame = json.dumps({"type": topic})
+                watchers[topic] = asyncio.create_task(
+                    observe(tuple(ids), partial(_enqueue, queue, frame))
+                )
+    except WebSocketDisconnect:
+        return
+    except ValueError:
+        await socket.close(code=1008)
+    finally:
+        for watcher in watchers.values():
+            watcher.cancel()
+        await asyncio.gather(*watchers.values(), return_exceptions=True)
+
+
+def _enqueue(queue: asyncio.Queue[str], frame: str) -> None:
+    with suppress(asyncio.QueueFull):
+        queue.put_nowait(frame)
 
 
 async def _stream(

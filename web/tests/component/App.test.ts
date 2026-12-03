@@ -1,3 +1,4 @@
+import { testQueryClient } from '../support/unstubbed-fetch'
 // CF-364: the shell (docs/ui.md): the sidebar's links with the page that is current, the Inbox
 // link carrying the count of what waits on you, the live state, the theme and the sidebar fold
 // remembered per browser, and the shortcuts, which never fire while the person types, except Cmd+K.
@@ -9,7 +10,7 @@ import type { Router } from 'vue-router'
 import App from '@/App.vue'
 import { ask } from '@/lib/actions'
 import { BOARD } from '@/lib/live'
-import { usePolledRead } from '@/lib/queries'
+import { usePageRead } from '@/lib/queries'
 import { answer, goldenBoard, memoryRouter, stubFetch } from '../support/board'
 import { present } from '../support/present'
 
@@ -36,7 +37,7 @@ const following = {
 // A page with a polled read of its own, as Memory or Team: the shell does not read the board for it.
 const reading = {
   setup() {
-    usePolledRead(['probe'], (signal) => ask<object>('/api/probe', signal), 3000)
+    usePageRead(['probe'], (signal) => ask<object>('/api/probe', signal))
     return () => h('p', 'page')
   },
 }
@@ -95,6 +96,20 @@ function key(key: string, init: KeyboardEventInit = {}, target: Element = docume
 }
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      set onmessage(callback: ((frame: { data: string }) => void) | null) {
+        if (callback)
+          queueMicrotask(() => {
+            callback({ data: '{"type":"ready"}' })
+          })
+      }
+      close() {
+        /* test transport */
+      }
+    },
+  )
   inbox = { count: 0, latest: '' }
   stubFetch((url) => (url === '/api/inbox/count' ? answer(inbox) : answer(goldenBoard())))
   localStorage.clear()
@@ -272,7 +287,7 @@ describe('the live dot', () => {
     const { app } = await shellAt('/board')
     if (state === 'fails') {
       reply = 'fails'
-      await vi.advanceTimersByTimeAsync(3000)
+      await testQueryClient().invalidateQueries({ type: 'active' })
       await flushPromises()
     }
     const element = dot(app)
@@ -325,7 +340,7 @@ describe('a page read the board does not answer', () => {
     })
     const { app } = await shellAt('/memory')
     probe = next
-    await vi.advanceTimersByTimeAsync(3000)
+    await testQueryClient().invalidateQueries({ type: 'active' })
     await flushPromises()
     return app
   }
@@ -352,7 +367,7 @@ describe('a page read the board does not answer', () => {
   test('the_next_answer_takes_the_notice_away', async () => {
     const app = await memoryAfter('unreachable')
     probe = 'answers'
-    await vi.advanceTimersByTimeAsync(3000)
+    await testQueryClient().invalidateQueries({ type: 'active' })
     await flushPromises()
 
     expect([status(app), app.find('header [data-testid="last-read"]').exists()]).toEqual([
@@ -431,7 +446,7 @@ describe('a browser that is not signed in', () => {
     const refused = words()
 
     signed = true
-    await vi.advanceTimersByTimeAsync(3000)
+    await testQueryClient().invalidateQueries({ type: 'active' })
     await flushPromises()
 
     expect([refused, words()]).toStrictEqual(['Sign in signed out', 'Flow live'])
@@ -446,7 +461,7 @@ describe('a browser that is not signed in', () => {
     const refusedFirst = app.find('main [role="alert"]').exists()
 
     signed = true
-    await vi.advanceTimersByTimeAsync(3000)
+    await testQueryClient().invalidateQueries({ type: 'active' })
     await flushPromises()
 
     expect(refusedFirst).toBe(true)

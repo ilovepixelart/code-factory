@@ -17,8 +17,6 @@ import {
 import { draws } from '../../support/icons'
 import { testQueryClient } from '../../support/unstubbed-fetch'
 
-const POLL_MS = 3000
-
 const session: Session = {
   session_id: 's-1',
   cwd: '/work/sample',
@@ -274,7 +272,7 @@ describe('the timeline', () => {
     }
     answer.entries = [...answer.entries, ...turn('three', 'done')]
 
-    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await testQueryClient().invalidateQueries({ queryKey: ['sessions'] })
     await flushPromises()
 
     expect(turns()).toHaveLength(3)
@@ -311,7 +309,7 @@ describe('the timeline', () => {
     })
     const first = lastEvent()
 
-    await vi.advanceTimersByTimeAsync(POLL_MS)
+    await testQueryClient().invalidateQueries({ queryKey: ['sessions'] })
     await flushPromises()
 
     expect(first).toContain('ended')

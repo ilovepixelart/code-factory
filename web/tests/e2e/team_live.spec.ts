@@ -44,11 +44,6 @@ for (const remote of [false, true]) {
       const badge = bob.getByRole('link', { name: /^Inbox/ })
       const startingCount = (await served.api('GET', '/api/inbox/count')).json as { count: number }
       const expectedBadge = inboxName(startingCount.count - 1)
-      // Wait for an unchanged poll so initial detail reads have settled.
-      await cara.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === '/api/board' && response.status() === 304,
-      )
       let detailReads = 0
       detail.on('request', (request) => {
         if (new URL(request.url()).pathname === '/api/tickets/sample/CF-1') detailReads++
@@ -78,10 +73,6 @@ for (const remote of [false, true]) {
       await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
       await expect(badge).toHaveAccessibleName(expectedBadge)
       await boardChanged
-      await cara.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === '/api/board' && response.status() === 304,
-      )
       expect(unrelatedReads).toBe(0)
       expect(detailReads).toBe(1)
       await expect(draft).toBeFocused()
@@ -180,9 +171,6 @@ test('comments and messages reach an idle ticket on another server', async ({ pa
     const stream = await connected
     const editor = page.getByRole('textbox', { name: 'New comment' })
     await editor.fill('My unfinished comment')
-    await page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
-    )
     for (const [route, text] of [
       ['comments', 'Peer comment for the activity feed'],
       ['messages', 'Peer message for the next run'],
@@ -209,30 +197,31 @@ test('comments and messages reach an idle ticket on another server', async ({ pa
   }
 })
 
-const FALLBACK_TIMEOUT = 8000
 async function verifyOutageDraft(page: Page, served: Served) {
   const editor = page.getByRole('textbox', { name: 'New comment' })
   await editor.fill('Draft during outage')
-  await page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
-  )
   const text = 'Committed while notifications are unavailable'
   expect((await served.api('POST', '/api/tickets/sample/CF-1/comments', { text })).status).toBe(200)
+  await page.clock.install()
+  await page.clock.fastForward(10_000)
   await expect(
     page.getByRole('list', { name: 'Activity' }).getByText(text, { exact: true }),
-  ).toBeVisible({ timeout: FALLBACK_TIMEOUT })
+  ).toBeHidden()
   await expect(editor).toHaveValue('Draft during outage')
   return editor
 }
 
-test('an idle ticket polls through a sustained socket outage', async ({ page, served }) => {
+test('an idle ticket preserves its draft through a sustained socket outage', async ({
+  page,
+  served,
+}) => {
   await page.routeWebSocket('**/api/live', (route) => route.close())
   await page.goto(served.url + '/tickets/sample/CF-1')
   const editor = await verifyOutageDraft(page, served)
   await expect(editor).toBeFocused()
 })
 
-test('an idle ticket polls through a sustained PostgreSQL listener outage', async ({
+test('an idle ticket preserves its draft through a sustained PostgreSQL listener outage', async ({
   page,
   served,
 }) => {
@@ -284,6 +273,7 @@ test('a session committed by another process appears in the open timeline withou
   const event = {
     session_id: id,
     hook_event_name: 'UserPromptSubmit',
+    transcript_path: join(state, 'transcript.jsonl'),
     prompt: 'From the other process',
     _captured_at: Date.now() / 1000,
   }
@@ -303,12 +293,17 @@ test('a session committed by another process appears in the open timeline withou
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
   })
-  const usage = page.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith('/usage'),
-  )
   await page.clock.fastForward(7000)
-  await usage
   const facts = page.getByRole('region', { name: 'Session', exact: true })
+  // Only the transcript changes; no ingest or page timer can deliver its new usage.
+  writeFileSync(
+    event.transcript_path,
+    JSON.stringify({
+      type: 'assistant',
+      message: { id: 'live-usage-1', usage: { input_tokens: 123 } },
+    }) + '\n',
+  )
+  await expect(facts).toContainText('123 in')
   await page.clock.fastForward(601_000)
   await expect(facts).toContainText('Stale')
   await page.clock.fastForward(3_000_000)
@@ -316,12 +311,15 @@ test('a session committed by another process appears in the open timeline withou
   expect(reads).toBe(0)
 })
 
-test('a disconnected Sessions timeline keeps reading over HTTP', async ({ page, served }) => {
+test('a disconnected Sessions timeline has no periodic HTTP reads', async ({ page, served }) => {
   await page.routeWebSocket('**/api/live', (socket) => socket.close())
   await page.goto(served.url + '/sessions/missing-test-session')
   await expect(page.getByText('No session missing-test-session')).toBeVisible()
-  const poll = await page.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith('/timeline'),
-  )
-  expect(poll.status()).toBe(404)
+  let reads = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
+  })
+  await page.clock.install()
+  await page.clock.fastForward(10_000)
+  expect(reads).toBe(0)
 })

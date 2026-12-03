@@ -73,7 +73,6 @@ const {
 } = useTicketRead(
   () => repository,
   () => id,
-  () => (view.value?.runs.length ?? 0) > 0,
 )
 watch(
   () => [repository, id],
