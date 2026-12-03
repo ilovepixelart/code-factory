@@ -16,4 +16,4 @@ Delivery selects the review provider from the tracked checkout's Git `origin`. T
 
 ## Scope
 
-Provider selection applies to code reviews. GitLab Issues intake, Azure Boards intake, provider webhooks and hosted failure diagnostics for GitLab and Azure are planned separately. GitLab Self-Managed and Azure DevOps Server are outside the initial cloud scope. For the adapter boundaries, rollout order and live acceptance tests, see the [provider architecture](../git-hosts.md).
+GitLab repair prompts can include up to three failed jobs from the reviewed commit’s pipeline. Delivery rechecks the merge request before using the job names and failure reasons. GitLab Issues intake, Azure Boards intake, provider webhooks and Azure failure diagnostics are planned separately. GitLab Self-Managed and Azure DevOps Server are outside the initial cloud scope. For the adapter boundaries, rollout order and live acceptance tests, see the [provider architecture](../git-hosts.md).

@@ -992,3 +992,55 @@ async def test_shipping_recovers_a_lost_create_response_without_republishing(
     assert (pull.url, pull.shipped_head) == (url, TIP)
     assert fakes.pushed == [(TIP, ticket.branch)]
     assert len(creations) == 1
+
+
+@pytest.mark.parametrize("changed", [False, True])
+async def test_gitlab_repair_evidence_requires_the_same_failed_pipeline_after_reading_jobs(
+    changed: bool, delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = "https://gitlab.com/team/project"
+    url = origin + "/-/merge_requests/17"
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    await delivery.record_reading(
+        fakes.ticket.id,
+        "sample",
+        url,
+        PullReading(state="open", head=TIP, ci="failed"),
+        shipped_head=TIP,
+    )
+    paths = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path.endswith("/pipelines/9/jobs"):
+            job = {
+                "status": "failed",
+                "allow_failure": False,
+                "pipeline": {"id": 9, "sha": TIP},
+                "name": "unit",
+                "failure_reason": "script_failure",
+            }
+            return httpx.Response(
+                200, json=[job, job | {"name": "advisory", "allow_failure": True}]
+            )
+        head = "b" * 40 if changed and len(paths) == 3 else TIP
+        return httpx.Response(
+            200,
+            json=_cloud_review(True, fakes.ticket.branch)
+            | {
+                "sha": head,
+                "head_pipeline": {"id": 9, "project_id": 1, "status": "failed", "sha": head},
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    evidence = await delivery.failed_job_evidence(fakes.ticket.id, TIP)
+    if changed:
+        assert evidence is None
+    else:
+        assert evidence is not None
+        assert "Failed job: unit (script_failure)" in evidence
+        assert "advisory" not in evidence
+    assert len(paths) == 3
