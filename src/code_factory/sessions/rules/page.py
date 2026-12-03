@@ -106,10 +106,11 @@ def _next_change(views: list[SessionView], now: float) -> float | None:
         if view.state == SessionState.WORKING and not view.stale:
             deadlines.append(view.last_event_at + STALE_AFTER_SECONDS)
         for agent in view.subagents:
-            if agent.running:
-                deadlines.append(agent.last_event_at + ENDED_AFTER_SECONDS)
-                if agent.current_action is not None and not agent.stale:
-                    deadlines.append(agent.last_event_at + STALE_AFTER_SECONDS)
+            if not agent.running:
+                continue
+            deadlines.append(agent.last_event_at + ENDED_AFTER_SECONDS)
+            if agent.current_action is not None and not agent.stale:
+                deadlines.append(agent.last_event_at + STALE_AFTER_SECONDS)
     return min((at - now for at in deadlines if at >= now), default=None)
 
 
