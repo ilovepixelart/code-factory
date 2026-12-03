@@ -163,6 +163,33 @@ class DeliveryRepository(IntakeRepository):
         )
         return set(rows)
 
+    @staticmethod
+    def _accepts_reading(
+        row: PullRow | None, url: str, expected_head: str | None, reading: PullReading
+    ) -> bool:
+        if expected_head is not None and (
+            row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
+        ):
+            return False
+        return not (
+            row is not None
+            and row.url == url
+            and row.state == "merged"
+            and reading.state != "merged"
+        )
+
+    @staticmethod
+    def _matches_shipment(
+        row: PullRow | None, repository: str, url: str, reading: PullReading
+    ) -> bool:
+        return (
+            row is not None
+            and (row.repository, row.url, row.shipped_head) == (repository, url, reading.head)
+            and reading.state == "merged"
+            and bool(reading.head)
+            and bool(reading.base)
+        )
+
     async def record_pull(  # noqa: PLR0913  # guard the expected head before recording
         self,
         ticket: str,
@@ -178,24 +205,9 @@ class DeliveryRepository(IntakeRepository):
         row = await self._session.get(
             PullRow, number, with_for_update=expected_head is not None or reading.state == "merged"
         )
-        if expected_head is not None and (
-            row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
-        ):
+        if not self._accepts_reading(row, url, expected_head, reading):
             return False
-        if (
-            row is not None
-            and row.url == url
-            and row.state == "merged"
-            and reading.state != "merged"
-        ):
-            return False
-        matches_shipment = (
-            row is not None
-            and (row.repository, row.url, row.shipped_head) == (repository, url, reading.head)
-            and reading.state == "merged"
-            and reading.head
-            and bool(reading.base)
-        )
+        matches_shipment = self._matches_shipment(row, repository, url, reading)
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
         since = entered_since(last, reading, now)  # ty: ignore[invalid-argument-type]
         values = reading.model_dump() | {"url": url, "read_at": now, "since": since}

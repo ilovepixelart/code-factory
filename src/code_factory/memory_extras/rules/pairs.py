@@ -104,6 +104,16 @@ def _going(entries: Sequence[MemoryEntry], defined: AbstractSet[str], now: int) 
     }
 
 
+def _candidates(at: int, terms: set[str], owners: dict[str, list[int]]) -> dict[int, list[str]]:
+    candidates: dict[int, list[str]] = defaultdict(list)
+    for term in terms:
+        if len(owners[term]) <= DISTINCTIVE:
+            for later in owners[term]:
+                if later > at:
+                    candidates[later].append(term)
+    return candidates
+
+
 def pairs(
     entries: Sequence[MemoryEntry],
     defined: AbstractSet[str],
@@ -126,12 +136,7 @@ def pairs(
 
     found: list[Pair] = []
     for at, one in enumerate(active):
-        candidates: dict[int, list[str]] = defaultdict(list)
-        for term in words[at]:
-            if len(owners[term]) <= DISTINCTIVE:
-                for later in owners[term]:
-                    if later > at:
-                        candidates[later].append(term)
+        candidates = _candidates(at, words[at], owners)
         for later, terms in sorted(candidates.items()):
             if len(terms) >= SHARED_TERMS:
                 other = active[later]

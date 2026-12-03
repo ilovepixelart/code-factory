@@ -50,13 +50,14 @@ async def main(action: str, origin: str, session: str) -> None:
         return
 
     async def refused(token: str, site: str) -> None:
+        handshake = websockets.connect(
+            endpoint,
+            origin=Origin(site),
+            additional_headers={"Cookie": f"code_factory_owner={token}"},
+        )
         with pytest.raises(InvalidStatus) as caught:
-            async with websockets.connect(
-                endpoint,
-                origin=Origin(site),
-                additional_headers={"Cookie": f"code_factory_owner={token}"},
-            ):
-                raise AssertionError("unauthorized socket accepted")
+            async with handshake:
+                pass  # Exit the context cleanly if the server unexpectedly accepts.
         assert caught.value.response.status_code == 403
 
     if action == "reply":

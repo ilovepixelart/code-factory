@@ -1,7 +1,6 @@
 """The follower ports over the owning modules' services, resolved from the registry per call."""
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
 from pathlib import Path
 from typing import override
 
@@ -11,10 +10,11 @@ from code_factory.checks.service import CheckService
 from code_factory.delivery.service import DeliveryService
 from code_factory.evals.service import JudgeService
 from code_factory.follower.models import ActiveRunFact, Card
-from code_factory.follower.rules import due_for_fix, due_for_review, failure_streak
+from code_factory.follower.rules import due_for_fix, due_for_review
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
+from code_factory.follower.service.queue_facts import QueueFacts, pinned_spec, run_history
 from code_factory.follower.service.readiness import prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
@@ -37,14 +37,6 @@ from code_factory.tickets.models import NewTicket, Ticket, TicketFilter
 from code_factory.tickets.service import DocumentService, TicketService
 
 DEFAULT_SLOTS = 1
-
-
-def _history(views: list[RunView]) -> tuple[int, datetime | None, datetime | None]:
-    """Of a ticket's runs, newest first: the failures in a row, the last end and its limit."""
-    ended = next((v for v in views if v.state != "running"), None)
-    if ended is None:
-        return 0, None, None
-    return failure_streak([v.state for v in views]), ended.ended_at, ended.limited_until
 
 
 class _Neighbour:
@@ -132,6 +124,69 @@ class BoardAdapter(_Neighbour):
         runs = [(v.started_at, bool(v.commits)) for v in ended]
         return review, due_for_fix(facts.stage, returned_at, runs)
 
+    async def _review_plan(
+        self,
+        ticket: Ticket,
+        batch: QueueFacts,
+        facts: StageAssessment | None,
+        views: list[RunView],
+        repair: Repair | None,
+    ) -> tuple[str, bool, bool, str, list[str]]:
+        if repair is None:
+            stage = facts.stage if facts else str(ticket.column)
+            review_due, fix_due = await self._due(ticket, facts, views, batch.known)
+        else:
+            stage, review_due, fix_due = "build", False, True
+        retry_head = ""
+        if stage == "review" and await self._review_on(ticket.repository, batch.known):
+            retry_head = batch.review_retries.get(ticket.id, "")
+            review_due = review_due or bool(retry_head)
+        due_roles = (
+            await self._roles_due(ticket, views, batch.roles)
+            if review_due and not retry_head
+            else []
+        )
+        return stage, review_due, fix_due, retry_head, due_roles
+
+    async def _queue_card(self, ticket: Ticket, batch: QueueFacts) -> Card:
+        facts = batch.assessed.get(ticket.id)
+        views = batch.history.get(ticket.id, [])
+        failures, last_end, limited_until = run_history(views)
+        repair = batch.repairs.get(ticket.id)
+        stage, review_due, fix_due, retry_head, due_roles = await self._review_plan(
+            ticket, batch, facts, views, repair
+        )
+        budget = budget_amount(ticket.budget)
+        pending = batch.intake_holds.get(ticket.id, ())
+        return Card(
+            id=ticket.id,
+            repository=ticket.repository,
+            stage=stage,
+            priority=str(ticket.priority),
+            rank=ticket.rank,
+            archived=ticket.archived,
+            blocked=ticket.blocked,
+            intake_hold=f"waiting for tracker blockers: {', '.join(pending)}" if pending else "",
+            work_done=bool(facts and facts.work_done),
+            runs=1 if ticket.id in batch.running else 0,
+            unanswered=batch.unanswered.get(ticket.id, 0),
+            open_blockers=tuple(
+                b for b in ticket.blocked_by if b in batch.assessed and b not in batch.landed
+            ),
+            budget=budget,
+            spent=sum(run.cost or 0.0 for run in views) if budget is not None else 0.0,
+            kind=str(ticket.type),
+            labels=",".join(ticket.labels),
+            failures=max(failures, int(bool(retry_head))),
+            last_end=last_end,
+            limited_until=limited_until,
+            review_due=review_due,
+            review_head=retry_head or (facts.head if review_due and facts else ""),
+            fix_due=fix_due,
+            repair=repair,
+            run_stage=due_roles[0] if due_roles else "",
+        )
+
     async def cards(self) -> list[Card]:
         """Every live ticket as a queue card."""
         ticket_service = self._services.get(TicketService)
@@ -148,76 +203,23 @@ class BoardAdapter(_Neighbour):
         history = await runs.card_runs(ids)
         review_retries = await retry_reviews(self._services, assessed, history, running)
         repairs = await repairs_for(self._services, assessed, running)
-        known: dict[str, bool] = {}
-        roles: dict[str, list[str]] = {}
+        batch = QueueFacts(
+            assessed, history, landed, running, intake_holds, unanswered, review_retries, repairs
+        )
         cards: list[Card] = []
         pending_docs: list[tuple[int, Ticket, bool]] = []
         for ticket in tickets:
-            facts = assessed.get(ticket.id)
-            views = history.get(ticket.id, [])
-            failures, last_end, limited_until = _history(views)
-            repair = repairs.get(ticket.id)
-            if repair is None:
-                stage = facts.stage if facts else str(ticket.column)
-                review_due, fix_due = await self._due(ticket, facts, views, known)
-            else:
-                stage, review_due, fix_due = "build", False, True
-            retry_head = ""
-            if stage == "review" and await self._review_on(ticket.repository, known):
-                retry_head = review_retries.get(ticket.id, "")
-                review_due = review_due or bool(retry_head)
-            due_roles = (
-                await self._roles_due(ticket, views, roles) if review_due and not retry_head else []
-            )
-            budget = budget_amount(ticket.budget)
-            pending = intake_holds.get(ticket.id, ())
-            card = Card(
-                id=ticket.id,
-                repository=ticket.repository,
-                stage=stage,
-                priority=str(ticket.priority),
-                rank=ticket.rank,
-                archived=ticket.archived,
-                blocked=ticket.blocked,
-                intake_hold=f"waiting for tracker blockers: {', '.join(pending)}"
-                if pending
-                else "",
-                work_done=bool(facts and facts.work_done),
-                runs=1 if ticket.id in running else 0,
-                unanswered=unanswered.get(ticket.id, 0),
-                open_blockers=tuple(
-                    b for b in ticket.blocked_by if b in assessed and b not in landed
-                ),
-                budget=budget,
-                spent=sum(run.cost or 0.0 for run in views) if budget is not None else 0.0,
-                kind=str(ticket.type),
-                labels=",".join(ticket.labels),
-                failures=max(failures, int(bool(retry_head))),
-                last_end=last_end,
-                limited_until=limited_until,
-                review_due=review_due,
-                review_head=retry_head or (facts.head if review_due and facts else ""),
-                fix_due=fix_due,
-                repair=repair,
-                run_stage=due_roles[0] if due_roles else "",
-            )
-            declared = facts.declared if facts else ""
-            if not card.intake_hold and ready(card):
-                if repair is not None:
-                    hold = await runs.repair_refusal(ticket.id, repair)
-                    card = card.model_copy(update={"repair_hold": hold})
-                else:
-                    ended = next((v for v in views if v.state != "running"), None)
-                    pinned = bool(
-                        declared == "spec"
-                        and ticket.branch
-                        and ended
-                        and ended.stage == "spec"
-                        and ended.state == "finished"
-                    )
-                    if pinned or (card.stage == "build" and not card.fix_due):
-                        pending_docs.append((len(cards), ticket, pinned))
+            card = await self._queue_card(ticket, batch)
             cards.append(card)
+            if card.intake_hold or not ready(card):
+                continue
+            if card.repair is not None:
+                hold = await runs.repair_refusal(ticket.id, card.repair)
+                cards[-1] = card.model_copy(update={"repair_hold": hold})
+                continue
+            pinned = pinned_spec(ticket, assessed.get(ticket.id), history.get(ticket.id, []))
+            if pinned or (card.stage == "build" and not card.fix_due):
+                pending_docs.append((len(cards) - 1, ticket, pinned))
         if pending_docs:
             await prepare_documents(
                 cards,

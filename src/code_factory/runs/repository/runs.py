@@ -20,6 +20,7 @@ from code_factory.runs.tables import RunRow
 logger = logging.getLogger(__name__)
 # NUMERIC(14, 6) rounds a positive tie up before checking precision.
 _COST_OVERFLOW = Decimal("99999999.9999995")
+_ACTIVE_ATTEMPT = "uq_runs_active_ticket_attempt"
 _UNIQUE_VIOLATION = "23505"
 _ACTIVE = RunRow.exit_code.is_(None)
 
@@ -113,10 +114,7 @@ class RunRepository:
                 raise
             if run.stage == "coordinate":
                 msg = f"a coordinator is already running for {run.repository}"
-            elif (
-                getattr(error.orig.__cause__, "constraint_name", "")
-                == "uq_runs_active_ticket_attempt"
-            ):
+            elif getattr(error.orig.__cause__, "constraint_name", "") == _ACTIVE_ATTEMPT:
                 raise StaleDispatchError("an agent is already running on this ticket") from error
             else:
                 raise

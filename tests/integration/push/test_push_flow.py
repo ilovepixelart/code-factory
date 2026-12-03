@@ -203,8 +203,8 @@ async def test_push_worker_resumes_after_transient_pass_failure(
         return BOARD
 
     monkeypatch.setattr(board.push, "_mint", mint)
-    with pytest.raises(asyncio.CancelledError):
-        async with asyncio.timeout(5):
+    async with asyncio.timeout(5):
+        with pytest.raises(asyncio.CancelledError):
             await board.push.run(0, board_url)
     assert len(board.recorder.sent) == 2
     assert attempts == 3

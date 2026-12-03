@@ -139,8 +139,9 @@ async def interrupted(
     transport.interrupt_before = before_send
     transport.interrupt = not before_send
 
+    current = await ticket_port.get(ticket.id)
     with pytest.raises(PowerLossError):
-        await delivery.ship_added(pull, await ticket_port.get(ticket.id))
+        await delivery.ship_added(pull, current)
 
     held = await delivery.pull(ticket.id)
     assert held is not None

@@ -42,7 +42,12 @@ class IntakeMixin(Collaborators):
         names = await self._ports.places.names()
         try:
             async with asyncio.TaskGroup() as group:
-                polls = [group.create_task(self._poll_repository(name, slots)) for name in names]
+                polls = []
+                for name in names:
+                    poll = group.create_task(
+                        self._poll_repository(name, slots), name=f"intake:{name}"
+                    )
+                    polls.append(poll)
         except* (DatabaseBusyError, DatabaseUnavailableError) as errors:
             raise errors.exceptions[0] from None
         return [ticket for poll in polls for ticket in poll.result()]
@@ -139,6 +144,24 @@ class IntakeMixin(Collaborators):
             imported.add(item.url)
         return made
 
+    async def _import_issues(
+        self, repository: str, origin: str, issues: list[Issue], imported: set[str]
+    ) -> list[str]:
+        writers: dict[str, bool] = {}
+        made: list[str] = []
+        for issue in issues:
+            if issue.url in imported or not issue_of(issue.url, origin):
+                continue
+            author = issue.author.login if issue.author else ""
+            if author not in writers:
+                writers[author] = await self._writes(repository, author)
+            if not writers[author]:
+                continue
+            if (ticket := await self._import(repository, issue)) is not None:
+                made.append(ticket)
+            imported.add(issue.url)
+        return made
+
     async def _github_intake(self, repository: str, switches: Switches) -> list[str]:
         origin = github_web((await self._ports.git.remote_url(repository) or "").rstrip("/"))
         if origin is None:
@@ -157,19 +180,7 @@ class IntakeMixin(Collaborators):
             imported = await DeliveryRepository(session).completed_sources(
                 repository, [issue.url for issue in page.issues]
             )
-        writers: dict[str, bool] = {}
-        made: list[str] = []
-        for issue in page.issues:
-            if issue.url in imported or not issue_of(issue.url, origin):
-                continue
-            author = issue.author.login if issue.author else ""
-            if author not in writers:
-                writers[author] = await self._writes(repository, author)
-            if not writers[author]:
-                continue
-            if (ticket := await self._import(repository, issue)) is not None:
-                made.append(ticket)
-            imported.add(issue.url)
+        made = await self._import_issues(repository, origin, page.issues, imported)
         async with self._uow() as session:
             await DeliveryRepository(session).advance_issue_cursor(key, cursor, page.following, now)
         return made
