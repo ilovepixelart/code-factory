@@ -14,15 +14,15 @@ from code_factory.platform.web.middleware import host_allowed
 READY = '{"type":"ready"}'
 
 
-def _question(payload: str) -> str | None:
+def _ticket_change(payload: str) -> str | None:
     try:
         event = json.loads(payload)
     except ValueError:
         return None
-    if isinstance(event, dict) and event.get("type") == "question":
+    if isinstance(event, dict) and event.get("type") in ("question", "post"):
         repo, ticket = event.get("repository"), event.get("ticket")
         if isinstance(repo, str) and isinstance(ticket, str):
-            return json.dumps({"type": "question", "repository": repo, "ticket": ticket})
+            return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
     return None
 
 
@@ -46,14 +46,14 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         listening = True
         broadcast(READY)
 
-    def question(payload: str) -> None:
-        if (message := _question(payload)) is not None:
+    def changed(payload: str) -> None:
+        if (message := _ticket_change(payload)) is not None:
             broadcast(message)
 
     schema = resources.settings.db_schema.encode()
     channel = "factory_live_" + hashlib.md5(schema, usedforsecurity=False).hexdigest()
     url = resources.engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
-    listener = ListenConnection(url, channel, ready, question)
+    listener = ListenConnection(url, channel, ready, changed)
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket) -> None:

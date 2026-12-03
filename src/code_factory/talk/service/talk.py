@@ -126,7 +126,7 @@ class TalkService:
             )
             if row is None:
                 raise no_ticket(number)
-            await repository.notify_question(number, ticket)
+            await repository.notify_ticket(number, ticket, "question")
             return QuestionAsked(question_id=row.id, created=True, status="open")
 
     async def get(self, question_id: int) -> Question:
@@ -222,7 +222,7 @@ class TalkService:
                 }
             )
             row.answered_at = row.answered_at or now
-            await repository.notify_question(row.ticket_number, question.ticket_id)
+            await repository.notify_ticket(row.ticket_number, question.ticket_id, "question")
             return Answered(
                 question_id=question_id,
                 ticket_id=question.ticket_id,
@@ -260,7 +260,9 @@ class TalkService:
             if row.answered_at is not None:
                 raise ConflictError(f"{row.text} is answered already")
             row.withdrawn_at, row.withdrawn_by = self._clock(), by
-            await repository.notify_question(row.ticket_number, ticket_id(row.ticket_number))
+            await repository.notify_ticket(
+                row.ticket_number, ticket_id(row.ticket_number), "question"
+            )
 
     async def _post(self, ticket: str, values: dict[str, Any]) -> PostRow:
         number = ticket_number(ticket)
@@ -270,9 +272,10 @@ class TalkService:
             row = await repository.insert_post(
                 {"ticket_number": number, "created_at": self._clock(), **values}
             )
-        if row is None:
-            raise no_ticket(number)
-        return row
+            if row is None:
+                raise no_ticket(number)
+            await repository.notify_ticket(number, ticket_id(number), "post")
+            return row
 
     async def add_comment(
         self, ticket: str, text: str, by: str, *, path: str | None = None, line: int | None = None

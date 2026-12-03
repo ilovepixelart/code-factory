@@ -49,9 +49,11 @@ export function useTeamLive(enabled: () => boolean): void {
             for (const query of client.getQueryCache().findAll({ type: 'active' })) {
               void refresh(query.queryKey)
             }
-          } else if (event.type === 'question') {
-            void refresh(keys.inbox)
-            void refresh(keys.inboxCount)
+          } else if (event.type === 'question' || event.type === 'post') {
+            if (event.type === 'question') {
+              void refresh(keys.inbox)
+              void refresh(keys.inboxCount)
+            }
             void refresh(keys.ticket(event.repository, event.ticket))
           }
         }

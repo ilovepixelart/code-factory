@@ -82,4 +82,4 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
 
 @pytest.mark.parametrize("payload", ["invalid", "{}", '{"type":"question","ticket":1}'])
 def test_unrecognized_notifications_are_ignored(payload: str) -> None:
-    assert live._question(payload) is None
+    assert live._ticket_change(payload) is None

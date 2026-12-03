@@ -144,3 +144,40 @@ test('a disconnected tab reads missed changes when its socket reconnects', async
   await expect(questions).toContainText('Posted while disconnected?')
   console.log(JSON.stringify({ recoveryMs: performance.now() - started }))
 })
+
+test('comments and messages reach an idle ticket on another server', async ({ page, served }) => {
+  const peer = await start(served.schema)
+  try {
+    const connected = page.waitForEvent('websocket', (socket) => socket.url().endsWith('/api/live'))
+    await page.goto(peer.url + '/tickets/sample/CF-1')
+    const stream = await connected
+    const editor = page.getByRole('textbox', { name: 'New comment' })
+    await editor.fill('My unfinished comment')
+    await page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+    )
+    for (const [route, text] of [
+      ['comments', 'Peer comment for the activity feed'],
+      ['messages', 'Peer message for the next run'],
+    ] as const) {
+      const delivered = stream.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'post',
+      )
+      const reply = await served.api('POST', `/api/tickets/sample/CF-1/${route}`, { text })
+      expect(reply.status).toBe(200)
+      expect(JSON.parse(String((await delivered).payload))).toStrictEqual({
+        type: 'post',
+        repository: 'sample',
+        ticket: 'CF-1',
+      })
+      await expect(
+        page.getByRole('list', { name: 'Activity' }).getByText(text, { exact: true }),
+      ).toBeVisible()
+    }
+    await expect(editor).toHaveValue('My unfinished comment')
+    await expect(editor).toBeFocused()
+  } finally {
+    peer.stop()
+  }
+})
