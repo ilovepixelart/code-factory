@@ -82,7 +82,7 @@ test('a database listener reconnect refreshes the visible Inbox', async ({ page,
   )
 })
 
-test('an expired session closes the stream and shows the sign-in notice on the Inbox', async ({
+test('only a live owner session from this origin receives team events', async ({
   page,
   served,
 }) => {
