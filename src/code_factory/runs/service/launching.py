@@ -152,7 +152,7 @@ class RunLauncher:
             entries.append(
                 f"Question #{q.id} ({line(q.document) or 'ticket'}): {line(q.text)}\n"
                 f"Owner selected or wrote: {line(q.answer.text)}"
-                + (" — " + line(" / ".join(details)) if details else "")
+                + (" | " + line(" / ".join(details)) if details else "")
             )
             if len(entries[-1]) > DECISION_LIMIT:
                 entries[-1] = (
