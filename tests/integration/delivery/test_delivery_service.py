@@ -833,3 +833,51 @@ async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
     assert not await forge.post_status("sample", TIP, "failure", "checks", "failed")
     assert statuses == ["success" if gitlab else "succeeded", "failed"]
     assert len(creations) == 1
+
+
+async def test_azure_approved_policies_do_not_enable_automatic_completion(
+    delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = "https://dev.azure.com/o/p/_git/repo"
+    url = origin + "/pullrequest/17"
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        requests.append(request.url.path)
+        if request.url.path.endswith("/evaluations"):
+            return httpx.Response(
+                200, json={"value": [{"configuration": {"isBlocking": True}, "status": "approved"}]}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "pullRequestId": 17,
+                "sourceRefName": f"refs/heads/{fakes.ticket.branch}",
+                "targetRefName": "refs/heads/main",
+                "status": "active",
+                "lastMergeSourceCommit": {"commitId": TIP},
+                "mergeStatus": "succeeded",
+                "repository": {"project": {"id": "project-id"}},
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    await delivery.record_reading(
+        fakes.ticket.id,
+        "sample",
+        url,
+        PullReading(state="open", base="main", head=TIP, ci="passed"),
+        shipped_head=TIP,
+    )
+    with pytest.raises(NotReadyError, match="required policies satisfied"):
+        await delivery.merge(fakes.ticket.id)
+    assert requests == [
+        "/o/p/_apis/git/repositories/repo/pullrequests/17",
+        "/o/p/_apis/policy/evaluations",
+    ]
+    events = (await delivery.events([fakes.ticket.id])).get(fakes.ticket.id, [])
+    assert all(event.kind not in {"merge_started", "merged_pull_request"} for event in events)
