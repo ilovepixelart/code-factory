@@ -21,6 +21,7 @@ from code_factory.metrics.rules.agents import agent_rows
 from code_factory.metrics.rules.columns import column_medians, column_times
 from code_factory.metrics.rules.stages import DAY, HOUR, range_of, timeline_of
 from code_factory.metrics.rules.stats import percentile
+from code_factory.platform.text.git_host import hosted_repository
 
 STUCK_FLOOR = DAY  # stuck after a day while too few merges give a lead time to judge by
 LEAD_SAMPLE = 5
@@ -70,10 +71,11 @@ def _merged_row(
     spent = costs.get(key) if key else None
     filed = known.created_at.timestamp() if known is not None else None
     start = filed if filed is not None and filed <= merge.at else None
+    repo = hosted_repository(web or "")
     return MergedRow(
         repository=merge.repository,
         pull=merge.pull,
-        url=f"{web}/pull/{merge.pull}" if web is not None and merge.pull is not None else None,
+        url=repo.review_url(merge.pull) if repo and merge.pull is not None else None,
         branch=merge.branch,
         ticket=merge.ticket,
         title=known.title if known is not None else "",

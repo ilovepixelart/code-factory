@@ -14,13 +14,13 @@ IN_FLIGHT_STAGES = {"build", "review"}
 
 
 class WebAddresses:
-    """Each repository's GitHub address, asked of git once and kept."""
+    """Each repository's hosted web address, asked of git once and kept."""
 
     def __init__(self) -> None:
         self._known: dict[Path, str | None] = {}
 
     async def of(self, deps: Deps, repo: TrackedRepo) -> str | None:
-        """The address, or None when the repository has no GitHub origin."""
+        """The address, or None when the repository has no supported hosted origin."""
         if repo.path not in self._known:
             try:
                 self._known[repo.path] = await deps.git.origin_web(repo.path)
