@@ -3,7 +3,8 @@
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import Text, and_, any_, bindparam, func, literal_column, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +62,9 @@ class IntakeRepository:
             for item in items
             for url, external_id in item.reference_ids.items()
         )
+        replay = await self._replay_sources(repository, tracker, items, references)
+        if replay is not None:
+            return replay
         for ref in references:
             sources[ref.url] = await self._bind_issue(repository, tracker, ref, now, reference=True)
         for item in items:
@@ -81,6 +85,46 @@ class IntakeRepository:
             )
             sources.update(rows.all())
         return sources
+
+    async def _replay_sources(
+        self,
+        repository: str,
+        tracker: str,
+        items: list[TrackerItem],
+        references: dict[_IssueRef, None],
+    ) -> dict[str, str] | None:
+        """Reuse unchanged identities in one read. All mutations use the regular binding path."""
+        admitted = {
+            _IssueRef(item.namespace, item.external_id, item.url)
+            for item in items
+            if item.external_id
+        }
+        observed = admitted.union(references)
+        urls = {ref.url for ref in observed}
+        targets = {target for item in items for target in (item.parent, *item.blocked_by) if target}
+        if not targets.issubset(urls):
+            return None
+        addresses = any_(bindparam("addresses", list(urls), type_=ARRAY(Text)))
+        rows = await self._session.scalars(
+            select(IntakeRow).where(
+                IntakeRow.repository == repository,
+                or_(IntakeRow.current_url == addresses, IntakeRow.source == addresses),
+            )
+        )
+        known = set()
+        eligible = set()
+        for row in rows:
+            # An alias may collide with a different source. Preserve the conflict checks
+            # and URL precedence of the normal path whenever an alias is involved.
+            if row.source != row.current_url or row.tracker != tracker or not row.external_id:
+                return None
+            ref = _IssueRef(row.namespace, row.external_id, row.source)
+            known.add(ref)
+            if not row.reference_only:
+                eligible.add(ref)
+        if observed <= known and admitted <= eligible:
+            return {url: url for url in urls}
+        return None
 
     async def _bind_issue(
         self,

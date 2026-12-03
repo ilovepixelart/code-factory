@@ -394,3 +394,30 @@ async def test_shared_reference_uses_one_identity_lookup_and_retains_conflicts(
             await DeliveryRepository(session).bind_tracker_sources(
                 REPO, "jira", [children[0], conflict], Clock()()
             )
+
+
+async def test_unchanged_page_reuses_receipts_and_promotes_referenced_targets(
+    uow: UnitOfWork,
+) -> None:
+    child = CHILD.model_copy(
+        update={"namespace": JIRA, "external_id": "child", "reference_ids": {BLOCKER: "parent"}}
+    )
+    parent = PARENT.model_copy(update={"namespace": JIRA, "external_id": "parent"})
+    async with uow() as session:
+        repo = DeliveryRepository(session)
+        expected = await repo.bind_tracker_sources(REPO, "jira", [child], Clock()())
+        conn = await session.connection()
+        statements: list[str] = []
+
+        def observe(_conn: object, _cursor: object, sql: str, *_args: object) -> None:
+            statements.append(sql)
+
+        event.listen(conn.sync_connection, "before_cursor_execute", observe)
+        try:
+            assert await repo.bind_tracker_sources(REPO, "jira", [child], Clock()()) == expected
+        finally:
+            event.remove(conn.sync_connection, "before_cursor_execute", observe)
+        assert len(statements) == 2
+        assert set(await repo.pending_intake(REPO)) == {ISSUE}
+        await repo.bind_tracker_sources(REPO, "jira", [child, parent], Clock()())
+        assert set(await repo.pending_intake(REPO)) == {ISSUE, BLOCKER}
