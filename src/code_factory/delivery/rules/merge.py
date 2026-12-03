@@ -18,7 +18,12 @@ def _no(reason: str, *, base_unread: bool = False) -> MergeVerdict:
 def recorded_merge_refusal(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911
     """The first recorded guard that rules out merging, before a live read is needed."""
     pull = facts.pull
-    if pull is None or pull.state != "open" or pull.draft or pull.ci not in {"passed", "none"}:
+    if pull is None or pull.state != "open" or pull.draft:
+        return _no(NOT_READY)
+    if pull.ci not in {"passed", "none"}:
+        live = facts.live
+        if live and live.head == pull.head and live.base == pull.base and live.completion_reason:
+            return _no(live.completion_reason)
         return _no(NOT_READY)
     if pull.base and pull.base != facts.default_branch:
         return _no(NOT_DEFAULT_BASE)

@@ -844,7 +844,7 @@ async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
 
 
 async def test_azure_approved_policies_do_not_enable_automatic_completion(
-    delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+    delivery: DeliveryService, fakes: Fakes, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     origin = "https://dev.azure.com/o/p/_git/repo"
     url = origin + "/pullrequest/17"
@@ -881,13 +881,16 @@ async def test_azure_approved_policies_do_not_enable_automatic_completion(
         PullReading(state="open", base="main", head=TIP, ci="passed"),
         shipped_head=TIP,
     )
-    with pytest.raises(
-        NotReadyError, match=r"Complete this PR in Azure Repos\..*required policies satisfied"
-    ):
+    clock.now += timedelta(minutes=2)
+    assert await delivery.refresh_pulls() == 1
+    assert (await delivery.pulls([fakes.ticket.id]))[fakes.ticket.id].ci == "pending"
+    verdict = await delivery.why(fakes.ticket.id)
+    assert not verdict.ready
+    assert "Complete this PR in Azure Repos." in verdict.reason
+    assert "required policies satisfied" in verdict.reason
+    requests.clear()
+    with pytest.raises(NotReadyError):
         await delivery.merge(fakes.ticket.id)
-    assert requests == [
-        "/o/p/_apis/git/repositories/repo/pullrequests/17",
-        "/o/p/_apis/policy/evaluations",
-    ]
+    assert requests == []
     events = (await delivery.events([fakes.ticket.id])).get(fakes.ticket.id, [])
     assert all(event.kind not in {"merge_started", "merged_pull_request"} for event in events)
