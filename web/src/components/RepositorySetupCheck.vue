@@ -44,10 +44,10 @@ async function verify(): Promise<void> {
     <Button type="button" variant="secondary" :disabled="sending || pending" @click="verify()">
       Verify {{ repository }} checks
     </Button>
-    <p v-if="result" role="status" class="text-muted-foreground text-sm">
+    <output v-if="result" class="text-muted-foreground text-sm">
       Default branch · <code>{{ result.commit.slice(0, 8) }}</code> ·
       {{ result.verdict ?? result.state }}
-    </p>
+    </output>
     <FieldError v-if="refusal" key="start">{{ refusal }}</FieldError>
     <FieldError v-if="status.isError.value" key="read"
       >Could not read the check status. Retrying.</FieldError

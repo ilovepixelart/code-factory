@@ -166,7 +166,7 @@ async function answer(): Promise<void> {
               </div>
             </template>
           </template>
-          <p v-else role="status">Loading request…</p>
+          <output v-else>Loading request…</output>
         </CardContent></Card
       >
     </section>

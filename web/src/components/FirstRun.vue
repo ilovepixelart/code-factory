@@ -97,7 +97,7 @@ async function track(): Promise<void> {
           <FieldError>Factory could not load the repository list.</FieldError>
           <Button type="button" variant="secondary" @click="repositories.refetch()">Retry</Button>
         </div>
-        <p v-else-if="repositories.isPending.value" role="status">Loading repositories…</p>
+        <output v-else-if="repositories.isPending.value">Loading repositories…</output>
         <form v-else class="mt-2 grid max-w-lg gap-4" @submit.prevent="track()">
           <Field :data-invalid="refusal ? true : undefined">
             <FieldLabel :for="`${uid}-repository`">Repository folder</FieldLabel>
@@ -150,7 +150,7 @@ async function track(): Promise<void> {
             >Verify {{ name }} startup</Button
           >
         </div>
-        <p v-if="probeMessage" role="status" class="text-sm">{{ probeMessage }}</p>
+        <output v-if="probeMessage" class="text-sm">{{ probeMessage }}</output>
         <Button variant="secondary" class="mt-2 self-start" as-child>
           <RouterLink to="/agents">Manage coding agents</RouterLink>
         </Button>
