@@ -4,7 +4,6 @@ import asyncio
 import json
 
 from code_factory.delivery.adapters.cloud_reviews import GitLabReviews, cloud_reviews
-from code_factory.delivery.adapters.gh import GhResult
 from code_factory.delivery.models import (
     LiveRead,
     Merged,
@@ -27,6 +26,7 @@ from code_factory.delivery.rules.pulls import protection_detail
 from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
 from code_factory.platform.errors import (
     CodeFactoryError,
+    ConflictError,
     DatabaseBusyError,
     DatabaseUnavailableError,
     NotFoundError,
@@ -194,21 +194,31 @@ class MergingMixin(Collaborators):
             await self._check_automatic_policy(ticket_id, pull.shipped_head)
         return await self._submit_merge(pull, facts, verdict, by)
 
-    async def _complete(self, request: MergeRequest) -> GhResult:
+    async def _complete(self, request: MergeRequest) -> tuple[str, str | None]:
+        """Return the host name and any refusal that requires reconciliation."""
         remote = await self._cloud_repo(request.repository)
         if remote is None:
-            return await self._gh.complete(
-                await self._ports.places.root(request.repository), request
-            )
+            root = await self._ports.places.root(request.repository)
+            try:
+                answer = await self._gh.complete(root, request)
+            except UnavailableError as error:
+                return "GitHub", str(error)
+            if not answer.ok or "was already merged" in answer.stderr.lower():
+                return "GitHub", answer.reason
+            return "GitHub", None
         number = remote.review_number(request.url)
         if number is None or remote.host != GitHost.GITLAB:
             raise NotReadyError("exact-head completion is unavailable for this review")
         async with cloud_reviews(remote) as reviews:
             if not isinstance(reviews, GitLabReviews):
                 raise NotReadyError("the repository provider changed before completion")
-            result = (await reviews.merge_review(number, request.head)).reading
-        ok = (result.state, result.head, result.base) == ("merged", request.head, request.target)
-        return GhResult(ok=ok, stdout="", stderr="" if ok else "merge is awaiting confirmation")
+            try:
+                result = (await reviews.merge_review(number, request.head)).reading
+            except (UnavailableError, ConflictError) as error:
+                return "GitLab", str(error)
+        if (result.state, result.head, result.base) != ("merged", request.head, request.target):
+            return "GitLab", "merge is awaiting confirmation"
+        return "GitLab", None
 
     async def _submit_merge(
         self, pull: PullView, facts: MergeFacts, verdict: MergeVerdict, by: str
@@ -225,16 +235,16 @@ class MergingMixin(Collaborators):
             )
         )
         assert verdict.request is not None  # noqa: S101  # the ready verdict carries the approved head
-        try:
-            answer = await self._complete(verdict.request)
-        except DatabaseBusyError, DatabaseUnavailableError:
-            raise
-        except UnavailableError:
-            answer = None
-        if answer is None or not answer.ok or "was already merged" in answer.stderr.lower():
-            if await self._merged_meanwhile(pull, facts.default_branch):
+        host, reason = await self._complete(verdict.request)
+        if reason is not None:
+            try:
+                confirmed = await self._merged_meanwhile(pull, facts.default_branch)
+            except DatabaseBusyError, DatabaseUnavailableError:
+                raise
+            except UnavailableError:
+                confirmed = False
+            if confirmed:
                 return Merged(url=pull.url, head=pull.shipped_head)
-            reason = answer.reason if answer else "gh did not answer"
             count = attempts(facts.events, "merge_failed", pull.shipped_head, url=pull.url)
             await self._record(
                 self._event(
@@ -248,7 +258,7 @@ class MergingMixin(Collaborators):
                     retry_at=next_retry(count, reason, self._clock()),
                 )
             )
-            raise MergeRefusedError(f"GitHub refused the merge: {reason}")
+            raise MergeRefusedError(f"{host} refused the merge: {reason}")
         return await self._done(ticket_id, pull, by)
 
     async def _recover_live_merge(self, facts: MergeFacts, pull: PullView) -> bool:

@@ -1,9 +1,13 @@
 """The delivery service over a real database, with a scripted gh and fake neighbours."""
 
+import json
 from collections.abc import Sequence
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from pydantic import SecretStr
 
@@ -12,6 +16,7 @@ from code_factory.delivery.models import (
     DeliveryEvent,
     MergeRefusedError,
     NotReadyError,
+    PullReading,
     Tracker,
     TrackerItem,
 )
@@ -701,3 +706,52 @@ async def test_owner_cannot_submit_an_unseen_shipped_head(
     with pytest.raises(NotReadyError, match="approve its current commit"):
         await delivery.merge(fakes.ticket.id, by="owner:owner", expected_head=approved)
     assert not any(call[:2] == ["pr", "merge"] for call in gh.calls)
+
+
+async def test_gitlab_rejects_changed_head_and_records_refusal(
+    delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    origin = "https://gitlab.com/team/project"
+    url = origin + "/-/merge_requests/17"
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    requested: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            requested.append(json.loads(request.content)["sha"])
+            return httpx.Response(409)
+        head = "b" * 40 if requested else TIP
+        return httpx.Response(
+            200,
+            json={
+                "iid": 17,
+                "source_branch": fakes.ticket.branch,
+                "target_branch": "main",
+                "source_project_id": 1,
+                "target_project_id": 1,
+                "state": "opened",
+                "sha": head,
+                "detailed_merge_status": "mergeable",
+                "head_pipeline": {"sha": head, "status": "success"},
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    await delivery.record_reading(
+        fakes.ticket.id,
+        "sample",
+        url,
+        PullReading(state="open", base="main", head=TIP, ci="passed"),
+        shipped_head=TIP,
+    )
+    with pytest.raises(
+        MergeRefusedError, match="GitLab refused the merge: gitlab returned HTTP 409"
+    ):
+        await delivery.merge(fakes.ticket.id)
+    assert requested == [TIP]
+    events = await delivery.events([fakes.ticket.id])
+    failed = events[fakes.ticket.id][-1]
+    assert (failed.kind, failed.url, failed.head) == ("merge_failed", url, TIP)
+    assert failed.retry_at is None  # The approved commit is stale.
