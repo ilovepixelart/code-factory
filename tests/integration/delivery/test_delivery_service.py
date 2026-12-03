@@ -755,3 +755,70 @@ async def test_gitlab_rejects_changed_head_and_records_refusal(
     failed = events[fakes.ticket.id][-1]
     assert (failed.kind, failed.url, failed.head) == ("merge_failed", url, TIP)
     assert failed.retry_at is None  # The approved commit is stale.
+
+
+@pytest.fixture
+def forge(uow: UnitOfWork, ports: DeliveryPorts, gh: ScriptedGh) -> DeliveryForge:
+    return DeliveryForge(uow, ports, gh)
+
+
+@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
+async def test_cloud_shipping_landing_and_status_share_the_tracked_review(
+    gitlab: bool,
+    delivery: DeliveryService,
+    fakes: Fakes,
+    forge: DeliveryForge,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
+    url = origin + ("/-/merge_requests/17" if gitlab else "/pullrequest/17")
+    monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
+    branch = fakes.ticket.branch
+    review = (
+        {
+            "iid": 17,
+            "source_branch": branch,
+            "target_branch": "main",
+            "sha": TIP,
+            "state": "opened",
+            "source_project_id": 1,
+            "target_project_id": 1,
+        }
+        if gitlab
+        else {
+            "pullRequestId": 17,
+            "sourceRefName": f"refs/heads/{branch}",
+            "targetRefName": "refs/heads/main",
+            "status": "active",
+            "lastMergeSourceCommit": {"commitId": TIP},
+        }
+    )
+    creations = []
+    statuses = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            if TIP in request.url.path:
+                statuses.append(json.loads(request.content)["state"])
+                return httpx.Response(200 if len(statuses) == 1 else 403, json={})
+            creations.append(json.loads(request.content))
+            return httpx.Response(201, json=review)
+        if request.url.path.endswith("/17"):
+            return httpx.Response(200, json=review)
+        rows = [review] if creations else []
+        return httpx.Response(200, json=rows if gitlab else {"value": rows})
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    shipped = await delivery.ship(fakes.ticket.id)
+    assert shipped.shipped
+    assert shipped.url == url
+    adopted = await forge.open_pull("sample", branch=branch, head=TIP, base="main", title="Land")
+    assert (adopted.number, adopted.url) == (17, url)
+    with pytest.raises(ConflictError, match="requested branch, target and head"):
+        await forge.open_pull("sample", branch=branch, head="b" * 40, base="main", title="Land")
+    assert await forge.post_status("sample", TIP, "success", "checks", "passed")
+    assert not await forge.post_status("sample", TIP, "failure", "checks", "failed")
+    assert statuses == ["success" if gitlab else "succeeded", "failed"]
+    assert len(creations) == 1
