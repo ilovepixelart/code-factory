@@ -113,7 +113,13 @@ async def _complete_relations(
         connection = issue.get("inverseRelations") if isinstance(issue, dict) else None
         if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
             raise TrackerError("linear returned invalid issue relations")
-        nodes.extend(connection["nodes"])
+        # Keep only incoming blockers across continuation pages. Other relation types
+        # do not contribute to intake and can be discarded with the HTTP response.
+        nodes.extend(
+            relation
+            for relation in connection["nodes"]
+            if isinstance(relation, dict) and relation.get("type") == "blocks"
+        )
         cursor = _linear_cursor(connection.get("pageInfo"), cursor)
 
 
