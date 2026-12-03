@@ -97,6 +97,7 @@ async def test_merge_pass_reports_database_failure_resolving_checkout(
     ports = Mock()
     ports.tickets.candidates = AsyncMock(return_value=[])
     ports.places.switches = AsyncMock(return_value=Switches(merge_waits=False))
+    ports.git.remote_url = AsyncMock(return_value="https://github.com/o/r.git")
     ports.places.root = AsyncMock(side_effect=error("database offline"))
     host = Mock(run=AsyncMock())
     service = DeliveryService(Mock(), ports, host)

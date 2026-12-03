@@ -1,10 +1,12 @@
 import json
+from functools import partial
 from typing import Any
 
 import httpx
 import pytest
 
-from code_factory.delivery.adapters.cloud_reviews import AzureReviews, GitLabReviews
+from code_factory.delivery.adapters.cloud_reviews import AzureReviews, GitLabReviews, cloud_reviews
+from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.text.git_host import GitHost, hosted_repository
 
 SHA = "a" * 40
@@ -101,3 +103,81 @@ async def test_provider_review_and_status_contract(remote: str, item: dict[str, 
     assert json.loads(requests[1].content)["title"] == "Title"
     assert json.loads(requests[-1].content)["state"] == "failed"
     assert SHA in requests[-1].url.path
+
+
+@pytest.mark.parametrize("status", ["success", "failed", "canceled", "running"])
+async def test_gitlab_merge_binds_the_source_sha(status: str) -> None:
+    repo = hosted_repository("https://gitlab.com/acme/repo")
+    assert repo is not None
+    payload = GL | {"head_pipeline": {"sha": SHA, "status": status}}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            assert json.loads(request.content) == {"sha": SHA}
+            return httpx.Response(409)
+        return httpx.Response(200, json=payload)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        adapter = GitLabReviews(repo, client)
+        result = await adapter.read(17)
+        assert (
+            result.reading.ci
+            == {
+                "success": "passed",
+                "failed": "failed",
+                "canceled": "failed",
+                "running": "pending",
+            }[status]
+        )
+        with pytest.raises(ConflictError):
+            await adapter.merge_review(17, SHA)
+        payload["head_pipeline"] = {"sha": "b" * 40, "status": "success"}
+        assert (await adapter.read(17)).reading.ci == "pending"
+
+
+@pytest.mark.parametrize(
+    ("remote", "token_key", "auth_header"),
+    [
+        ("https://gitlab.com/acme/tools", "GITLAB_TOKEN", "private-token"),
+        ("https://dev.azure.com/acme/app/_git/tools", "AZURE_DEVOPS_ACCESS_TOKEN", "authorization"),
+        ("https://dev.azure.com/acme/app/_git/tools", "AZURE_DEVOPS_EXT_PAT", "authorization"),
+    ],
+)
+async def test_credentials_are_used_only_by_the_selected_host(
+    remote: str, token_key: str, auth_header: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = hosted_repository(remote)
+    assert repo is not None
+    for key in ["AZURE_DEVOPS_ACCESS_TOKEN", "AZURE_DEVOPS_EXT_PAT", "GITLAB_TOKEN"]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv(token_key, "test-credential")
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.headers[auth_header]
+        return httpx.Response(302, headers={"location": "https://unrelated.example/"})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(original, transport=httpx.MockTransport(respond))
+    )
+    async with cloud_reviews(repo) as provider:
+        with pytest.raises(UnavailableError, match="302"):
+            await provider.find("work", "main")
+
+
+@pytest.mark.parametrize(("code", "raw"), [(200, {"invalid": "response"}), (503, {}), (200, [])])
+async def test_cloud_list_errors_and_empty_pages(code: int, raw: object) -> None:
+    repo = hosted_repository("https://gitlab.com/team/tools")
+    assert repo is not None
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(code, json=raw))
+    ) as client:
+        provider = GitLabReviews(repo, client)
+        if raw == []:
+            assert await provider.find("work", "main") is None
+        else:
+            with pytest.raises(UnavailableError):
+                await provider.find("work", "main")
+    assert repo.review_number(repo.review_url(17)) == 17
+    assert repo.review_number("https://gitlab.com/other/tools/-/merge_requests/17") is None
+    assert repo.review_number(repo.review_url(17) + "?query=bad") is None
