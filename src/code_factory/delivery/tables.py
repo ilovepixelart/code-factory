@@ -171,6 +171,7 @@ class IntakeRow(Base):
             unique=True,
             postgresql_where=text("external_id != ''"),
         ),
+        Index("ix_delivery_intake_current_url", "repository", "current_url"),
         Index("ix_delivery_intake_ticket", "ticket_id"),
         Index("ix_delivery_intake_pending", "repository", postgresql_where=text("ticket_id = ''")),
     )

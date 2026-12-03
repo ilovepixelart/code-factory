@@ -7,6 +7,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
+from sqlalchemy import event
 
 from code_factory.delivery.adapters.trackers import TrackerPage
 from code_factory.delivery.models import Tracker, TrackerItem
@@ -345,3 +346,51 @@ async def test_reference_before_rename_resolves_only_after_target_is_imported(
     child = await tickets.get(child_id)
     assert child.parent == parent_id
     assert child.blocked_by == [parent_id]
+
+
+async def test_shared_reference_uses_one_identity_lookup_and_retains_conflicts(
+    uow: UnitOfWork,
+) -> None:
+    children = [
+        CHILD.model_copy(
+            update={
+                "namespace": JIRA,
+                "reference_ids": {BLOCKER: "parent-id"},
+                "url": f"{ISSUE}-{i}",
+                "external_id": f"child-{i}",
+            }
+        )
+        for i in range(100)
+    ]
+    async with uow() as session:
+        repo = DeliveryRepository(session)
+        connection = await session.connection()
+        lookups = []
+
+        def observe(
+            _conn: object,
+            _cursor: object,
+            statement: str,
+            params: tuple[object, ...],
+            *_args: object,
+        ) -> None:
+            if statement.startswith("SELECT") and "parent-id" in params:
+                lookups.append(statement)
+
+        event.listen(connection.sync_connection, "before_cursor_execute", observe)
+        try:
+            sources = await repo.bind_tracker_sources(REPO, "jira", children, Clock()())
+        finally:
+            event.remove(connection.sync_connection, "before_cursor_execute", observe)
+        assert sources[BLOCKER] == BLOCKER
+        assert len(lookups) == 1
+        assert "delivery_intake.external_id != ''" in lookups[0]
+
+    conflict = CHILD.model_copy(
+        update={"namespace": JIRA, "reference_ids": {BLOCKER: "different-id"}}
+    )
+    async with uow() as session:
+        with pytest.raises(ConflictError, match="Ambiguous"):
+            await DeliveryRepository(session).bind_tracker_sources(
+                REPO, "jira", [children[0], conflict], Clock()()
+            )
