@@ -88,11 +88,16 @@ def _review_from(commit: Commit, repo: HostedRepository | None) -> tuple[int | N
         match = re.fullmatch(r"Merged PR ([1-9]\d{0,11}): .+", commit.subject, re.ASCII)
         # Azure's title omits the source ref.
         return (int(match[1]), "") if match else None
-    branch = re.fullmatch(r"Merge branch '(.+)' into '.+'", commit.subject)
+    subject = commit.subject
+    if not subject.startswith("Merge branch '") or not subject.endswith("'"):
+        return None
+    branch, _, target = subject[len("Merge branch '") : -1].rpartition("' into '")
+    if not branch or not target:
+        return None
     prefix = "See merge request " + "/".join(repo.parts) + "!"
     trailer = commit.message.rstrip().rsplit("\n", 1)[-1]
     match = re.fullmatch(re.escape(prefix) + r"([1-9]\d{0,11})", trailer, re.ASCII)
-    return (int(match[1]), str(branch[1])) if branch and match else None
+    return (int(match[1]), branch) if match else None
 
 
 def _first_own_commit(tip: str, line: set[str], commits: dict[str, Commit]) -> float | None:
