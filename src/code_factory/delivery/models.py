@@ -199,7 +199,10 @@ class MergeRefusedError(ConflictError):
 
 
 class TrackerItem(BaseModel):
-    """An issue or message a tracker holds, to file as a ticket once: `url` names it."""
+    """An external issue or message and its current display URL."""
+
+    external_id: str = ""
+    namespace: str = ""
 
     url: str
     title: str

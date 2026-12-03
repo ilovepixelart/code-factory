@@ -228,7 +228,11 @@ const linked = computed(() => listOf(mode === 'edit' ? model.value.caused_by : '
         class="font-mono placeholder:font-sans"
         placeholder="none"
         readonly
-      />
+      >
+        <a v-if="/^https?:\/\//i.test(source)" :href="source" class="text-sm underline">
+          Open source issue
+        </a>
+      </PropertyInput>
       <PropertyDate
         v-else-if="row.date"
         :id="`${prefix}-${row.key}`"

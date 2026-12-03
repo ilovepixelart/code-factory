@@ -162,6 +162,15 @@ class IntakeRow(Base):
     __tablename__ = "delivery_intake"
     __table_args__ = (
         CheckConstraint(f"tracker IN ({_quoted(TRACKERS)})", name="known_tracker"),
+        Index(
+            "uq_delivery_intake_external",
+            "repository",
+            "tracker",
+            "namespace",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id != ''"),
+        ),
         Index("ix_delivery_intake_ticket", "ticket_id"),
         Index("ix_delivery_intake_pending", "repository", postgresql_where=text("ticket_id = ''")),
     )
@@ -170,6 +179,9 @@ class IntakeRow(Base):
     source: Mapped[str] = mapped_column(Text, primary_key=True)
     tracker: Mapped[str] = mapped_column(Text)
     ticket_id: Mapped[str] = mapped_column(Text)
+    namespace: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    external_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    current_url: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

@@ -85,7 +85,7 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   `*_token_env` field names, from the credential store, else the environment. Linear: open issues
   (state type not completed, canceled or duplicate) with `linear_label`, and only the key's own with
   `linear_assigned`. Jira: the issues of `jira_jql` whose status category is not done, page after
-  page up to 1,000 a poll; Jira refuses a JQL with no search restriction. Slack: the messages of
+  page across polls; Jira refuses a JQL with no search restriction. Slack: the messages of
   `slack_channel` carrying `slack_reaction`, each linked by its permalink. A Bug type or label files
   a bug, anything else a feature; Linear's priority 1 to 4 and Jira's Highest to Lowest (or Blocker
   to Trivial) become urgent to low, a due date carries over, a Jira description is converted to

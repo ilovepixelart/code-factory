@@ -79,11 +79,15 @@ class FakeDelivery:
         events: dict[str, list[ActivityRecord]] | None = None,
     ) -> None:
         self.changes: dict[str, list[OpenChange]] = {}
+        self.source_urls: dict[tuple[str, str], str] = {}
         self.pull_facts = pulls or {}
         self.records = events or {}
 
     async def open_changes(self, repositories: set[str]) -> dict[str, list[OpenChange]]:
         return {repo: self.changes[repo] for repo in repositories if repo in self.changes}
+
+    async def source_url(self, repository: str, source: str) -> str:
+        return self.source_urls.get((repository, source), source)
 
     async def pulls(self, ticket_ids: Sequence[str]) -> dict[str, PullFacts]:
         return {i: self.pull_facts[i] for i in ticket_ids if i in self.pull_facts}

@@ -141,6 +141,10 @@ class CardDeliveryAdapter:
     def __init__(self, delivery: DeliveryService) -> None:
         self._delivery = delivery
 
+    async def source_url(self, repository: str, source: str) -> str:
+        """Current external URL for a ticket source, falling back to its original value."""
+        return await self._delivery.source_url(repository, source)
+
     async def pulls(self, ticket_ids: Sequence[str]) -> dict[str, PullFacts]:
         """The recorded pull request of each ticket that has one."""
         found = await self._delivery.pulls(list(ticket_ids))

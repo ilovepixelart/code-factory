@@ -12,6 +12,7 @@ import pytest
 from pydantic import SecretStr
 
 from code_factory.checks.models import PullHead
+from code_factory.delivery.adapters.trackers import TrackerPage
 from code_factory.delivery.models import (
     DeliveryEvent,
     MergeRefusedError,
@@ -475,8 +476,8 @@ async def test_a_trackers_items_come_in_once_linked_to_the_parent_and_blocker_al
         trackers=(Tracker(kind="jira", url="https://acme.atlassian.net", key=SecretStr("k")),)
     )
 
-    async def read(tracker: Tracker) -> list[TrackerItem]:  # noqa: ARG001  # one tracker here
-        return [epic, child]
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage([epic, child], "")
 
     monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
 

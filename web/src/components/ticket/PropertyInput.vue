@@ -61,6 +61,7 @@ function selectAll(event: FocusEvent): void {
         @change="changed()"
         @focus="selectAll($event)"
       />
+      <slot />
       <FieldError v-if="error" :id="errorId">{{ error }}</FieldError>
     </FieldContent>
   </Field>

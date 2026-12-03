@@ -62,6 +62,10 @@ class CardDelivery(Protocol):
     async def open_changes(self, repositories: set[str]) -> dict[str, list[OpenChange]]:
         """Files touched by open pulls, grouped by repository."""
 
+    async def source_url(self, repository: str, source: str) -> str:
+        """Current external URL for a ticket source, falling back to its original value."""
+        ...
+
     async def pulls(self, ticket_ids: Sequence[str]) -> dict[str, PullFacts]:
         """What the delivery module knows of each ticket's pull request."""
         ...

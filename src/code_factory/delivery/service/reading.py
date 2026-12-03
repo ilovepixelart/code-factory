@@ -45,6 +45,11 @@ class ReadingMixin(Collaborators):
             )
             return None
 
+    async def source_url(self, repository: str, source: str) -> str:
+        """Current external URL for a ticket source, falling back to its original value."""
+        async with self._uow() as session:
+            return await DeliveryRepository(session).source_url(repository, source)
+
     async def pulls(self, ids: list[str]) -> dict[str, PullView]:
         """The recorded pull requests of the tickets, by id; one query."""
         async with self._uow() as session:

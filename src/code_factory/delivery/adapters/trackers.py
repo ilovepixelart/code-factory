@@ -1,5 +1,7 @@
 """The trackers' HTTP APIs: one read of each, its answer handed back as JSON."""
 
+from dataclasses import dataclass
+
 import httpx
 
 from code_factory.delivery.models import Tracker, TrackerItem
@@ -14,8 +16,6 @@ from code_factory.delivery.rules.trackers import (
 from code_factory.platform.errors import CodeFactoryError
 
 TIMEOUT_S = 20.0
-# At most this many pages of 100 issues per poll.
-JIRA_PAGES = 10
 
 
 class TrackerError(CodeFactoryError):
@@ -37,44 +37,59 @@ def _answer(kind: str, response: httpx.Response) -> object:
     return answer
 
 
-async def read_linear(client: httpx.AsyncClient, tracker: Tracker) -> list[TrackerItem]:
-    """Open Linear issues the key sees, with the label and, when set, assigned to the key."""
+@dataclass(frozen=True)
+class TrackerPage:
+    """One issue page and the opaque cursor for its successor."""
+
+    items: list[TrackerItem]
+    following: str
+
+
+async def linear_page(client: httpx.AsyncClient, tracker: Tracker, cursor: str) -> TrackerPage:
+    """Read one Linear issues connection page."""
     response = await client.post(
         tracker.url,
-        json={"query": linear_query(tracker.label, assigned=tracker.assigned)},
+        json={
+            "query": linear_query(tracker.label, assigned=tracker.assigned),
+            "variables": {"after": cursor or None},
+        },
         headers={"Authorization": tracker.key.get_secret_value()},
     )
-    return linear_items(_answer("linear", response))
+    answer = _answer("linear", response)
+    if isinstance(answer, dict) and answer.get("errors"):
+        raise TrackerError("linear reported a GraphQL error")
+    data = answer.get("data") if isinstance(answer, dict) else None
+    issues = data.get("issues") if isinstance(data, dict) else None
+    if not isinstance(issues, dict) or not isinstance(issues.get("nodes"), list):
+        raise TrackerError("linear returned an invalid issues page")
+    info = issues.get("pageInfo")
+    if not isinstance(info, dict) or not isinstance(info.get("hasNextPage"), bool):
+        raise TrackerError("linear returned invalid page information")
+    following = info.get("endCursor") if info["hasNextPage"] else ""
+    if not isinstance(following, str) or (info["hasNextPage"] and following in ("", cursor)):
+        raise TrackerError("linear returned an invalid continuation cursor")
+    return TrackerPage(linear_items(answer), following)
 
 
-async def read_jira(client: httpx.AsyncClient, tracker: Tracker) -> list[TrackerItem]:
-    """Issues of the repository's JQL that are not done, page after page up to `JIRA_PAGES`.
-
-    The search answers a `nextPageToken` until its last page; without following it, issues past
-    the first page would never come in, since every poll would read the same first page.
-    """
-    items: list[TrackerItem] = []
-    token: str | None = None
-    for _ in range(JIRA_PAGES):
-        params: dict[str, str | int] = {
-            "jql": tracker.jql,
-            "fields": JIRA_FIELDS,
-            "maxResults": 100,
-        }
-        if token is not None:
-            params["nextPageToken"] = token
-        response = await client.get(
-            f"{tracker.url.rstrip('/')}/rest/api/3/search/jql",
-            params=params,
-            auth=(tracker.email, tracker.key.get_secret_value()),
-        )
-        answer = _answer("jira", response)
-        items += jira_items(answer, tracker.url)
-        found = answer.get("nextPageToken") if isinstance(answer, dict) else None
-        if not isinstance(found, str) or not found:
-            break
-        token = found
-    return items
+async def jira_page(client: httpx.AsyncClient, tracker: Tracker, cursor: str) -> TrackerPage:
+    """Read one Jira enhanced JQL search page."""
+    params: dict[str, str | int] = {"jql": tracker.jql, "fields": JIRA_FIELDS, "maxResults": 100}
+    if cursor:
+        params["nextPageToken"] = cursor
+    response = await client.get(
+        f"{tracker.url.rstrip('/')}/rest/api/3/search/jql",
+        params=params,
+        auth=(tracker.email, tracker.key.get_secret_value()),
+    )
+    answer = _answer("jira", response)
+    if not isinstance(answer, dict) or not isinstance(answer.get("issues"), list):
+        raise TrackerError("jira returned an invalid issues page")
+    following = answer.get("nextPageToken", "")
+    if not isinstance(following, str) or (following and following == cursor):
+        raise TrackerError("jira returned an invalid continuation token")
+    if answer.get("isLast", not following) is not (not following):
+        raise TrackerError("jira returned inconsistent page information")
+    return TrackerPage(jira_items(answer, tracker.url), following)
 
 
 async def read_slack(client: httpx.AsyncClient, tracker: Tracker) -> list[TrackerItem]:
@@ -100,13 +115,15 @@ async def read_slack(client: httpx.AsyncClient, tracker: Tracker) -> list[Tracke
     return items
 
 
-_READERS = {"linear": read_linear, "jira": read_jira, "slack": read_slack}
+_READERS = {"linear": linear_page, "jira": jira_page}
 
 
-async def read_tracker(tracker: Tracker) -> list[TrackerItem]:
+async def read_tracker(tracker: Tracker, cursor: str) -> TrackerPage:
     """The items `tracker` holds for the board; `TrackerError` when it cannot be read."""
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-            return await _READERS[tracker.kind](client, tracker)
+            if tracker.kind == "slack":
+                return TrackerPage(await read_slack(client, tracker), "")
+            return await _READERS[tracker.kind](client, tracker, cursor)
     except httpx.HTTPError as error:
         raise TrackerError(f"{tracker.kind} could not be reached: {error}") from error

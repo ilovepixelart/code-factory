@@ -83,11 +83,14 @@ class PageReader:
             reviewed = verdicts[-1].head if verdicts and verdicts[-1].outcome == "passed" else ""
             receipt = merge_receipt(facts.delivery_history, facts.pull.url, facts.check, reviewed)
         same = [t for t in world.tickets if t.repository == ticket.repository]
+        fields = ticket_fields(ticket, world.entered(ticket), placed.declared)
+        if ticket.source:
+            fields["source"] = await sources.delivery.source_url(ticket.repository, ticket.source)
         link = world.relations().link(ticket)
         return {
             **spent,
             **({"merge_receipt": receipt} if receipt else {}),
-            "ticket": ticket_fields(ticket, world.entered(ticket), placed.declared),
+            "ticket": fields,
             "repository": ticket.repository,
             "work_done": assessed.work_done if assessed else False,
             "checklist": [item.model_dump() for item in assessed.checklist] if assessed else [],
