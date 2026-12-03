@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from urllib.parse import quote
 
 from code_factory.memory.models import MemoryEntry
+from code_factory.platform.text.git_host import hosted_repository
 from code_factory.platform.text.github import github_web  # noqa: F401  # Public rules export.
 
 TOKENS = 12
@@ -53,15 +54,14 @@ def _component(text: str) -> str:
 def address(repository: str, path: str, web: str) -> str:
     """What a result at `path` opens, or empty when it opens nothing.
 
-    The ticket's page, the entry on the Memory page, or the file on GitHub when `web` is known.
+    The ticket's page, the entry on the Memory page, or the hosted file when `web` is known.
     """
     if path.startswith("tickets/") and "/" in (rest := path.removeprefix("tickets/")):
         return f"/tickets/{_component(repository)}/{_component(rest.split('/', maxsplit=1)[0])}"
     if path.startswith("memory/"):
         return f"#{path.removeprefix('memory/')}"
-    if not web:
-        return ""
-    return f"{web}/blob/HEAD/{'/'.join(_component(part) for part in path.split('/'))}"
+    repo = hosted_repository(web)
+    return repo.file_url(path) if repo else ""
 
 
 def snippet(text: str, words: Sequence[str], tokens: int = TOKENS) -> str:

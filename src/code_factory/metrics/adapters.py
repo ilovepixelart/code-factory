@@ -15,11 +15,12 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from code_factory.metrics.rules.merges import LOG_FORMAT, github_web
+from code_factory.metrics.rules.merges import LOG_FORMAT
 from code_factory.metrics.rules.stages import utc_stamp
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.process import MIB, ProcessResult, run_process
 from code_factory.platform.programs import child_environment, find_program
+from code_factory.platform.text.git_host import hosted_repository
 
 CONCURRENCY = 4
 NO_SUCH_REMOTE = 2  # `git remote get-url` of a remote that is not configured
@@ -151,9 +152,9 @@ class GitReader:
         return _oldest(own)
 
     async def origin_web(self, root: Path) -> str | None:
-        """The repository's GitHub address from its `origin` remote.
+        """The repository's hosted web address from its `origin` remote.
 
-        None when it has no `origin` or one that is not on GitHub: a fact worth keeping.
+        None when it has no `origin` or an unsupported remote: a fact worth keeping.
         Raises `GitUnavailableError` when git cannot answer (a time-out, not a repository).
         """
         name = root.name
@@ -171,4 +172,5 @@ class GitReader:
             why = done.stderr.decode(errors="replace").strip() or "git did not answer"
             msg = f"cannot read the origin of {name}: {why}"
             raise GitUnavailableError(msg)
-        return github_web(done.stdout.decode(errors="replace")) if done.code == 0 else None
+        repo = hosted_repository(done.stdout.decode(errors="replace")) if done.code == 0 else None
+        return repo.web if repo else None

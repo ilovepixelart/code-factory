@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from code_factory.delivery.models import MergeRequest
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.process import run_process
 
@@ -97,6 +98,12 @@ class GhRunner:
             stdout=out,
             stderr=err,
             truncated=result.truncated,
+        )
+
+    async def complete(self, root: Path, request: MergeRequest) -> GhResult:
+        """Complete a reviewed change through the existing guarded CLI path."""
+        return await self.run(
+            root, ["pr", "merge", request.url, "--merge", "--match-head-commit", request.head]
         )
 
     async def run_json(self, root: Path, argv: Sequence[str]) -> Any:  # noqa: ANN401  # gh's JSON

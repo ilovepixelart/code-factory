@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from code_factory.delivery.models import MergeFacts, MergeVerdict
+from code_factory.delivery.models import MergeFacts, MergeRequest, MergeVerdict
 from code_factory.delivery.rules.retry import settled
 
 NOT_READY = "its pull request is not open and green"
@@ -18,7 +18,12 @@ def _no(reason: str, *, base_unread: bool = False) -> MergeVerdict:
 def recorded_merge_refusal(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911
     """The first recorded guard that rules out merging, before a live read is needed."""
     pull = facts.pull
-    if pull is None or pull.state != "open" or pull.draft or pull.ci not in {"passed", "none"}:
+    if pull is None or pull.state != "open" or pull.draft:
+        return _no(NOT_READY)
+    if pull.ci not in {"passed", "none"}:
+        live = facts.live
+        if live and live.head == pull.head and live.base == pull.base and live.completion_reason:
+            return _no(live.completion_reason)
         return _no(NOT_READY)
     if pull.base and pull.base != facts.default_branch:
         return _no(NOT_DEFAULT_BASE)
@@ -54,6 +59,8 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
         return _no(HEAD_MOVED)
     if live.state.lower() != "open" or live.draft:
         return _no(NOT_READY)
+    if live.completion_reason:
+        return _no(live.completion_reason)
     if live.merge_state != "CLEAN":
         detail = (
             live.protection_detail
@@ -66,14 +73,21 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
 
 
 def merge_decision(facts: MergeFacts) -> MergeVerdict:
-    """Ready with the exact merge argv, or the first failing guard's sentence."""
+    """Ready with the approved revision and target, or the first failing guard's sentence."""
     refused = recorded_merge_refusal(facts) or _live(facts)
     if refused is not None:
         return refused
     pull = facts.pull
     assert pull is not None  # noqa: S101  # the recorded guard refused a missing pull
-    argv = ("pr", "merge", pull.url, "--merge", "--match-head-commit", pull.shipped_head)
-    return MergeVerdict(ready=True, argv=argv)
+    return MergeVerdict(
+        ready=True,
+        request=MergeRequest(
+            repository=pull.repository,
+            url=pull.url,
+            target=facts.default_branch,
+            head=pull.shipped_head,
+        ),
+    )
 
 
 def merge_due(facts: MergeFacts, now: datetime) -> bool:

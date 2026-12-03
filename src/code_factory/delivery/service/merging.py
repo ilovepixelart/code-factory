@@ -3,13 +3,16 @@
 import asyncio
 import json
 
+from code_factory.delivery.adapters.cloud_reviews import GitLabReviews, cloud_reviews
 from code_factory.delivery.models import (
     LiveRead,
     Merged,
     MergeFacts,
     MergeRefusedError,
+    MergeRequest,
     MergeVerdict,
     NotReadyError,
+    PullReading,
     PullView,
 )
 from code_factory.delivery.repository import DeliveryRepository
@@ -24,11 +27,13 @@ from code_factory.delivery.rules.pulls import protection_detail
 from code_factory.delivery.service.base import Collaborators, delivery_attempt, logger
 from code_factory.platform.errors import (
     CodeFactoryError,
+    ConflictError,
     DatabaseBusyError,
     DatabaseUnavailableError,
     NotFoundError,
     UnavailableError,
 )
+from code_factory.platform.text.git_host import GitHost
 
 LIVE_FIELDS = (
     "state,baseRefName,headRefOid,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup"
@@ -45,10 +50,35 @@ def _check_approved_head(pull: PullView | None, expected_head: str | None) -> No
         raise NotReadyError("The pull request changed. Refresh and approve its current commit.")
 
 
+def _completion_reason(host: GitHost, current: PullReading) -> str:
+    status = current.merge_state or "unknown"
+    if host == GitHost.AZURE:
+        return (
+            "Complete this PR in Azure Repos. Automatic completion is disabled. "
+            f"Policy status: {status}."
+        )
+    if status != "mergeable" or current.ci != "passed":
+        return f"GitLab merge status: {status}. Pipeline for the reviewed commit: {current.ci}."
+    return ""
+
+
 class MergingMixin(Collaborators):
     """Merging a ticket's pull request."""
 
     async def _live(self, repository: str, url: str) -> LiveRead:
+        if remote := await self._cloud_repo(repository):
+            current = await self._cloud_reading(remote, url)
+            if current is None:
+                raise NotReadyError("the tracked repository does not own this review")
+            reason = _completion_reason(remote.host, current)
+            return LiveRead(
+                state=current.state,
+                head=current.head,
+                base=current.base,
+                draft=current.draft,
+                merge_state="BLOCKED" if reason else "CLEAN",
+                completion_reason=reason,
+            )
         answer = await self._gh_in(repository, ["pr", "view", url, "--json", LIVE_FIELDS])
         if not answer.ok:
             return LiveRead(state="", base="", head="", merge_state="", base_error=answer.reason)
@@ -173,10 +203,36 @@ class MergingMixin(Collaborators):
             await self._check_automatic_policy(ticket_id, pull.shipped_head)
         return await self._submit_merge(pull, facts, verdict, by)
 
+    async def _complete(self, request: MergeRequest) -> tuple[str, str | None]:
+        """Return the host name and any refusal that requires reconciliation."""
+        remote = await self._cloud_repo(request.repository)
+        if remote is None:
+            root = await self._ports.places.root(request.repository)
+            try:
+                answer = await self._gh.complete(root, request)
+            except UnavailableError as error:
+                return "GitHub", str(error)
+            if not answer.ok or "was already merged" in answer.stderr.lower():
+                return "GitHub", answer.reason
+            return "GitHub", None
+        number = remote.review_number(request.url)
+        if number is None or remote.host != GitHost.GITLAB:
+            raise NotReadyError("exact-head completion is unavailable for this review")
+        async with cloud_reviews(remote) as reviews:
+            if not isinstance(reviews, GitLabReviews):
+                raise NotReadyError("the repository provider changed before completion")
+            try:
+                result = (await reviews.merge_review(number, request.head)).reading
+            except (UnavailableError, ConflictError) as error:
+                return "GitLab", str(error)
+        if (result.state, result.head, result.base) != ("merged", request.head, request.target):
+            return "GitLab", "merge is awaiting confirmation"
+        return "GitLab", None
+
     async def _submit_merge(
         self, pull: PullView, facts: MergeFacts, verdict: MergeVerdict, by: str
     ) -> Merged:
-        ticket_id, repository = pull.ticket_id, pull.repository
+        ticket_id = pull.ticket_id
         await self._record(
             self._event(
                 ticket_id,
@@ -187,16 +243,17 @@ class MergingMixin(Collaborators):
                 by=by,
             )
         )
-        try:
-            answer = await self._gh_in(repository, list(verdict.argv))
-        except DatabaseBusyError, DatabaseUnavailableError:
-            raise
-        except UnavailableError:
-            answer = None
-        if answer is None or not answer.ok or "was already merged" in answer.stderr.lower():
-            if await self._merged_meanwhile(pull, facts.default_branch):
+        assert verdict.request is not None  # noqa: S101  # the ready verdict carries the approved head
+        host, reason = await self._complete(verdict.request)
+        if reason is not None:
+            try:
+                confirmed = await self._merged_meanwhile(pull, facts.default_branch)
+            except DatabaseBusyError, DatabaseUnavailableError:
+                raise
+            except UnavailableError:
+                confirmed = False
+            if confirmed:
                 return Merged(url=pull.url, head=pull.shipped_head)
-            reason = answer.reason if answer else "gh did not answer"
             count = attempts(facts.events, "merge_failed", pull.shipped_head, url=pull.url)
             await self._record(
                 self._event(
@@ -210,7 +267,7 @@ class MergingMixin(Collaborators):
                     retry_at=next_retry(count, reason, self._clock()),
                 )
             )
-            raise MergeRefusedError(f"GitHub refused the merge: {reason}")
+            raise MergeRefusedError(f"{host} refused the merge: {reason}")
         return await self._done(ticket_id, pull, by)
 
     async def _recover_live_merge(self, facts: MergeFacts, pull: PullView) -> bool:

@@ -1,5 +1,7 @@
 """The knowledge search over memory entries, ticket documents and the repository's documents."""
 
+import pytest
+
 from code_factory.platform.text import Paging
 from memory_extras_bench import Bench
 
@@ -91,3 +93,25 @@ async def test_a_page_without_a_query_has_no_results(bench: Bench) -> None:
     await knowledge_bench(bench)
     page = await bench.service.page("   ")
     assert (page.results, page.matched) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    ("origin", "url"),
+    [
+        (
+            "git@gitlab.com:group/sub/repo.git",
+            "https://gitlab.com/group/sub/repo/-/blob/HEAD/docs/C%23%20%26%20D.md",
+        ),
+        (
+            "git@ssh.dev.azure.com:v3/org/project/repo",
+            "https://dev.azure.com/org/project/_git/repo?path=/docs/C%23%20%26%20D.md",
+        ),
+    ],
+)
+async def test_hosted_document_search_encodes_the_filename_for_the_provider(
+    bench: Bench, origin: str, url: str
+) -> None:
+    bench.git.remote = origin
+    bench.git.files = {"docs/C# & D.md": "searchable"}
+    found, _ = await bench.service.knowledge("sample", "searchable", 10)
+    assert [result.open for result in found] == [url]
