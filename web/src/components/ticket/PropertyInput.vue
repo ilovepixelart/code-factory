@@ -28,6 +28,8 @@ const {
 }>()
 const emit = defineEmits<{ change: [] }>()
 const text = defineModel<string>({ required: true })
+defineSlots<{ default?: () => unknown }>()
+
 defineOptions({ inheritAttrs: false })
 
 const errorId = computed(() => `${id}-error`)
