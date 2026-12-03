@@ -17,9 +17,10 @@ from typing import Protocol, runtime_checkable
 from anyio import CapacityLimiter, to_thread
 
 from code_factory.memory_extras.models import Doc
-from code_factory.memory_extras.rules import github_web, plain_cite
+from code_factory.memory_extras.rules import plain_cite
 from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.text import defined_functions, name_matches, python_nodes, rust_tests
+from code_factory.platform.text.git_host import hosted_repository
 
 log = logging.getLogger(__name__)
 
@@ -208,7 +209,7 @@ class DefinedTests:
 
 
 class OriginWeb:
-    """A repository's address on GitHub from its `origin`, remembered for a few seconds."""
+    """A hosted repository's web address from its `origin`, remembered for a few seconds."""
 
     def __init__(self, git: GitFiles, clock: Callable[[], float] = time.monotonic) -> None:
         self._git = git
@@ -216,7 +217,7 @@ class OriginWeb:
         self._known: dict[str, tuple[float, str]] = {}
 
     async def web(self, repository: str) -> str:
-        """The address, empty when `origin` is not a GitHub remote."""
+        """The address, empty when `origin` is not a supported hosted remote."""
         known = self._known.get(repository)
         if known is not None and self._clock() - known[0] < ORIGIN_TTL_S:
             return known[1]
@@ -226,6 +227,7 @@ class OriginWeb:
         except _FAILURES:
             log.warning("the origin of %s could not be read", repository, exc_info=True)
             return ""
-        address = github_web(remote or "") or ""
+        repo = hosted_repository(remote or "")
+        address = repo.web if repo else ""
         self._known[repository] = (self._clock(), address)
         return address

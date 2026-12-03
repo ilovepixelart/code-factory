@@ -18,6 +18,7 @@ from code_factory.metrics.repository import MetricsRepository
 from code_factory.metrics.rules.merges import autonomy_class, checks_verdict, parse_merges
 from code_factory.metrics.rules.reverts import reverted_commits
 from code_factory.metrics.service.deps import DAY, Deps, instant
+from code_factory.platform.text.git_host import hosted_repository
 
 WINDOW_S = 30 * DAY  # merges of the last 30 days are kept current
 LOG_BEFORE_S = 30 * DAY  # read this much earlier, so a branch's first commit is found
@@ -106,7 +107,8 @@ async def refresh_repository(deps: Deps, repo: TrackedRepo) -> RefreshResult:
         window_start = now - WINDOW_S
         base = await deps.ports.repositories.default_branch(repo.name)
         log = await deps.git.log(repo.path, base, window_start - LOG_BEFORE_S)
-        merges = await asyncio.to_thread(parse_merges, log, window_start)
+        origin = hosted_repository(await deps.git.origin_web(repo.path) or "")
+        merges = await asyncio.to_thread(parse_merges, log, window_start, origin)
         reverted = await asyncio.to_thread(reverted_commits, log)
         async with deps.uow() as session:
             store = MetricsRepository(session)

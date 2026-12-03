@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from code_factory.metrics.models import Autonomy, CheckRecord, ChecksVerdict, Merge
+from code_factory.platform.text.git_host import GitHost, HostedRepository
 from code_factory.platform.text.github import github_web  # noqa: F401  # Public rules export.
 
 FIELD = "\x1f"
@@ -79,6 +80,26 @@ def _merged_from(subject: str) -> tuple[int | None, str] | None:
     return (int(pull) if pull.isascii() and pull.isdigit() else None), branch.strip()
 
 
+def _review_from(commit: Commit, repo: HostedRepository | None) -> tuple[int | None, str] | None:
+    """Read a review only in the tracked provider's default merge format."""
+    if repo is None or repo.host == GitHost.GITHUB:
+        return _merged_from(commit.subject)
+    if repo.host == GitHost.AZURE:
+        match = re.fullmatch(r"Merged PR ([1-9]\d{0,11}): .+", commit.subject, re.ASCII)
+        # Azure's title omits the source ref.
+        return (int(match[1]), "") if match else None
+    subject = commit.subject
+    if not subject.startswith("Merge branch '") or not subject.endswith("'"):
+        return None
+    branch, _, target = subject[len("Merge branch '") : -1].rpartition("' into '")
+    if not branch or not target:
+        return None
+    prefix = "See merge request " + "/".join(repo.parts) + "!"
+    trailer = commit.message.rstrip().rsplit("\n", 1)[-1]
+    match = re.fullmatch(re.escape(prefix) + r"([1-9]\d{0,11})", trailer, re.ASCII)
+    return (int(match[1]), branch) if match else None
+
+
 def _first_own_commit(tip: str, line: set[str], commits: dict[str, Commit]) -> float | None:
     """The time of the oldest commit reachable from `tip` before the first-parent line."""
     seen: set[str] = set()
@@ -97,11 +118,11 @@ def _first_own_commit(tip: str, line: set[str], commits: dict[str, Commit]) -> f
     return oldest
 
 
-def parse_merges(log: str, since: float) -> list[Merge]:
+def parse_merges(log: str, since: float, repo: HostedRepository | None = None) -> list[Merge]:
     """The pull requests merged into the log's first-parent line at or after `since`, newest first.
 
-    A merge is a first-parent commit with two or more parents whose subject is GitHub's merge
-    subject. A branch under `tickets/` is left out. `started` is the oldest commit the branch
+    A merge is a first-parent commit with two or more parents whose message identifies a hosted
+    review. A branch under `tickets/` is left out. `started` is the oldest commit the branch
     brought that the line did not hold (the walk reads at most 10000 commits), else the merge time.
     """
     order, commits = read_log(log)
@@ -110,7 +131,7 @@ def parse_merges(log: str, since: float) -> list[Merge]:
     merges: list[Merge] = []
     for sha in line:
         commit = commits[sha]
-        parsed = _merged_from(commit.subject) if len(commit.parents) >= 2 else None  # noqa: PLR2004
+        parsed = _review_from(commit, repo) if len(commit.parents) >= 2 else None  # noqa: PLR2004
         if parsed is None or commit.at < since or parsed[1].startswith(FILING):
             continue
         pull, branch = parsed

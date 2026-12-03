@@ -184,7 +184,8 @@ def _facts(
 def test_all_guards_holding_merge_with_the_match_head_argv() -> None:
     verdict = merge_decision(_facts())
     assert verdict.ready
-    assert verdict.argv == ("pr", "merge", URL, "--merge", "--match-head-commit", "abc")
+    assert verdict.request is not None
+    assert (verdict.request.url, verdict.request.head) == (URL, "abc")
 
 
 @pytest.mark.parametrize(

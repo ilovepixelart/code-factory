@@ -13,6 +13,7 @@ from code_factory.metrics.rules.merges import (
     ticket_of,
 )
 from code_factory.metrics.rules.reverts import reverted_commits
+from code_factory.platform.text.git_host import hosted_repository
 from git_log_values import REVERTS, SHIPPED, record
 
 
@@ -73,6 +74,43 @@ def test_a_merge_that_is_not_the_github_form_is_not_a_pull_request() -> None:
         + record("c0", "", 1000, "Start")
     )
     assert parse_merges(log, 0.0) == []
+
+
+@pytest.mark.parametrize(
+    ("message", "branch", "ticket"),
+    [
+        (
+            "Merge branch 'ticket/cf-12' into 'main'\n\nSee merge request team/tools/repo!7",
+            "ticket/cf-12",
+            "CF-12",
+        ),
+        ("Merged PR 7: CF-12 in the title is not a source branch", "", None),
+    ],
+)
+def test_hosted_merge_templates_identify_reviews(
+    message: str, branch: str, ticket: str | None
+) -> None:
+    log = record("m", "base head", 1500, message) + record("head", "base", 1100, "work")
+    origin = "https://gitlab.com/team/tools/repo" if branch else "https://dev.azure.com/o/p/_git/r"
+    assert parse_merges(log, 0.0, hosted_repository(origin)) == [
+        merge(("m", "head"), 7, branch, ticket, (1500, 1100))
+    ]
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Merge unrelated branches",
+        "Merge branch 'work' into 'main",
+        "Merge branch 'work'",
+        "Merge branch '' into 'main'",
+        "Merge branch 'work' into ''",
+    ],
+)
+def test_gitlab_trailer_alone_cannot_identify_a_review(subject: str) -> None:
+    message = f"{subject}\n\nSee merge request team/repo!7"
+    log = record("m", "base head", 1500, message)
+    assert parse_merges(log, 0.0, hosted_repository("https://gitlab.com/team/repo")) == []
 
 
 def test_only_the_first_parent_line_counts() -> None:
