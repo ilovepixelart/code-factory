@@ -39,7 +39,8 @@ def answers_waiting(records: Sequence[Record]) -> list[Record]:
             started
             for record in records
             if record.kind == "answers_applied"
-            and isinstance(started := record.data.get("started"), int | float)
+            for started in (record.data.get("started"),)
+            if isinstance(started, int | float)
             and not isinstance(started, bool)
             and (isinstance(started, int) or isfinite(started))
         ),

@@ -126,19 +126,21 @@ function queryRefresh(client: QueryClient): TeamLive['refresh'] {
     const existing = running.get(hash)
     if (existing) return existing
     const filters = { queryKey: key, exact: true, type: 'active' as const }
-    const work = Promise.resolve().then(async () => {
-      try {
-        do {
-          const query = client.getQueryCache().find(filters)
-          if (query?.state.fetchStatus === 'fetching') await query.promise?.catch(() => undefined)
-          pending.delete(hash)
-          await client.invalidateQueries(filters, { cancelRefetch: false })
-        } while (pending.has(hash))
-      } finally {
+    async function read(): Promise<void> {
+      const query = client.getQueryCache().find(filters)
+      if (query?.state.fetchStatus === 'fetching') await query.promise?.catch(() => undefined)
+      pending.delete(hash)
+      await client.invalidateQueries(filters, { cancelRefetch: false })
+      if (pending.has(hash)) return read()
+      running.delete(hash)
+    }
+    const work = Promise.resolve()
+      .then(read)
+      .catch((error: unknown) => {
         running.delete(hash)
         pending.delete(hash)
-      }
-    })
+        throw error
+      })
     running.set(hash, work)
     return work
   }

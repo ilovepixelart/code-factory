@@ -91,14 +91,14 @@ test('an_agent_card_names_its_runtime_s_gaps', async () => {
 
   const builder = wrapper.get('[role="listitem"][aria-label="builder"]')
   const line = builder.findAll('p').find((p) => p.text().startsWith('Lacks:'))
-  const named = line?.findAll('span')
+  const named = line?.findAll('button')
 
   expect(line?.text()).toBe(`Lacks: ${PERMISSIONS}, ${STOP}`)
-  expect(named?.map((span) => span.attributes('title'))).toStrictEqual([
+  expect(named?.map((button) => button.attributes('title'))).toStrictEqual([
     'its hook never runs',
     'its Stop hook runs inside srt',
   ])
-  expect(named?.map((span) => span.attributes('tabindex'))).toStrictEqual(['0', '0'])
+  expect(named?.map((button) => button.attributes('type'))).toStrictEqual(['button', 'button'])
   const gap = builder.get<HTMLElement>('[title="its hook never runs"]')
   expect(gap.attributes('aria-description')).toBe('its hook never runs')
   gap.element.focus()

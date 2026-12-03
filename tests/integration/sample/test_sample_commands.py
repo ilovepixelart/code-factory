@@ -156,5 +156,6 @@ async def test_prepare_migrates_the_schema_it_validated(
 
 
 async def test_sample_drop_rejects_a_postgres_internal_schema(settings: Settings) -> None:
+    internal = settings.model_copy(update={"db_schema": "pg_toast"})
     with pytest.raises(BadRequestError, match="pg_toast is a PostgreSQL system schema"):
-        await drop(settings.model_copy(update={"db_schema": "pg_toast"}))
+        await drop(internal)

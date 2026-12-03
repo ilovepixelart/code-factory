@@ -139,6 +139,21 @@ class TicketLookups:
             blocked = await IntakeLinks(session).blockers(numbers)
         return {ticket_id(number): targets for number, targets in blocked.items()}
 
+    @staticmethod
+    async def _apply_intake_link(
+        unit: TicketUnit, address: TicketAddress, kind: str, target: str
+    ) -> None:
+        if current := await unit.get(address):
+            fields = _intake_fields(current, kind, target)
+            if fields is not None:
+                try:
+                    changed = await unit.save_fields(address, fields)
+                except BadRequestError:
+                    # Invalid local relations, such as a parent cycle, do not retry.
+                    changed = []
+                if changed:
+                    await unit.record(address, "edited", {"fields": changed}, by="intake")
+
     async def reconcile_intake_links(self, repository: str) -> None:
         """Add newly resolved links without replacing an owner's parent or blockers.
 
@@ -153,16 +168,7 @@ class TicketLookups:
             completed: dict[int, str] = {}
             for edge, child, target, merged in await intake.ready(repository):
                 address = TicketAddress(repository=repository, id=ticket_id(child))
-                if current := await unit.get(address):
-                    fields = _intake_fields(current, edge.kind, ticket_id(target))
-                    if fields is not None:
-                        try:
-                            changed = await unit.save_fields(address, fields)
-                        except BadRequestError:
-                            # Invalid local relations, such as a parent cycle, do not retry.
-                            changed = []
-                        if changed:
-                            await unit.record(address, "edited", {"fields": changed}, by="intake")
+                await self._apply_intake_link(unit, address, edge.kind, ticket_id(target))
                 edge.settled = True
                 if merged and edge.kind == "blocked_by":
                     completed[target] = edge.target

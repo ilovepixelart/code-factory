@@ -139,8 +139,9 @@ async def test_startup_failure_releases_the_bound_socket(monkeypatch: pytest.Mon
         raise RuntimeError(msg)
 
     monkeypatch.setattr("uvicorn.Server.serve", fails)
+    listener = RunListener(hello, shutdown_timeout_s=1)
     with pytest.raises(RuntimeError, match="startup failed"):
-        await RunListener(hello, shutdown_timeout_s=1).start()
+        await listener.start()
     assert [sock.fileno() for sock in bound] == [-1]
 
 

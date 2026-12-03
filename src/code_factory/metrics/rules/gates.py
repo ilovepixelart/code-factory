@@ -58,6 +58,20 @@ def window_runs(runs: Sequence[StepRun], last: int) -> list[StepRun]:
     return sorted(kept, key=lambda r: r.at, reverse=True)[:last]
 
 
+def _record_step(tally: _Tally, step: str, run: StepRun, passed: bool) -> None:
+    tally.runs += 1
+    tally.passed += passed
+    tally.failed += not passed
+    tally.flaky += step in run.retried
+    tally.waited += run.lock_waits.get(step, 0)
+    if step in run.seconds:
+        seconds = run.seconds[step]
+        if passed:
+            tally.passed_seconds.append(seconds)
+        if tally.slowest is None or seconds > tally.slowest[0]:
+            tally.slowest = (seconds, run.ticket_id)
+
+
 def summarize_steps(runs: Sequence[StepRun], last: int) -> list[StepTime]:
     """Each step over the newest `last` runs that carry step data (slept runs are dropped).
 
@@ -72,17 +86,7 @@ def summarize_steps(runs: Sequence[StepRun], last: int) -> list[StepTime]:
             if passed is None:
                 continue
             tally = tallies.setdefault(step, _Tally())
-            tally.runs += 1
-            tally.passed += passed
-            tally.failed += not passed
-            tally.flaky += step in run.retried
-            tally.waited += run.lock_waits.get(step, 0)
-            if step in run.seconds:
-                seconds = run.seconds[step]
-                if passed:
-                    tally.passed_seconds.append(seconds)
-                if tally.slowest is None or seconds > tally.slowest[0]:
-                    tally.slowest = (seconds, run.ticket_id)
+            _record_step(tally, step, run, passed)
     times = [_finish(step, tally) for step, tally in tallies.items()]
     return sorted(times, key=lambda t: (t.median is None, -(t.median or 0), t.step))
 

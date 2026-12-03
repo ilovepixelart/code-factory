@@ -317,9 +317,9 @@ class BrokerService:
         for ended in [e for events in self._streams.values() for e in events]:
             ended.set()
         await listener.stop()
-        for proxy in list(self._proxies):
+        while self._proxies:
+            proxy = self._proxies.pop()
             await proxy.stop()
-        self._proxies.clear()
         await self.aclose()
         if self._released is not None:
             self._released.set()
