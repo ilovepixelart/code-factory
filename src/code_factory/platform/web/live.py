@@ -131,13 +131,18 @@ def _subscription(message: object) -> tuple[str, tuple[str, ...]]:
     topic = message.get("type")
     ids = message.get("sessions", [])
     if (
-        topic not in ("config", "usage")
+        not isinstance(topic, str)
+        or topic not in ("config", "usage")
         or not isinstance(ids, list)
         or len(ids) > MAX_USAGE_IDS
-        or not all(isinstance(i, str) and len(i) <= MAX_SESSION_ID for i in ids)
     ):
         raise ValueError("Invalid subscription")
-    return topic, tuple(ids)
+    sessions: list[str] = []
+    for session_id in ids:
+        if not isinstance(session_id, str) or len(session_id) > MAX_SESSION_ID:
+            raise ValueError("Invalid session ID")
+        sessions.append(session_id)
+    return topic, tuple(sessions)
 
 
 async def _subscriptions(
