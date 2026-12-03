@@ -147,7 +147,7 @@ class ActivityService:
             return await TicketRepository(session).count_activity(by, kind)
 
     async def spec_heads(self, heads: Mapping[str, str]) -> set[str]:
-        """Identify exact ticket heads already recorded as outputs of Spec."""
+        """Identify exact ticket heads already recorded during Spec or its independent read."""
         numbers = _heads(heads)
         if not numbers:
             return set()
