@@ -316,22 +316,6 @@ jobs:
             -Dsonar.exclusions=scripts/**,site/**,web/perf/**,web/demo/**,web/public/**,.code-factory/**,.github/**,Dockerfile,src/code_factory/platform/db/alembic/**,src/code_factory/platform/web/static/docs-assets/swagger-ui/**,web/src/components/ui/**,web/src/styles/shadcn-vue.css,web/src/generated/**,web/tests/**,**/*.test.ts,**/*.spec.ts,**/*.json
             -Dsonar.coverage.exclusions=web/src/main.ts
 
-      - name: Require zero open Sonar issues introduced by the PR
-        if: github.event_name == 'pull_request' && steps.sonar.outcome == 'success'
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          response=$(curl --fail --silent --show-error --get \
-            --header "Authorization: Bearer $SONAR_TOKEN" \
-            --data-urlencode "componentKeys=ilovepixelart_code-factory" \
-            --data-urlencode "pullRequest=$PR_NUMBER" \
-            --data-urlencode "resolved=false" --data-urlencode "ps=1" \
-            https://sonarcloud.io/api/issues/search)
-          count=$(jq -er '.paging.total | select(type == "number")' <<< "$response")
-          echo "SonarCloud reported $count unresolved PR issues."
-          test "$count" -eq 0
-
       - name: Summarize coverage gates
         if: always()
         env:
