@@ -3,7 +3,7 @@
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import ScalarSelect, extract, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError
 from code_factory.talk.models import QuestionWait
+from code_factory.talk.rules import ticket_id
 from code_factory.talk.tables import AnswerRow, NewsMarkRow, PostRow, QuestionRow
 
 FOREIGN_KEY_VIOLATION = "23503"
@@ -156,17 +157,22 @@ class TalkRepository:
         )
         return {row.question_id: row for row in rows}
 
-    async def notify_question(self, number: int, ticket: str) -> None:
-        """Wake readers of this question only once the surrounding transaction commits."""
+    async def notify_ticket(self, number: int, change: Literal["question", "post"]) -> None:
+        """Wake the affected readers once this transaction commits."""
         await self._session.execute(
             text("""
             SELECT pg_notify('factory_live_' || md5(current_schema()),
-                json_build_object('type', 'question', 'repository', repository,
+                json_build_object('type', cast(:change as text), 'repository', repository,
                                   'ticket', cast(:ticket as text),
-                                  'views', array['inbox', 'ticket'])::text)
+                                  'views', cast(:views as text[]))::text)
             FROM tickets WHERE number = :number
         """),
-            {"number": number, "ticket": ticket},
+            {
+                "number": number,
+                "ticket": ticket_id(number),
+                "change": change,
+                "views": ["inbox", "ticket"] if change == "question" else ["ticket"],
+            },
         )
 
     async def add_answer(self, values: dict[str, Any]) -> AnswerRow:

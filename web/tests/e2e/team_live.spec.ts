@@ -1,5 +1,12 @@
-import { expect, liveProbe, seedInbox, start, test } from './fixtures'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { type Served, codeFactory, expect, liveProbe, seedInbox, start, test } from './fixtures'
 import { OWNER_TOKEN } from './owner'
+
+function inboxName(count: number): string {
+  return count > 0 ? `Inbox, ${String(count)} waiting` : 'Inbox'
+}
 
 for (const remote of [false, true]) {
   test(`a committed answer reaches another tab across ${remote ? 'two processes' : 'one process'}`, async ({
@@ -35,12 +42,17 @@ for (const remote of [false, true]) {
       const draft = cara.getByRole('textbox', { name: 'Title', exact: true })
       await draft.fill('Unfinished draft')
       const badge = bob.getByRole('link', { name: /^Inbox/ })
-      const before = await badge.getAttribute('aria-label')
+      const startingCount = (await served.api('GET', '/api/inbox/count')).json as { count: number }
+      const expectedBadge = inboxName(startingCount.count - 1)
       // Wait for an unchanged poll so initial detail reads have settled.
       await cara.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/board' && response.status() === 304,
       )
+      let detailReads = 0
+      detail.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/tickets/sample/CF-1') detailReads++
+      })
       let unrelatedReads = 0
       cara.on('request', (request) => {
         if (new URL(request.url()).pathname === '/api/tickets/sample/CF-2') unrelatedReads++
@@ -64,13 +76,14 @@ for (const remote of [false, true]) {
       await expect(questions).toBeHidden()
       await expect(detail.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
       await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
-      await expect.poll(() => badge.getAttribute('aria-label')).not.toBe(before)
+      await expect(badge).toHaveAccessibleName(expectedBadge)
       await boardChanged
       await cara.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/board' && response.status() === 304,
       )
       expect(unrelatedReads).toBe(0)
+      expect(detailReads).toBe(1)
       await expect(draft).toBeFocused()
       await expect(draft).toHaveValue('Unfinished draft')
     } finally {
@@ -82,10 +95,23 @@ for (const remote of [false, true]) {
 }
 
 test('a database listener reconnect refreshes the visible Inbox', async ({ page, served }) => {
-  const connected = page.waitForEvent('websocket')
+  // Freeze normal polling so only a new ready frame can initiate the recovery snapshot.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const connected = page.waitForEvent('websocket').then(async (socket) => {
+    await socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+    )
+    return socket
+  })
   await page.goto(served.url + '/inbox')
   const socket = await connected
-  await expect(page.getByRole('navigation', { name: 'Pages' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Inbox/ })).toBeVisible()
+  const lost = socket.waitForEvent(
+    'framereceived',
+    (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
+  )
   const ready = socket.waitForEvent(
     'framereceived',
     (frame) => JSON.parse(String(frame.payload)).type === 'ready',
@@ -94,6 +120,7 @@ test('a database listener reconnect refreshes the visible Inbox', async ({ page,
     (response) => response.url().endsWith('/api/inbox') && response.ok(),
   )
   liveProbe(served, 'interrupt', OWNER_TOKEN)
+  await lost
   await ready
   expect((await snapshot).status()).toBe(200)
   await expect(page.getByRole('region', { name: 'Questions' })).toContainText(
@@ -143,4 +170,158 @@ test('a disconnected tab reads missed changes when its socket reconnects', async
   await snapshot
   await expect(questions).toContainText('Posted while disconnected?')
   console.log(JSON.stringify({ recoveryMs: performance.now() - started }))
+})
+
+test('comments and messages reach an idle ticket on another server', async ({ page, served }) => {
+  const peer = await start(served.schema)
+  try {
+    const connected = page.waitForEvent('websocket', (socket) => socket.url().endsWith('/api/live'))
+    await page.goto(peer.url + '/tickets/sample/CF-1')
+    const stream = await connected
+    const editor = page.getByRole('textbox', { name: 'New comment' })
+    await editor.fill('My unfinished comment')
+    await page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+    )
+    for (const [route, text] of [
+      ['comments', 'Peer comment for the activity feed'],
+      ['messages', 'Peer message for the next run'],
+    ] as const) {
+      const delivered = stream.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'post',
+      )
+      const reply = await served.api('POST', `/api/tickets/sample/CF-1/${route}`, { text })
+      expect(reply.status).toBe(200)
+      expect(JSON.parse(String((await delivered).payload))).toStrictEqual({
+        type: 'post',
+        repository: 'sample',
+        ticket: 'CF-1',
+      })
+      await expect(
+        page.getByRole('list', { name: 'Activity' }).getByText(text, { exact: true }),
+      ).toBeVisible()
+    }
+    await expect(editor).toHaveValue('My unfinished comment')
+    await expect(editor).toBeFocused()
+  } finally {
+    peer.stop()
+  }
+})
+
+const FALLBACK_TIMEOUT = 8000
+async function verifyOutageDraft(page: Page, served: Served) {
+  const editor = page.getByRole('textbox', { name: 'New comment' })
+  await editor.fill('Draft during outage')
+  await page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+  )
+  const text = 'Committed while notifications are unavailable'
+  expect((await served.api('POST', '/api/tickets/sample/CF-1/comments', { text })).status).toBe(200)
+  await expect(
+    page.getByRole('list', { name: 'Activity' }).getByText(text, { exact: true }),
+  ).toBeVisible({ timeout: FALLBACK_TIMEOUT })
+  await expect(editor).toHaveValue('Draft during outage')
+  return editor
+}
+
+test('an idle ticket polls through a sustained socket outage', async ({ page, served }) => {
+  await page.routeWebSocket('**/api/live', (route) => route.close())
+  await page.goto(served.url + '/tickets/sample/CF-1')
+  const editor = await verifyOutageDraft(page, served)
+  await expect(editor).toBeFocused()
+})
+
+test('an idle ticket polls through a sustained PostgreSQL listener outage', async ({
+  page,
+  served,
+}) => {
+  const peer = await start(served.schema, { holdLiveReconnect: true })
+  try {
+    const connected = page.waitForEvent('websocket').then(async (socket) => {
+      await socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+      )
+      return socket
+    })
+    await page.goto(peer.url + '/tickets/sample/CF-1')
+    const socket = await connected
+    const down = socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
+    )
+    liveProbe(served, 'disconnect', OWNER_TOKEN)
+    await down
+    const editor = await verifyOutageDraft(page, served)
+    await expect(editor).toBeFocused()
+    expect(socket.isClosed()).toBe(false)
+  } finally {
+    peer.stop()
+  }
+})
+
+test('a session committed by another process appears in the open timeline without a poll', async ({
+  page,
+  served,
+}, info) => {
+  const id = 'live-timeline'
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const ready = page.waitForEvent('websocket').then(async (socket) => {
+    await socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+    )
+    return socket
+  })
+  await page.goto(served.url + '/sessions/' + id)
+  const socket = await ready
+  await expect(page.getByText('No session ' + id)).toBeVisible()
+  const state = info.outputPath('state')
+  const spool = join(state, 'spool')
+  mkdirSync(spool, { recursive: true })
+  const event = {
+    session_id: id,
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'From the other process',
+    _captured_at: Date.now() / 1000,
+  }
+  writeFileSync(join(spool, id + '.jsonl'), JSON.stringify(event) + '\n')
+  const frame = socket.waitForEvent('framereceived', (frame) => {
+    const event = JSON.parse(String(frame.payload)) as { type: string; session?: string }
+    return event.type === 'session' && event.session === id
+  })
+  codeFactory(['sessions', 'ingest'], {
+    ...process.env,
+    CODE_FACTORY_DB_SCHEMA: served.schema,
+    CODE_FACTORY_STATE_DIR: state,
+  })
+  expect(JSON.parse(String((await frame).payload))).toStrictEqual({ type: 'session', session: id })
+  await expect(page.getByRole('main')).toContainText('From the other process')
+  let reads = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
+  })
+  const usage = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/usage'),
+  )
+  await page.clock.fastForward(7000)
+  await usage
+  const facts = page.getByRole('region', { name: 'Session', exact: true })
+  await page.clock.fastForward(601_000)
+  await expect(facts).toContainText('Stale')
+  await page.clock.fastForward(3_000_000)
+  await expect(facts).toContainText('Ended')
+  expect(reads).toBe(0)
+})
+
+test('a disconnected Sessions timeline keeps reading over HTTP', async ({ page, served }) => {
+  await page.routeWebSocket('**/api/live', (socket) => socket.close())
+  await page.goto(served.url + '/sessions/missing-test-session')
+  await expect(page.getByText('No session missing-test-session')).toBeVisible()
+  const poll = await page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/timeline'),
+  )
+  expect(poll.status()).toBe(404)
 })

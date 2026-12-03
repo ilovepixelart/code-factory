@@ -4,25 +4,28 @@
 // stale fields.
 
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, watch } from 'vue'
+import { computed, inject, watch } from 'vue'
 import { polled, readAgain } from '../../lib/queries'
 import { keys, POLL } from '../../lib/queryKeys'
+import { TEAM_LIVE } from '../../lib/teamLive'
 import { loadTicket } from '../../lib/ticket'
 
 export function useTicketRead(repository: () => string, id: () => string, running: () => boolean) {
+  const team = inject(TEAM_LIVE, null)
   const client = useQueryClient()
   const key = computed(() => keys.ticket(repository(), id()))
   const read = useQuery({
     queryKey: key,
     queryFn: () => loadTicket(repository(), id()),
     refetchOnMount: 'always',
-    ...polled(POLL.ticket, { ticks: running }),
+    ...polled(POLL.ticket, { ticks: () => running() || (team !== null && !team.ready.value) }),
   })
   let openedAt = 0
   watch([repository, id], () => (openedAt = Date.now()), { immediate: true })
   return {
     read,
-    load: () => readAgain(client, key.value, read),
+    streamReady: () => team?.ready.value === true,
+    load: () => (team ? team.refresh(key.value) : readAgain(client, key.value, read)),
     /** Whether the answer read at `at` is the first since opening; it is so only once. */
     opening: (at: number): boolean => {
       if (!openedAt || at < openedAt) return false

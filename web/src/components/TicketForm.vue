@@ -67,6 +67,7 @@ const base = computed(
 
 const {
   read: ticketRead,
+  streamReady,
   load,
   opening,
 } = useTicketRead(
@@ -106,7 +107,7 @@ watch(
 watch(
   () => live?.board.value,
   (after, before) => {
-    if (boardRefreshesTicket(before, after, repository, id)) void load()
+    if (boardRefreshesTicket(before, after, repository, id, streamReady())) void load()
   },
 )
 

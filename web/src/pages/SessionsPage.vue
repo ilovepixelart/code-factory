@@ -71,7 +71,7 @@ const failed = computed(() =>
   sessions.value === null && listed.query.error.value ? refusalText(listed.query.error.value) : '',
 )
 watch(
-  listed.query.dataUpdatedAt,
+  [listed.data, listed.query.dataUpdatedAt],
   () => {
     const answer = sessions.value
     if (!answer) return

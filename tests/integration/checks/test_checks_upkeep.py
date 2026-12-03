@@ -1,6 +1,7 @@
 """The keeper's upkeep: lost runs, stopping, pruning, flaky bugs and the pending status."""
 
 import asyncio
+import os
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -235,6 +236,8 @@ async def test_prune_lists_what_is_old_and_removes_it_only_when_applied(
     write_config(root, PLAIN)
     row = await checks.run_now(await checks.start(started.id))
     log = Path(row.log_path)
+    stamp = clock().timestamp()
+    os.utime(log, (stamp, stamp))
     clock.after(days=40)
     await SettingsService(uow).set_board_setting("prune_days", 30)
     assert (await checks.prune(60, apply=True)).runs == 0

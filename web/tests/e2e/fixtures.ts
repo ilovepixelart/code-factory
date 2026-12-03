@@ -55,7 +55,7 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
 
 export function liveProbe(
   served: Served,
-  action: 'interrupt' | 'expire' | 'reply',
+  action: 'interrupt' | 'disconnect' | 'expire' | 'reply',
   session: string,
 ): void {
   const args = [resolve(ROOT, 'tests/support/browser_live_probe.py'), action, served.url, session]
@@ -217,9 +217,11 @@ process.once('exit', stopAll)
  */
 export async function start(
   schema: string,
-  options: { env?: NodeJS.ProcessEnv } = {},
+  options: { env?: NodeJS.ProcessEnv; holdLiveReconnect?: boolean } = {},
 ): Promise<{ url: string; stop: () => void; server: ChildProcess }> {
-  const [file, argv] = command(['serve'])
+  const [file, argv] = options.holdLiveReconnect
+    ? command([resolve(ROOT, 'tests/support/browser_live_outage.py')], 'python')
+    : command(['serve'])
   const server = spawn(file, argv, {
     env: environment(schema, {
       CODE_FACTORY_PORT: '0',

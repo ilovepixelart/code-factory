@@ -138,7 +138,7 @@ jobs:
           CODE_FACTORY_DATABASE_URL="$CODE_FACTORY_GATE_DATABASE_URL" \
             pnpm --dir web exec playwright test --workers=2 \
               delivery_journey.spec.ts vue_ticket_page.spec.ts vue_memory_proposals.spec.ts \
-              vue_memory_review.spec.ts
+              vue_memory_review.spec.ts team_live.spec.ts vue_reply.spec.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-e2e

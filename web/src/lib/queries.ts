@@ -56,10 +56,13 @@ interface Polled {
 }
 
 /** The options of a read polled every `every` milliseconds (a value of `POLL`) while `ticks`. */
-export function polled(every: number | false, { ticks = true, background = false }: Polled = {}) {
-  const on = computed(() => every !== false && toValue(ticks))
+export function polled(
+  every: MaybeRefOrGetter<number | false>,
+  { ticks = true, background = false }: Polled = {},
+) {
+  const on = computed(() => toValue(every) !== false && toValue(ticks))
   return {
-    refetchInterval: computed(() => (on.value ? every : false)),
+    refetchInterval: computed(() => (on.value ? toValue(every) : false)),
     refetchIntervalInBackground: background,
     refetchOnWindowFocus: on,
   }
@@ -130,7 +133,7 @@ export function useUnanswered(): Readonly<Ref<Unanswered>> {
 export function usePolledRead<T>(
   key: MaybeRefOrGetter<QueryKey>,
   read: (signal: AbortSignal) => Promise<T>,
-  every: number | false,
+  every: MaybeRefOrGetter<number | false>,
   { ticks = true, background = false }: Polled = {},
 ) {
   const client = useQueryClient()

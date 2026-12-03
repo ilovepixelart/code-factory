@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import { present } from '../support/present'
 import { expect, seedInbox, start, test } from './fixtures'
 
 const MEASUREMENT_TIMEOUT = 240_000
@@ -18,16 +20,46 @@ for (const mode of ['polling', 'websocket']) {
       }
       const samples = questions.filter((question) => question.text.startsWith('Timing sample'))
       expect(samples).toHaveLength(20)
+      const count = (await served.api('GET', '/api/inbox/count')).json as { count: number }
+      const badge = page.getByRole('link', { name: `Inbox, ${String(count.count)} waiting` })
+      await expect(badge).toBeVisible()
+      const starts: number[] = []
+      const latencies: number[] = []
+      await page.exposeFunction('measureInboxCount', (value: number) => {
+        const answered = count.count - value
+        while (latencies.length < answered && latencies.length < starts.length) {
+          latencies.push(performance.now() - present(starts[latencies.length], 'submission time'))
+        }
+      })
+      await page.evaluate(() => {
+        const observe = () => {
+          const badge = document.getElementById('inbox-count')
+          if (badge)
+            void (
+              window as unknown as Window & { measureInboxCount: (count: number) => Promise<void> }
+            ).measureInboxCount(Number(badge.dataset.attention))
+        }
+        new MutationObserver(observe).observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-attention'],
+        })
+      })
       let requests = 0
-      const elapsed: number[] = []
       page.on('request', (request) => {
         if (new URL(request.url()).pathname.startsWith('/api/')) requests++
       })
+      const idleMs = 10000
+      const intervalMs = 1000
+      const activeMs = samples.length * intervalMs + 6000
+      await delay(idleMs)
+      const idleRequests = requests
+      requests = 0
       const started = performance.now()
-      for (const q of samples) {
-        const label = page.getByText(q.text, { exact: true })
-        await label.waitFor()
-        const before = performance.now()
+      for (const [index, q] of samples.entries()) {
+        await delay(Math.max(0, started + index * intervalMs - performance.now()))
+        starts.push(performance.now())
         const reply = await served.api('POST', '/api/tickets/sample/CF-1/answers', {
           document: q.document,
           index: q.index,
@@ -35,19 +67,21 @@ for (const mode of ['polling', 'websocket']) {
           answer: 'Acknowledged',
         })
         expect(reply.status).toBe(200)
-        await label.waitFor({ state: 'hidden' })
-        elapsed.push(performance.now() - before)
       }
-      const duration = performance.now() - started
-      elapsed.sort((a, b) => a - b)
+      await delay(Math.max(0, started + activeMs - performance.now()))
+      expect(latencies).toHaveLength(samples.length)
+      latencies.sort((a, b) => a - b)
       console.log(
         JSON.stringify({
           mode,
-          samples: elapsed.length,
-          p95WriteToVisibleMs: elapsed[18],
-          requestsPerTab: requests,
-          durationMs: duration,
-          requestsPerTabMinute: (requests * 60000) / duration,
+          samples: samples.length,
+          idleMs,
+          idleRequests,
+          activeMs,
+          intervalMs,
+          activeRequests: requests,
+          requestsPerChange: requests / samples.length,
+          p95WriteToBadgeMs: latencies[Math.ceil(samples.length * 0.95) - 1],
         }),
       )
     } finally {

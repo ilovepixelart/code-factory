@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.sessions.models import SessionState, SessionView
-from code_factory.sessions.repository.ledger import to_datetime
+from code_factory.sessions.repository.ledger import notify_timelines, to_datetime
 from code_factory.sessions.tables import SessionEventRow, SessionViewRow
 
 logger = logging.getLogger(__name__)
@@ -145,6 +145,8 @@ class ViewRepository:
                 )
             )
 
+        await notify_timelines(self._session, [item.view.session_id for item in views])
+
     async def stale_session_ids(self, rules_version: int) -> list[str]:
         """The sessions with events and no view, or a view written by older rules."""
         found = await self._session.scalars(
@@ -171,7 +173,9 @@ class ViewRepository:
             .where(~exists().where(SessionEventRow.session_id == SessionViewRow.session_id))
             .returning(SessionViewRow.session_id)
         )
-        return len(gone.all())
+        ids = gone.all()
+        await notify_timelines(self._session, ids)
+        return len(ids)
 
     async def clear_rules_version(self) -> None:
         """Mark every stored view as written by no known rules, so the next check rebuilds it."""

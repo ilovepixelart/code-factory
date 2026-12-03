@@ -11,18 +11,23 @@ from code_factory.platform.module import Resources
 from code_factory.platform.web.guard import OWNER_COOKIE, SessionCheck
 from code_factory.platform.web.middleware import host_allowed
 
+UNAVAILABLE = '{"type":"unavailable"}'
 READY = '{"type":"ready"}'
 
 
-def _question(payload: str) -> str | None:
+def _live_change(payload: str) -> str | None:
     try:
         event = json.loads(payload)
     except ValueError:
         return None
-    if isinstance(event, dict) and event.get("type") == "question":
+    if not isinstance(event, dict):
+        return None
+    if event.get("type") == "session" and isinstance(event.get("session"), str):
+        return json.dumps({"type": "session", "session": event["session"]})
+    if event.get("type") in ("question", "post"):
         repo, ticket = event.get("repository"), event.get("ticket")
         if isinstance(repo, str) and isinstance(ticket, str):
-            return json.dumps({"type": "question", "repository": repo, "ticket": ticket})
+            return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
     return None
 
 
@@ -32,10 +37,10 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
 
     def broadcast(payload: str) -> None:
         for queue in queues:
-            if queue.full():
+            if queue.full() or payload in (READY, UNAVAILABLE):
                 while not queue.empty():
                     queue.get_nowait()
-                queue.put_nowait(READY)
+                queue.put_nowait(READY if listening else UNAVAILABLE)
             else:
                 queue.put_nowait(payload)
 
@@ -46,14 +51,19 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         listening = True
         broadcast(READY)
 
-    def question(payload: str) -> None:
-        if (message := _question(payload)) is not None:
+    def disconnected() -> None:
+        nonlocal listening
+        listening = False
+        broadcast(UNAVAILABLE)
+
+    def changed(payload: str) -> None:
+        if (message := _live_change(payload)) is not None:
             broadcast(message)
 
     schema = resources.settings.db_schema.encode()
     channel = "factory_live_" + hashlib.md5(schema, usedforsecurity=False).hexdigest()
     url = resources.engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
-    listener = ListenConnection(url, channel, ready, question)
+    listener = ListenConnection(url, channel, ready, changed, disconnected)
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket) -> None:

@@ -29,7 +29,9 @@ class ListenConnection:
         channel: str,
         on_wake: Callable[[], None],
         on_payload: Callable[[str], None] | None = None,
+        on_disconnect: Callable[[], None] | None = None,
     ) -> None:
+        self._on_disconnect = on_disconnect
         self._dsn = dsn
         self._channel = channel
         self._on_wake = on_wake
@@ -74,6 +76,8 @@ class ListenConnection:
                     async with asyncio.timeout(CALL_TIMEOUT_S):
                         await connection.execute("select 1")
         finally:
+            if self._on_disconnect is not None:
+                self._on_disconnect()
             closing = asyncio.create_task(self._close(connection))
             await asyncio.shield(closing)
 

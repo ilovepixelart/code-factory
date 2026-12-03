@@ -12,6 +12,7 @@ export const keys = {
   repositories: ['repositories'] as const,
   inboxCount: ['inbox', 'count'] as const,
   inbox: ['inbox', 'items'] as const,
+  sessionLists: ['sessions', 'list'] as const,
   sessions: (address: string) => ['sessions', 'list', address] as const,
   sessionUsage: (where: string) => ['sessions', 'usage', where] as const,
   /** One timeline a session: how many entries it asks for is read inside its read. */

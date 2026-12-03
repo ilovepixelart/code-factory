@@ -396,8 +396,10 @@ async def test_only_committed_answers_wake_other_processes(
     frames: asyncio.Queue[str] = asyncio.Queue()
     try:
         async with committed_ticket(settings) as (talk, ticket):
-            asked = await ask(talk, ticket)
             await listener.add_listener(channel, lambda _c, _p, _ch, data: frames.put_nowait(data))
+            asked = await ask(talk, ticket.replace("CF-", "CF-0"))
+            created = json.loads(await asyncio.wait_for(frames.get(), 3))
+            assert created["ticket"] == ticket
             async with connection.begin_nested() as transaction:
                 staged = TalkService(UnitOfWork(isolated_sessions(connection)))
                 await staged.answer(

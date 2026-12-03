@@ -40,6 +40,20 @@ _COLUMNS = (
 )
 
 
+async def notify_timelines(session: AsyncSession, ids: Sequence[str]) -> None:
+    """Wake timeline readers in this schema after the transaction commits."""
+    if not ids:
+        return
+    await session.execute(
+        text("""
+            SELECT pg_notify('factory_live_' || md5(current_schema()),
+                             json_build_object('type', 'session', 'session', id)::text)
+            FROM unnest(cast(:ids as text[])) AS changed(id)
+        """),
+        {"ids": sorted(set(ids))},
+    )
+
+
 def channel_for(schema: str) -> str:
     """The `NOTIFY` channel of a schema: the plain name for `public`, a short digest otherwise.
 
@@ -188,7 +202,7 @@ class LedgerRepository:
             )
 
     async def notify(self, channel: str, newest: int) -> None:
-        """Wake the listeners when this transaction commits; the payload is the newest `seq`."""
+        """Wake the ledger stream after the transaction commits."""
         await self._session.execute(
             text("select pg_notify(:channel, :payload)"),
             {"channel": channel, "payload": str(newest)},
@@ -237,6 +251,10 @@ class LedgerRepository:
 
     async def delete_spools(self, spools: Sequence[str]) -> None:
         """Delete the events and rejects of the named spools (not their progress)."""
+        ids = await self._session.scalars(
+            select(SessionEventRow.session_id).where(SessionEventRow.spool.in_(spools)).distinct()
+        )
+        await notify_timelines(self._session, ids.all())
         await self._session.execute(
             delete(SessionEventRow).where(SessionEventRow.spool.in_(spools))
         )
