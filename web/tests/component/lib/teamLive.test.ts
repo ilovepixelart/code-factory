@@ -266,12 +266,18 @@ test('work notifications refresh the matching ticket and config changes refresh 
     return useTeamLive(() => true)
   })
   try {
-    await vi.waitFor(() => { expect(second).toHaveBeenCalledOnce(); })
+    await vi.waitFor(() => {
+      expect(second).toHaveBeenCalledOnce()
+    })
     receive({ data: '{"type":"views","group":"work","ticket":"CF-1"}' })
-    await vi.waitFor(() => { expect(first).toHaveBeenCalledTimes(2); })
+    await vi.waitFor(() => {
+      expect(first).toHaveBeenCalledTimes(2)
+    })
     expect(second).toHaveBeenCalledOnce()
     receive({ data: '{"type":"config"}' })
-    await vi.waitFor(() => { expect(second).toHaveBeenCalledTimes(2); })
+    await vi.waitFor(() => {
+      expect(second).toHaveBeenCalledTimes(2)
+    })
     expect(first).toHaveBeenCalledTimes(3)
   } finally {
     tab.stop()

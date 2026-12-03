@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import override
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -186,3 +187,15 @@ async def test_the_least_recently_read_transcripts_are_forgotten_past_the_bound(
     assert reader.bytes == 0
     await service.usage(("s-work",))
     assert reader.bytes > 0
+
+
+async def test_usage_watch_resolves_only_known_subscribed_transcripts(
+    usage_sessions: SessionService, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await usage_sessions.ingest_once()
+    watch = AsyncMock()
+    monkeypatch.setattr("code_factory.sessions.service.usage.watch_files", watch)
+    changed = Mock()
+    await usage_sessions.watch_usage(("s-work", str(world.home / "untrusted.jsonl")), changed)
+    path = world.home / "transcripts" / "s-work.jsonl"
+    watch.assert_awaited_once_with({path}, {path.with_suffix("") / "subagents"}, changed)
