@@ -247,3 +247,24 @@ async def test_open_review_discovery_pages_past_forks(gitlab: bool) -> None:
         assert found is not None
         assert found.number == 17
     assert pages == (["1", "2"] if gitlab else ["0", "100"])
+
+
+@pytest.mark.parametrize("operation", ["gitlab-read", "gitlab-merge", "azure-read"])
+async def test_response_for_another_review_cannot_confirm_the_requested_one(operation: str) -> None:
+    azure = operation == "azure-read"
+    repo = hosted_repository(
+        "https://dev.azure.com/o/p/_git/r" if azure else "https://gitlab.com/o/r"
+    )
+    assert repo is not None
+    payload = AZ | {"pullRequestId": 18} if azure else GL | {"iid": 18, "state": "merged"}
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    ) as client:
+        if azure:
+            response = AzureReviews(repo, client).read(17)
+        elif operation == "gitlab-merge":
+            response = GitLabReviews(repo, client).merge_review(17, SHA)
+        else:
+            response = GitLabReviews(repo, client).read(17)
+        with pytest.raises(UnavailableError, match="different review"):
+            await response

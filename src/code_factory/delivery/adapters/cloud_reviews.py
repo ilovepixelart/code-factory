@@ -162,10 +162,16 @@ class GitLabReviews(_Cloud):
             ),
         )
 
+    def _requested_review(self, raw: object, number: int) -> HostedReview:
+        review = self._review(raw)
+        if review.number != number:
+            raise UnavailableError("GitLab returned a different review")
+        return review
+
     async def merge_review(self, number: int, expected_head: str) -> HostedReview:
         """Ask GitLab to merge immediately only if the reviewed source commit still matches."""
         raw = await self.request("PUT", f"{self.path}/{number}/merge", body={"sha": expected_head})
-        return self._review(raw)
+        return self._requested_review(raw, number)
 
     @override
     async def status(self, commit: str, state: str, context: str, description: str) -> None:
@@ -220,7 +226,7 @@ class GitLabReviews(_Cloud):
     @override
     async def read(self, number: int) -> HostedReview:
         """Read a review by its repository-local number."""
-        return self._review(await self.request("GET", f"{self.path}/{number}"))
+        return self._requested_review(await self.request("GET", f"{self.path}/{number}"), number)
 
 
 class AzureReviews(_Cloud):
