@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,15 +54,15 @@ class IntakeRepository:
         await self._session.execute(
             select(func.pg_advisory_xact_lock(func.hashtextextended("tracker:" + repository, 0)))
         )
-        for item in items:
-            for url, external_id in item.reference_ids.items():
-                sources[url] = await self._bind_issue(
-                    repository,
-                    tracker,
-                    _IssueRef(item.namespace, external_id, url),
-                    now,
-                    reference=True,
-                )
+        # A page can contain many children of the same parent. Bind each distinct
+        # observation once, retaining provider IDs and URL aliases for conflict checks.
+        references = dict.fromkeys(
+            _IssueRef(item.namespace, external_id, url)
+            for item in items
+            for url, external_id in item.reference_ids.items()
+        )
+        for ref in references:
+            sources[ref.url] = await self._bind_issue(repository, tracker, ref, now, reference=True)
         for item in items:
             if item.external_id:
                 sources[item.url] = await self._bind_issue(
@@ -92,7 +92,9 @@ class IntakeRepository:
         reference: bool,
     ) -> str:
         namespace, external_id, url = issue
+        # A generic prepared plan needs the literal predicate to use the partial identity index.
         identity = and_(
+            IntakeRow.external_id != literal_column("''"),
             IntakeRow.tracker == tracker,
             IntakeRow.namespace == namespace,
             IntakeRow.external_id == external_id,
