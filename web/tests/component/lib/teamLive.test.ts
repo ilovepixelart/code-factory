@@ -88,3 +88,41 @@ test('failed connections back off, a ready stream resets the delay, and leaving 
     vi.useRealTimers()
   }
 })
+
+test('refresh callers share completion through a change arriving during their read', async () => {
+  const key = keys.ticket('repo', 'CF-1')
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce('initial')
+    .mockImplementationOnce(async () => {
+      await held
+      return 'stale'
+    })
+    .mockResolvedValue('current')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: key, queryFn: read })
+    return useTeamLive(() => false)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(tab.client.getQueryData(key)).toBe('initial')
+    })
+    const first = tab.value.refresh(key)
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(2)
+    })
+    expect(tab.value.refresh(key)).toBe(first)
+    expect(tab.value.refresh(key)).toBe(first)
+    release()
+    await first
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(tab.client.getQueryData(key)).toBe('current')
+  } finally {
+    release()
+    tab.stop()
+  }
+})

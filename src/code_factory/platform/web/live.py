@@ -11,6 +11,7 @@ from code_factory.platform.module import Resources
 from code_factory.platform.web.guard import OWNER_COOKIE, SessionCheck
 from code_factory.platform.web.middleware import host_allowed
 
+UNAVAILABLE = '{"type":"unavailable"}'
 READY = '{"type":"ready"}'
 
 
@@ -32,10 +33,10 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
 
     def broadcast(payload: str) -> None:
         for queue in queues:
-            if queue.full():
+            if queue.full() or payload in (READY, UNAVAILABLE):
                 while not queue.empty():
                     queue.get_nowait()
-                queue.put_nowait(READY)
+                queue.put_nowait(READY if listening else UNAVAILABLE)
             else:
                 queue.put_nowait(payload)
 
@@ -46,6 +47,11 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         listening = True
         broadcast(READY)
 
+    def disconnected() -> None:
+        nonlocal listening
+        listening = False
+        broadcast(UNAVAILABLE)
+
     def changed(payload: str) -> None:
         if (message := _ticket_change(payload)) is not None:
             broadcast(message)
@@ -53,7 +59,7 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
     schema = resources.settings.db_schema.encode()
     channel = "factory_live_" + hashlib.md5(schema, usedforsecurity=False).hexdigest()
     url = resources.engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
-    listener = ListenConnection(url, channel, ready, changed)
+    listener = ListenConnection(url, channel, ready, changed, disconnected)
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket) -> None:

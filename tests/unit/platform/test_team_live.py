@@ -24,11 +24,19 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
     resources = build_resources(offline_settings)
     allowed = True
     deliver = Mock()
+    lose_listener = Mock()
+    restore_listener = Mock()
 
     def listener(
-        _dsn: str, _channel: str, ready: Callable[[], None], publish: Callable[[str], None]
+        _dsn: str,
+        _channel: str,
+        ready: Callable[[], None],
+        publish: Callable[[str], None],
+        _lost: Callable[[], None],
     ) -> Mock:
         deliver.side_effect = publish
+        lose_listener.side_effect = _lost
+        restore_listener.side_effect = ready
 
         async def run() -> None:
             ready()
@@ -69,6 +77,17 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
             ) as second:
                 assert second.receive_json() == {"type": "ready"}
                 assert client.portal is not None
+                client.portal.call(lose_listener)
+                assert first.receive_json() == second.receive_json() == {"type": "unavailable"}
+                with client.websocket_connect(
+                    "ws://127.0.0.1:4000/api/live", headers=headers
+                ) as late:
+                    client.portal.call(restore_listener)
+                    assert late.receive_json() == {"type": "ready"}
+                    client.portal.call(deliver, EVENT)
+                    assert late.receive_json() == json.loads(EVENT)
+                assert first.receive_json() == second.receive_json() == {"type": "ready"}
+                assert first.receive_json() == second.receive_json() == json.loads(EVENT)
                 client.portal.call(burst)
                 assert first.receive_json() == second.receive_json() == {"type": "ready"}
                 client.portal.call(deliver, EVENT)

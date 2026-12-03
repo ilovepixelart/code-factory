@@ -1,5 +1,10 @@
-import { expect, liveProbe, seedInbox, start, test } from './fixtures'
+import type { Page } from '@playwright/test'
+import { type Served, expect, liveProbe, seedInbox, start, test } from './fixtures'
 import { OWNER_TOKEN } from './owner'
+
+function inboxName(count: number): string {
+  return count > 0 ? `Inbox, ${String(count)} waiting` : 'Inbox'
+}
 
 for (const remote of [false, true]) {
   test(`a committed answer reaches another tab across ${remote ? 'two processes' : 'one process'}`, async ({
@@ -35,12 +40,17 @@ for (const remote of [false, true]) {
       const draft = cara.getByRole('textbox', { name: 'Title', exact: true })
       await draft.fill('Unfinished draft')
       const badge = bob.getByRole('link', { name: /^Inbox/ })
-      const before = await badge.getAttribute('aria-label')
+      const startingCount = (await served.api('GET', '/api/inbox/count')).json as { count: number }
+      const expectedBadge = inboxName(startingCount.count - 1)
       // Wait for an unchanged poll so initial detail reads have settled.
       await cara.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/board' && response.status() === 304,
       )
+      let detailReads = 0
+      detail.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/tickets/sample/CF-1') detailReads++
+      })
       let unrelatedReads = 0
       cara.on('request', (request) => {
         if (new URL(request.url()).pathname === '/api/tickets/sample/CF-2') unrelatedReads++
@@ -64,13 +74,14 @@ for (const remote of [false, true]) {
       await expect(questions).toBeHidden()
       await expect(detail.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
       await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
-      await expect.poll(() => badge.getAttribute('aria-label')).not.toBe(before)
+      await expect(badge).toHaveAccessibleName(expectedBadge)
       await boardChanged
       await cara.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/board' && response.status() === 304,
       )
       expect(unrelatedReads).toBe(0)
+      expect(detailReads).toBe(1)
       await expect(draft).toBeFocused()
       await expect(draft).toHaveValue('Unfinished draft')
     } finally {
@@ -82,10 +93,23 @@ for (const remote of [false, true]) {
 }
 
 test('a database listener reconnect refreshes the visible Inbox', async ({ page, served }) => {
-  const connected = page.waitForEvent('websocket')
+  // Freeze normal polling so only a new ready frame can initiate the recovery snapshot.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const connected = page.waitForEvent('websocket').then(async (socket) => {
+    await socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+    )
+    return socket
+  })
   await page.goto(served.url + '/inbox')
   const socket = await connected
-  await expect(page.getByRole('navigation', { name: 'Pages' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Inbox/ })).toBeVisible()
+  const lost = socket.waitForEvent(
+    'framereceived',
+    (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
+  )
   const ready = socket.waitForEvent(
     'framereceived',
     (frame) => JSON.parse(String(frame.payload)).type === 'ready',
@@ -94,6 +118,7 @@ test('a database listener reconnect refreshes the visible Inbox', async ({ page,
     (response) => response.url().endsWith('/api/inbox') && response.ok(),
   )
   liveProbe(served, 'interrupt', OWNER_TOKEN)
+  await lost
   await ready
   expect((await snapshot).status()).toBe(200)
   await expect(page.getByRole('region', { name: 'Questions' })).toContainText(
@@ -177,6 +202,58 @@ test('comments and messages reach an idle ticket on another server', async ({ pa
     }
     await expect(editor).toHaveValue('My unfinished comment')
     await expect(editor).toBeFocused()
+  } finally {
+    peer.stop()
+  }
+})
+
+const FALLBACK_TIMEOUT = 8000
+async function verifyOutageDraft(page: Page, served: Served) {
+  const editor = page.getByRole('textbox', { name: 'New comment' })
+  await editor.fill('Draft during outage')
+  await page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/board' && response.status() === 304,
+  )
+  const text = 'Committed while notifications are unavailable'
+  expect((await served.api('POST', '/api/tickets/sample/CF-1/comments', { text })).status).toBe(200)
+  await expect(
+    page.getByRole('list', { name: 'Activity' }).getByText(text, { exact: true }),
+  ).toBeVisible({ timeout: FALLBACK_TIMEOUT })
+  await expect(editor).toHaveValue('Draft during outage')
+  return editor
+}
+
+test('an idle ticket polls through a sustained socket outage', async ({ page, served }) => {
+  await page.routeWebSocket('**/api/live', (route) => route.close())
+  await page.goto(served.url + '/tickets/sample/CF-1')
+  const editor = await verifyOutageDraft(page, served)
+  await expect(editor).toBeFocused()
+})
+
+test('an idle ticket polls through a sustained PostgreSQL listener outage', async ({
+  page,
+  served,
+}) => {
+  const peer = await start(served.schema, { holdLiveReconnect: true })
+  try {
+    const connected = page.waitForEvent('websocket').then(async (socket) => {
+      await socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+      )
+      return socket
+    })
+    await page.goto(peer.url + '/tickets/sample/CF-1')
+    const socket = await connected
+    const down = socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'unavailable',
+    )
+    liveProbe(served, 'disconnect', OWNER_TOKEN)
+    await down
+    const editor = await verifyOutageDraft(page, served)
+    await expect(editor).toBeFocused()
+    expect(socket.isClosed()).toBe(false)
   } finally {
     peer.stop()
   }

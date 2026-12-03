@@ -23,7 +23,7 @@ async def main(action: str, origin: str, session: str) -> None:
         raise ValueError("expected a disposable browser schema")
     endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
 
-    if action == "interrupt":
+    if action in {"interrupt", "disconnect"}:
         connection = await asyncpg.connect(
             url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
         )
@@ -33,7 +33,8 @@ async def main(action: str, origin: str, session: str) -> None:
             )
             name = ("code_factory_sessions_listen_" + channel)[:63]
             async with connection.transaction():
-                await connection.execute("""
+                if action == "interrupt":
+                    await connection.execute("""
                     INSERT INTO talk_questions (ticket_number, text, asked_by, created_at)
                     VALUES (1, 'Missed while the listener was down?', 'recovery test', now())
                 """)

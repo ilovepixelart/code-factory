@@ -14,6 +14,7 @@ export function boardRefreshesTicket(
   after: Board | null | undefined,
   repository: string,
   id: string,
+  streamReady = false,
 ): boolean {
   if (!before || !after || !sameExcept(before, after, 'columns')) return true
   return STAGES.some((stage) => {
@@ -27,7 +28,7 @@ export function boardRefreshesTicket(
         if (old === card) return false
         return (
           !old ||
-          (card.repository === repository && card.id === id) ||
+          (!streamReady && card.repository === repository && card.id === id) ||
           !sameExcept(old, card, 'open_questions')
         )
       })

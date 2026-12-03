@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError
 from code_factory.talk.models import QuestionWait
+from code_factory.talk.rules import ticket_id
 from code_factory.talk.tables import AnswerRow, NewsMarkRow, PostRow, QuestionRow
 
 FOREIGN_KEY_VIOLATION = "23503"
@@ -156,9 +157,7 @@ class TalkRepository:
         )
         return {row.question_id: row for row in rows}
 
-    async def notify_ticket(
-        self, number: int, ticket: str, change: Literal["question", "post"]
-    ) -> None:
+    async def notify_ticket(self, number: int, change: Literal["question", "post"]) -> None:
         """Wake the affected readers once this transaction commits."""
         await self._session.execute(
             text("""
@@ -170,7 +169,7 @@ class TalkRepository:
         """),
             {
                 "number": number,
-                "ticket": ticket,
+                "ticket": ticket_id(number),
                 "change": change,
                 "views": ["inbox", "ticket"] if change == "question" else ["ticket"],
             },

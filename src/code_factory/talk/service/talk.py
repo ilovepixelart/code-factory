@@ -41,7 +41,6 @@ from code_factory.talk.rules import (
     document_name,
     message_text,
     news_page,
-    ticket_id,
     ticket_number,
 )
 from code_factory.talk.service.common import (
@@ -126,7 +125,7 @@ class TalkService:
             )
             if row is None:
                 raise no_ticket(number)
-            await repository.notify_ticket(number, ticket, "question")
+            await repository.notify_ticket(number, "question")
             return QuestionAsked(question_id=row.id, created=True, status="open")
 
     async def get(self, question_id: int) -> Question:
@@ -222,7 +221,7 @@ class TalkService:
                 }
             )
             row.answered_at = row.answered_at or now
-            await repository.notify_ticket(row.ticket_number, question.ticket_id, "question")
+            await repository.notify_ticket(row.ticket_number, "question")
             return Answered(
                 question_id=question_id,
                 ticket_id=question.ticket_id,
@@ -260,9 +259,7 @@ class TalkService:
             if row.answered_at is not None:
                 raise ConflictError(f"{row.text} is answered already")
             row.withdrawn_at, row.withdrawn_by = self._clock(), by
-            await repository.notify_ticket(
-                row.ticket_number, ticket_id(row.ticket_number), "question"
-            )
+            await repository.notify_ticket(row.ticket_number, "question")
 
     async def _post(self, ticket: str, values: dict[str, Any]) -> PostRow:
         number = ticket_number(ticket)
@@ -274,7 +271,7 @@ class TalkService:
             )
             if row is None:
                 raise no_ticket(number)
-            await repository.notify_ticket(number, ticket_id(number), "post")
+            await repository.notify_ticket(number, "post")
             return row
 
     async def add_comment(
