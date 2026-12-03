@@ -8,6 +8,26 @@ function inboxName(count: number): string {
   return count > 0 ? `Inbox, ${String(count)} waiting` : 'Inbox'
 }
 
+// Deliver the real ready frame after the initial ticket load so its refresh has a
+// distinct response. Both tabs finish that refresh before mutation reads are counted.
+async function openLiveTicket(page: Page, url: string): Promise<void> {
+  const loaded = Promise.withResolvers<true>()
+  await page.routeWebSocket('**/api/live', (route) => {
+    const server = route.connectToServer()
+    server.onMessage(async (message) => {
+      if (JSON.parse(String(message)).type === 'ready') await loaded.promise
+      route.send(message)
+    })
+  })
+  await page.goto(url)
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
+  const refresh = page.waitForResponse(
+    (r) => r.url() === url.replace('/tickets/', '/api/tickets/') && r.ok(),
+  )
+  loaded.resolve(true)
+  await refresh
+}
+
 for (const remote of [false, true]) {
   test(`a committed answer reaches another tab across ${remote ? 'two processes' : 'one process'}`, async ({
     page: alice,
@@ -32,8 +52,8 @@ for (const remote of [false, true]) {
       )
       await Promise.all([
         alice.goto(served.url + '/inbox'),
-        detail.goto((peer?.url ?? served.url) + '/tickets/sample/CF-1'),
-        cara.goto(served.url + '/tickets/sample/CF-2'),
+        openLiveTicket(detail, (peer?.url ?? served.url) + '/tickets/sample/CF-1'),
+        openLiveTicket(cara, served.url + '/tickets/sample/CF-2'),
         bob.goto((peer?.url ?? served.url) + '/inbox'),
       ])
       const socket = await connected
