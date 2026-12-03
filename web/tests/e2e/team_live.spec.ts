@@ -211,7 +211,7 @@ async function verifyOutageDraft(page: Page, served: Served) {
   return editor
 }
 
-test.describe('Replacement for the legacy polling case', () => {
+test.describe('Replacement for legacy socket outage polling', () => {
   test.describe('an idle ticket polls through a sustained socket outage', () => {
     test('an idle ticket preserves its draft through a sustained socket outage', async ({
       page,
@@ -225,7 +225,7 @@ test.describe('Replacement for the legacy polling case', () => {
   })
 })
 
-test.describe('Replacement for the legacy polling case', () => {
+test.describe('Replacement for legacy database listener outage polling', () => {
   test.describe('an idle ticket polls through a sustained PostgreSQL listener outage', () => {
     test('an idle ticket preserves its draft through a sustained PostgreSQL listener outage', async ({
       page,
@@ -319,7 +319,7 @@ test('a session committed by another process appears in the open timeline withou
   expect(reads).toBe(0)
 })
 
-test.describe('Replacement for the legacy polling case', () => {
+test.describe('Replacement for legacy timeline outage polling', () => {
   test.describe('a disconnected Sessions timeline keeps reading over HTTP', () => {
     test('a disconnected Sessions timeline has no periodic HTTP reads', async ({
       page,

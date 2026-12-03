@@ -5,6 +5,7 @@ import { expect, seedInbox, start, test } from './fixtures'
 const MEASUREMENT_TIMEOUT = 240_000
 
 const mode = 'websocket'
+
 test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
   test.setTimeout(MEASUREMENT_TIMEOUT)
   const peer = await start(served.schema)

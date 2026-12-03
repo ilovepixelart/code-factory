@@ -76,7 +76,8 @@ def test_a_page_past_the_last_is_the_last() -> None:
 
 def test_the_answer_lists_its_keys_in_the_order_of_the_previous_one() -> None:
     assert list(page(1, 3)) == [
-        "waiting", "ended_hidden", "next_change_seconds", "counts", "repositories", "rows", "total", "page", "size",
+        "waiting", "ended_hidden", "next_change_seconds", "counts", "repositories", "rows",
+         "total", "page", "size",
     ]  # fmt: skip
 
 
