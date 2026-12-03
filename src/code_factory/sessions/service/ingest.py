@@ -241,7 +241,7 @@ class Ingester:
             await ledger.insert_rejects(batch.rejects)
             windows = await self._update_views(ledger, ViewRepository(session), stored, located)
             if stored:
-                await ledger.notify(self._options.channel, stored)
+                await ledger.notify(self._options.channel, stored[-1].seq)
         for session_id, window in windows.items():
             self._windows[session_id] = window
             self._windows.move_to_end(session_id)

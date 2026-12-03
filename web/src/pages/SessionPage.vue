@@ -19,6 +19,8 @@ import TraceRows from '../components/TraceRows.vue'
 import { ask, reasonOf, Refused, request } from '../lib/actions'
 import type { Card as BoardCard } from '../lib/board'
 import { clock, dur, short, thousands, trim } from '../lib/format'
+import { useDeliveryClock } from '../lib/delivery'
+import { TEAM_LIVE } from '../lib/teamLive'
 import { BOARD } from '../lib/live'
 import { refusalText } from '../lib/notice'
 import { usePolledRead } from '../lib/queries'
@@ -46,7 +48,21 @@ const route = useRoute()
 const live = inject(BOARD)
 live?.follow()
 const id = computed(() => String(route.params.id ?? ''))
-const session = ref<Session | null>(null)
+const team = inject(TEAM_LIVE, null)
+const snapshot = ref<Session | null>(null)
+const clockMs = useDeliveryClock()
+const serverOffset = ref<number | null>(null)
+const now = computed(() => clockMs.value / 1000 + (serverOffset.value ?? 0))
+const session = computed(() => {
+  const view = snapshot.value
+  if (!view || serverOffset.value === null || (view.state !== 'working' && view.state !== 'idle'))
+    return view
+  const quiet = now.value - view.last_event_at
+  // Match sessions/rules/settle.py between committed events.
+  if (quiet >= 3600) return { ...view, state: 'ended', stale: false }
+  if (view.state === 'working' && quiet > 600) return { ...view, stale: true }
+  return view
+})
 const entries = shallowRef<Entry[]>([])
 const total = ref(0)
 const earlierPrompts = ref(0)
@@ -55,18 +71,18 @@ const earlierPrompts = ref(0)
 const shown = reactive<Record<string, number>>({})
 const last = computed(() => shown[id.value] ?? PAGE)
 const asking = ref(false)
-const now = ref(Date.now() / 1000)
 // A turn the person opened or closed keeps that choice across refreshes, until the session changes.
 const chosen = ref<Record<number, boolean>>({})
 
 interface Timeline {
-  session: Session
+  session: Session & { age_seconds?: number }
   entries: Entry[]
   total: number
   earlier_prompts: number
 }
 
 // A 404 is an answer, the session is gone; any other refusal is a failed read.
+const timelineFailed = ref(false)
 const timeline = usePolledRead(
   () => keys.session(id.value),
   async (signal): Promise<Timeline | null> => {
@@ -77,8 +93,11 @@ const timeline = usePolledRead(
     if (!response.ok) throw new Refused(reasonOf(body, response.status))
     return body as Timeline
   },
-  POLL.session,
+  () => (team?.ready.value && !timelineFailed.value ? false : POLL.session),
 )
+watch(timeline.query.isError, (failed) => {
+  timelineFailed.value = failed
+})
 const refresh = timeline.refresh
 const missing = computed(() => timeline.query.isSuccess.value && timeline.data.value === null)
 // Once the session is shown, the page stands until the next tick reads it.
@@ -88,10 +107,15 @@ const failed = computed(() =>
 watch(
   [timeline.data, timeline.query.dataUpdatedAt],
   () => {
-    now.value = Date.now() / 1000
     const answer = timeline.data.value
     if (!answer) return
-    session.value = answer.session
+    serverOffset.value =
+      answer.session.age_seconds === undefined
+        ? null
+        : answer.session.last_event_at +
+          answer.session.age_seconds -
+          timeline.query.dataUpdatedAt.value / 1000
+    snapshot.value = answer.session
     entries.value = answer.entries
     total.value = answer.total
     earlierPrompts.value = answer.earlier_prompts

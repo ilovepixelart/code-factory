@@ -299,4 +299,29 @@ test('a session committed by another process appears in the open timeline withou
   })
   expect(JSON.parse(String((await frame).payload))).toStrictEqual({ type: 'session', session: id })
   await expect(page.getByRole('main')).toContainText('From the other process')
+  let reads = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/timeline')) reads++
+  })
+  const usage = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/usage'),
+  )
+  await page.clock.fastForward(7000)
+  await usage
+  const facts = page.getByRole('region', { name: 'Session', exact: true })
+  await page.clock.fastForward(601_000)
+  await expect(facts).toContainText('Stale')
+  await page.clock.fastForward(3_000_000)
+  await expect(facts).toContainText('Ended')
+  expect(reads).toBe(0)
+})
+
+test('a disconnected Sessions timeline keeps reading over HTTP', async ({ page, served }) => {
+  await page.routeWebSocket('**/api/live', (socket) => socket.close())
+  await page.goto(served.url + '/sessions/missing-test-session')
+  await expect(page.getByText('No session missing-test-session')).toBeVisible()
+  const poll = await page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/timeline'),
+  )
+  expect(poll.status()).toBe(404)
 })
