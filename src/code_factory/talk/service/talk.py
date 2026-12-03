@@ -168,6 +168,15 @@ class TalkService:
             answers = await repository.latest_answers([row.id for row, _ in found])
         return [to_question(row, index, answers.get(row.id)) for row, index in found]
 
+    async def recent_decisions(self, ticket: str) -> builtins.list[Question]:
+        """The latest five answered questions for this ticket, with their current answers."""
+        where = QuestionFilter(ticket_id=ticket, status="answered")
+        async with self._uow() as session:
+            repo = TalkRepository(session)
+            rows = await repo.questions(question_conditions(where), limit=5, newest=True)
+            answers = await repo.latest_answers([row.id for row, _ in rows])
+        return [to_question(row, index, answers.get(row.id)) for row, index in reversed(rows)]
+
     async def open_counts(self, tickets: builtins.list[str]) -> dict[str, int]:
         """Open questions per ticket, every ticket asked for present, in one query."""
         numbers = [ticket_number(t) for t in tickets]
