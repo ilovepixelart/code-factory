@@ -21,6 +21,8 @@ from code_factory.runs.models import RunHooks
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
 from code_factory.runs.service import codex
 from code_factory.runs.service.launching import NOT_SERVED, RunLauncher
+from code_factory.talk.models import Choice, QuestionFilter, Reply
+from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
 
@@ -233,3 +235,48 @@ async def test_the_launch_runs_in_the_real_wrapper_which_starts_the_agent_and_re
     assert (tmp_path / "token").read_text() == "run-token"
     assert args[args.index("--permission-mode") + 1] == "acceptEdits"
     assert "--strict-mcp-config" in args
+
+
+async def test_owner_decision_follows_the_builder_across_documents(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    plan = await _plan(app, tmp_path)
+    talk = app.state.services.get(TalkService)
+    ticket = plan.ticket.id
+    asked = await talk.ask(
+        ticket,
+        "How should help change?",
+        [
+            Choice(text="Extend", description="Keep the anchor and require the version line."),
+            Choice(text="Keep"),
+        ],
+        document="requirements",
+        by="spec",
+    )
+    await talk.answer(asked.question_id, Reply(choices=["Extend"]), by="owner", channel="http")
+    launcher = _launcher(app)
+    launch = await launcher.launch(replace(plan, prompt="Implement spec.md"))
+    prompt = next(arg for arg in launch.argv if "Implement spec.md" in arg)
+    assert "How should help change?" in prompt
+    assert "Extend" in prompt
+    assert "Keep the anchor and require the version line." in prompt
+    assert not (await talk.list(QuestionFilter(ticket_id=ticket))).items
+    changed = await talk.ask(
+        ticket,
+        "We kept the version line. Should localized help translate it?",
+        [],
+        document="spec",
+        by="build",
+    )
+    assert changed.created
+    assert [q.id for q in (await talk.list(QuestionFilter(ticket_id=ticket))).items] == [
+        changed.question_id
+    ]
+
+    await talk.answer(
+        asked.question_id, Reply(text="A" * 1500), replace=True, by="owner", channel="http"
+    )
+    updated = await launcher.launch(replace(plan, prompt="Implement spec.md"))
+    revised = next(arg for arg in updated.argv if "Implement spec.md" in arg)
+    assert "Read its full answer" in revised
+    assert "Keep the anchor" not in revised

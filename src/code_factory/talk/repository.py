@@ -133,9 +133,11 @@ class TalkRepository:
         *,
         limit: int | None = None,
         after: int | None = None,
+        newest: bool = False,
     ) -> list[tuple[QuestionRow, int]]:
         """Questions matching `conditions` by id, each with its position."""
-        query = select(QuestionRow, _position()).where(*conditions).order_by(QuestionRow.id)
+        order = QuestionRow.id.desc() if newest else QuestionRow.id
+        query = select(QuestionRow, _position()).where(*conditions).order_by(order)
         if after is not None:
             query = query.where(QuestionRow.id > after)
         if limit is not None:

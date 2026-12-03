@@ -36,6 +36,7 @@ URL_VARIABLE = "CODE_FACTORY_URL"
 # sandbox's credential rules keep the keys from the agent's commands instead.
 SCRUB_VARIABLE = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 NONCE_BYTES = 12
+DECISION_LIMIT = 1400
 # The board's own settings, its database address and password among them, never reach a run.
 BOARD_PREFIX = "CODE_FACTORY_"
 
@@ -131,7 +132,44 @@ class RunLauncher:
                     messages=tuple(m.text for m in waiting),
                 )
             )
+        decisions = await self._owner_decisions(plan.ticket.id)
+        if decisions:
+            prompt += decisions
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
+
+    async def _owner_decisions(self, ticket: str) -> str:
+        """Carry current answers across document, stage, and harness boundaries."""
+        talk = self._services.get(TalkService)
+        questions = await talk.recent_decisions(ticket)
+        line = self._services.get(AgentService).kit.one_line
+        entries = []
+        for q in questions:
+            if q.answer is None:
+                continue
+            details = [
+                c.description for c in q.choices if c.text in q.answer.picked and c.description
+            ]
+            entries.append(
+                f"Question #{q.id} ({line(q.document) or 'ticket'}): {line(q.text)}\n"
+                f"Owner selected or wrote: {line(q.answer.text)}"
+                + (" — " + line(" / ".join(details)) if details else "")
+            )
+            if len(entries[-1]) > DECISION_LIMIT:
+                entries[-1] = (
+                    f"Question #{q.id} ({line(q.document) or 'ticket'}): "
+                    f"{line(q.text)[:180]}… "
+                    "Read its full answer with list_questions before proceeding."
+                )
+        if not entries:
+            return ""
+        return (
+            "\n\nOwner decisions for this ticket. Apply each answer wherever the same choice "
+            "appears in the requirements, spec, implementation or tests. Prior question and "
+            "choice wording describes the decision. If a changed requirement needs a new "
+            "choice, quote the prior answer in the new question and explain what changed. "
+            "For full answers or earlier decisions use list_questions(status='answered').\n"
+            + "\n".join(entries)
+        )
 
     async def _map(self, repository: str) -> str:
         """The repository's code map; empty when its files cannot be listed, which no run needs."""
