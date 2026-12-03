@@ -74,7 +74,14 @@ async def test_linear_reads_the_101st_issue_using_the_returned_cursor() -> None:
         cursor = json.loads(request.content)["variables"]["after"]
         cursors.append(cursor)
         numbers = range(100) if cursor is None else [100]
-        nodes = [{"id": str(i), "url": f"https://linear.app/example/issue/{i}"} for i in numbers]
+        nodes = [
+            {
+                "id": str(i),
+                "url": f"https://linear.app/example/issue/{i}",
+                "inverseRelations": {"nodes": [], "pageInfo": {"hasNextPage": False}},
+            }
+            for i in numbers
+        ]
         info = {"hasNextPage": cursor is None, "endCursor": "opaque-token"}
         return httpx.Response(
             200,
@@ -132,3 +139,38 @@ async def test_jira_rejects_incomplete_or_repeated_pages(answer: object, reason:
     async with httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(TrackerError, match=reason):
             await jira_page(client, tracker, "prev")
+
+
+async def test_linear_retries_page_and_finds_blocker_on_second_relation_page() -> None:
+    interrupted = False
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        nonlocal interrupted
+        variables = json.loads(request.content)["variables"]
+        if variables == {"after": None}:
+            relations = {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "rel2"}}
+            node = {"id": "child", "url": "child-url", "inverseRelations": relations}
+            data = {
+                "organization": {"id": "org"},
+                "issues": {"nodes": [node], "pageInfo": {"hasNextPage": False}},
+            }
+        else:
+            assert variables == {"id": "child", "after": "rel2"}
+            if not interrupted:
+                interrupted = True
+                return httpx.Response(200, json={"errors": [{"message": "interrupted"}]})
+            blocker = {"type": "blocks", "issue": {"id": "parent", "url": "parent-url"}}
+            data = {
+                "issue": {
+                    "inverseRelations": {"nodes": [blocker], "pageInfo": {"hasNextPage": False}}
+                }
+            }
+        return httpx.Response(200, json={"data": data})
+
+    tracker = Tracker(kind="linear", url="https://api.linear.app/graphql", key=SecretStr("k"))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        with pytest.raises(TrackerError, match="relation query error"):
+            await linear_page(client, tracker, "")
+        page = await linear_page(client, tracker, "")
+    assert page.items[0].blocked_by == ["parent-url"]
+    assert page.items[0].reference_ids == {"parent-url": "parent"}

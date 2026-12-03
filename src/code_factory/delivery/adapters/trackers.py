@@ -1,6 +1,7 @@
 """The trackers' HTTP APIs: one read of each, its answer handed back as JSON."""
 
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -62,13 +63,58 @@ async def linear_page(client: httpx.AsyncClient, tracker: Tracker, cursor: str) 
     issues = data.get("issues") if isinstance(data, dict) else None
     if not isinstance(issues, dict) or not isinstance(issues.get("nodes"), list):
         raise TrackerError("linear returned an invalid issues page")
-    info = issues.get("pageInfo")
+    following = _linear_cursor(issues.get("pageInfo"), cursor)
+    for node in issues["nodes"]:
+        if not isinstance(node, dict) or not isinstance(node.get("id"), str) or not node["id"]:
+            raise TrackerError("linear returned an invalid issue")
+        await _complete_relations(client, tracker, node)
+    return TrackerPage(linear_items(answer), following)
+
+
+def _linear_cursor(info: object, cursor: str) -> str:
     if not isinstance(info, dict) or not isinstance(info.get("hasNextPage"), bool):
         raise TrackerError("linear returned invalid page information")
     following = info.get("endCursor") if info["hasNextPage"] else ""
     if not isinstance(following, str) or (info["hasNextPage"] and following in ("", cursor)):
         raise TrackerError("linear returned an invalid continuation cursor")
-    return TrackerPage(linear_items(answer), following)
+    return following
+
+
+_RELATIONS = """query IntakeRelations($id: String!, $after: String!) {
+  issue(id: $id) { inverseRelations(after: $after) {
+    pageInfo { hasNextPage endCursor } nodes { type issue { id url } }
+  } }
+}"""
+
+
+async def _complete_relations(
+    client: httpx.AsyncClient, tracker: Tracker, node: dict[str, Any]
+) -> None:
+    connection = node.get("inverseRelations")
+    if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+        raise TrackerError("linear returned invalid issue relations")
+    nodes = connection["nodes"]
+    cursor = _linear_cursor(connection.get("pageInfo"), "")
+    seen: set[str] = set()
+    while cursor:
+        if cursor in seen:
+            raise TrackerError("linear repeated a relation cursor")
+        seen.add(cursor)
+        response = await client.post(
+            tracker.url,
+            json={"query": _RELATIONS, "variables": {"id": node["id"], "after": cursor}},
+            headers={"Authorization": tracker.key.get_secret_value()},
+        )
+        answer = _answer("linear", response)
+        if not isinstance(answer, dict) or answer.get("errors"):
+            raise TrackerError("linear reported a relation query error")
+        data = answer.get("data")
+        issue = data.get("issue") if isinstance(data, dict) else None
+        connection = issue.get("inverseRelations") if isinstance(issue, dict) else None
+        if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+            raise TrackerError("linear returned invalid issue relations")
+        nodes.extend(connection["nodes"])
+        cursor = _linear_cursor(connection.get("pageInfo"), cursor)
 
 
 async def jira_page(client: httpx.AsyncClient, tracker: Tracker, cursor: str) -> TrackerPage:

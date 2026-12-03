@@ -180,6 +180,7 @@ class IntakeRow(Base):
     tracker: Mapped[str] = mapped_column(Text)
     ticket_id: Mapped[str] = mapped_column(Text)
     namespace: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    reference_only: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     external_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     current_url: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

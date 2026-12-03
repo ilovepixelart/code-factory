@@ -61,8 +61,9 @@ def linear_query(label: str, *, assigned: bool) -> str:
         "query Intake($after: String) { organization { id } "
         f"issues(first: 100, after: $after, filter: {{ {', '.join(conditions)} }}) {{ "
         "pageInfo { hasNextPage endCursor } nodes { "
-        "id url title description priority dueDate labels { nodes { name } } parent { url } "
-        "inverseRelations { nodes { type issue { url } } } } } }"
+        "id url title description priority dueDate labels { nodes { name } } parent { id url } "
+        "inverseRelations { pageInfo { hasNextPage endCursor } "
+        "nodes { type issue { id url } } } } } }"
     )
 
 
@@ -89,13 +90,19 @@ def linear_items(answer: object) -> list[TrackerItem]:
             if name
         ]
         priority = node.get("priority")
+        parent = _dict(node.get("parent"))
         blockers = [
-            str(_dict(relation.get("issue")).get("url") or "")
+            _dict(relation.get("issue"))
             for relation in map(_dict, _list(_dict(node.get("inverseRelations")).get("nodes")))
             if relation.get("type") == "blocks"
         ]
         items.append(
             TrackerItem(
+                reference_ids={
+                    str(ref["url"]): str(ref["id"])
+                    for ref in [parent, *blockers]
+                    if ref.get("url") and ref.get("id")
+                },
                 external_id=str(node.get("id") or ""),
                 namespace=namespace,
                 url=url,
@@ -109,7 +116,7 @@ def linear_items(answer: object) -> list[TrackerItem]:
                 else "",
                 due=_date(node.get("dueDate")),
                 parent=str(_dict(node.get("parent")).get("url") or ""),
-                blocked_by=[url for url in blockers if url],
+                blocked_by=[str(ref["url"]) for ref in blockers if ref.get("url")],
             )
         )
     return items
@@ -193,13 +200,18 @@ def jira_items(answer: object, site: str) -> list[TrackerItem]:
         browse = f"{site.rstrip('/')}/browse/"
         parent = str(_dict(fields.get("parent")).get("key") or "")
         blockers = [
-            browse + str(_dict(link.get("inwardIssue")).get("key"))
+            _dict(link.get("inwardIssue"))
             for link in map(_dict, _list(fields.get("issuelinks")))
             if _dict(link.get("type")).get("name") == "Blocks"
             and _dict(link.get("inwardIssue")).get("key")
         ]
         items.append(
             TrackerItem(
+                reference_ids={
+                    browse + str(ref["key"]): str(ref["id"])
+                    for ref in [_dict(fields.get("parent")), *blockers]
+                    if ref.get("key") and ref.get("id")
+                },
                 external_id=str(issue.get("id") or ""),
                 namespace=site.rstrip("/"),
                 url=f"{site.rstrip('/')}/browse/{key}",
@@ -210,7 +222,7 @@ def jira_items(answer: object, site: str) -> list[TrackerItem]:
                 priority=_JIRA_PRIORITY.get(priority, ""),
                 due=_date(fields.get("duedate")),
                 parent=browse + parent if parent else "",
-                blocked_by=blockers,
+                blocked_by=[browse + str(ref["key"]) for ref in blockers],
             )
         )
     return items

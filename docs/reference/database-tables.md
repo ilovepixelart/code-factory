@@ -998,6 +998,7 @@ An intake intent until a ticket id is recorded, then a permanent receipt.
 | `tracker` | `TEXT` | no |  |  |
 | `ticket_id` | `TEXT` | no |  |  |
 | `namespace` | `TEXT` | no | `''` |  |
+| `reference_only` | `BOOLEAN` | no | `false` |  |
 | `external_id` | `TEXT` | no | `''` |  |
 | `current_url` | `TEXT` | no | `''` |  |
 | `imported_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |

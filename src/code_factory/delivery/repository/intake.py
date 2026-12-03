@@ -1,6 +1,7 @@
 """Intake intents and receipts, stored before and after writing the source-keyed ticket."""
 
 from datetime import datetime
+from typing import NamedTuple
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -9,6 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from code_factory.delivery.models import TrackerItem
 from code_factory.delivery.tables import IntakeRow
 from code_factory.platform.errors import ConflictError
+
+
+class _IssueRef(NamedTuple):
+    namespace: str
+    external_id: str
+    url: str
 
 
 class IntakeRepository:
@@ -42,14 +49,29 @@ class IntakeRepository:
     ) -> dict[str, str]:
         """Bind observed provider identities to permanent ticket sources before ticket creation."""
         sources: dict[str, str] = {}
-        if not any(item.external_id for item in items):
+        if not any(item.external_id or item.reference_ids for item in items):
             return sources
         await self._session.execute(
             select(func.pg_advisory_xact_lock(func.hashtextextended("tracker:" + repository, 0)))
         )
         for item in items:
+            for url, external_id in item.reference_ids.items():
+                sources[url] = await self._bind_issue(
+                    repository,
+                    tracker,
+                    _IssueRef(item.namespace, external_id, url),
+                    now,
+                    reference=True,
+                )
+        for item in items:
             if item.external_id:
-                sources[item.url] = await self._bind_issue(repository, tracker, item, now)
+                sources[item.url] = await self._bind_issue(
+                    repository,
+                    tracker,
+                    _IssueRef(item.namespace, item.external_id, item.url),
+                    now,
+                    reference=False,
+                )
         targets = {target for item in items for target in (item.parent, *item.blocked_by) if target}
         if targets:
             rows = await self._session.execute(
@@ -61,38 +83,46 @@ class IntakeRepository:
         return sources
 
     async def _bind_issue(
-        self, repository: str, tracker: str, item: TrackerItem, now: datetime
+        self,
+        repository: str,
+        tracker: str,
+        issue: _IssueRef,
+        now: datetime,
+        *,
+        reference: bool,
     ) -> str:
+        namespace, external_id, url = issue
         identity = and_(
             IntakeRow.tracker == tracker,
-            IntakeRow.namespace == item.namespace,
-            IntakeRow.external_id == item.external_id,
+            IntakeRow.namespace == namespace,
+            IntakeRow.external_id == external_id,
         )
         rows = list(
             await self._session.scalars(
                 select(IntakeRow).where(
                     IntakeRow.repository == repository,
-                    or_(identity, IntakeRow.source == item.url, IntakeRow.current_url == item.url),
+                    or_(identity, IntakeRow.source == url, IntakeRow.current_url == url),
                 )
             )
         )
         if not rows:
-            await self.reserve_intake(repository, item.url, tracker, now)
-            row = await self._session.get_one(IntakeRow, (repository, item.url))
+            await self.reserve_intake(repository, url, tracker, now)
+            row = await self._session.get_one(IntakeRow, (repository, url))
+            row.reference_only = reference
         else:
             row = rows[0]
         if (
             len(rows) > 1
             or row.tracker != tracker
-            or (
-                row.external_id
-                and (row.namespace, row.external_id) != (item.namespace, item.external_id)
-            )
+            or (row.external_id and (row.namespace, row.external_id) != (namespace, external_id))
         ):
-            raise ConflictError(f"Ambiguous {tracker} intake identity for {item.url}")
-        row.namespace = item.namespace
-        row.external_id = item.external_id
-        row.current_url = item.url
+            raise ConflictError(f"Ambiguous {tracker} intake identity for {url}")
+        row.namespace = namespace
+        row.external_id = external_id
+        if not reference:
+            row.reference_only = False
+        if not reference or not row.current_url:
+            row.current_url = url
         await self._session.flush()
         return row.source
 
@@ -109,7 +139,9 @@ class IntakeRepository:
         """The admitted sources whose intake has no completed receipt, by tracker."""
         rows = await self._session.execute(
             select(IntakeRow.source, IntakeRow.tracker).where(
-                IntakeRow.repository == repository, IntakeRow.ticket_id == ""
+                IntakeRow.repository == repository,
+                IntakeRow.ticket_id == "",
+                ~IntakeRow.reference_only,
             )
         )
         return dict(rows.all())
@@ -123,7 +155,11 @@ class IntakeRepository:
             .values(
                 repository=repository, source=source, tracker=tracker, ticket_id="", imported_at=now
             )
-            .on_conflict_do_nothing()
+            .on_conflict_do_update(
+                index_elements=[IntakeRow.repository, IntakeRow.source],
+                set_={"reference_only": False},
+                where=IntakeRow.reference_only.is_(True),
+            )
         )
 
     async def record_intake(

@@ -317,3 +317,31 @@ async def test_crash_before_checkpoint_replays_page_without_filing_twice(
     assert cursors == ["", "", "next-page"]
     assert (await tickets.get(parent)).source == BLOCKER
     assert sorted(t.source for t in await tickets.list()) == sorted([BLOCKER, ISSUE])
+
+
+async def test_reference_before_rename_resolves_only_after_target_is_imported(
+    trial: tuple[DeliveryService, Clock, ScriptedGh],
+    tickets: TicketService,
+    monkeypatch: pytest.MonkeyPatch,
+    uow: UnitOfWork,
+) -> None:
+    service, clock, _ = trial
+    observed = CHILD.model_copy(
+        update={"namespace": JIRA, "external_id": "1", "reference_ids": {BLOCKER: "2"}}
+    )
+
+    async def read(_tracker: Tracker, _cursor: str) -> TrackerPage:
+        return TrackerPage([observed], "")
+
+    monkeypatch.setattr("code_factory.delivery.service.intake.read_tracker", read)
+    (child_id,) = await service.poll_intake(REPO)
+    assert [ticket.id for ticket in await tickets.list()] == [child_id]
+    async with uow() as session:
+        assert await DeliveryRepository(session).pending_intake(REPO) == {}
+    observed = PARENT.model_copy(
+        update={"namespace": JIRA, "external_id": "2", "url": JIRA + "/browse/MOVED-2"}
+    )
+    (parent_id,) = await restart(service, clock).poll_intake(REPO)
+    child = await tickets.get(child_id)
+    assert child.parent == parent_id
+    assert child.blocked_by == [parent_id]
