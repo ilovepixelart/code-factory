@@ -53,7 +53,11 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
   return execFileSync(file, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-export function liveProbe(served: Served, action: 'interrupt' | 'expire' | 'reply', session: string): void {
+export function liveProbe(
+  served: Served,
+  action: 'interrupt' | 'expire' | 'reply',
+  session: string,
+): void {
   const args = [resolve(ROOT, 'tests/support/browser_live_probe.py'), action, served.url, session]
   execFileSync(...command(args, 'python'), { env: environment(served.schema), stdio: 'pipe' })
 }

@@ -148,7 +148,9 @@ test('e2e_a_question_is_answered_from_its_reply_link', async ({ page }) => {
     const reply = new URL(found()?.reply ?? '')
     liveProbe(served, 'reply', reply.pathname.split('/').pop() ?? '')
     const sockets: string[] = []
-    page.on('websocket', socket => { sockets.push(socket.url()) })
+    page.on('websocket', (socket) => {
+      sockets.push(socket.url())
+    })
     await page.goto(reply.href)
 
     await expect(page.getByText('Which page shows it?', { exact: true })).toBeVisible({
