@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from code_factory.delivery.models import MergeFacts, MergeVerdict
+from code_factory.delivery.models import MergeFacts, MergeRequest, MergeVerdict
 from code_factory.delivery.rules.retry import settled
 
 NOT_READY = "its pull request is not open and green"
@@ -66,14 +66,21 @@ def _live(facts: MergeFacts) -> MergeVerdict | None:  # noqa: PLR0911  # one ret
 
 
 def merge_decision(facts: MergeFacts) -> MergeVerdict:
-    """Ready with the exact merge argv, or the first failing guard's sentence."""
+    """Ready with the approved revision and target, or the first failing guard's sentence."""
     refused = recorded_merge_refusal(facts) or _live(facts)
     if refused is not None:
         return refused
     pull = facts.pull
     assert pull is not None  # noqa: S101  # the recorded guard refused a missing pull
-    argv = ("pr", "merge", pull.url, "--merge", "--match-head-commit", pull.shipped_head)
-    return MergeVerdict(ready=True, argv=argv)
+    return MergeVerdict(
+        ready=True,
+        request=MergeRequest(
+            repository=pull.repository,
+            url=pull.url,
+            target=facts.default_branch,
+            head=pull.shipped_head,
+        ),
+    )
 
 
 def merge_due(facts: MergeFacts, now: datetime) -> bool:

@@ -2,9 +2,10 @@
 
 import re
 
+from code_factory.delivery.adapters.cloud_reviews import cloud_reviews
 from code_factory.delivery.service.shipping import ShippingMixin
 from code_factory.git.models import PullRef
-from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.errors import CodeFactoryError, ConflictError, UnavailableError
 
 _NUMBER = re.compile(r"/pull/(\d+)$")
 # A full commit id: it goes into the statuses path, so nothing else may.
@@ -18,6 +19,20 @@ class DeliveryForge(ShippingMixin):
         self, repository: str, *, branch: str, head: str, base: str, title: str
     ) -> PullRef:
         """The open pull request of `branch` into `base` at `head`, created when there is none."""
+        if remote := await self._cloud_repo(repository):
+            async with cloud_reviews(remote) as reviews:
+                review = await reviews.find(branch, base) or await reviews.create(
+                    branch, base, title, title
+                )
+            if (
+                review.branch != branch
+                or review.reading.base != base
+                or review.reading.head != head
+            ):
+                raise ConflictError(
+                    "the hosted review does not match the requested branch, target and head"
+                )
+            return PullRef(number=review.number, url=review.url)
         found = await self._gh_json(
             repository, ["pr", "view", branch, "--json", "url,number,headRefOid,baseRefName,state"]
         )
@@ -51,6 +66,13 @@ class DeliveryForge(ShippingMixin):
         """Post a commit status of `commit`; whether GitHub took it."""
         if _COMMIT.fullmatch(commit) is None:
             return False
+        if remote := await self._cloud_repo(repository):
+            try:
+                async with cloud_reviews(remote) as reviews:
+                    await reviews.status(commit, state, context, description)
+            except CodeFactoryError:
+                return False
+            return True
         answer = await self._gh_in(
             repository,
             [

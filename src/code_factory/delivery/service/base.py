@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
+from code_factory.delivery.adapters.cloud_reviews import cloud_reviews
 from code_factory.delivery.adapters.gh import GhResult, GhRunner
 from code_factory.delivery.models import DeliveryEvent, PullReading, PullView
 from code_factory.delivery.ports import DeliveryPorts
@@ -19,6 +20,7 @@ from code_factory.platform.errors import (
     NotFoundError,
     UnavailableError,
 )
+from code_factory.platform.text.git_host import GitHost, HostedRepository, hosted_repository
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,22 @@ class Collaborators:
         self._merging: dict[str, asyncio.Lock] = {}
         self._owner_holds: dict[str, tuple[str, str]] = {}
 
+    async def _cloud_repo(self, repository: str) -> HostedRepository | None:
+        remote = hosted_repository(await self._ports.git.remote_url(repository) or "")
+        return remote if remote and remote.host != GitHost.GITHUB else None
+
+    async def _host_reading(self, repository: str, url: str) -> PullReading | None:
+        if remote := await self._cloud_repo(repository):
+            number = remote.review_number(url)
+            if number is None:
+                return None
+            async with cloud_reviews(remote) as reviews:
+                return (await reviews.read(number)).reading
+        answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
+        if not isinstance(answer, dict) or answer.get("url") != url:
+            return None
+        return reduce_pull(answer)
+
     async def _gh_in(self, repository: str, argv: list[str]) -> GhResult:
         return await self._gh.run(await self._ports.places.root(repository), argv)
 
@@ -103,10 +121,9 @@ class Collaborators:
         require_host_head: bool = True,
     ) -> PullView | None:
         """Ask GitHub for the pull request and store what it says."""
-        answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
-        if not isinstance(answer, dict) or answer.get("url") != url:
+        reading = await self._host_reading(repository, url)
+        if reading is None:
             return None
-        reading = reduce_pull(answer)
         expected = shipped_head or (expected_head if require_host_head else None)
         if bool(expected) and reading.head != expected:
             return None

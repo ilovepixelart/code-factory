@@ -3,11 +3,14 @@
 import asyncio
 import json
 
+from code_factory.delivery.adapters.cloud_reviews import GitLabReviews, cloud_reviews
+from code_factory.delivery.adapters.gh import GhResult
 from code_factory.delivery.models import (
     LiveRead,
     Merged,
     MergeFacts,
     MergeRefusedError,
+    MergeRequest,
     MergeVerdict,
     NotReadyError,
     PullView,
@@ -29,6 +32,7 @@ from code_factory.platform.errors import (
     NotFoundError,
     UnavailableError,
 )
+from code_factory.platform.text.git_host import GitHost
 
 LIVE_FIELDS = (
     "state,baseRefName,headRefOid,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup"
@@ -49,6 +53,23 @@ class MergingMixin(Collaborators):
     """Merging a ticket's pull request."""
 
     async def _live(self, repository: str, url: str) -> LiveRead:
+        if remote := await self._cloud_repo(repository):
+            current = await self._host_reading(repository, url)
+            if current is None:
+                raise NotReadyError("the tracked repository does not own this review")
+            eligible = (
+                remote.host == GitHost.GITLAB
+                and current.merge_state == "mergeable"
+                and current.ci == "passed"
+            )
+            return LiveRead(
+                state=current.state,
+                head=current.head,
+                base=current.base,
+                draft=current.draft,
+                merge_state="CLEAN" if eligible else "BLOCKED",
+                protection_detail=f"{remote.host}: {current.merge_state or 'unknown'}",
+            )
         answer = await self._gh_in(repository, ["pr", "view", url, "--json", LIVE_FIELDS])
         if not answer.ok:
             return LiveRead(state="", base="", head="", merge_state="", base_error=answer.reason)
@@ -173,10 +194,26 @@ class MergingMixin(Collaborators):
             await self._check_automatic_policy(ticket_id, pull.shipped_head)
         return await self._submit_merge(pull, facts, verdict, by)
 
+    async def _complete(self, request: MergeRequest) -> GhResult:
+        remote = await self._cloud_repo(request.repository)
+        if remote is None:
+            return await self._gh.complete(
+                await self._ports.places.root(request.repository), request
+            )
+        number = remote.review_number(request.url)
+        if number is None or remote.host != GitHost.GITLAB:
+            raise NotReadyError("exact-head completion is unavailable for this review")
+        async with cloud_reviews(remote) as reviews:
+            if not isinstance(reviews, GitLabReviews):
+                raise NotReadyError("the repository provider changed before completion")
+            result = (await reviews.merge_review(number, request.head)).reading
+        ok = (result.state, result.head, result.base) == ("merged", request.head, request.target)
+        return GhResult(ok=ok, stdout="", stderr="" if ok else "merge is awaiting confirmation")
+
     async def _submit_merge(
         self, pull: PullView, facts: MergeFacts, verdict: MergeVerdict, by: str
     ) -> Merged:
-        ticket_id, repository = pull.ticket_id, pull.repository
+        ticket_id = pull.ticket_id
         await self._record(
             self._event(
                 ticket_id,
@@ -187,8 +224,9 @@ class MergingMixin(Collaborators):
                 by=by,
             )
         )
+        assert verdict.request is not None  # noqa: S101  # the ready verdict carries the approved head
         try:
-            answer = await self._gh_in(repository, list(verdict.argv))
+            answer = await self._complete(verdict.request)
         except DatabaseBusyError, DatabaseUnavailableError:
             raise
         except UnavailableError:

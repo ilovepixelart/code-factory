@@ -1,0 +1,326 @@
+"""Cloud review requests for GitLab.com and Azure Repos, scoped to the tracked Git origin."""
+
+import os
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from http import HTTPStatus
+from typing import Protocol
+from urllib.parse import quote
+
+import httpx
+from pydantic import BaseModel, Field, ValidationError
+
+from code_factory.delivery.models import Ci, PullReading, PullState
+from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.text.git_host import GitHost, HostedRepository
+
+PAGE_SIZE = 100
+_GITLAB_STATES: dict[str, PullState] = {"opened": "open", "merged": "merged", "closed": "closed"}
+_AZURE_STATES: dict[str, PullState] = {
+    "active": "open",
+    "completed": "merged",
+    "abandoned": "closed",
+}
+
+
+@dataclass(frozen=True)
+class HostedReview:
+    """A cloud review and the source branch currently under review."""
+
+    number: int
+    url: str
+    branch: str
+    reading: PullReading
+
+
+class ReviewProvider(Protocol):
+    """Operations needed to adopt, open and refresh a hosted review."""
+
+    async def status(self, commit: str, state: str, context: str, description: str) -> None:
+        """Report a named check on one source commit."""
+        ...
+
+    async def find(self, branch: str, base: str) -> HostedReview | None:
+        """Find an open review for these source and target branches."""
+        ...
+
+    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
+        """Open a review for a branch already pushed to the host."""
+        ...
+
+    async def read(self, number: int) -> HostedReview:
+        """Read a review by its repository-local number."""
+        ...
+
+
+class _Pipeline(BaseModel):
+    sha: str
+    status: str
+
+    def outcome(self, head: str) -> Ci:
+        """Only attribute a pipeline result to its tested source revision."""
+        if self.sha != head:
+            return "pending"
+        if self.status == "success":
+            return "passed"
+        if self.status in {"failed", "canceled"}:
+            return "failed"
+        return "pending"
+
+
+class _MergeRequest(BaseModel):
+    iid: int = Field(gt=0)
+    source_branch: str
+    target_branch: str
+    state: str
+    sha: str
+    draft: bool = False
+    has_conflicts: bool = False
+    detailed_merge_status: str = ""
+    head_pipeline: _Pipeline | None = None
+    source_project_id: int
+    target_project_id: int
+
+
+class _Commit(BaseModel):
+    commit_id: str = Field("", alias="commitId")
+
+
+class _PullRequest(BaseModel):
+    pull_request_id: int = Field(gt=0, alias="pullRequestId")
+    source_ref_name: str = Field(alias="sourceRefName")
+    target_ref_name: str = Field(alias="targetRefName")
+    status: str
+    last_merge_source_commit: _Commit | None = Field(None, alias="lastMergeSourceCommit")
+    is_draft: bool = Field(False, alias="isDraft")
+    merge_status: str = Field("", alias="mergeStatus")
+
+
+class _Cloud:
+    def __init__(self, repo: HostedRepository, client: httpx.AsyncClient) -> None:
+        self.repo = repo
+        self.client = client
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: dict[str, object] | None = None,
+    ) -> object:
+        try:
+            response = await self.client.request(method, path, params=params, json=body)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as error:
+            msg = f"{self.repo.host} returned HTTP {error.response.status_code} for {method}"
+            if error.response.status_code == HTTPStatus.CONFLICT:
+                raise ConflictError(msg) from None
+            raise UnavailableError(msg) from None
+        except httpx.RequestError, ValueError:
+            raise UnavailableError(f"{self.repo.host} did not return a usable response") from None
+
+
+class GitLabReviews(_Cloud):
+    """Merge requests identified by project path and project-local IID."""
+
+    @property
+    def path(self) -> str:
+        """The API endpoint for reviews in this repository."""
+        project = quote("/".join(self.repo.parts), safe="")
+        return f"https://gitlab.com/api/v4/projects/{project}/merge_requests"
+
+    def _review(self, raw: object) -> HostedReview:
+        item = _MergeRequest.model_validate(raw)
+        return HostedReview(
+            item.iid,
+            self.repo.review_url(item.iid),
+            item.source_branch,
+            PullReading(
+                head=item.sha,
+                base=item.target_branch,
+                draft=item.draft,
+                conflict=item.has_conflicts,
+                state=_GITLAB_STATES.get(item.state, ""),
+                merge_state=item.detailed_merge_status,
+                ci=item.head_pipeline.outcome(item.sha) if item.head_pipeline else "pending",
+            ),
+        )
+
+    async def merge_review(self, number: int, expected_head: str) -> HostedReview:
+        """Ask GitLab to merge immediately only if the reviewed source commit still matches."""
+        raw = await self.request("PUT", f"{self.path}/{number}/merge", body={"sha": expected_head})
+        return self._review(raw)
+
+    async def status(self, commit: str, state: str, context: str, description: str) -> None:
+        """Report a named check on one source commit."""
+        path = self.path.removesuffix("/merge_requests")
+        await self.request(
+            "POST",
+            f"{path}/statuses/{commit}",
+            body={
+                "state": {"failure": "failed", "error": "failed"}.get(state, state),
+                "name": context,
+                "description": description,
+            },
+        )
+
+    async def find(self, branch: str, base: str) -> HostedReview | None:
+        """Find an open review for these source and target branches."""
+        page = 1
+        while True:
+            raw = await self.request(
+                "GET",
+                self.path,
+                params={
+                    "state": "opened",
+                    "source_branch": branch,
+                    "target_branch": base,
+                    "page": str(page),
+                    "per_page": str(PAGE_SIZE),
+                },
+            )
+            if not isinstance(raw, list):
+                raise UnavailableError("GitLab returned an invalid merge request list")
+            for record in raw:
+                item = _MergeRequest.model_validate(record)
+                if (
+                    item.source_project_id == item.target_project_id
+                    and item.source_branch == branch
+                    and item.target_branch == base
+                ):
+                    return self._review(record)
+            if len(raw) < PAGE_SIZE:
+                return None
+            page += 1
+
+    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
+        """Open a review for a branch already pushed to the host."""
+        raw = await self.request(
+            "POST",
+            self.path,
+            body={
+                "source_branch": branch,
+                "target_branch": base,
+                "title": title,
+                "description": body,
+            },
+        )
+        return self._review(raw)
+
+    async def read(self, number: int) -> HostedReview:
+        """Read a review by its repository-local number."""
+        return self._review(await self.request("GET", f"{self.path}/{number}"))
+
+
+class AzureReviews(_Cloud):
+    """Azure Repos pull requests using API version 7.1."""
+
+    @property
+    def path(self) -> str:
+        """The API endpoint for reviews in this repository."""
+        org, project, repo = (quote(part, safe="") for part in self.repo.parts)
+        return f"https://dev.azure.com/{org}/{project}/_apis/git/repositories/{repo}/pullrequests"
+
+    def _review(self, raw: object) -> HostedReview:
+        item = _PullRequest.model_validate(raw)
+        return HostedReview(
+            item.pull_request_id,
+            self.repo.review_url(item.pull_request_id),
+            item.source_ref_name.removeprefix("refs/heads/"),
+            PullReading(
+                head=item.last_merge_source_commit.commit_id
+                if item.last_merge_source_commit
+                else "",
+                base=item.target_ref_name.removeprefix("refs/heads/"),
+                draft=item.is_draft,
+                state=_AZURE_STATES.get(item.status, ""),
+                merge_state=item.merge_status,
+                conflict=item.merge_status == "conflicts",
+                ci="pending",
+            ),
+        )
+
+    async def status(self, commit: str, state: str, context: str, description: str) -> None:
+        """Report a named check on one source commit."""
+        path = self.path.removesuffix("/pullrequests")
+        await self.request(
+            "POST",
+            f"{path}/commits/{commit}/statuses",
+            params={"api-version": "7.1"},
+            body={
+                "state": {"success": "succeeded", "failure": "failed"}.get(state, state),
+                "context": {"name": context, "genre": "code-factory"},
+                "description": description,
+            },
+        )
+
+    async def find(self, branch: str, base: str) -> HostedReview | None:
+        """Find an open review for these source and target branches."""
+        raw = await self.request(
+            "GET",
+            self.path,
+            params={
+                "api-version": "7.1",
+                "searchCriteria.status": "active",
+                "searchCriteria.source_ref_name": f"refs/heads/{branch}",
+                "searchCriteria.target_ref_name": f"refs/heads/{base}",
+            },
+        )
+        if not isinstance(raw, dict) or not isinstance(items := raw.get("value"), list):
+            raise UnavailableError("Azure Repos returned an invalid pull request list")
+        for item in items:
+            if isinstance(item, dict) and not item.get("forkSource"):
+                review = self._review(item)
+                if review.branch == branch and review.reading.base == base:
+                    return review
+        return None
+
+    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
+        """Open a review for a branch already pushed to the host."""
+        raw = await self.request(
+            "POST",
+            self.path,
+            params={"api-version": "7.1"},
+            body={
+                "sourceRefName": f"refs/heads/{branch}",
+                "targetRefName": f"refs/heads/{base}",
+                "title": title,
+                "description": body,
+            },
+        )
+        return self._review(raw)
+
+    async def read(self, number: int) -> HostedReview:
+        """Read a review by its repository-local number."""
+        return self._review(
+            await self.request("GET", f"{self.path}/{number}", params={"api-version": "7.1"})
+        )
+
+
+@asynccontextmanager
+async def cloud_reviews(repo: HostedRepository) -> AsyncGenerator[ReviewProvider]:
+    """Bind credentials exclusively to one recognized public-cloud provider."""
+    headers: dict[str, str] = {}
+    auth = None
+    if repo.host == GitHost.GITLAB:
+        if token := os.environ.get("GITLAB_TOKEN", ""):
+            headers["PRIVATE-TOKEN"] = token
+        adapter = GitLabReviews
+    elif repo.host == GitHost.AZURE:
+        if bearer := os.environ.get("AZURE_DEVOPS_ACCESS_TOKEN", ""):
+            headers["Authorization"] = f"Bearer {bearer}"
+        elif pat := os.environ.get("AZURE_DEVOPS_EXT_PAT", ""):
+            auth = httpx.BasicAuth("", pat)
+        adapter = AzureReviews
+    else:
+        raise ValueError("Expected a GitLab or Azure Repos repository")
+    async with httpx.AsyncClient(
+        headers=headers, auth=auth, timeout=20, follow_redirects=False
+    ) as client:
+        try:
+            yield adapter(repo, client)
+        except ValidationError:
+            raise UnavailableError(f"{repo.host} returned an invalid review") from None

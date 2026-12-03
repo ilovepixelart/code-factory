@@ -133,13 +133,22 @@ class MergeFacts(Frozen):
     live: LiveRead | None = None
 
 
+class MergeRequest(Frozen):
+    """A reviewed change approved for immediate completion at one source commit."""
+
+    repository: str
+    url: str
+    target: str
+    head: str
+
+
 class MergeVerdict(Frozen):
     """The merge rule's answer: ready, or the sentence of the first failing guard."""
 
     ready: bool
     reason: str = ""
     record_base_unread: bool = False
-    argv: tuple[str, ...] = ()
+    request: MergeRequest | None = None
 
 
 class Merged(Frozen):

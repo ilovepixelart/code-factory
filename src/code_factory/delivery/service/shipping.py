@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from code_factory.delivery.adapters.cloud_reviews import cloud_reviews
 from code_factory.delivery.models import DeliveryEvent, PullView, ShipOutcome
 from code_factory.delivery.ports import Candidate
 from code_factory.delivery.repository import DeliveryRepository
@@ -66,6 +67,17 @@ class ShippingMixin(Collaborators):
             await self._record(self._event(ticket.id, "ship_failed", head=tip, reason=held))
             return self._not(ticket, held)
         await self._record(self._event(ticket.id, "ship_started", head=tip))
+        found = await self._find_review(ticket, default)
+        if found is not None:
+            return await self._adopt(ticket, found, tip)
+        return await self._push_and_open(ticket, default, tip, events)
+
+    async def _find_review(self, ticket: Candidate, default: str) -> tuple[str, str] | None:
+        repository = ticket.repository
+        if remote := await self._cloud_repo(repository):
+            async with cloud_reviews(remote) as reviews:
+                review = await reviews.find(ticket.branch, default)
+            return (review.url, review.reading.head) if review else None
         listed = await self._gh_json(
             repository,
             [
@@ -81,10 +93,7 @@ class ShippingMixin(Collaborators):
                 LIST_FIELDS,
             ],
         )
-        found = open_match(listed, default)
-        if found is not None:
-            return await self._adopt(ticket, found, tip)
-        return await self._push_and_open(ticket, default, tip, events)
+        return open_match(listed, default)
 
     async def _check_hold(self, ticket: Candidate, head: str) -> str:
         """Queue a missing required check before automatically publishing this commit."""
@@ -119,24 +128,40 @@ class ShippingMixin(Collaborators):
         body = pull_body(
             ticket.title, [], default, tip, await self._ports.tickets.behaviour(ticket.id)
         )
-        answer = await self._gh_in(
-            repository,
-            [
-                "pr",
-                "create",
-                "--head",
+        if remote := await self._cloud_repo(repository):
+            try:
+                async with cloud_reviews(remote) as reviews:
+                    review = await reviews.create(ticket.branch, default, title, body)
+            except CodeFactoryError as error:
+                return await self._failed(ticket, tip, str(error), events)
+            if (review.branch, review.reading.base, review.reading.head) != (
                 ticket.branch,
-                "--base",
                 default,
-                "--title",
-                title,
-                "--body",
-                body,
-            ],
-        )
-        if not answer.ok:
-            return await self._failed(ticket, tip, answer.reason, events)
-        url = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else ""
+                tip,
+            ):
+                return await self._failed(
+                    ticket, tip, "the hosted review does not match the shipped revision", events
+                )
+            url = review.url
+        else:
+            answer = await self._gh_in(
+                repository,
+                [
+                    "pr",
+                    "create",
+                    "--head",
+                    ticket.branch,
+                    "--base",
+                    default,
+                    "--title",
+                    title,
+                    "--body",
+                    body,
+                ],
+            )
+            if not answer.ok:
+                return await self._failed(ticket, tip, answer.reason, events)
+            url = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else ""
         await self._opened(ticket, url, tip)
         return ShipOutcome(ticket_id=ticket.id, shipped=True, url=url)
 
@@ -285,6 +310,8 @@ class ShippingMixin(Collaborators):
             if not await repo.claim_poll(f"pulls:{repository}", self._clock()):
                 return 0
             known = await repo.known_urls(repository)
+        if await self._cloud_repo(repository):
+            return 0
         listed = await self._gh_json(
             repository, ["pr", "list", "--state", "open", "--json", LIST_FIELDS]
         )
