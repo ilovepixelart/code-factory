@@ -160,12 +160,12 @@ async def test_activity_membership_for_an_overflow_ticket_is_false(
 async def test_independent_read_commit_still_needs_a_builder(
     activity: ActivityService, ticket: Ticket
 ) -> None:
-    for stage in ("spec", "read", "build"):
+    for stage in ("spec", "read", "critique", "build"):
         await activity.append(
             ticket.id,
             NewActivity(kind="run.ended", data={"stage": stage, "commits": [stage]}),
             by=OWNER,
         )
-    for head in ("spec", "read"):
+    for head in ("spec", "read", "critique"):
         assert await activity.spec_heads({ticket.id: head}) == {ticket.id}
     assert not await activity.spec_heads({ticket.id: "build"})
