@@ -508,3 +508,7 @@ NOT_CALLED = frozenset(
         ("GET", "/api/openapi.json"),
     }
 )
+
+
+# Owner-session WebSocket routes are served outside the HTTP OpenAPI document.
+WEBSOCKETS = {"/api/live"}

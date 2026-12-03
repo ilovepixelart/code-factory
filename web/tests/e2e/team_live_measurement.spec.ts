@@ -1,9 +1,6 @@
-// Run this comparison explicitly so ordinary functional runs don't wait for twenty poll intervals.
 import { expect, seedInbox, start, test } from './fixtures'
 
 const MEASUREMENT_TIMEOUT = 240_000
-// eslint-disable-next-line playwright/no-skipped-test -- the polling benchmark intentionally takes minutes
-test.skip(process.env.CODE_FACTORY_MEASURE_LIVE !== '1', 'Opt-in local delivery benchmark')
 for (const mode of ['polling', 'websocket']) {
   test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
     test.setTimeout(MEASUREMENT_TIMEOUT)
