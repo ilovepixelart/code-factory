@@ -24,10 +24,10 @@ test('verification follows the returned run to its exact commit and allows a ret
   await page.get('button').trigger('click')
   await flushPromises()
   expect(page.get('pre').text()).toBe('Missing manifest')
-  expect(page.get('[role="status"]').text()).toContain('12345678')
+  expect(page.get('output[aria-label="Repository setup result"]').text()).toContain('12345678')
   await page.get('button').trigger('click')
   await flushPromises()
-  expect(page.get('[role="status"]').text()).toContain('passed')
+  expect(page.get('output[aria-label="Repository setup result"]').text()).toContain('passed')
   expect(page.find('pre').exists()).toBe(false)
   expect(calls.map((c) => c.url)).toEqual([
     '/api/repositories/sample/setup-checks',
