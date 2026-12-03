@@ -240,17 +240,16 @@ class BoardAdapter(_Neighbour):
         pending_docs: list[tuple[int, Ticket, bool]] = []
         for ticket in tickets:
             card = await self._queue_card(ticket, batch)
-            if not card.intake_hold and ready(card):
-                if card.repair is not None:
-                    hold = await runs.repair_refusal(ticket.id, card.repair)
-                    card = card.model_copy(update={"repair_hold": hold})
-                else:
-                    pinned = _pinned_spec(
-                        ticket, assessed.get(ticket.id), history.get(ticket.id, [])
-                    )
-                    if pinned or (card.stage == "build" and not card.fix_due):
-                        pending_docs.append((len(cards), ticket, pinned))
             cards.append(card)
+            if card.intake_hold or not ready(card):
+                continue
+            if card.repair is not None:
+                hold = await runs.repair_refusal(ticket.id, card.repair)
+                cards[-1] = card.model_copy(update={"repair_hold": hold})
+                continue
+            pinned = _pinned_spec(ticket, assessed.get(ticket.id), history.get(ticket.id, []))
+            if pinned or (card.stage == "build" and not card.fix_due):
+                pending_docs.append((len(cards) - 1, ticket, pinned))
         if pending_docs:
             await prepare_documents(
                 cards,

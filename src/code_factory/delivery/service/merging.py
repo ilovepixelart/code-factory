@@ -36,6 +36,15 @@ LIVE_FIELDS = (
 NO_TICKET = "no such ticket"
 
 
+def _check_approved_head(pull: PullView | None, expected_head: str | None) -> None:
+    if (
+        expected_head is not None
+        and pull is not None
+        and (not expected_head or expected_head != pull.shipped_head)
+    ):
+        raise NotReadyError("The pull request changed. Refresh and approve its current commit.")
+
+
 class MergingMixin(Collaborators):
     """Merging a ticket's pull request."""
 
@@ -143,12 +152,7 @@ class MergingMixin(Collaborators):
         expected_head: str | None = None,
     ) -> Merged:
         repository, facts = await self._facts(ticket_id)
-        if (
-            expected_head is not None
-            and facts.pull is not None
-            and (not expected_head or expected_head != facts.pull.shipped_head)
-        ):
-            raise NotReadyError("The pull request changed. Refresh and approve its current commit.")
+        _check_approved_head(facts.pull, expected_head)
         if by:
             facts = await self._with_live(repository, facts)
         pull = facts.pull

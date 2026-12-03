@@ -164,6 +164,21 @@ class DeliveryRepository(IntakeRepository):
         return set(rows)
 
     @staticmethod
+    def _accepts_reading(
+        row: PullRow | None, url: str, expected_head: str | None, reading: PullReading
+    ) -> bool:
+        if expected_head is not None and (
+            row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
+        ):
+            return False
+        return not (
+            row is not None
+            and row.url == url
+            and row.state == "merged"
+            and reading.state != "merged"
+        )
+
+    @staticmethod
     def _matches_shipment(
         row: PullRow | None, repository: str, url: str, reading: PullReading
     ) -> bool:
@@ -190,16 +205,7 @@ class DeliveryRepository(IntakeRepository):
         row = await self._session.get(
             PullRow, number, with_for_update=expected_head is not None or reading.state == "merged"
         )
-        if expected_head is not None and (
-            row is None or (row.url, row.shipped_head, row.state) != (url, expected_head, "open")
-        ):
-            return False
-        if (
-            row is not None
-            and row.url == url
-            and row.state == "merged"
-            and reading.state != "merged"
-        ):
+        if not self._accepts_reading(row, url, expected_head, reading):
             return False
         matches_shipment = self._matches_shipment(row, repository, url, reading)
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
