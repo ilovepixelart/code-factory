@@ -81,13 +81,17 @@ class Collaborators:
             raise UnavailableError("hosted delivery is unavailable for this Git origin")
         return remote if remote and remote.host != GitHost.GITHUB else None
 
+    @staticmethod
+    async def _cloud_reading(remote: HostedRepository, url: str) -> PullReading | None:
+        number = remote.review_number(url)
+        if number is None:
+            return None
+        async with cloud_reviews(remote) as reviews:
+            return (await reviews.read(number)).reading
+
     async def _host_reading(self, repository: str, url: str) -> PullReading | None:
         if remote := await self._cloud_repo(repository):
-            number = remote.review_number(url)
-            if number is None:
-                return None
-            async with cloud_reviews(remote) as reviews:
-                return (await reviews.read(number)).reading
+            return await self._cloud_reading(remote, url)
         answer = await self._gh_json(repository, ["pr", "view", url, "--json", PULL_FIELDS])
         if not isinstance(answer, dict) or answer.get("url") != url:
             return None

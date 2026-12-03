@@ -12,6 +12,7 @@ from code_factory.delivery.models import (
     MergeRequest,
     MergeVerdict,
     NotReadyError,
+    PullReading,
     PullView,
 )
 from code_factory.delivery.repository import DeliveryRepository
@@ -49,26 +50,27 @@ def _check_approved_head(pull: PullView | None, expected_head: str | None) -> No
         raise NotReadyError("The pull request changed. Refresh and approve its current commit.")
 
 
+def _completion_reason(host: GitHost, current: PullReading) -> str:
+    status = current.merge_state or "unknown"
+    if host == GitHost.AZURE:
+        return (
+            "Complete this PR in Azure Repos. Automatic completion is disabled. "
+            f"Policy status: {status}."
+        )
+    if status != "mergeable" or current.ci != "passed":
+        return f"GitLab merge status: {status}. Pipeline for the reviewed commit: {current.ci}."
+    return ""
+
+
 class MergingMixin(Collaborators):
     """Merging a ticket's pull request."""
 
     async def _live(self, repository: str, url: str) -> LiveRead:
         if remote := await self._cloud_repo(repository):
-            current = await self._host_reading(repository, url)
+            current = await self._cloud_reading(remote, url)
             if current is None:
                 raise NotReadyError("the tracked repository does not own this review")
-            status = current.merge_state or "unknown"
-            reason = ""
-            if remote.host == GitHost.AZURE:
-                reason = (
-                    "Complete this PR in Azure Repos. Automatic completion is disabled. "
-                    f"Policy status: {status}."
-                )
-            elif status != "mergeable" or current.ci != "passed":
-                reason = (
-                    f"GitLab merge status: {status}. "
-                    f"Pipeline for the reviewed commit: {current.ci}."
-                )
+            reason = _completion_reason(remote.host, current)
             return LiveRead(
                 state=current.state,
                 head=current.head,
