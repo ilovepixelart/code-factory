@@ -158,7 +158,7 @@ class IntakeRepository:
             .on_conflict_do_update(
                 index_elements=[IntakeRow.repository, IntakeRow.source],
                 set_={"reference_only": False},
-                where=IntakeRow.reference_only,
+                where=IntakeRow.reference_only.is_(True),
             )
         )
 
