@@ -1,5 +1,7 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { type Served, expect, liveProbe, seedInbox, start, test } from './fixtures'
+import { type Served, codeFactory, expect, liveProbe, seedInbox, start, test } from './fixtures'
 import { OWNER_TOKEN } from './owner'
 
 function inboxName(count: number): string {
@@ -257,4 +259,44 @@ test('an idle ticket polls through a sustained PostgreSQL listener outage', asyn
   } finally {
     peer.stop()
   }
+})
+
+test('a session committed by another process appears in the open timeline without a poll', async ({
+  page,
+  served,
+}, info) => {
+  const id = 'live-timeline'
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const ready = page.waitForEvent('websocket').then(async (socket) => {
+    await socket.waitForEvent(
+      'framereceived',
+      (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+    )
+    return socket
+  })
+  await page.goto(served.url + '/sessions/' + id)
+  const socket = await ready
+  await expect(page.getByText('No session ' + id)).toBeVisible()
+  const state = info.outputPath('state')
+  const spool = join(state, 'spool')
+  mkdirSync(spool, { recursive: true })
+  const event = {
+    session_id: id,
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'From the other process',
+    _captured_at: Date.now() / 1000,
+  }
+  writeFileSync(join(spool, id + '.jsonl'), JSON.stringify(event) + '\n')
+  const frame = socket.waitForEvent('framereceived', (frame) => {
+    const event = JSON.parse(String(frame.payload)) as { type: string; session?: string }
+    return event.type === 'session' && event.session === id
+  })
+  codeFactory(['sessions', 'ingest'], {
+    ...process.env,
+    CODE_FACTORY_DB_SCHEMA: served.schema,
+    CODE_FACTORY_STATE_DIR: state,
+  })
+  expect(JSON.parse(String((await frame).payload))).toStrictEqual({ type: 'session', session: id })
+  await expect(page.getByRole('main')).toContainText('From the other process')
 })

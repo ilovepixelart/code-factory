@@ -6,7 +6,7 @@ import { inQuery } from '../../support/query'
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('a burst during an HTTP read schedules one trailing read for the affected ticket', async () => {
+function captureSocket() {
   let receive: ((event: { data: string }) => void) | undefined
   vi.stubGlobal(
     'WebSocket',
@@ -19,6 +19,11 @@ test('a burst during an HTTP read schedules one trailing read for the affected t
       }
     },
   )
+  return (event: { data: string }) => receive?.(event)
+}
+
+test('a burst during an HTTP read schedules one trailing read for the affected ticket', async () => {
+  const receive = captureSocket()
   let finish: (value: string) => void = () => undefined
   const first = new Promise<string>((resolve) => {
     finish = resolve
@@ -36,7 +41,7 @@ test('a burst during an HTTP read schedules one trailing read for the affected t
   })
   try {
     for (let n = 0; n < 10; n++) {
-      receive?.({ data: JSON.stringify({ type: 'question', repository: 'repo', ticket: 'CF-1' }) })
+      receive({ data: JSON.stringify({ type: 'question', repository: 'repo', ticket: 'CF-1' }) })
     }
     finish('old')
     await vi.waitFor(() => {
@@ -123,6 +128,130 @@ test('refresh callers share completion through a change arriving during their re
     expect(tab.client.getQueryData(key)).toBe('current')
   } finally {
     release()
+    tab.stop()
+  }
+})
+
+const oldBadge = { count: 2, latest: 'Old question' }
+const newBadge = { count: 1, latest: 'Remaining question' }
+
+function heldBadge() {
+  let resolve: (badge: typeof oldBadge) => void = () => undefined
+  let reject: (error: Error) => void = () => undefined
+  const promise = new Promise<typeof oldBadge>((ok, fail) => {
+    resolve = ok
+    reject = fail
+  })
+  return { promise, resolve, reject }
+}
+
+async function openInbox() {
+  const receive = captureSocket()
+  const snapshot = heldBadge()
+  const list = vi.fn().mockResolvedValueOnce(oldBadge).mockReturnValue(snapshot.promise)
+  const count = vi.fn().mockResolvedValueOnce(oldBadge).mockResolvedValue(newBadge)
+  const tab = inQuery(() => {
+    useTeamLive(() => true)
+    return useQuery({ queryKey: keys.inboxCount, queryFn: count })
+  })
+  const leave = tab.beside(() => {
+    useQuery({ queryKey: keys.inbox, queryFn: list })
+  })
+  await vi.waitFor(() => {
+    expect(tab.client.getQueryData(keys.inbox)).toEqual(oldBadge)
+    expect(tab.value.data.value).toEqual(oldBadge)
+  })
+  async function change(type = 'question') {
+    receive({ data: JSON.stringify({ type, repository: 'repo', ticket: 'CF-1' }) })
+    await vi.waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(2)
+    })
+  }
+  return {
+    tab,
+    snapshot,
+    count,
+    leave,
+    change,
+    close() {
+      leave()
+      tab.stop()
+    },
+  }
+}
+
+test('leaving the Inbox during a live read refreshes the standalone badge', async () => {
+  const inbox = await openInbox()
+  try {
+    await inbox.change()
+    inbox.leave()
+    inbox.snapshot.resolve(oldBadge)
+    await vi.waitFor(() => {
+      expect(inbox.tab.value.data.value).toEqual(newBadge)
+    })
+    expect(inbox.count).toHaveBeenCalledTimes(2)
+  } finally {
+    inbox.close()
+  }
+})
+
+test('a failed live Inbox read falls back to the badge endpoint', async () => {
+  const inbox = await openInbox()
+  try {
+    await inbox.change()
+    inbox.snapshot.reject(new Error('Inbox unavailable'))
+    await vi.waitFor(() => {
+      expect(inbox.tab.value.data.value).toEqual(newBadge)
+    })
+    expect(inbox.count).toHaveBeenCalledTimes(2)
+  } finally {
+    inbox.close()
+  }
+})
+
+test('a count poll arriving after the reconnect snapshot cannot overwrite the badge', async () => {
+  const inbox = await openInbox()
+  const late = heldBadge()
+  try {
+    inbox.count.mockReturnValueOnce(late.promise)
+    const poll = inbox.tab.value.refetch()
+    await inbox.change('ready')
+    inbox.snapshot.resolve(newBadge)
+    await vi.waitFor(() => {
+      expect(inbox.tab.value.data.value).toEqual(newBadge)
+    })
+    late.resolve(oldBadge)
+    await poll
+    expect(inbox.tab.client.getQueryData(keys.inboxCount)).toEqual(newBadge)
+    expect(inbox.count).toHaveBeenCalledTimes(2)
+  } finally {
+    late.resolve(oldBadge)
+    inbox.close()
+  }
+})
+
+test('ingest refreshes the active session list and matching timeline', async () => {
+  const receive = captureSocket()
+  const list = vi.fn().mockResolvedValue('list')
+  const changed = vi.fn().mockResolvedValue('timeline')
+  const other = vi.fn().mockResolvedValue('other')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.sessions('/api/sessions?page=2'), queryFn: list })
+    useQuery({ queryKey: keys.session('updated'), queryFn: changed })
+    useQuery({ queryKey: keys.session('unrelated'), queryFn: other })
+    return useTeamLive(() => true)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(tab.client.isFetching()).toBe(0)
+    })
+    receive({ data: JSON.stringify({ type: 'session', session: 'updated' }) })
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(2)
+      expect(list).toHaveBeenCalledTimes(2)
+    })
+    expect(other).toHaveBeenCalledTimes(1)
+  } finally {
     tab.stop()
   }
 })

@@ -187,11 +187,20 @@ class LedgerRepository:
                 .on_conflict_do_nothing(index_elements=["spool", "spool_offset"])
             )
 
-    async def notify(self, channel: str, newest: int) -> None:
-        """Wake the listeners when this transaction commits; the payload is the newest `seq`."""
+    async def notify(self, channel: str, stored: Sequence[Event]) -> None:
+        """Wake the event stream and the team tabs after the view updates commit."""
         await self._session.execute(
             text("select pg_notify(:channel, :payload)"),
-            {"channel": channel, "payload": str(newest)},
+            {"channel": channel, "payload": str(stored[-1].seq)},
+        )
+
+        await self._session.execute(
+            text("""
+                SELECT pg_notify('factory_live_' || md5(current_schema()),
+                                 json_build_object('type', 'session', 'session', id)::text)
+                FROM unnest(cast(:ids as text[])) AS changed(id)
+            """),
+            {"ids": sorted({event.session_id for event in stored})},
         )
 
     async def events_from(

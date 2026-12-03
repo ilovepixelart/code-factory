@@ -1,9 +1,15 @@
-import { useQueryClient } from '@tanstack/vue-query'
+import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { ref, watch, type InjectionKey, type Ref } from 'vue'
+import type { Inbox } from './metrics'
 import { keys } from './queryKeys'
 
 const FIRST_RETRY_MS = 1500
 const MAX_RETRY_MS = 30000
+
+type LiveEvent =
+  | { type: 'ready' | 'unavailable' | 'heartbeat' }
+  | { type: 'question' | 'post'; repository: string; ticket: string }
+  | { type: 'session'; session: string }
 
 interface TeamLive {
   ready: Readonly<Ref<boolean>>
@@ -11,10 +17,28 @@ interface TeamLive {
 }
 export const TEAM_LIVE: InjectionKey<TeamLive> = Symbol('team live')
 
-/** The shell owns one connection and coalesces HTTP reads for its active queries. */
-export function useTeamLive(enabled: () => boolean): TeamLive {
-  const client = useQueryClient()
-  const ready = ref(false)
+async function refreshAttention(client: QueryClient, refresh: TeamLive['refresh']): Promise<void> {
+  const items = client.getQueryCache().find({ queryKey: keys.inbox, exact: true })
+  if (items?.isActive()) {
+    const previousUpdates = items.state.dataUpdateCount
+    await refresh(keys.inbox)
+    const page = client.getQueryData<Inbox>(keys.inbox)
+    if (
+      items.isActive() &&
+      items.state.status === 'success' &&
+      items.state.dataUpdateCount > previousUpdates &&
+      page
+    ) {
+      // Cancel an older badge poll before publishing the list snapshot.
+      void client.cancelQueries({ queryKey: keys.inboxCount, exact: true })
+      client.setQueryData(keys.inboxCount, { count: page.count, latest: page.latest })
+      return
+    }
+  }
+  await refresh(keys.inboxCount)
+}
+
+function queryRefresh(client: QueryClient): TeamLive['refresh'] {
   const running = new Map<string, Promise<void>>()
   const pending = new Set<string>()
   function refresh(key: readonly unknown[]): Promise<void> {
@@ -39,6 +63,14 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
     running.set(hash, work)
     return work
   }
+  return refresh
+}
+
+/** The shell owns one connection and coalesces HTTP reads for its active queries. */
+export function useTeamLive(enabled: () => boolean): TeamLive {
+  const client = useQueryClient()
+  const ready = ref(false)
+  const refresh = queryRefresh(client)
   watch(
     enabled,
     (on, _, cleanup) => {
@@ -52,18 +84,25 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
         socket = new WebSocket(url)
         socket.onmessage = ({ data }: MessageEvent<string>) => {
-          const event = JSON.parse(data) as { type: string; repository: string; ticket: string }
+          const event = JSON.parse(data) as LiveEvent
           if (event.type === 'unavailable') ready.value = false
           if (event.type === 'ready') {
             ready.value = true
             retryMs = FIRST_RETRY_MS
+            void refreshAttention(client, refresh)
             for (const query of client.getQueryCache().findAll({ type: 'active' })) {
-              void refresh(query.queryKey)
+              if (query.queryKey[0] !== keys.inbox[0]) void refresh(query.queryKey)
             }
+          } else if (event.type === 'session') {
+            for (const list of client
+              .getQueryCache()
+              .findAll({ queryKey: keys.sessionLists, type: 'active' })) {
+              void refresh(list.queryKey)
+            }
+            void refresh(keys.session(event.session))
           } else if (event.type === 'question' || event.type === 'post') {
             if (event.type === 'question') {
-              void refresh(keys.inbox)
-              void refresh(keys.inboxCount)
+              void refreshAttention(client, refresh)
             }
             void refresh(keys.ticket(event.repository, event.ticket))
           }

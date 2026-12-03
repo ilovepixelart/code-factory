@@ -15,12 +15,16 @@ UNAVAILABLE = '{"type":"unavailable"}'
 READY = '{"type":"ready"}'
 
 
-def _ticket_change(payload: str) -> str | None:
+def _live_change(payload: str) -> str | None:
     try:
         event = json.loads(payload)
     except ValueError:
         return None
-    if isinstance(event, dict) and event.get("type") in ("question", "post"):
+    if not isinstance(event, dict):
+        return None
+    if event.get("type") == "session" and isinstance(event.get("session"), str):
+        return json.dumps({"type": "session", "session": event["session"]})
+    if event.get("type") in ("question", "post"):
         repo, ticket = event.get("repository"), event.get("ticket")
         if isinstance(repo, str) and isinstance(ticket, str):
             return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
@@ -53,7 +57,7 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         broadcast(UNAVAILABLE)
 
     def changed(payload: str) -> None:
-        if (message := _ticket_change(payload)) is not None:
+        if (message := _live_change(payload)) is not None:
             broadcast(message)
 
     schema = resources.settings.db_schema.encode()

@@ -86,7 +86,7 @@ const failed = computed(() =>
   !session.value && timeline.query.error.value ? refusalText(timeline.query.error.value) : '',
 )
 watch(
-  timeline.query.dataUpdatedAt,
+  [timeline.data, timeline.query.dataUpdatedAt],
   () => {
     now.value = Date.now() / 1000
     const answer = timeline.data.value
