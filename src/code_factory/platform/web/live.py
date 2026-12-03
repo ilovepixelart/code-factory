@@ -125,6 +125,26 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
             queues.discard(queue)
 
 
+def _subscription(message: object) -> tuple[str, tuple[str, ...]]:
+    if not isinstance(message, dict):
+        raise TypeError("Expected a subscription object")
+    topic = message.get("type")
+    ids = message.get("sessions", [])
+    if (
+        not isinstance(topic, str)
+        or topic not in ("config", "usage")
+        or not isinstance(ids, list)
+        or len(ids) > MAX_USAGE_IDS
+    ):
+        raise ValueError("Invalid subscription")
+    sessions: list[str] = []
+    for session_id in ids:
+        if not isinstance(session_id, str) or len(session_id) > MAX_SESSION_ID:
+            raise ValueError("Invalid session ID")
+        sessions.append(session_id)
+    return topic, tuple(sessions)
+
+
 async def _subscriptions(
     socket: WebSocket,
     resources: Resources,
@@ -135,29 +155,20 @@ async def _subscriptions(
     try:
         while True:
             message = await socket.receive_json()
-            if not isinstance(message, dict) or not await authorized():
+            if not await authorized():
                 await socket.close(code=1008)
                 return
-            topic = message.get("type")
-            ids = message.get("sessions", [])
-            if (
-                topic not in ("config", "usage")
-                or not isinstance(ids, list)
-                or len(ids) > MAX_USAGE_IDS
-                or not all(isinstance(i, str) and len(i) <= MAX_SESSION_ID for i in ids)
-            ):
-                await socket.close(code=1008)
-                return
+            topic, ids = _subscription(message)
             if (watcher := watchers.pop(topic, None)) is not None:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
             observe = resources.live_watches.get(topic)
             if observe and (ids or topic == "config"):
                 frame = json.dumps({"type": topic})
-                watchers[topic] = asyncio.create_task(observe(tuple(ids), partial(notify, frame)))
+                watchers[topic] = asyncio.create_task(observe(ids, partial(notify, frame)))
     except WebSocketDisconnect:
         return
-    except ValueError:
+    except TypeError, ValueError:
         await socket.close(code=1008)
     finally:
         for watcher in watchers.values():

@@ -47,10 +47,13 @@ const shown = computed(() => checksShown.value || summaryShown.value || Boolean(
       class="flex flex-wrap items-start gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-sm"
       aria-label="Checks"
     >
-      <span v-if="view.checking" role="status" class="inline-flex items-center gap-2"
+      <output
+        v-if="view.checking"
+        aria-label="Ticket check status"
+        class="inline-flex items-center gap-2"
         ><Spinner /> Checks running<span v-if="view.checking_head"
           >on <code>{{ view.checking_head.slice(0, 8) }}</code></span
-        ></span
+        ></output
       >
       <TestResults
         v-if="view.check"

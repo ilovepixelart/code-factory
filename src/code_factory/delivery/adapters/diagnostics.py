@@ -12,6 +12,8 @@ from code_factory.platform.identity import redact
 from code_factory.platform.text import masked
 from code_factory.platform.text.screen import secrets
 
+_REDACTED = "[redacted]"
+_GITHUB_HOST = "github.com"
 _REPOSITORY = r"[A-Za-z0-9-]+/(?!\.{1,2}(?:/|$))[A-Za-z0-9_.-]+"
 _PULL = re.compile(rf"https://github\.com/({_REPOSITORY})/pull/([1-9][0-9]{{0,19}})")
 _JOB = re.compile(
@@ -50,7 +52,7 @@ def _text(value: object) -> str:
         ch if ch.isspace() or not unicodedata.category(ch).startswith("C") else "" for ch in clean
     )
     safe = redact(masked(" ".join(clean.split())))
-    return "[redacted]" if secrets(safe) else safe[:_TEXT_LIMIT]
+    return _REDACTED if secrets(safe) else safe[:_TEXT_LIMIT]
 
 
 def _annotation(annotations: object) -> str:
@@ -61,7 +63,7 @@ def _annotation(annotations: object) -> str:
         if not isinstance(item, dict) or item.get("annotation_level") != "failure":
             continue
         message = _text(item.get("message"))
-        if not message or message == "[redacted]":
+        if not message or message == _REDACTED:
             continue
         if _EXIT_ONLY.fullmatch(message):
             generic = message
@@ -101,7 +103,7 @@ async def _log_excerpt(gh: GhRunner, root: Path, endpoint: str) -> str:
     try:
         async with asyncio.timeout(_LOG_TIMEOUT_S):
             log = await gh.run(
-                root, ["api", "--hostname", "github.com", "--allow-escape-sequences", endpoint]
+                root, ["api", "--hostname", _GITHUB_HOST, "--allow-escape-sequences", endpoint]
             )
     except UnavailableError, OSError:
         return ""
@@ -116,7 +118,7 @@ async def _log_excerpt(gh: GhRunner, root: Path, endpoint: str) -> str:
         if line.startswith("##[") or not _LOG_ERROR.search(line):
             continue
         message = _text(line)
-        if not message or message == "[redacted]" or _EXIT_ONLY.fullmatch(message):
+        if not message or message == _REDACTED or _EXIT_ONLY.fullmatch(message):
             continue
         if message not in found:
             found.append(message)
@@ -130,7 +132,7 @@ async def _job_evidence(
 ) -> str:
     repository, run_id, job_id = link.groups()
     api = f"repos/{repository}"
-    job = await _read(gh, root, ["api", "--hostname", "github.com", f"{api}/actions/jobs/{job_id}"])
+    job = await _read(gh, root, ["api", "--hostname", _GITHUB_HOST, f"{api}/actions/jobs/{job_id}"])
     if (
         not isinstance(job, dict)
         or job.get("head_sha") != head
@@ -146,7 +148,7 @@ async def _job_evidence(
     annotation = ""
     if job.get("check_run_url") == f"https://api.github.com/{checks}":
         annotations = await _read(
-            gh, root, ["api", "--hostname", "github.com", f"{checks}/annotations?per_page=5"]
+            gh, root, ["api", "--hostname", _GITHUB_HOST, f"{checks}/annotations?per_page=5"]
         )
         annotation = _annotation(annotations)
     excerpt = ""
