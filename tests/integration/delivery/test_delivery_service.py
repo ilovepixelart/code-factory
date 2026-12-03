@@ -902,6 +902,9 @@ async def test_azure_approved_policies_do_not_enable_automatic_completion(
         "https://example.org/team/repo.git",
         "git@example.org:team/repo.git",
         "alice@example.org:team/repo.git",
+        "alice@example.org:/srv/git/repo.git",
+        "example.org:/srv/git/repo.git",
+        "git@[2001:db8::1]:/srv/git/repo.git",
     ],
 )
 async def test_unsupported_host_never_dispatches_to_github(

@@ -75,10 +75,9 @@ class Collaborators:
     async def _cloud_repo(self, repository: str) -> HostedRepository | None:
         origin = (await self._ports.git.remote_url(repository) or "").strip()
         remote = hosted_repository(origin)
-        network_origin = ("://" in origin and not origin.startswith("file://")) or re.match(
-            r"^(?:[^/@:]+@)?[a-zA-Z0-9_.-]+:(?![/\\])", origin
-        )
-        if remote is None and network_origin:
+        # Git treats a colon before the first slash as an SSH remote, including host:/path.
+        local = origin.startswith("file://") or re.match(r"^[A-Za-z]:[/\\]", origin)
+        if remote is None and not local and re.match(r"^[^/\\:]+:", origin):
             raise UnavailableError("hosted delivery is unavailable for this Git origin")
         return remote if remote and remote.host != GitHost.GITHUB else None
 
