@@ -1,12 +1,14 @@
 # GitHub, GitLab and Azure Repos support
 
-Proposed architecture for Code Factory. The first release targets GitHub.com, GitLab.com and Azure DevOps Services Git repositories. GitLab Self-Managed and Azure DevOps Server need explicit instance configuration, authentication and version tests. Azure Boards intake can also serve teams that host code on GitHub.
+The provider branch targets GitHub.com, GitLab.com and Azure DevOps Services. See the [operator guide](guides/git-providers.md) for supported operations, credentials and live-validation status. The contracts and rollout below also cover planned work, including Azure Boards intake for teams whose code lives on GitHub.
 
-## Where the boundary belongs
+## How delivery selects a provider
 
-Local clone, checkout, worktree, commit and push stay in the Git module. Delivery owns review requests, hosted checks and completion. Today its merge rule returns a GitHub CLI command, its forge service creates PRs and publishes commit statuses, and its diagnostics adapter understands GitHub Actions jobs. The first change is to have the merge rule return an approved operation containing the repository, review ID, target branch, reviewed source SHA and permitted merge strategy. Keep the existing GitHub CLI validation inside the GitHub adapter. [Merge rule](../src/code_factory/delivery/rules/merge.py) · [Forge service](../src/code_factory/delivery/service/forge.py) · [GitHub adapter](../src/code_factory/delivery/adapters/gh.py)
+Local clone, checkout, worktree, commit and push stay in the Git module. Delivery resolves the tracked repository's origin to a provider and repository path. The platform layer owns canonical review URLs, including GitLab subgroup paths and Azure organization, project and repository paths. [Origin resolution](../src/code_factory/delivery/service/base.py) · [Repository identity and URL formatting](../src/code_factory/platform/text/git_host.py)
 
-Use Python protocols in delivery and construct three concrete adapters in the delivery module's existing composition root. Resolve the adapter once for each tracked repository. Keep cross-module hosting identity and link formatting in the platform layer so metrics, stages and memory can link to reviews without importing delivery services. [Delivery ports](../src/code_factory/delivery/ports.py) · [Composition root](../src/code_factory/delivery/module.py) · [Current GitHub URL helper](../src/code_factory/platform/text/github.py)
+When every merge guard passes, the merge rule returns a `MergeRequest` containing the repository, review URL, target branch and reviewed source SHA. The delivery service dispatches completion to the provider. GitHub uses the guarded CLI adapter. GitLab sends the expected SHA with the merge request. Azure automatic completion stays disabled pending the stale-head acceptance test below. [Merge rule](../src/code_factory/delivery/rules/merge.py) · [Completion dispatch](../src/code_factory/delivery/service/merging.py) · [GitHub adapter](../src/code_factory/delivery/adapters/gh.py)
+
+GitLab and Azure share a review protocol for finding, opening and reading reviews and publishing commit status. Each adapter translates its provider's responses into delivery models. The remaining contracts below describe how trackers, diagnostics and incoming events fit alongside that review path. [Cloud review adapters](../src/code_factory/delivery/adapters/cloud_reviews.py)
 
 | Contract | Responsibility |
 | --- | --- |
