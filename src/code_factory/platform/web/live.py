@@ -37,6 +37,8 @@ def _live_change(payload: str) -> str | None:
         "attention",
         "memory",
         "flow",
+        "factory",
+        "scorers",
     ):
         result = {"type": "views", "group": event["group"]}
         if isinstance(event.get("ticket"), str):

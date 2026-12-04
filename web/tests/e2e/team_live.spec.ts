@@ -453,3 +453,41 @@ test('a remote memory proposal refreshes Memory while an entry is being drafted'
   await expect(draft).toHaveValue('Unfinished local entry')
   await expect(page).toHaveURL(served.url + '/memory?q=measure')
 })
+
+test('tracking a repository updates the open Factory scorers range', async ({
+  page,
+  served,
+}, info) => {
+  const repo = info.outputPath('scored')
+  const config = join(repo, '.code-factory')
+  mkdirSync(config, { recursive: true })
+  execFileSync('git', ['init', '--quiet', repo])
+  writeFileSync(
+    join(config, 'config.toml'),
+    '[[scorers]]\nname = "tidy"\nquestion = "Did it stay small?"\n',
+  )
+  const address = served.url + '/analytics/scorers?range=30d'
+  const ready = page
+    .waitForEvent('websocket')
+    .then((socket) =>
+      socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+      ),
+    )
+  await page.goto(address)
+  await ready
+  await expect(page.getByText('No scorers defined')).toBeVisible()
+  codeFactory(['track', repo], {
+    ...process.env,
+    CODE_FACTORY_DB_SCHEMA: served.schema,
+    CODE_FACTORY_STATE_DIR: info.outputPath('state'),
+  })
+  await expect(page.getByText('Did it stay small?', { exact: true })).toBeVisible()
+  writeFileSync(
+    join(config, 'config.toml'),
+    '[[scorers]]\nname = "tidy"\nquestion = "Did the tests pass?"\n',
+  )
+  await expect(page.getByText('Did the tests pass?', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(address)
+})

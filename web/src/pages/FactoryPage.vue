@@ -16,6 +16,7 @@ import RunsTable from '../components/factory/RunsTable.vue'
 import ScorerGrid from '../components/factory/ScorerGrid.vue'
 import { rangeQuery, shownTab } from '../lib/analytics'
 import type { Dashboard } from '../lib/factory'
+import { FACTORY_DASHBOARD_PATH } from '../lib/queryKeys'
 import { useFactoryRead } from '../lib/factoryRead'
 import { span } from '../lib/format'
 
@@ -23,7 +24,7 @@ import { span } from '../lib/format'
 // work moved (merges, lead and cycle times, autonomy) is the Flow page's:
 // `GET /api/factory/dashboard` for the range the address names, `7d`, `30d` or `90d`.
 const EXPENSIVE_SHOWN = 5
-const reads = useFactoryRead<Dashboard>('/api/factory/dashboard')
+const reads = useFactoryRead<Dashboard>(FACTORY_DASHBOARD_PATH)
 const dashboard = reads.data
 const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_SHOWN) ?? [])
 const firstReview = computed(() =>

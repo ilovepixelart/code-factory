@@ -310,3 +310,35 @@ test('Flow notifications refresh the selected range and leave inactive ranges ca
     tab.stop()
   }
 })
+
+test('Factory reads separate dashboard inputs from scorer and configuration changes', async () => {
+  const receive = captureSocket()
+  const dashboard = vi.fn().mockResolvedValue('dashboard')
+  const scorers = vi.fn().mockResolvedValue('scorers')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.factory('/api/factory/dashboard', '30d'), queryFn: dashboard })
+    useQuery({ queryKey: keys.factory('/api/factory/scorers', '30d'), queryFn: scorers })
+    return useTeamLive(() => true)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(tab.client.isFetching()).toBe(0)
+    })
+    receive({ data: '{"type":"views","group":"factory"}' })
+    await vi.waitFor(() => {
+      expect(dashboard).toHaveBeenCalledTimes(2)
+    })
+    expect(scorers).toHaveBeenCalledOnce()
+    receive({ data: '{"type":"views","group":"scorers"}' })
+    await vi.waitFor(() => {
+      expect(scorers).toHaveBeenCalledTimes(2)
+    })
+    receive({ data: '{"type":"config"}' })
+    await vi.waitFor(() => {
+      expect(scorers).toHaveBeenCalledTimes(3)
+      expect(dashboard).toHaveBeenCalledTimes(4)
+    })
+  } finally {
+    tab.stop()
+  }
+})
