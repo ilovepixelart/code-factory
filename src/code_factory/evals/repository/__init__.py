@@ -120,6 +120,18 @@ class EvalRepository:
             raise ConflictError(msg)
         return stored.id
 
+    async def benchmark(self, record_id: int) -> EvalRecord | None:
+        """Load evidence for one completed benchmark."""
+        row = await self._session.get(EvalRecordRow, record_id)
+        if row is None or row.benchmark is None:
+            return None
+        runs = await self._session.scalars(
+            select(EvalTaskRunRow)
+            .where(EvalTaskRunRow.record_id == record_id)
+            .order_by(EvalTaskRunRow.task_id, EvalTaskRunRow.run_no)
+        )
+        return _record(row, list(runs))
+
     async def benchmarks(
         self, since: datetime, until: datetime, limit: int, cursor: int | None
     ) -> BenchmarkPage:

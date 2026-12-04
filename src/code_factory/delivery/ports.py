@@ -54,7 +54,7 @@ class NewIssueTicket(_Frozen):
 class Tickets(Protocol):
     """The tickets module."""
 
-    async def is_spec_head(self, ticket_id: str, head: str) -> bool:
+    async def is_incomplete_head(self, ticket_id: str, head: str) -> bool:
         """Whether this exact tip came from a Spec run."""
         ...
 

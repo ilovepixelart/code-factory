@@ -18,7 +18,7 @@ from code_factory.evals.ports import Places, Tickets
 from code_factory.evals.repository import EvalRepository
 from code_factory.evals.rules import compare, counts, due, report_lines, set_name_ok
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import BadRequestError
+from code_factory.platform.errors import BadRequestError, NotFoundError
 
 WEEK = timedelta(days=7)
 MONTH = timedelta(days=30)
@@ -52,6 +52,15 @@ class EvalService:
         """Spend backed by measured evaluation costs in this window."""
         async with self._uow() as session:
             return await EvalRepository(session).measurement_spend(since, until)
+
+    async def benchmark(self, record_id: int) -> EvalRecord:
+        """Read a completed benchmark and its task evidence."""
+        async with self._uow() as session:
+            record = await EvalRepository(session).benchmark(record_id)
+        if record is None:
+            msg = f"Benchmark {record_id} not found"
+            raise NotFoundError(msg)
+        return record
 
     async def benchmarks(
         self, since: datetime, until: datetime, limit: int, cursor: int | None

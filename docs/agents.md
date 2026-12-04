@@ -151,7 +151,8 @@ would include the following member in its receipt:
   "revision": "sha256:dda7334894deedbc63d738256a12c09d8132e05fcbfeb60ce853603e485592a2",
   "runner": "ci-linux-x86_64",
   "status": "completed",
-  "k": 1
+  "k": 1,
+  "cases": { "passed": 10, "failed": 7, "skipped": 0, "cancelled": 0 }
 }
 ```
 
@@ -159,10 +160,24 @@ Use the actual digest from the runner. Review benchmarks omit `k`. Report comple
 suites even when individual tasks fail. Interrupted runs cannot supply a completed
 benchmark receipt. Ordinary evaluation imports can omit the entire object.
 
+When the runner reports case outcomes, include all four counts in `benchmark.cases`.
+Count each case execution once across the attempts in the receipt. Include pending
+or TODO cases under `skipped` and interrupted cases under `cancelled`. The board
+sums these counts for the denominator. Report four zeros for a measured empty
+suite and omit `cases` when the runner has incomplete counts. File-level pass
+scores continue to use the task manifest.
+
 Read a page with `GET /api/evals/benchmarks`. Supply timezone-aware timestamps in
 `from` (inclusive) and `to` (exclusive). Results are newest first. For subsequent
 pages, retain the same bounds and pass `next_cursor` back as `cursor`. A null
-cursor marks the final page.
+cursor marks the final page. To inspect the task evidence for a single completed
+run, use `GET /api/evals/benchmarks/{record_id}`.
+
+On the Benchmarks tab, open **Compare two runs** within a suite revision and
+select a baseline and a candidate. Each row compares the same task ID, role and
+attempt number. If the runner records one task per test file, each row describes
+that file at that attempt. A task present on just one side is labeled separately.
+Receipts without task evidence still appear in the results table.
 
 ## State
 

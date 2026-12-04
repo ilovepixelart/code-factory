@@ -68,7 +68,7 @@ async def assert_build_evidence(
     await stages.observe([ticket])
     assert (await stages.assess(ticket)).work_done is built
     assert (
-        await TicketsAdapter(services).is_spec_head(ticket, git(tree, "rev-parse", "HEAD"))
+        await TicketsAdapter(services).is_incomplete_head(ticket, git(tree, "rev-parse", "HEAD"))
         is not built
     )
 
@@ -143,4 +143,32 @@ async def test_an_answer_resumes_spec_before_the_build_handoff(
     assert latest.worktree == second.worktree
     commit_file(tree, "label.js", "export const label = 'Shipping'\n")
     await settle(runs, latest.id)
+    await assert_build_evidence(services, ticket.id, tree, built=True)
+
+
+async def test_answer_resumes_a_build_that_committed_independent_work(services: Services) -> None:
+    ticket = await services.get(TicketService).create(
+        NewTicket(repository="sample", title="Readable label"), by="owner"
+    )
+    documents = services.get(DocumentService)
+    for name, body in ((DocumentName.REQUIREMENTS, REQUIREMENTS), (DocumentName.SPEC, SPEC)):
+        await documents.write_document(ticket.id, name, DocumentWrite(content=body), by="owner")
+    runs, talk = services.get(RunService), services.get(TalkService)
+    follower = services.get(FollowerService)
+    (first,) = (await runs.start(ticket.id, stage="build")).runs
+    tree = Path(first.worktree)
+    commit_file(tree, "version.txt", "2\n")
+    question = await talk.ask(
+        ticket.id, "Which label should users see?", [], by=first.id, run_id=first.id
+    )
+    await settle(runs, first.id)
+    await assert_build_evidence(services, ticket.id, tree, built=False)
+    await follower.run_pass(("start_queued",))
+    assert len(await runs.runs_on_ticket(ticket.id)) == 1
+    await talk.answer(question.question_id, Reply(text="Online"), by="owner", channel="http")
+    await follower.run_pass(("start_queued",))
+    second, _ = await runs.runs_on_ticket(ticket.id)
+    assert second.stage == "build"
+    commit_file(Path(second.worktree), "label.txt", "Online\n")
+    await settle(runs, second.id)
     await assert_build_evidence(services, ticket.id, tree, built=True)

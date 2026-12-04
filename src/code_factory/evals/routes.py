@@ -2,10 +2,10 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from code_factory.evals.models import BenchmarkPage, Counts
+from code_factory.evals.models import BenchmarkPage, Counts, EvalRecord
 from code_factory.evals.rules import pass_rate
 from code_factory.evals.service import EvalService, JudgeService
 from code_factory.evals.service.improvements import LinkedImprovements
@@ -47,6 +47,17 @@ async def benchmarks(
 ) -> BenchmarkPage:
     """Read newest first. Pass the returned cursor to continue within the same range."""
     return await service.benchmarks(since, to, limit, cursor)
+
+
+@router.get(
+    "/evals/benchmarks/{record_id}", summary="Read a completed benchmark with task evidence"
+)
+async def benchmark(
+    record_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    service: Annotated[EvalService, Depends(service_of(EvalService))],
+) -> EvalRecord:
+    """Load task outcomes on demand when comparing receipts."""
+    return await service.benchmark(record_id)
 
 
 class ImprovementLink(BaseModel):

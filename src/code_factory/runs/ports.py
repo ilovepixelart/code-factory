@@ -326,6 +326,10 @@ class Flow(Protocol):
         """A successful Spec run left its branch ready to hand to Build."""
         ...
 
+    async def asked_for_decision(self, ticket_id: str, run_id: str) -> bool:
+        """Whether this run requested an owner decision before handing back its work."""
+        ...
+
     async def build_ended(self, ticket_id: str, head: str) -> None:
         """A build run left commits ending at `head` on the ticket's branch."""
         ...

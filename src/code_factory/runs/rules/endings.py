@@ -4,7 +4,7 @@ import json
 import re
 
 from code_factory.platform.text import masked
-from code_factory.runs.models import STOPPED_CODE
+from code_factory.runs.models import STOPPED_CODE, Run
 
 _CAP = "stopped at its cap:"
 _READ_ENOUGH = "read enough: stopped at "
@@ -53,3 +53,19 @@ def failure_context(log: str, exit_code: int) -> str:
     if error:
         parts.append(error)
     return " ".join(parts)
+
+
+def ended_event(run: Run, *, stopped: bool) -> dict[str, object]:
+    """The execution facts recorded for any settled run."""
+    return {
+        "run": run.id,
+        "stage": run.stage,
+        "exit_code": run.exit_code,
+        "commits": run.commits,
+        "uncommitted": run.uncommitted,
+        "stopped": stopped,
+        "tokens": run.tokens,
+        "duration_s": None
+        if run.ended_at is None
+        else (run.ended_at - run.started_at).total_seconds(),
+    }

@@ -49,6 +49,10 @@ class FlowAdapter:
             ticket_id, branch, by="board", only_if_unset=True
         )
 
+    async def asked_for_decision(self, ticket_id: str, run_id: str) -> bool:
+        """Whether this run requested an owner decision before handing back its work."""
+        return await self._services.get(TalkService).run_asked(ticket_id, run_id)
+
     async def build_ended(self, ticket_id: str, head: str) -> None:
         """Queue the head's checks; a ticket the review returned goes back to its evidence."""
         stages = self._services.get(StageService)

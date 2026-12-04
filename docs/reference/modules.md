@@ -169,6 +169,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `GET /api/scorers`
 - `GET /api/evals/benchmarks`
+- `GET /api/evals/benchmarks/{record_id}`
 - `PUT /api/evals/improvement-links`
 - `GET /api/evals/improvements`
 

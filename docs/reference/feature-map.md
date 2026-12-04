@@ -283,6 +283,7 @@ code-factory
 │   └── routes
 │       ├── GET /api/scorers
 │       ├── GET /api/evals/benchmarks
+│       ├── GET /api/evals/benchmarks/{record_id}
 │       ├── PUT /api/evals/improvement-links
 │       └── GET /api/evals/improvements
 ├── follower: The follower: the board loop that starts queued work and files the board's own tickets.

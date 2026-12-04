@@ -203,6 +203,15 @@ class TalkRepository:
         await self._session.flush()
         return row
 
+    async def run_asked(self, number: int, run_id: str) -> bool:
+        """Check only the settling run's questions, including answers already recorded."""
+        question = select(QuestionRow.id).where(
+            QuestionRow.ticket_number == number,
+            QuestionRow.run_id == run_id,
+            QuestionRow.withdrawn_at.is_(None),
+        )
+        return bool(await self._session.scalar(select(question.exists())))
+
     async def open_counts(self, numbers: Sequence[int]) -> dict[int, int]:
         """The open questions of each ticket that has any, in one query."""
         rows = await self._session.execute(

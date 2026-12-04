@@ -22,7 +22,7 @@ from code_factory.runs.models import (
 from code_factory.runs.ports import Tree
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules.budget import limit_until
-from code_factory.runs.rules.endings import failure_context
+from code_factory.runs.rules.endings import ended_event, failure_context
 from code_factory.runs.rules.records import state_of
 from code_factory.runs.service.reading import Reading
 from code_factory.stages.models import MissingReviewSubmissionError
@@ -301,18 +301,14 @@ class Ending(Reading):
             self._registry.end_leftovers(target)
         await ports.tokens.revoke(run.id)
         stopped = state_of(run) == "stopped"
-        data: dict[str, object] = {
-            "run": run.id,
-            "stage": run.stage,
-            "exit_code": run.exit_code,
-            "commits": run.commits,
-            "uncommitted": run.uncommitted,
-            "stopped": stopped,
-            "tokens": run.tokens,
-            "duration_s": None
-            if run.ended_at is None
-            else (run.ended_at - run.started_at).total_seconds(),
-        }
+        data = ended_event(run, stopped=stopped)
+        partial_build = (
+            run.stage == "build"
+            and bool(run.commits)
+            and await ports.flow.asked_for_decision(run.ticket_key, run.id)
+        )
+        if partial_build:
+            data["partial_build"] = True
         if run.exit_code == BUILD_UNVERIFIED_CODE:
             data["reason"] = BUILD_UNVERIFIED_REASON
         elif run.halted:
@@ -337,7 +333,7 @@ class Ending(Reading):
             )
         if stopped:
             await self._snapshot(run)
-        else:
+        elif not partial_build:
             await self._next_step(run, fetched=not refused)
         await files.remove(self.patterns_path(run.id))
         await ports.teams.end_claim(run.ticket_key, run.id)

@@ -141,7 +141,7 @@ async def test_overflow_ticket_lookups_follow_missing_ticket_semantics(
     }
     heads = dict.fromkeys(mixed, "head")
     assert await activity.latest_checks(heads, frozenset()) == {}
-    assert await activity.spec_heads(heads) == set()
+    assert await activity.incomplete_heads(heads) == set()
 
 
 async def test_unanswered_activity_keeps_valid_ids_in_an_overflow_batch(
@@ -167,5 +167,5 @@ async def test_independent_read_commit_still_needs_a_builder(
             by=OWNER,
         )
     for head in ("spec", "read", "critique"):
-        assert await activity.spec_heads({ticket.id: head}) == {ticket.id}
-    assert not await activity.spec_heads({ticket.id: "build"})
+        assert await activity.incomplete_heads({ticket.id: head}) == {ticket.id}
+    assert not await activity.incomplete_heads({ticket.id: "build"})

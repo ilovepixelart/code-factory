@@ -28,7 +28,12 @@ export interface BenchmarkResult {
     lesson: string
     connection: string
   }
-  benchmark: { revision: string; runner: string; k: number | null }
+  benchmark: {
+    revision: string
+    runner: string
+    k: number | null
+    cases?: { passed: number; failed: number; skipped: number; cancelled: number } | null
+  }
 }
 
 interface Page {

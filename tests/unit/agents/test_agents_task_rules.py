@@ -184,3 +184,10 @@ def test_secondary_readers_route_routine_feedback_to_activity(stage: str) -> Non
     assert "use `post_note`" in task
     assert "`ask_question` only for an unresolved owner decision" in task
     assert "`list_activity`" in built_in_task("build")
+
+
+def test_build_can_update_a_stale_expectation_when_the_spec_resolves_it() -> None:
+    task = built_in_task("build")
+    assert "explicitly changed by the approved spec" in task
+    assert "preserve coverage of unaffected behavior" in task
+    assert "still ambiguous after checking the spec and prior answers" in task

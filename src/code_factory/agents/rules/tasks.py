@@ -49,8 +49,11 @@ _BUILD = (
     + _TEST_LAYOUT
     + "Watch the new tests fail; then implement the smallest code that makes them pass. "
     "Continue until the tests and the project's checks pass. Never remove or loosen an existing "
-    "test to make it pass; when a requirement and an existing test conflict, ask the owner with "
-    "`ask_question` instead. Answer a review finding you disagree with using `dismiss_finding` "
+    "test to make it pass. When an existing test asserts behavior explicitly changed by the "
+    "approved spec, update its assertion to verify the new requirement and preserve coverage "
+    "of unaffected behavior. If the intended behavior is still ambiguous after checking the "
+    "spec and prior answers, ask the owner with `ask_question`. Answer a review finding you "
+    "disagree with using `dismiss_finding` "
     "and give a reason. Fix the findings you agree with. Before your last commit, review your "
     "own diff against the ticket's requirements. Then fix and commit "
     "what you find. Last, append to the `notes` document a `## Behaviour` section: a table of what"

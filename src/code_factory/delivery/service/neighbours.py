@@ -45,9 +45,9 @@ class _Neighbour:
 class TicketsAdapter(_Neighbour):
     """`Tickets` over the tickets service."""
 
-    async def is_spec_head(self, ticket_id: str, head: str) -> bool:
-        """Identify commits recorded as Spec output for this ticket."""
-        return bool(await self._services.get(ActivityService).spec_heads({ticket_id: head}))
+    async def is_incomplete_head(self, ticket_id: str, head: str) -> bool:
+        """Identify planning commits and partial Build output for this ticket."""
+        return bool(await self._services.get(ActivityService).incomplete_heads({ticket_id: head}))
 
     async def candidates(self) -> list[Candidate]:
         """Tickets in Build or Review with a branch."""

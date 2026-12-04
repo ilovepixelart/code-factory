@@ -1,9 +1,4 @@
-"""The talk module's public API: questions, answers, comments, messages and news.
-
-Each method is one unit of work in its own session. `by` is the actor's subject. A ticket is
-addressed by its id `CF-<n>`; the tables hold its number and the ticket's own module is never
-imported (it reads talk, not the other way round).
-"""
+"""Questions, answers, comments, messages and news, scoped to the ticket."""
 
 import builtins
 from collections.abc import Callable
@@ -168,6 +163,11 @@ class TalkService:
             found = await repository.questions([QuestionRow.ticket_number == number])
             answers = await repository.latest_answers([row.id for row, _ in found])
         return [to_question(row, index, answers.get(row.id)) for row, index in found]
+
+    async def run_asked(self, ticket: str, run_id: str) -> bool:
+        """Whether this run handed a decision to the owner and kept the question."""
+        async with self._uow() as session:
+            return await TalkRepository(session).run_asked(ticket_number(ticket), run_id)
 
     async def recent_decisions(self, ticket: str) -> builtins.list[Question]:
         """The latest five answered questions for this ticket, with their current answers."""

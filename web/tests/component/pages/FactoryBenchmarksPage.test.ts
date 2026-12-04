@@ -83,3 +83,48 @@ describe('Replacement for the legacy unranged toolbar', () => {
     })
   })
 })
+
+test('loads selected receipts on demand and displays missing evidence', async () => {
+  const rows = [1, 2, 3].map((id) => ({
+    id,
+    repository: 'sample',
+    set_name: 'suite',
+    recorded_at: '2026-11-09T12:00:00Z',
+    kind: 'build',
+    runs: 1,
+    setup: { stage: 'build' },
+    benchmark: {
+      revision: 'same',
+      runner: 'ci',
+      k: 1,
+      cases: [
+        undefined,
+        { passed: 10, failed: 4, skipped: 2, cancelled: 1 },
+        { passed: 0, failed: 0, skipped: 0, cancelled: 0 },
+      ][id - 1],
+    },
+  }))
+  const { wrapper, sent } = await pageAt(FactoryBenchmarksPage, '/analytics/benchmarks', (url) => {
+    if (url.includes('?')) return json({ items: rows, next_cursor: null })
+    return json({
+      task_runs: url.endsWith('/3')
+        ? []
+        : [{ task_id: 'compile', role: 'build', run_no: 1, passed: url.endsWith('/2') }],
+    })
+  })
+  expect(wrapper.text()).toContain('Not reported')
+  expect(wrapper.text()).toContain('10/17 passed · 4 failed · 2 skipped · 1 cancelled')
+  expect(wrapper.text()).toContain('0 cases')
+  const toggle = wrapper.findAll('button').find((button) => button.text() === 'Compare two runs')
+  await present(toggle, 'comparison disclosure').trigger('click')
+  const [baseline, candidate] = wrapper.findAll('[data-slot="collapsible-content"] select')
+  await present(baseline, 'baseline').setValue('1')
+  expect(sent).toHaveLength(1)
+  await present(candidate, 'candidate').setValue('2')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Newly passing')
+  await present(candidate, 'candidate').setValue('3')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Task evidence is missing')
+  expect(wrapper.text()).not.toContain('Newly passing')
+})
