@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { inject, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { Inbox } from './metrics'
-import { keys } from './queryKeys'
+import { keys, PULL_SERIES_PATH } from './queryKeys'
 
 const FIRST_RETRY_MS = 1500
 const MAX_RETRY_MS = 30000
@@ -16,8 +16,9 @@ type LiveEvent =
 const affectedViews = {
   archive: ['archive'],
   memory: ['memory'],
-  repositories: ['board', 'agents', 'team', 'repositories', 'preview'],
-  tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox'],
+  flow: ['flow', PULL_SERIES_PATH],
+  repositories: ['board', 'agents', 'team', 'repositories', 'preview', 'flow'],
+  tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox', 'flow'],
   work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
   checks: ['board', 'setup-check', 'tickets', 'team', 'inbox'],
   agents: ['board', 'agents', 'team'],
@@ -71,7 +72,8 @@ function refreshViews(
   const families: readonly string[] = affectedViews[event.group ?? 'work']
   if (families.includes('inbox')) void refreshAttention(client, refresh)
   for (const query of client.getQueryCache().findAll({ type: 'active' })) {
-    const family = String(query.queryKey[0])
+    const [root, path] = query.queryKey
+    const family = String(root === 'factory' ? path : root)
     if (
       event.type === 'views' &&
       family === 'tickets' &&

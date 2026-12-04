@@ -25,7 +25,7 @@ import { useFactoryRead } from '../lib/factoryRead'
 import { span } from '../lib/format'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
-import { keys } from '../lib/queryKeys'
+import { keys, PULL_SERIES_PATH } from '../lib/queryKeys'
 import type { Flow } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
 import { HELD, heldList, notHeld } from '../lib/shipped'
@@ -60,7 +60,7 @@ const failed = computed(() => (flowRead.error.value ? refusalText(flowRead.error
 const refresh = () => readAgain(client, flowKey.value, flowRead)
 
 const merged = computed(() => flow.value?.merged ?? [])
-const series = useFactoryRead<Series>('/api/factory/prs/series')
+const series = useFactoryRead<Series>(PULL_SERIES_PATH)
 const chart = computed(() => (series.shown.value === flow.value?.range ? series.data.value : null))
 const points = computed(() => (chart.value ? chartPoints(chart.value) : []))
 function retry(): void {

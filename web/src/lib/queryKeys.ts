@@ -1,3 +1,5 @@
+export const PULL_SERIES_PATH = '/api/factory/prs/series'
+
 import type { RangeKey } from './analytics'
 
 /** The cache key of each read. A key's first part is its family: invalidating `['sessions']`
