@@ -35,6 +35,7 @@ def _live_change(payload: str) -> str | None:
         "repositories",
         "agents",
         "attention",
+        "memory",
     ):
         result = {"type": "views", "group": event["group"]}
         if isinstance(event.get("ticket"), str):
