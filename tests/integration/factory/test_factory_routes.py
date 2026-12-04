@@ -182,7 +182,7 @@ async def test_an_empty_board_answers_an_empty_dashboard_not_an_error(
     }
     assert body["expensive"] == []
     assert body["scorers"] == {"available": True, "cards": []}
-    assert body["improvements"] == {"available": False, "items": []}
+    assert body["improvements"] == {"available": True, "items": []}
 
 
 @pytest.mark.parametrize(
@@ -190,7 +190,7 @@ async def test_an_empty_board_answers_an_empty_dashboard_not_an_error(
     [
         ("/api/factory/prs/expensive", {"prs": []}),
         ("/api/factory/scorers", {"available": True, "cards": []}),
-        ("/api/factory/improvements", {"available": False, "items": []}),
+        ("/api/factory/improvements", {"available": True, "items": []}),
     ],
 )
 async def test_an_empty_board_answers_the_other_routes_empty_with_the_default_range(

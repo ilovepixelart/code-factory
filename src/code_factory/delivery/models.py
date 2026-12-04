@@ -33,6 +33,7 @@ class Frozen(BaseModel):
 class PullReading(Frozen):
     """What GitHub says of one pull request, reduced."""
 
+    title: str = ""
     state: PullState = ""
     review: str = ""
     ci: Ci = "none"

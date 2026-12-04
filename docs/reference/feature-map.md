@@ -275,12 +275,16 @@ code-factory
 │   ├── commands
 │   │   └── eval: record, report or compare completed eval runs
 │   ├── tables
+│   │   ├── eval_improvement_links
 │   │   ├── eval_judge_days
 │   │   ├── eval_judgements
 │   │   ├── eval_records
 │   │   └── eval_task_runs
 │   └── routes
-│       └── GET /api/scorers
+│       ├── GET /api/scorers
+│       ├── GET /api/evals/benchmarks
+│       ├── PUT /api/evals/improvement-links
+│       └── GET /api/evals/improvements
 ├── follower: The follower: the board loop that starts queued work and files the board's own tickets.
 │   ├── commands
 │   │   └── follower: run one board pass, or show the queue plan

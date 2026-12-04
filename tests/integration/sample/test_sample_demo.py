@@ -60,6 +60,7 @@ LEFT_EMPTY = {
     "delivery_issue_status": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_polls": "delivery reads GitHub, which the demo repositories are not on",
     "eval_judge_days": "the scheduled judge claims a day when it runs",
+    "eval_improvement_links": "an operator links real scorer failures to delivered PRs",
     "eval_records": "benchmark records come from eval suites, not built yet",
     "eval_task_runs": "benchmark task runs come from eval suites, not built yet",
     "fix_halts": "fix rounds follow failing checks on a run's head",

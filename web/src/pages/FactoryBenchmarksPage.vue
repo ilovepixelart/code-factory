@@ -1,30 +1,95 @@
 <script setup lang="ts">
-import SectionCard from '../components/SectionCard.vue'
-import { Wrench01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/vue'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
+import SectionCard from '../components/SectionCard.vue'
+import DataTable from '../components/data-table/DataTable.vue'
+import type { DataTableColumn } from '../components/data-table/features'
+import { Button } from '@/components/ui/button'
+import { useBenchmarks, type BenchmarkResult } from '../lib/benchmarks'
+import { refusalText } from '../lib/notice'
 
-// A placeholder until the evals additions land: it reads nothing.
+const { query, groups } = useBenchmarks()
+const percent = (value: number | null) =>
+  value === null
+    ? 'Unknown'
+    : new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(value)
+
+const columns: DataTableColumn<BenchmarkResult>[] = [
+  { accessorKey: 'recorded_at', header: 'Completed' },
+  { accessorKey: 'setup', header: 'Setup' },
+  { accessorFn: (row) => row.benchmark.runner, id: 'runner', header: 'Runner' },
+  { accessorKey: 'runs', header: 'Runs' },
+  { id: 'scores', header: 'Scores' },
+  { accessorKey: 'cost', header: 'Cost (USD)' },
+]
+function setupLabel(row: BenchmarkResult) {
+  const setup = row.setup
+  return [
+    setup.model,
+    setup.runtime,
+    setup.agent,
+    setup.connection,
+    setup.instructions,
+    setup.lesson,
+    setup.memory ? 'Memory enabled' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 </script>
 
 <template>
-  <AnalyticsFrame page="/analytics/benchmarks" what="the benchmarks" ready>
-    <SectionCard heading="benchmarks-heading" title="Results" empty>
-      <template #empty>
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"
-              ><HugeiconsIcon :icon="Wrench01Icon" aria-hidden="true"
-            /></EmptyMedia>
-            <EmptyTitle>Benchmarks are not available yet</EmptyTitle>
-            <EmptyDescription
-              >Benchmarks compare models, runtimes and runners on the same fixed
-              tasks.</EmptyDescription
+  <AnalyticsFrame
+    page="/analytics/benchmarks"
+    what="the benchmarks"
+    ranged
+    :ready="!!query.data.value"
+    :busy="query.isFetching.value"
+    :failed="query.error.value ? refusalText(query.error.value) : ''"
+    @retry="void query.refetch()"
+  >
+    <SectionCard heading="benchmarks-heading" title="Results" :empty="groups.length === 0">
+      <template #empty>No completed benchmarks in this range.</template>
+      <section v-for="group in groups" :key="group.key" class="grid gap-2 p-3">
+        <h3 class="font-semibold">{{ group.first.repository }} / {{ group.first.set_name }}</h3>
+        <p class="text-muted-foreground break-all text-sm">
+          {{ group.first.setup.stage }} · {{ group.first.kind }} ·
+          {{ group.first.benchmark.revision }}
+        </p>
+        <DataTable
+          :columns="columns"
+          :data="group.items"
+          :row-id="(row: BenchmarkResult) => String(row.id)"
+          :caption="group.first.repository + ' / ' + group.first.set_name"
+          prefix="benchmarks_"
+          stacked="labelled"
+        >
+          <template #cell-recorded_at="{ row }"
+            ><time :datetime="row.recorded_at">{{
+              new Date(row.recorded_at).toLocaleString()
+            }}</time></template
+          >
+          <template #cell-setup="{ row }">{{ setupLabel(row) }}</template>
+          <template #cell-scores="{ row }">
+            <template v-if="row.kind === 'build'"
+              >Pass@1 {{ percent(row.pass_at_1) }} · Pass@{{ row.benchmark.k }}
+              {{ percent(row.pass_at_k) }}</template
             >
-          </EmptyHeader>
-        </Empty>
-      </template>
+            <template v-else
+              >Caught {{ percent(row.caught) }} · False findings {{ row.false_findings }} · Failed
+              {{ row.failed }}</template
+            >
+          </template>
+          <template #cell-cost="{ row }">{{ row.cost ?? 'Unknown' }}</template>
+        </DataTable>
+      </section>
+      <Button
+        v-if="query.hasNextPage.value"
+        type="button"
+        :disabled="query.isFetching.value"
+        variant="secondary"
+        @click="void query.fetchNextPage()"
+        >Load more results</Button
+      >
     </SectionCard>
   </AnalyticsFrame>
 </template>

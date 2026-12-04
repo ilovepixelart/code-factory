@@ -25,11 +25,10 @@ from code_factory.checks.service import CheckService
 from code_factory.commands.module import module as commands
 from code_factory.delivery.module import ChecksForge, DeliveredPulls, GitForge
 from code_factory.delivery.module import module as delivery
-from code_factory.evals.module import RecordedMeasurementSpend, ScorerAnswers
+from code_factory.evals.module import LinkedImprovements, RecordedMeasurementSpend, ScorerAnswers
 from code_factory.evals.module import module as evals
-from code_factory.factory.models import Improvements
 from code_factory.factory.module import build_module as build_factory
-from code_factory.factory.service import FactoryPorts, ImprovementPort
+from code_factory.factory.service import FactoryPorts
 from code_factory.follower.module import module as follower
 from code_factory.git.models import HookOutcome, TicketRef
 from code_factory.git.module import build_module as build_git
@@ -94,7 +93,7 @@ def _factory_ports(services: Services) -> FactoryPorts:
     """The factory's ports, each over the module that owns the facts."""
     return FactoryPorts(
         runs=BoardRuns(services), pulls=DeliveredPulls(services), costs=RunCosts(services),
-        scorers=ScorerAnswers(services), improvements=NoImprovements(),
+        scorers=ScorerAnswers(services), improvements=services.get(LinkedImprovements),
         repairs=services.get(StageService),
         role_notes=services.get(ReviewService), measurement=RecordedMeasurementSpend(services),
     )  # fmt: skip
@@ -102,15 +101,6 @@ def _factory_ports(services: Services) -> FactoryPorts:
 
 factory = build_factory(_factory_ports)
 runs = build_runs(RunHookCommands)
-
-
-class NoImprovements(ImprovementPort):
-    """Self-improvement pull requests: nothing produces them yet."""
-
-    @override
-    async def newest(self, limit: int) -> Improvements:
-        """Not available."""
-        return Improvements(available=False)
 
 
 class _Directory(RepositoryDirectory):

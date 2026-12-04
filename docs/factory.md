@@ -10,8 +10,7 @@ Routes are in `factory/routes.py` (`/api/factory/*`); the figures are pure funct
 ## Providers
 
 The factory reads runs and costs from Runs, pull requests from Delivery, and scorer answers from
-Evals. The self-improvement provider reports unavailable because there is no source of
-self-improvement pull requests. The composition root wires these providers to the factory's ports.
+Evals. Self-improvement joins explicit scorer failure links to Delivery’s recorded PR history. The composition root wires these providers to the factory's ports.
 Flow reads its pull request chart from `/api/factory/prs/series`, using the same rolling UTC
 range duration as the rest of Analytics. The chart groups outcomes by the date each pull request
 opened. A provider failure returns HTTP 503 with the reason.
@@ -63,3 +62,52 @@ describes the agent process, while a check verdict describes the checked commit.
 The ticket's Checks panel links to the logs of every run on that ticket and repository that
 recorded the checked commit as output. It shows “Commit producer unknown” when there is no
 match. A run that only started from the commit does not qualify.
+
+## Linking a scorer failure to a pull request
+
+Send an authenticated `PUT /api/evals/improvement-links` with the tracked repository,
+the numeric judgement ID of a negative scorer answer, and the URL already recorded by Delivery.
+
+```json
+{"repository":"sample","failure_id":42,"pull_url":"https://github.com/acme/sample/pull/17"}
+```
+
+A successful link or replay returns HTTP 204. The Factory summary shows the three newest PRs.
+The Self-improvement tab reads `GET /api/evals/improvements` and loads 20 per page.
+It follows observed Delivery state changes over the team socket. Delivery records the host PR title. Older PRs use the linked ticket title until
+the next host observation supplies one.
+
+## Benchmarks and Self-improvement in Analytics
+
+### Benchmarks
+
+Benchmarks reads completed evaluation receipts and groups runs by repository, suite, manifest
+revision, stage, and score kind. Build results also share the same k within a group. Each
+row shows the model, runtime, runner, setup, run count, and measured cost alongside the suite
+scores. Failed tasks contribute to a completed suite. Interrupted suites do not qualify.
+
+The selected Analytics range applies to completion time in UTC, including the start and
+excluding the end. Results are ordered by completion time and then by record ID, newest first.
+Loading another page retains the original bounds. The browser refreshes after a committed
+benchmark change and reconciles its loaded pages on socket reconnect.
+
+Ordinary evaluation receipts continue to contribute to Factory totals. A benchmark additionally
+requires an immutable task and scoring manifest revision and a runner identity. Importing the
+same receipt twice returns the same stored ID. Changing the contents under that ID is a
+conflict. See [Recording a benchmark](agents.md#recording-a-benchmark).
+
+### Self-improvement
+
+A link identifies a negative scorer judgement and a PR already recorded for the same repository.
+Its unique key is the judgement ID and the recorded PR URL. Several failures can point to
+one PR, and replaying a link counts that failure once. The URL distinguishes PRs across
+GitHub, GitLab, and Azure DevOps even when their display numbers match.
+
+Evals owns the evidence and the associations. Delivery owns the PR history. Factory reads the
+linked results through its improvement provider. Replacing a ticket’s PR keeps its earlier
+links. The full page orders PRs by opening time and then URL, newest first, across all time.
+Navigation back to Flow retains the selected Analytics range.
+
+A committed link or change to a linked PR refreshes the open list. PR state shows the observed
+delivery outcome. A subsequent comparable evaluation is needed to measure whether the scorer
+result improved.

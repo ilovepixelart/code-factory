@@ -14,7 +14,7 @@ import RoleNotesTable from '../components/factory/RoleNotesTable.vue'
 import ImprovementList from '../components/factory/ImprovementList.vue'
 import RunsTable from '../components/factory/RunsTable.vue'
 import ScorerGrid from '../components/factory/ScorerGrid.vue'
-import { rangeQuery, shownTab } from '../lib/analytics'
+import { rangeQuery } from '../lib/analytics'
 import type { Dashboard } from '../lib/factory'
 import { FACTORY_DASHBOARD_PATH } from '../lib/queryKeys'
 import { useFactoryRead } from '../lib/factoryRead'
@@ -162,9 +162,9 @@ const closedShare = computed(() => {
         :count="dashboard.improvements.items.length"
         :empty="dashboard.improvements.items.length === 0"
       >
-        <template v-if="shownTab('/analytics/self-improvement')" #action
+        <template #action
           ><RouterLink
-            to="/analytics/self-improvement"
+            :to="{ path: '/analytics/self-improvement', query: rangeQuery(reads.range.value) }"
             class="underline-offset-4 hover:underline text-sm"
             >All self-improvement</RouterLink
           ></template

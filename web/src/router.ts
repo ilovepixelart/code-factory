@@ -9,14 +9,8 @@ import {
   UserGroupIcon,
 } from '@hugeicons/core-free-icons'
 import { createRouter, createWebHistory } from 'vue-router'
-import { shownTab } from './lib/analytics'
 import { freshLoad, UPDATED } from './lib/build'
 import { failed } from './lib/notice'
-import type { RouteLocationNormalized } from 'vue-router'
-
-/** A hidden Analytics tab's address leads to Flow, keeping its query and hash. */
-const toFlowWhileHidden = (to: RouteLocationNormalized) =>
-  shownTab(to.path) ? true : { path: '/analytics', query: to.query, hash: to.hash }
 // Each page is its own chunk, read the first time it is shown (router.vuejs.org lazy loading).
 const AgentsPage = () => import('./pages/AgentsPage.vue')
 const ArchivePage = () => import('./pages/ArchivePage.vue')
@@ -63,18 +57,15 @@ export const router = createRouter({
     { path: '/analytics', component: FlowPage, meta: { title: 'Flow' } },
     { path: '/analytics/factory', component: FactoryPage, meta: { title: 'Factory' } },
     { path: '/analytics/scorers', component: FactoryScorersPage, meta: { title: 'Scorers' } },
-    // Hidden until the evals that feed them exist (HIDDEN_TABS): their addresses lead to Flow.
     {
       path: '/analytics/benchmarks',
       component: FactoryBenchmarksPage,
       meta: { title: 'Benchmarks' },
-      beforeEnter: toFlowWhileHidden,
     },
     {
       path: '/analytics/self-improvement',
       component: FactoryImprovementPage,
       meta: { title: 'Self-improvement' },
-      beforeEnter: toFlowWhileHidden,
     },
     // The addresses the pages had before they joined Analytics, kept for links and bookmarks.
     { path: '/flow', redirect: (to) => ({ path: '/analytics', query: to.query, hash: to.hash }) },

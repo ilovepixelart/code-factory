@@ -45,6 +45,7 @@ NULLABLE = {
     ("delivery_pulls", "first_review_at"),  # null: no submitted maintainer review is known
     ("eval_records", "cost"),  # null: absence of a reported cost
     ("eval_records", "receipt"),  # null: records created before the operator import
+    ("eval_records", "benchmark"),  # null for ordinary evaluation receipts
     ("eval_judgements", "cost"),  # null: absence of a reported cost
     ("eval_records", "pass_at_1"),  # null for a review record
     ("eval_records", "pass_k"),
@@ -194,8 +195,10 @@ async def test_columns_use_the_postgres_types_the_rules_ask_for(db_session: Asyn
         await db_session.execute(
             text(
                 "select table_name, column_name, data_type, character_maximum_length, is_nullable "
-                "from information_schema.columns "
-                "where table_schema = current_schema() and table_name <> 'alembic_version'"
+                "from information_schema.columns join information_schema.tables "
+                "using (table_catalog, table_schema, table_name) "
+                "where table_type = 'BASE TABLE' and table_schema = current_schema() "
+                "and table_name <> 'alembic_version'"
             )
         )
     ).all()

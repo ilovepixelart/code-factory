@@ -4,7 +4,6 @@
 
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { shownTab } from '@/lib/analytics'
 import { ESTIMATE_NOTE } from '@/lib/format'
 import { dashboard, emptyDashboard, improvements } from '../../support/factory'
 import { present } from '../../support/present'
@@ -75,6 +74,8 @@ describe('the read', () => {
       { text: 'Flow', href: '/analytics?range=90d', current: null },
       { text: 'Factory', href: '/analytics/factory?range=90d', current: 'page' },
       { text: 'Scorers', href: '/analytics/scorers?range=90d', current: null },
+      { text: 'Benchmarks', href: '/analytics/benchmarks?range=90d', current: null },
+      { text: 'Self-improvement', href: '/analytics/self-improvement?range=90d', current: null },
     ])
   })
 
@@ -552,7 +553,7 @@ describe('newest self-improvement pull requests', () => {
       section('improvements-heading')
         ?.querySelector('a[href="/analytics/self-improvement"]')
         ?.textContent.trim(),
-    ).toBe(shownTab('/analytics/self-improvement') ? 'All self-improvement' : undefined)
+    ).toBe('All self-improvement')
   })
 
   test('available_with_none_says_there_are_none_yet', async () => {
@@ -572,7 +573,7 @@ describe('the states of the page', () => {
 
     expect(document.body.textContent).toContain('Reading the factory')
     expect(document.querySelector('[aria-label="Runs"]')).toBeNull()
-    expect(links('Analytics pages')).toHaveLength(3)
+    expect(links('Analytics pages')).toHaveLength(5)
   })
 
   test('a_refused_read_shows_the_servers_sentence_and_reads_again_on_request', async () => {

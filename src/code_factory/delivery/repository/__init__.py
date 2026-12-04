@@ -25,6 +25,7 @@ def _view(row: PullRow) -> PullView:
         ticket_id=ticket_id(row.ticket_number),
         repository=row.repository,
         url=row.url,
+        title=row.title,
         state=row.state,  # ty: ignore[invalid-argument-type]
         review=row.review,
         ci=row.ci,  # ty: ignore[invalid-argument-type]
@@ -211,6 +212,8 @@ class DeliveryRepository(IntakeRepository):
         last = (row.state, row.ci, row.head, row.since) if row and row.url == url else None
         since = entered_since(last, reading, now)  # ty: ignore[invalid-argument-type]
         values = reading.model_dump() | {"url": url, "read_at": now, "since": since}
+        if row is not None and row.url == url and not reading.title:
+            values["title"] = row.title
         if row is None or row.url != url or not row.shipped_head:
             values["shipped_head"] = await self._recorded_ship(number, url, reading.head)
         if row is None:
@@ -267,6 +270,7 @@ class DeliveryRepository(IntakeRepository):
             ticket_number=number,
             repository=repository,
             state=reading.state,
+            title=reading.title,
             opened_at=reading.created_on_host or now,
             merged_at=reading.merged_on_host or (now if reading.state == "merged" else None),
             closed_at=now if reading.state == "closed" else None,
@@ -279,6 +283,7 @@ class DeliveryRepository(IntakeRepository):
                 index_elements=[pull.url],
                 set_={
                     "state": case((pull.merged_at.is_not(None), "merged"), else_=incoming.state),
+                    "title": func.coalesce(func.nullif(incoming.title, ""), pull.title),
                     "opened_at": reading.created_on_host or pull.opened_at,
                     "merged_at": (
                         reading.merged_on_host or func.coalesce(pull.merged_at, incoming.merged_at)

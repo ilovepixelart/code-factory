@@ -74,6 +74,7 @@ class _Pipeline(BaseModel):
 
 
 class _MergeRequest(BaseModel):
+    title: str = ""
     iid: int = Field(gt=0)
     source_branch: str
     target_branch: str
@@ -92,6 +93,7 @@ class _Commit(BaseModel):
 
 
 class _PullRequest(BaseModel):
+    title: str = ""
     pull_request_id: int = Field(gt=0, alias="pullRequestId")
     source_ref_name: str = Field(alias="sourceRefName")
     target_ref_name: str = Field(alias="targetRefName")
@@ -154,6 +156,7 @@ class GitLabReviews(_Cloud):
             self.repo.review_url(item.iid),
             item.source_branch,
             PullReading(
+                title=item.title,
                 head=item.sha,
                 base=item.target_branch,
                 draft=item.draft,
@@ -249,6 +252,7 @@ class AzureReviews(_Cloud):
             self.repo.review_url(item.pull_request_id),
             item.source_ref_name.removeprefix("refs/heads/"),
             PullReading(
+                title=item.title,
                 head=item.last_merge_source_commit.commit_id
                 if item.last_merge_source_commit
                 else "",

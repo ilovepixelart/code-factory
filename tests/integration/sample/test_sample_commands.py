@@ -127,7 +127,11 @@ def test_a_target_that_is_not_a_test_database_here_is_refused_before_any_connect
 
 
 @pytest.mark.parametrize("command", [["sample-prepare"], ["sample-drop"], ["sample-load", "empty"]])
-def test_the_default_schema_is_never_prepared_dropped_or_loaded(command: list[str]) -> None:
+def test_the_default_schema_is_never_prepared_dropped_or_loaded(
+    command: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The child CLI reads dotenv files from its cwd. Exercise the actual default schema.
+    monkeypatch.chdir(tmp_path)
     env = {k: v for k, v in os.environ.items() if k != "CODE_FACTORY_DB_SCHEMA"}
     refused = _run(env, *command)
     assert refused.returncode == 1

@@ -172,9 +172,9 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
   ])
   await expect(page.getByRole('table', { name: 'Most expensive pull requests' })).toBeVisible()
   await page.goto(`${url}/analytics/benchmarks`)
-  await expect(page).toHaveURL(`${url}/analytics`)
+  await expect(page.getByText('No completed benchmarks in this range.')).toBeVisible()
   await page.goto(`${url}/analytics/self-improvement`)
-  await expect(page).toHaveURL(`${url}/analytics`)
+  await expect(page.getByText('No self-improvement pull requests yet')).toBeVisible()
   expect(errors).toStrictEqual([])
 })
 

@@ -36,7 +36,7 @@ test('the_range_and_the_pages_are_links_and_this_page_is_current', async () => {
     '/analytics/scorers?range=30d',
     '/analytics/scorers?range=90d',
   ])
-  expect(links('Analytics pages').map((l) => l.current)).toEqual([null, null, 'page'])
+  expect(links('Analytics pages').map((l) => l.current)).toEqual([null, null, 'page', null, null])
 })
 
 test('a_card_shows_the_question_the_counts_the_rate_and_the_window', async () => {
