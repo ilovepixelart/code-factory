@@ -55,7 +55,16 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
 
 export function liveProbe(
   served: Served,
-  action: 'check' | 'run' | 'stage' | 'rename' | 'interrupt' | 'disconnect' | 'expire' | 'reply',
+  action:
+    | 'benchmark-rollback'
+    | 'check'
+    | 'run'
+    | 'stage'
+    | 'rename'
+    | 'interrupt'
+    | 'disconnect'
+    | 'expire'
+    | 'reply',
   session: string,
 ): void {
   const args = [resolve(ROOT, 'tests/support/browser_live_probe.py'), action, served.url, session]
@@ -533,4 +542,16 @@ export function sidebar(page: Page): Locator {
 export function header(page: Page): Locator {
   // eslint-disable-next-line playwright/no-raw-locators -- a header inside main has no role
   return page.locator('[data-slot="sidebar-inset"] > header')
+}
+
+export function improvementFixture(served: Served, action: 'seed' | '21' | '22'): number {
+  return Number(
+    execFileSync(
+      ...command([resolve(ROOT, 'tests/support/browser_improvements.py'), action], 'python'),
+      {
+        env: environment(served.schema),
+        encoding: 'utf8',
+      },
+    ),
+  )
 }

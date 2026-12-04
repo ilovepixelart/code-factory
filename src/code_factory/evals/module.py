@@ -6,6 +6,7 @@ from code_factory.evals import tables  # noqa: F401  # puts the tables on Base.m
 from code_factory.evals.cli import eval_command
 from code_factory.evals.routes import router
 from code_factory.evals.service import EvalService, JudgeService
+from code_factory.evals.service.improvements import LinkedImprovements
 from code_factory.evals.service.neighbours import PlacesAdapter, TicketsAdapter
 from code_factory.factory.models import ScorerCard, ScorerCards
 from code_factory.platform.module import Module, Resources
@@ -56,6 +57,7 @@ class RecordedMeasurementSpend:
 
 
 def _provide(services: Services, resources: Resources) -> None:
+    services.add(LinkedImprovements, LinkedImprovements(resources.uow))
     services.add(EvalService, EvalService(resources.uow))
     services.add(
         JudgeService,

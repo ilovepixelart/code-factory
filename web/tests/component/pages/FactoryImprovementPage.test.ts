@@ -1,6 +1,7 @@
 // The Self-improvement page lists the proposal pull requests, 20 to a page; not yet available is
 // an empty state, not an error.
 
+import { present } from '../../support/present'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Improvements } from '@/lib/factory'
@@ -36,11 +37,13 @@ const many = (n: number): Improvements => {
 test('the_page_asks_for_20', async () => {
   const { sent } = await show()
 
-  expect(sent.map((s) => s.url)).toEqual(['/api/factory/improvements?limit=20'])
+  expect(sent.map((s) => s.url)).toEqual(['/api/evals/improvements?limit=20'])
 })
 
 test('an_item_shows_its_number_title_state_and_age', async () => {
   await show()
+
+  expect(document.body.textContent).toContain('25 linked failures')
 
   // Clock Nov 10 15:00, opened Nov 6 21:20: 3 days 17h 40m, 3.7 days.
   expect(
@@ -48,20 +51,32 @@ test('an_item_shows_its_number_title_state_and_age', async () => {
   ).toEqual(['#21', 'Self-improvement: 25 failures', 'Open', '3.7d ago'])
 })
 
-test('twenty_rows_show_on_a_page_and_the_rest_are_a_page_away', async () => {
-  await show(many(25))
-
-  expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(20)
-  expect(document.body.textContent).toContain('1 to 20 of 25')
-})
-
 test('the_second_page_holds_the_rest', async () => {
-  const { router } = await show(many(25))
-
-  await router.push('/analytics/self-improvement?page=2')
+  const all = many(25)
+  const { wrapper, sent } = await pageAt(
+    FactoryImprovementPage,
+    '/analytics/self-improvement',
+    (url) => {
+      const older = url.includes('cursor=')
+      return json({
+        available: true,
+        items: older ? all.items.slice(20) : all.items.slice(0, 20),
+        next_cursor: older ? null : all.items[19]?.url,
+      })
+    },
+  )
+  expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(20)
+  const more = wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'Load more pull requests')
+  await present(more, 'load more button').trigger('click')
   await flushPromises()
-
-  expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(5)
+  expect(
+    new URL(present(sent[1], 'second page request').url, 'http://localhost').searchParams.get(
+      'cursor',
+    ),
+  ).toBe(all.items[19]?.url)
+  expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(25)
 })
 
 test('not_yet_available_says_what_it_will_be_and_is_no_error', async () => {
@@ -87,7 +102,7 @@ test('available_with_none_says_there_are_none_yet', async () => {
 test('the_header_switch_marks_this_page_current_and_there_is_no_range_switch', async () => {
   await show()
 
-  expect(links('Analytics pages').map((l) => l.current)).toEqual([null, null, null]) // its tab is hidden (HIDDEN_TABS)
+  expect(links('Analytics pages').map((l) => l.current)).toEqual([null, null, null, null, 'page'])
   expect(links('Range')).toEqual([])
 })
 
@@ -115,4 +130,13 @@ test('a_refused_read_shows_the_sentence_and_reads_again', async () => {
   await flushPromises()
 
   expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(1)
+})
+
+test('twenty_rows_show_on_a_page_and_the_rest_are_a_page_away', async () => {
+  const page = many(20)
+  await pageAt(FactoryImprovementPage, '/analytics/self-improvement', () =>
+    json({ ...page, next_cursor: page.items[19]?.url }),
+  )
+  expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(20)
+  expect(document.body.textContent).toContain('Load more pull requests')
 })

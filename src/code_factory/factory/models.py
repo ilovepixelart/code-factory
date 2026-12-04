@@ -131,6 +131,12 @@ class Improvements(Frozen):
     items: list[ImprovementPR] = Field(default_factory=list)
 
 
+class ImprovementPage(Improvements):
+    """One page and the last returned PR identity when another page exists."""
+
+    next_cursor: str | None
+
+
 class Period(Frozen):
     """A half open range `[from_, to)` of instants, and the instant it was asked at."""
 

@@ -100,6 +100,7 @@ def reduce_pull(answer: Mapping[str, Any]) -> PullReading:
     state = str(answer.get("state") or "").lower()
     files = answer.get("files")
     return PullReading(
+        title=str(answer.get("title") or ""),
         state=state if state in {"open", "merged", "closed"} else "",
         review=str(answer.get("reviewDecision") or "").lower(),
         ci=ci,

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -143,8 +143,19 @@ class TaskRun(Frozen):
         return self
 
 
-class EvalRecord(Frozen):
-    """One suite run, as recorded."""
+class BenchmarkMetadata(Frozen):
+    """Runner attestation for a completed run of an immutable task and scoring manifest."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    revision: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    runner: str = Field(min_length=1, max_length=256, pattern=r"^\S+$")
+    status: Literal["completed"]
+    k: int | None = Field(default=None, gt=0, le=_INT_MAX)
+
+
+class EvalSummary(Frozen):
+    """Measurements and setup of one recorded suite run."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -163,12 +174,32 @@ class EvalRecord(Frozen):
     failed: int | None = Field(default=None, ge=0, le=_INT_MAX)
     cost: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     tokens: int | None = Field(default=None, ge=0, le=_BIGINT_MAX)
-    task_runs: tuple[TaskRun, ...] = ()
+    benchmark: BenchmarkMetadata | None = None
     receipt: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_.:/-]+$")
+
+
+class BenchmarkPage(Frozen):
+    """Completed benchmarks in descending completion order."""
+
+    items: list[EvalSummary]
+    next_cursor: int | None
+
+
+class EvalRecord(EvalSummary):
+    """The suite receipt and its optional task-level evidence."""
+
+    task_runs: tuple[TaskRun, ...] = ()
 
     @model_validator(mode="after")
     def score_fields(self) -> Self:
         """An imported suite provides the metrics of its own kind and a valid setup."""
+        if self.benchmark is not None:
+            if self.receipt is None:
+                msg = "a benchmark requires a source receipt"
+                raise ValueError(msg)
+            if (self.kind is Kind.BUILD) != (self.benchmark.k is not None):
+                msg = "build benchmarks require k and review benchmarks must omit it"
+                raise ValueError(msg)
         if self.receipt is None:
             return self
         seen: set[tuple[str, int]] = set()

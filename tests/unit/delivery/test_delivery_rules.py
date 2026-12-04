@@ -253,6 +253,7 @@ def test_an_issue_must_belong_to_the_repository() -> None:
 # A pull request's size, as GitHub counts it, is kept so the board can say how much there is to
 # review: the cost of reading a change grows with it while the cost of writing it does not.
 def test_a_pull_answer_keeps_its_size() -> None:
+    assert reduce_pull({"title": "Hosted repair"}).title == "Hosted repair"
     read = reduce_pull({"state": "OPEN", "additions": 120, "deletions": 30, "changedFiles": 4})
     assert (read.additions, read.deletions, read.changed_files) == (120, 30, 4)
 

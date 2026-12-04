@@ -1,7 +1,14 @@
 import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { inject, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { Inbox } from './metrics'
-import { FACTORY_DASHBOARD_PATH, FACTORY_SCORERS_PATH, keys, PULL_SERIES_PATH } from './queryKeys'
+import {
+  BENCHMARKS_PATH,
+  IMPROVEMENTS_PATH,
+  FACTORY_DASHBOARD_PATH,
+  FACTORY_SCORERS_PATH,
+  keys,
+  PULL_SERIES_PATH,
+} from './queryKeys'
 
 const FIRST_RETRY_MS = 1500
 const MAX_RETRY_MS = 30000
@@ -21,6 +28,8 @@ type LiveEvent =
 
 const affectedViews = {
   factory: [FACTORY_DASHBOARD_PATH],
+  benchmarks: [BENCHMARKS_PATH],
+  improvements: [FACTORY_DASHBOARD_PATH, IMPROVEMENTS_PATH],
   scorers: [FACTORY_DASHBOARD_PATH, FACTORY_SCORERS_PATH],
   archive: ['archive'],
   memory: ['memory'],

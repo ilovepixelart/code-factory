@@ -9,7 +9,9 @@ import pytest
 from fastapi import FastAPI
 
 from code_factory.evals.cli import eval_command
-from code_factory.platform.errors import BadRequestError
+from code_factory.evals.models import EvalRecord
+from code_factory.evals.service import EvalService
+from code_factory.platform.errors import BadRequestError, ConflictError
 from code_factory.repositories.service import RepositoryService
 
 RESULT = {
@@ -129,3 +131,73 @@ async def test_record_command_explains_invalid_database_fields(
     assert eval_command.run_async is not None
     with pytest.raises(BadRequestError, match=reason):
         await eval_command.run_async(args, services)
+
+
+async def test_benchmark_receipt_replays_only_for_identical_metadata(
+    app: FastAPI, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    services = app.state.services
+    project = tmp_path / "benchmark-receipts"
+    project.mkdir()
+    await services.get(RepositoryService).track(project)
+    path = tmp_path / "benchmark.json"
+    parser = argparse.ArgumentParser()
+    eval_command.configure(parser)
+    args = parser.parse_args(
+        ["record", "smoke", "--repository", project.name, "--input", str(path)]
+    )
+    assert eval_command.run_async is not None
+    metadata = {"status": "completed", "revision": "sha256:" + "a" * 64, "runner": "ci", "k": 1}
+    path.write_text(json.dumps(RESULT | {"benchmark": metadata}))
+    assert await eval_command.run_async(args, services) == 0
+    first = capsys.readouterr().out
+    assert await eval_command.run_async(args, services) == 0
+    assert capsys.readouterr().out == first
+
+    path.write_text(json.dumps(RESULT | {"benchmark": metadata | {"runner": "another-runner"}}))
+    with pytest.raises(ConflictError, match="different result"):
+        await eval_command.run_async(args, services)
+
+    path.write_text(json.dumps(RESULT | {"benchmark": metadata | {"status": "interrupted"}}))
+    with pytest.raises(BadRequestError, match="status"):
+        await eval_command.run_async(args, services)
+
+
+async def test_benchmark_pages_use_completion_range_and_stable_tie_order(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    service = app.state.services.get(EvalService)
+    start = "2026-11-20T12:00:00Z"
+    end = "2026-11-21T12:00:00Z"
+    metadata = {"status": "completed", "revision": "sha256:" + "a" * 64, "runner": "ci", "k": 1}
+    for receipt, timestamp, benchmark in (
+        ("first", start, metadata),
+        ("second", start, metadata | {"revision": "sha256:" + "b" * 64}),
+        ("ordinary", start, None),
+        ("too-early", "2026-11-20T11:59:59Z", metadata),
+        ("at-end", end, metadata),
+    ):
+        record = EvalRecord.model_validate(
+            RESULT
+            | {
+                "repository": "sample",
+                "set_name": "smoke",
+                "receipt": receipt,
+                "recorded_at": timestamp,
+                "benchmark": benchmark,
+            }
+        )
+        await service.record(record)
+
+    route = "/api/evals/benchmarks"
+    params = {"from": start, "to": end, "limit": "1"}
+    response = await client.get(route, params=params)
+    assert response.status_code == 200
+    page = response.json()
+    assert [row["receipt"] for row in page["items"]] == ["second"]
+    assert page["items"][0]["benchmark"]["revision"] == "sha256:" + "b" * 64
+    response = await client.get(route, params=params | {"cursor": str(page["next_cursor"])})
+    assert response.status_code == 200
+    last = response.json()
+    assert [row["receipt"] for row in last["items"]] == ["first"]
+    assert last["next_cursor"] is None

@@ -12,6 +12,7 @@ from code_factory.platform.text.git_host import GitHost, hosted_repository
 SHA = "a" * 40
 GL = {
     "iid": 17,
+    "title": "Hosted repair",
     "source_project_id": 12,
     "target_project_id": 12,
     "source_branch": "work",
@@ -21,6 +22,7 @@ GL = {
 }
 AZ = {
     "pullRequestId": 17,
+    "title": "Hosted repair",
     "sourceRefName": "refs/heads/work",
     "targetRefName": "refs/heads/main",
     "status": "active",
@@ -98,6 +100,7 @@ async def test_provider_review_and_status_contract(remote: str, item: dict[str, 
         created = await provider.create("work", "main", "Title", "Body")
         assert await provider.read(17) == found == created
         assert created.url == repo.review_url(17)
+        assert created.reading.title == "Hosted repair"
         assert (created.reading.head, created.branch, created.reading.base) == (SHA, "work", "main")
         await provider.status(SHA, "failure", "code-factory/checks", "failure message")
     assert json.loads(requests[1].content)["title"] == "Title"

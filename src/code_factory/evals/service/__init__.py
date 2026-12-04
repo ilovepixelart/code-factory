@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from code_factory.evals.models import (
     AnswerRow,
+    BenchmarkPage,
     Comparison,
     Counts,
     EvalRecord,
@@ -51,6 +52,16 @@ class EvalService:
         """Spend backed by measured evaluation costs in this window."""
         async with self._uow() as session:
             return await EvalRepository(session).measurement_spend(since, until)
+
+    async def benchmarks(
+        self, since: datetime, until: datetime, limit: int, cursor: int | None
+    ) -> BenchmarkPage:
+        """Read one page of the selected analytics range."""
+        if since >= until:
+            msg = "from must be before to"
+            raise BadRequestError(msg)
+        async with self._uow() as session:
+            return await EvalRepository(session).benchmarks(since, until, limit, cursor)
 
     async def records(self, repository: str, set_name: str) -> list[EvalRecord]:
         """The set's records, oldest first."""

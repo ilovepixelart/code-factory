@@ -1,3 +1,5 @@
+export const IMPROVEMENTS_PATH = '/api/evals/improvements'
+export const BENCHMARKS_PATH = '/api/evals/benchmarks'
 export const FACTORY_DASHBOARD_PATH = '/api/factory/dashboard'
 export const FACTORY_SCORERS_PATH = '/api/factory/scorers'
 export const PULL_SERIES_PATH = '/api/factory/prs/series'

@@ -36,6 +36,21 @@ TICKET_WRITES = {
 }
 
 
+async def rollback_benchmark(connection: asyncpg.Connection) -> None:
+    transaction = connection.transaction()
+    await transaction.start()
+    changed = await connection.execute(
+        "UPDATE eval_records SET model = 'rolled-back-model' WHERE receipt = 'first'"
+    )
+    assert changed == "UPDATE 1"
+    await transaction.rollback()
+    # The committed marker travels on the same connection after the rollback.
+    await connection.execute(
+        "SELECT pg_notify('factory_live_' || md5(current_schema()), "
+        """'{"type":"views","group":"archive"}')"""
+    )
+
+
 async def main(action: str, origin: str, session: str) -> None:
     url = os.environ["CODE_FACTORY_DATABASE_URL"]
     schema = os.environ["CODE_FACTORY_DB_SCHEMA"]
@@ -44,11 +59,14 @@ async def main(action: str, origin: str, session: str) -> None:
         raise ValueError("expected a disposable browser schema")
     endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
 
-    if action in TICKET_WRITES or action in {"interrupt", "disconnect"}:
+    if action in TICKET_WRITES or action in {"interrupt", "disconnect", "benchmark-rollback"}:
         connection = await asyncpg.connect(
             url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
         )
         try:
+            if action == "benchmark-rollback":
+                await rollback_benchmark(connection)
+                return
             if action in TICKET_WRITES:
                 await connection.execute(TICKET_WRITES[action])
                 return

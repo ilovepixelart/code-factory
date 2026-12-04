@@ -7,12 +7,13 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemGroup,
   ItemMedia,
   ItemTitle,
 } from '@/components/ui/item'
 
-// The self-improvement pull requests as rows of one surface: the number linked to GitHub, the
+// The self-improvement pull requests as rows of one surface: the number linked to its host, the
 // title, the state and how long ago it was opened.
 const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
 </script>
@@ -29,6 +30,9 @@ const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
           >
           <ItemContent class="min-w-0">
             <ItemTitle class="line-clamp-none wrap-anywhere">{{ item.title }}</ItemTitle>
+            <ItemDescription v-if="item.failures !== null">
+              {{ item.failures }} linked {{ item.failures === 1 ? 'failure' : 'failures' }}
+            </ItemDescription>
           </ItemContent>
           <ItemActions>
             <StatusBadge :state="item.state" />

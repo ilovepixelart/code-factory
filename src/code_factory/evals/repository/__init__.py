@@ -2,14 +2,17 @@
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select, union_all, update
+from sqlalchemy import func, select, tuple_, union_all, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.evals.models import (
     Answer,
     AnswerRow,
+    BenchmarkMetadata,
+    BenchmarkPage,
     EvalRecord,
+    EvalSummary,
     Kind,
     Role,
     Setup,
@@ -22,8 +25,8 @@ from code_factory.platform.errors import ConflictError
 STALE_CLAIM = timedelta(hours=2)
 
 
-def _record(row: EvalRecordRow, runs: list[EvalTaskRunRow]) -> EvalRecord:
-    return EvalRecord(
+def _summary(row: EvalRecordRow) -> EvalSummary:
+    return EvalSummary(
         id=row.id,
         repository=row.repository,
         set_name=row.set_name,
@@ -49,6 +52,15 @@ def _record(row: EvalRecordRow, runs: list[EvalTaskRunRow]) -> EvalRecord:
         cost=row.cost,
         tokens=row.tokens,
         receipt=row.receipt,
+        benchmark=BenchmarkMetadata.model_validate(row.benchmark)
+        if row.benchmark is not None
+        else None,
+    )
+
+
+def _record(row: EvalRecordRow, runs: list[EvalTaskRunRow]) -> EvalRecord:
+    return EvalRecord(
+        **_summary(row).model_dump(),
         task_runs=tuple(
             TaskRun(
                 task_id=r.task_id,
@@ -107,6 +119,26 @@ class EvalRepository:
             msg = f"evaluation receipt {record.receipt!r} already identifies a different result"
             raise ConflictError(msg)
         return stored.id
+
+    async def benchmarks(
+        self, since: datetime, until: datetime, limit: int, cursor: int | None
+    ) -> BenchmarkPage:
+        """Read completed benchmarks using the indexed completion time and ID."""
+        table = EvalRecordRow
+        query = select(table).where(
+            table.benchmark.is_not(None), table.recorded_at >= since, table.recorded_at < until
+        )
+        if cursor is not None:
+            boundary = (
+                select(table.recorded_at, table.id).where(table.id == cursor).scalar_subquery()
+            )
+            query = query.where(tuple_(table.recorded_at, table.id) < boundary)
+        query = query.order_by(table.recorded_at.desc(), table.id.desc()).limit(limit + 1)
+        rows = (await self._session.scalars(query)).all()
+        return BenchmarkPage(
+            items=[_summary(row) for row in rows[:limit]],
+            next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+        )
 
     async def measurement_spend(self, since: datetime, until: datetime) -> float | None:
         """Sum measured evaluations and judgements in the window, unknown without a known cost."""

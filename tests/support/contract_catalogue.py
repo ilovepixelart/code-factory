@@ -417,6 +417,8 @@ ROUTES: tuple[Route, ...] = (
     # route's answer is checked through the browser tests, which run on a real server.
     Route("GET", "/api/team/now", "team", _hand(_TEAM_NOW)),
     Route("GET", "/api/team", "team"),
+    Route("GET", "/api/evals/benchmarks", "evals"),
+    Route("GET", "/api/evals/improvements", "evals"),
     Route("GET", "/api/scorers", "evals", _hand({"scorers": [_SCORER]}), "/api/scorers"),
     Route("GET", "/api/agent-definitions", "agents", _hand(_AGENT_LIST), "/api/agent-definitions"),
     Route(
@@ -503,6 +505,7 @@ PENDING_OWNERS: frozenset[str] = frozenset()
 # Served routes the web app does not call.
 NOT_CALLED = frozenset(
     {
+        ("PUT", "/api/evals/improvement-links"),
         ("GET", "/api/health"),
         ("GET", "/api/ready"),
         ("GET", "/api/openapi.json"),

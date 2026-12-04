@@ -21,7 +21,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from code_factory.platform.db.base import Base
@@ -56,6 +56,12 @@ class EvalRecordRow(Base):
         CheckConstraint("cost >= 0", name="cost_not_negative"),
         CheckConstraint("tokens IS NULL OR tokens >= 0", name="tokens_not_negative"),
         CheckConstraint(_KIND_SCORES, name="kind_scores"),
+        Index(
+            "ix_eval_benchmark_page",
+            "recorded_at",
+            "id",
+            postgresql_where=text("benchmark IS NOT NULL"),
+        ),
         Index("ix_eval_records_set", "repository", "set_name", "id"),
         Index(
             "uq_eval_records_receipt",
@@ -91,6 +97,7 @@ class EvalRecordRow(Base):
     failed: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cost: Mapped[float | None] = mapped_column(Double)
     tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    benchmark: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     receipt: Mapped[str | None] = mapped_column(Text)
 
 
@@ -168,3 +175,17 @@ class JudgeDayRow(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ImprovementLinkRow(Base):
+    """One operator-confirmed association between failure evidence and a recorded pull."""
+
+    __tablename__ = "eval_improvement_links"
+    __table_args__ = (Index("ix_eval_improvement_pull", "pull_url"),)
+
+    failure_id: Mapped[int] = mapped_column(
+        ForeignKey("eval_judgements.id", ondelete="CASCADE"), primary_key=True
+    )
+    pull_url: Mapped[str] = mapped_column(
+        ForeignKey("delivery_pull_history.url", ondelete="CASCADE"), primary_key=True
+    )

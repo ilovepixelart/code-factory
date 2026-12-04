@@ -929,6 +929,7 @@ A ticket's pull request as last read, and the commit the board shipped to it.
 | `ticket_number` | `BIGINT` | no |  | primary key, `tickets.number` |
 | `repository` | `TEXT` | no |  |  |
 | `url` | `TEXT` | no | `''` |  |
+| `title` | `TEXT` | no | `''` |  |
 | `state` | `TEXT` | no | `''` |  |
 | `review` | `TEXT` | no | `''` |  |
 | `ci` | `TEXT` | no | `'none'` |  |
@@ -961,6 +962,7 @@ Delivery facts retained for each distinct pull request.
 | `url` | `TEXT` | no |  | primary key |
 | `ticket_number` | `BIGINT` | no |  | `tickets.number` |
 | `repository` | `TEXT` | no |  |  |
+| `title` | `TEXT` | no | `''` |  |
 | `state` | `TEXT` | no |  |  |
 | `opened_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 | `merged_at` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |
@@ -1058,6 +1060,7 @@ One suite run of one setup.
 | `failed` | `INTEGER` | yes |  |  |
 | `cost` | `DOUBLE PRECISION` | yes |  |  |
 | `tokens` | `BIGINT` | yes |  |  |
+| `benchmark` | `JSONB` | yes |  |  |
 | `receipt` | `TEXT` | yes |  |  |
 
 ### eval_task_runs
@@ -1103,6 +1106,15 @@ A scheduled judging of one repository on one UTC day, claimed once.
 | `day` | `DATE` | no |  | primary key |
 | `claimed_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 | `finished_at` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |
+
+### eval_improvement_links
+
+One operator-confirmed association between failure evidence and a recorded pull.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `failure_id` | `BIGINT` | no |  | primary key, `eval_judgements.id` |
+| `pull_url` | `TEXT` | no |  | primary key, `delivery_pull_history.url` |
 
 ## follower
 

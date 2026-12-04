@@ -51,6 +51,8 @@ def _view_change(event: dict[str, object]) -> str | None:
         "flow",
         "factory",
         "scorers",
+        "benchmarks",
+        "improvements",
     ):
         return None
     result = {"type": "views", "group": event["group"]}

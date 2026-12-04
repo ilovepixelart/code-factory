@@ -139,6 +139,31 @@ The dashboard totals recorded eval suite and judge costs inside the selected UTC
 receipt covers the suite's execution, and separately recorded judges contribute their own costs.
 The import reads completed results; it does not start an evaluation or run a judge.
 
+### Recording a benchmark
+
+Use the same command and receipt fields for a completed benchmark. Add a
+`benchmark` object with the runner identity and a SHA-256 digest of the exact task
+manifest and scoring configuration used. For example, a build suite measured at k = 1
+would include the following member in its receipt:
+
+```json
+"benchmark": {
+  "revision": "sha256:dda7334894deedbc63d738256a12c09d8132e05fcbfeb60ce853603e485592a2",
+  "runner": "ci-linux-x86_64",
+  "status": "completed",
+  "k": 1
+}
+```
+
+Use the actual digest from the runner. Review benchmarks omit `k`. Report completed
+suites even when individual tasks fail. Interrupted runs cannot supply a completed
+benchmark receipt. Ordinary evaluation imports can omit the entire object.
+
+Read a page with `GET /api/evals/benchmarks`. Supply timezone-aware timestamps in
+`from` (inclusive) and `to` (exclusive). Results are newest first. For subsequent
+pages, retain the same bounds and pass `next_cursor` back as `cursor`. A null
+cursor marks the final page.
+
 ## State
 
 | Table | Holds |

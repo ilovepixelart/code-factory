@@ -78,9 +78,8 @@ describe('the Analytics pages', () => {
     ['/factory?range=7d', '/analytics/factory?range=7d'],
     ['/factory/scorers', '/analytics/scorers'],
     // Benchmarks and Self-improvement are hidden until the evals that feed them exist.
-    ['/factory/self-improvement', '/analytics'],
-    ['/analytics/benchmarks?range=30d', '/analytics?range=30d'],
-    ['/analytics/self-improvement', '/analytics'],
+    ['/factory/self-improvement', '/analytics/self-improvement'],
+    ['/factory/benchmarks?range=30d', '/analytics/benchmarks?range=30d'],
   ])('the_old_address_%s_leads_to_%s', async (old, now) => {
     await router.push(old)
 
@@ -88,6 +87,12 @@ describe('the Analytics pages', () => {
   })
 
   test('the_analytics_switch_offers_no_tab_whose_evals_do_not_exist_yet', () => {
-    expect(ANALYTICS_TABS.map(([, name]) => name)).toEqual(['Flow', 'Factory', 'Scorers'])
+    expect(ANALYTICS_TABS.map(([, name]) => name)).toEqual([
+      'Flow',
+      'Factory',
+      'Scorers',
+      'Benchmarks',
+      'Self-improvement',
+    ])
   })
 })

@@ -8,6 +8,7 @@ import {
   codeFactory,
   expect,
   liveProbe,
+  improvementFixture,
   seedInbox,
   start,
   test,
@@ -728,4 +729,137 @@ test('a live board update preserves the column scroll position and active filter
   await expect(page.getByLabel('Active filters').getByText('type: bug')).toBeVisible()
   await expect(page).toHaveURL(address)
   expect(await offset()).toBe(before)
+})
+
+test('benchmark receipts refresh on commit and reconnect, and rollback stays silent', async ({
+  page,
+  served,
+}, info) => {
+  const path = info.outputPath('benchmark.json')
+  const repository = info.outputPath('benchmark-project')
+  mkdirSync(repository, { recursive: true })
+  execFileSync('git', ['init', '--quiet', repository])
+  const env = {
+    ...process.env,
+    CODE_FACTORY_DB_SCHEMA: served.schema,
+    CODE_FACTORY_STATE_DIR: info.outputPath('state'),
+  }
+  codeFactory(['track', repository], env)
+  const record = (model: string) => {
+    writeFileSync(
+      path,
+      JSON.stringify({
+        receipt: model,
+        recorded_at: new Date().toISOString(),
+        kind: 'build',
+        setup: { stage: 'build', model },
+        runs: 1,
+        pass_at_1: 1,
+        pass_k: 1,
+        pass_at_k: 1,
+        benchmark: {
+          status: 'completed',
+          runner: 'ci',
+          revision: 'sha256:' + 'a'.repeat(64),
+          k: 1,
+        },
+      }),
+    )
+    codeFactory(
+      ['eval', 'record', 'smoke', '--repository', 'benchmark-project', '--input', path],
+      env,
+    )
+  }
+  const ready = Promise.withResolvers<true>()
+  const marker = Promise.withResolvers<true>()
+  const reconnect = Promise.withResolvers<true>()
+  let drop: (() => Promise<void>) | undefined
+  let events = 0
+  await page.routeWebSocket('**/api/live', async (route) => {
+    if (drop) await reconnect.promise
+    const upstream = route.connectToServer()
+    upstream.onMessage((message) => {
+      const event = JSON.parse(String(message))
+      if (event.type === 'ready') ready.resolve(true)
+      if (event.group === 'benchmarks') events++
+      if (event.group === 'archive') marker.resolve(true)
+      route.send(message)
+    })
+    drop = async () => {
+      await Promise.all([upstream.close(), route.close()])
+    }
+  })
+  await page.goto(served.url + '/analytics/benchmarks')
+  await ready.promise
+  await expect(page.getByText('No completed benchmarks in this range.')).toBeVisible()
+  record('first')
+  await expect(page.getByRole('cell', { name: 'first', exact: true })).toBeVisible()
+  liveProbe(served, 'benchmark-rollback', '')
+  await marker.promise
+  expect(events).toBe(1)
+  await drop?.()
+  record('missed')
+  await expect(page.getByRole('cell', { name: 'missed', exact: true })).toHaveCount(0)
+  reconnect.resolve(true)
+  await expect(page.getByRole('cell', { name: 'missed', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'first', exact: true })).toBeVisible()
+})
+
+test('linked improvement PRs page past twenty and follow remote merges', async ({
+  page,
+  served,
+}) => {
+  const failure = improvementFixture(served, 'seed')
+  const unrelatedDone = Promise.withResolvers<true>()
+  const ready = Promise.withResolvers<true>()
+  const loaded = Promise.withResolvers<true>()
+  await page.routeWebSocket('**/api/live', (route) => {
+    const server = route.connectToServer()
+    server.onMessage(async (message) => {
+      if (JSON.parse(String(message)).type === 'ready') {
+        await loaded.promise
+        ready.resolve(true)
+      }
+      if (JSON.parse(String(message)).group === 'archive') unrelatedDone.resolve(true)
+      route.send(message)
+    })
+  })
+  await page.goto(served.url + '/analytics/self-improvement?range=30d')
+  await expect(page.getByRole('link', { name: '#20', exact: true })).toBeVisible()
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/evals/improvements' && response.ok(),
+  )
+  loaded.resolve(true)
+  await ready.promise
+  await refreshed
+  await waitForHttpIdle(page)
+  const reads: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/evals/improvements') reads.push(request.url())
+  })
+  improvementFixture(served, '22')
+  await unrelatedDone.promise
+  await waitForHttpIdle(page)
+  expect(reads).toHaveLength(0)
+  const result = await served.api('PUT', '/api/evals/improvement-links', {
+    repository: 'sample',
+    failure_id: failure,
+    pull_url: 'https://github.com/sample/browser/pull/21',
+  })
+  expect(result.status).toBe(204)
+  const row = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: '#21', exact: true }) })
+  await expect(row).toContainText('Open')
+  expect(reads.length).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Load more pull requests' }).click()
+  await expect(page.getByRole('link', { name: '#1', exact: true })).toBeVisible()
+  improvementFixture(served, '21')
+  await expect(row).toContainText('Merged')
+  await expect(page.getByRole('link', { name: '#1', exact: true })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Analytics pages' })
+    .getByRole('tab', { name: 'Flow', exact: true })
+    .click()
+  await expect(page).toHaveURL(served.url + '/analytics?range=30d')
 })
