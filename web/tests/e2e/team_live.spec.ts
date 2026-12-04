@@ -134,7 +134,7 @@ function waitForHttpIdle(page: Page): Promise<void> {
   return page.waitForLoadState('networkidle')
 }
 
-for (const action of ['check', 'run', 'stage'] as const) {
+for (const action of ['check', 'run', 'stage', 'rename'] as const) {
   test(`a remote ticket ${action} refreshes its detail and preserves an unrelated draft`, async ({
     page,
     served,
@@ -143,7 +143,7 @@ for (const action of ['check', 'run', 'stage'] as const) {
     const other = await browser.newPage({ storageState: await page.context().storageState() })
     const changed = Promise.withResolvers<true>()
     const reads: string[] = []
-    const groups = { check: 'checks', run: 'work', stage: 'work' }
+    const groups = { check: 'checks', run: 'work', stage: 'work', rename: 'tickets' }
     try {
       await Promise.all([
         openLiveTicket(page, served.url + '/tickets/sample/CF-1'),
@@ -170,6 +170,16 @@ for (const action of ['check', 'run', 'stage'] as const) {
       await expect(draft).toBeFocused()
       await expect(draft).toHaveValue('Local check draft')
       expect(reads).not.toContain('/api/tickets/sample/CF-5')
+      const titles = {
+        check: 'Specs written',
+        run: 'Specs written',
+        stage: 'Specs written',
+        rename: 'Renamed live ticket',
+      }
+      const title = titles[action]
+      await other.getByRole('button', { name: 'Link a ticket' }).click()
+      await other.getByRole('combobox', { name: 'Find a ticket by id or title' }).fill(title)
+      await expect(other.getByRole('option').filter({ hasText: title })).toBeVisible()
     } finally {
       await other.close()
     }

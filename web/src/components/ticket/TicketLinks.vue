@@ -58,17 +58,17 @@ const listOf = (text: unknown): string[] =>
 // A ticket's column, '' for one the page does not know: a linked ticket's from its own
 // repository, a match's from this one.
 const live = inject(BOARD, null)
-const boardStages = computed(() => {
+const boardCards = computed(() => {
   const board = live?.board.value
   return new Map(
     STAGES.flatMap((stage) =>
-      (board?.columns[stage] ?? []).map((card) => [card.id, stage] as const),
+      (board?.columns[stage] ?? []).map((card) => [card.id, card] as const),
     ),
   )
 })
 const stageOf = (other: string): string => {
   const stage =
-    boardStages.value.get(other) ?? view.linked[other]?.stage ?? view.stages_by_id[other]
+    boardCards.value.get(other)?.stage ?? view.linked[other]?.stage ?? view.stages_by_id[other]
   return stage === undefined ? '' : STAGE_LABELS[stage]
 }
 // The ticket's links by kind, from the ticket and its view: what each group lists and removes.
@@ -97,6 +97,10 @@ const linkMatches = computed(() => {
   const query = linkQuery.value.trim().toLowerCase()
   const taken = new Set([id, ...linked.value[linkKind.value]])
   return Object.entries(view.titles)
+    .map(([ticket, title]): [string, string] => [
+      ticket,
+      boardCards.value.get(ticket)?.title ?? title,
+    ])
     .filter(([other]) => !taken.has(other))
     .filter(
       ([other, title]) =>
