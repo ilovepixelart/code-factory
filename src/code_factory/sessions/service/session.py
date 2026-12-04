@@ -104,9 +104,11 @@ class SessionService:
         """The running subagents of live sessions that work on a ticket."""
         return await self._views.subagents_at_work(now, fresh_only=fresh_only)
 
-    async def timeline(self, session_id: str, last: int = DEFAULT_LAST) -> JsonAnswer:
+    async def timeline(
+        self, session_id: str, last: int = DEFAULT_LAST, first_seq: int | None = None
+    ) -> JsonAnswer:
         """One session and its timeline."""
-        return await self._views.timeline(session_id, last)
+        return await self._views.timeline(session_id, last, first_seq)
 
     async def call(self, session_id: str, seq: int) -> JsonAnswer:
         """The input and output of one tool call."""

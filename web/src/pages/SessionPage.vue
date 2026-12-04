@@ -84,7 +84,12 @@ interface Timeline {
 const timeline = usePageRead(
   () => keys.session(id.value),
   async (signal): Promise<Timeline | null> => {
-    const path = `/api/sessions/${encodeURIComponent(id.value)}/timeline?last=${String(last.value)}`
+    const params = new URLSearchParams({ last: String(last.value) })
+    const first = entries.value[0]
+    if (first && last.value > PAGE && snapshot.value?.session_id === id.value && !asking.value) {
+      params.set('first_seq', String(first.seq))
+    }
+    const path = `/api/sessions/${encodeURIComponent(id.value)}/timeline?${params.toString()}`
     const response = await request(path, { signal })
     const body: unknown = await response.json().catch(() => null)
     if (response.status === 404) return null
@@ -130,7 +135,7 @@ watch(id, () => {
 })
 async function showEarlier(): Promise<void> {
   asking.value = true
-  shown[id.value] = last.value + PAGE
+  shown[id.value] = Math.max(last.value, entries.value.length) + PAGE
   // A poll sent before the click asked for fewer entries: it must not stand for this read.
   await refresh()
   asking.value = false
