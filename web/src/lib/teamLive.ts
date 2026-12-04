@@ -30,6 +30,7 @@ const affectedViews = {
     'agents',
     'team',
     'repositories',
+    'memory',
     'preview',
     'flow',
     FACTORY_DASHBOARD_PATH,

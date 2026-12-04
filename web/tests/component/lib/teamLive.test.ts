@@ -372,3 +372,35 @@ test('preview changes refresh only the matching repository and ticket', async ()
     tab.stop()
   }
 })
+
+test('Memory refreshes repository choices in scoped and aggregate views', async () => {
+  const receive = captureSocket()
+  const sample = vi.fn().mockResolvedValue('sample')
+  const second = vi.fn().mockResolvedValue('second')
+  const all = vi.fn().mockResolvedValue('all')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.memory('/api/memory?repository=sample', 'sample'), queryFn: sample })
+    useQuery({ queryKey: keys.memory('/api/memory?repository=second', 'second'), queryFn: second })
+    useQuery({ queryKey: keys.memory('/api/memory'), queryFn: all })
+    return useTeamLive(() => true)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(tab.client.isFetching()).toBe(0)
+    })
+    receive({ data: '{"type":"views","group":"memory","repository":"sample"}' })
+    await vi.waitFor(() => {
+      expect(all).toHaveBeenCalledTimes(2)
+    })
+    expect(sample).toHaveBeenCalledTimes(2)
+    expect(second).toHaveBeenCalledOnce()
+    receive({ data: '{"type":"views","group":"repositories"}' })
+    await vi.waitFor(() => {
+      expect(all).toHaveBeenCalledTimes(3)
+      expect(sample).toHaveBeenCalledTimes(3)
+      expect(second).toHaveBeenCalledTimes(2)
+    })
+  } finally {
+    tab.stop()
+  }
+})
