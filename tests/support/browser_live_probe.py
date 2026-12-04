@@ -23,11 +23,17 @@ async def main(action: str, origin: str, session: str) -> None:
         raise ValueError("expected a disposable browser schema")
     endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
 
-    if action in {"interrupt", "disconnect", "check"}:
+    if action in {"interrupt", "disconnect", "check", "run"}:
         connection = await asyncpg.connect(
             url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
         )
         try:
+            if action == "run":
+                await connection.execute("""
+                    INSERT INTO runs (id, repository, ticket_id, ticket_key, stage, started_at)
+                    VALUES ('browser-live-run', 'sample', 1, 'CF-1', 'build', now())
+                """)
+                return
             if action == "check":
                 await connection.execute("""
                     INSERT INTO check_runs (repository, subject, scope, commit, state, contained,

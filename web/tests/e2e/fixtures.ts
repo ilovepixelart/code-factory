@@ -55,7 +55,7 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
 
 export function liveProbe(
   served: Served,
-  action: 'check' | 'interrupt' | 'disconnect' | 'expire' | 'reply',
+  action: 'check' | 'run' | 'interrupt' | 'disconnect' | 'expire' | 'reply',
   session: string,
 ): void {
   const args = [resolve(ROOT, 'tests/support/browser_live_probe.py'), action, served.url, session]
