@@ -14,6 +14,7 @@ type LiveEvent =
   | { type: 'views'; group: keyof typeof affectedViews; ticket?: string }
 
 const affectedViews = {
+  archive: ['archive'],
   repositories: ['board', 'agents', 'team', 'repositories', 'preview'],
   tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox'],
   work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
@@ -66,7 +67,7 @@ function refreshViews(
   refresh: TeamLive['refresh'],
   event: { type: 'views' | 'config'; group?: keyof typeof affectedViews; ticket?: string },
 ) {
-  const families: readonly string[] = affectedViews[event.group ?? 'work']
+  const families: readonly string[] = affectedViews[event.group ?? 'work'] ?? []
   if (families.includes('inbox')) void refreshAttention(client, refresh)
   for (const query of client.getQueryCache().findAll({ type: 'active' })) {
     const family = String(query.queryKey[0])

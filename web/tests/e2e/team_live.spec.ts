@@ -105,6 +105,39 @@ for (const remote of [false, true]) {
   })
 }
 
+test('Archive keeps its active search and sort across a remote archive and restore', async ({
+  page,
+  served,
+}) => {
+  const peer = await start(served.schema)
+  try {
+    const ready = page
+      .waitForEvent('websocket')
+      .then((socket) =>
+        socket.waitForEvent(
+          'framereceived',
+          (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+        ),
+      )
+    const address = peer.url + '/archive?q=Elsewhere&sort=id&dir=desc'
+    await page.goto(address)
+    await ready
+    const search = page.getByRole('searchbox').first()
+    await expect(search).toHaveValue('Elsewhere')
+    const row = page.getByRole('row').filter({ hasText: 'Elsewhere' })
+    await expect(row).toHaveCount(0)
+    const endpoint = '/api/tickets/second/CF-6'
+    expect((await served.api('PATCH', endpoint, { archived: 'true' })).status).toBe(200)
+    await expect(row).toBeVisible()
+    expect((await served.api('PATCH', endpoint, { archived: '' })).status).toBe(200)
+    await expect(row).toHaveCount(0)
+    await expect(search).toHaveValue('Elsewhere')
+    await expect(page).toHaveURL(address)
+  } finally {
+    peer.stop()
+  }
+})
+
 test('a database listener reconnect refreshes the visible Inbox', async ({ page, served }) => {
   // Freeze normal polling so only a new ready frame can initiate the recovery snapshot.
   await page.clock.install()
