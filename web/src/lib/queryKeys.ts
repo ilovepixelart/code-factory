@@ -1,3 +1,5 @@
+export const FACTORY_DASHBOARD_PATH = '/api/factory/dashboard'
+export const FACTORY_SCORERS_PATH = '/api/factory/scorers'
 export const PULL_SERIES_PATH = '/api/factory/prs/series'
 
 import type { RangeKey } from './analytics'

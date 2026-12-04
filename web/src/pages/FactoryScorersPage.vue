@@ -2,11 +2,12 @@
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import ScorerGrid from '../components/factory/ScorerGrid.vue'
 import type { ScorerCards } from '../lib/factory'
+import { FACTORY_SCORERS_PATH } from '../lib/queryKeys'
 import { useFactoryRead } from '../lib/factoryRead'
 
 // Each scorer's results in the range the address names (`GET /api/factory/scorers`), with the
 // counts behind every pass rate.
-const reads = useFactoryRead<ScorerCards>('/api/factory/scorers')
+const reads = useFactoryRead<ScorerCards>(FACTORY_SCORERS_PATH)
 </script>
 
 <template>

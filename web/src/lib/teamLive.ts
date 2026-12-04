@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { inject, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { Inbox } from './metrics'
-import { keys, PULL_SERIES_PATH } from './queryKeys'
+import { FACTORY_DASHBOARD_PATH, FACTORY_SCORERS_PATH, keys, PULL_SERIES_PATH } from './queryKeys'
 
 const FIRST_RETRY_MS = 1500
 const MAX_RETRY_MS = 30000
@@ -14,11 +14,31 @@ type LiveEvent =
   | { type: 'views'; group: keyof typeof affectedViews; ticket?: string }
 
 const affectedViews = {
+  factory: [FACTORY_DASHBOARD_PATH],
+  scorers: [FACTORY_DASHBOARD_PATH, FACTORY_SCORERS_PATH],
   archive: ['archive'],
   memory: ['memory'],
   flow: ['flow', PULL_SERIES_PATH],
-  repositories: ['board', 'agents', 'team', 'repositories', 'preview', 'flow'],
-  tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox', 'flow'],
+  repositories: [
+    'board',
+    'agents',
+    'team',
+    'repositories',
+    'preview',
+    'flow',
+    FACTORY_DASHBOARD_PATH,
+    FACTORY_SCORERS_PATH,
+  ],
+  tickets: [
+    'board',
+    'tickets',
+    'preview',
+    'team',
+    'agents',
+    'inbox',
+    'flow',
+    FACTORY_DASHBOARD_PATH,
+  ],
   work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
   checks: ['board', 'setup-check', 'tickets', 'team', 'inbox'],
   agents: ['board', 'agents', 'team'],
@@ -69,7 +89,10 @@ function refreshViews(
   refresh: TeamLive['refresh'],
   event: { type: 'views' | 'config'; group?: keyof typeof affectedViews; ticket?: string },
 ) {
-  const families: readonly string[] = affectedViews[event.group ?? 'work']
+  const families: readonly string[] =
+    event.type === 'config'
+      ? [...affectedViews.work, ...affectedViews.scorers]
+      : affectedViews[event.group ?? 'work']
   if (families.includes('inbox')) void refreshAttention(client, refresh)
   for (const query of client.getQueryCache().findAll({ type: 'active' })) {
     const [root, path] = query.queryKey
