@@ -122,7 +122,7 @@ function closeAdd(): void {
 
 function openAdd(): void {
   addError.value = ''
-  repository.value = selectedRepository.value || memory.value?.repositories[0] || ''
+  repository.value = selectedRepository.value || (memory.value?.repositories[0] ?? '')
   adding.value = true
 }
 
@@ -142,7 +142,7 @@ const memoryAddress = computed(() => {
   return `/api/memory?${params.toString()}`
 })
 const client = useQueryClient()
-const memoryKey = computed(() => keys.memory(memoryAddress.value))
+const memoryKey = computed(() => keys.memory(memoryAddress.value, selectedRepository.value))
 const memoryRead = useQuery({
   queryKey: memoryKey,
   queryFn: ({ signal }) => ask<Memory>(memoryAddress.value, signal),

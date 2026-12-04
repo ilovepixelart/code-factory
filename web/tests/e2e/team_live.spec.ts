@@ -497,31 +497,35 @@ test.describe('Replacement for legacy timeline outage polling', () => {
   })
 })
 
-test('a remote memory proposal refreshes Memory while an entry is being drafted', async ({
+test('a remote Memory proposal refreshes the aggregate and its repository only', async ({
   page,
   served,
+  context,
 }) => {
-  const ready = page
-    .waitForEvent('websocket')
-    .then((socket) =>
-      socket.waitForEvent(
-        'framereceived',
-        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
-      ),
-    )
-  await page.goto(served.url + '/memory?q=measure')
-  await ready
-  await page.getByRole('button', { name: 'Add an entry' }).click()
-  const draft = page.getByRole('textbox', { name: 'Statement' })
+  const sample = await context.newPage()
+  const second = await context.newPage()
+  await Promise.all([
+    page.goto(served.url + '/memory?q=measure'),
+    sample.goto(served.url + '/memory?repository=sample'),
+    second.goto(served.url + '/memory?repository=second'),
+  ])
+  await Promise.all([page, sample, second].map(waitForHttpIdle))
+  await sample.getByRole('button', { name: 'Add an entry' }).click()
+  const draft = sample.getByRole('textbox', { name: 'Statement' })
   await draft.fill('Unfinished local entry')
+  const reads: string[] = []
+  second.on('request', (request) => reads.push(new URL(request.url()).pathname))
   const statement = 'Measure before tuning'
   seedInbox(served, {
     ticket: 'CF-2',
     memoryProposal: { statement, why: 'Check the baseline', scope: '' },
   })
   await expect(page.getByRole('article', { name: statement, exact: true })).toBeVisible()
+  await expect(sample.getByRole('article', { name: statement, exact: true })).toBeVisible()
+  await waitForHttpIdle(second)
+  expect(reads).not.toContain('/api/memory')
   await expect(draft).toHaveValue('Unfinished local entry')
-  await expect(page).toHaveURL(served.url + '/memory?q=measure')
+  await expect(sample).toHaveURL(served.url + '/memory?repository=sample')
 })
 
 test('tracking a repository updates the open Factory scorers range', async ({
