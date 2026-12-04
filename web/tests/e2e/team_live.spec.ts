@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -104,6 +105,73 @@ for (const remote of [false, true]) {
     }
   })
 }
+
+test('Archive keeps its active search and sort across a remote archive and restore', async ({
+  page,
+  served,
+}) => {
+  const peer = await start(served.schema)
+  try {
+    const ready = page
+      .waitForEvent('websocket')
+      .then((socket) =>
+        socket.waitForEvent(
+          'framereceived',
+          (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+        ),
+      )
+    const address = peer.url + '/archive?q=Elsewhere&sort=id&dir=desc'
+    await page.goto(address)
+    await ready
+    const search = page.getByPlaceholder('Search by ID or title', { exact: true })
+    await expect(search).toHaveValue('Elsewhere')
+    const row = page.getByRole('row').filter({ hasText: 'Elsewhere' })
+    await expect(row).toHaveCount(0)
+    const endpoint = '/api/tickets/second/CF-6'
+    expect((await served.api('PATCH', endpoint, { archived: 'true' })).status).toBe(200)
+    await expect(row).toBeVisible()
+    expect((await served.api('PATCH', endpoint, { archived: '' })).status).toBe(200)
+    await expect(row).toHaveCount(0)
+    await expect(search).toHaveValue('Elsewhere')
+    await expect(page).toHaveURL(address)
+  } finally {
+    peer.stop()
+  }
+})
+
+test('publishing release notes updates an open Released archive', async ({
+  page,
+  served,
+}, info) => {
+  const repo = info.outputPath('second')
+  mkdirSync(repo, { recursive: true })
+  execFileSync('git', ['init', '--quiet', repo])
+  const env = {
+    ...process.env,
+    CODE_FACTORY_DB_SCHEMA: served.schema,
+    CODE_FACTORY_STATE_DIR: info.outputPath('state'),
+  }
+  codeFactory(['track', repo], env)
+  const release = (action: string, ...extra: string[]) =>
+    codeFactory(['release', action, '1.2.3', '--repository', repo, ...extra], env)
+  release('draft')
+  const notes = info.outputPath('release.md')
+  writeFileSync(notes, 'Ship CF-6.')
+  release('edit', '--file', notes)
+  const ready = page
+    .waitForEvent('websocket')
+    .then((socket) =>
+      socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+      ),
+    )
+  await page.goto(served.url + '/archive?show=released&q=Elsewhere')
+  await ready
+  await expect(page.getByText('No archived ticket matches “Elsewhere”')).toBeVisible()
+  release('publish')
+  await expect(page.getByRole('row').filter({ hasText: 'Elsewhere' })).toContainText('1.2.3')
+})
 
 test('a database listener reconnect refreshes the visible Inbox', async ({ page, served }) => {
   // Freeze normal polling so only a new ready frame can initiate the recovery snapshot.

@@ -14,6 +14,7 @@ type LiveEvent =
   | { type: 'views'; group: keyof typeof affectedViews; ticket?: string }
 
 const affectedViews = {
+  archive: ['archive'],
   repositories: ['board', 'agents', 'team', 'repositories', 'preview'],
   tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox'],
   work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],

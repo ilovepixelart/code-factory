@@ -29,6 +29,7 @@ def _live_change(payload: str) -> str | None:
         return None
     if event.get("type") == "views" and event.get("group") in (
         "tickets",
+        "archive",
         "work",
         "checks",
         "repositories",
