@@ -3,9 +3,10 @@ import EmptyLine from '../EmptyLine.vue'
 import SectionHeading from './SectionHeading.vue'
 import { Cancel01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { act } from '../../lib/actions'
-import { STAGE_LABELS } from '../../lib/board'
+import { BOARD } from '../../lib/live'
+import { STAGES, STAGE_LABELS } from '../../lib/board'
 import { announce, perform, refusalText } from '../../lib/notice'
 import { ticketHref, type TicketView } from '../../lib/ticket'
 import { useTicketForm } from './context'
@@ -56,8 +57,18 @@ const listOf = (text: unknown): string[] =>
     .filter(Boolean)
 // A ticket's column, '' for one the page does not know: a linked ticket's from its own
 // repository, a match's from this one.
+const live = inject(BOARD, null)
+const boardStages = computed(() => {
+  const board = live?.board.value
+  return new Map(
+    STAGES.flatMap((stage) =>
+      (board?.columns[stage] ?? []).map((card) => [card.id, stage] as const),
+    ),
+  )
+})
 const stageOf = (other: string): string => {
-  const stage = view.linked[other]?.stage ?? view.stages_by_id[other]
+  const stage =
+    boardStages.value.get(other) ?? view.linked[other]?.stage ?? view.stages_by_id[other]
   return stage === undefined ? '' : STAGE_LABELS[stage]
 }
 // The ticket's links by kind, from the ticket and its view: what each group lists and removes.

@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/vue-query'
 import { STAGES, type Board } from './board'
 
 // TanStack Query structurally shares unchanged fields between consecutive HTTP snapshots.
@@ -8,15 +9,38 @@ function sameExcept<T extends object>(before: T, after: T, field: keyof T): bool
   )
 }
 
-/** Preserve the broad fallback unless every change is another ticket's question count. */
+function connectedBoardRefreshesTicket(
+  before: Board,
+  after: Board,
+  repository: string,
+  id: string,
+  linked: Readonly<Record<string, unknown>>,
+): boolean {
+  const previous = new Map(STAGES.flatMap((stage) => before.columns[stage]).map((c) => [c.id, c]))
+  const cards = STAGES.flatMap((stage) => after.columns[stage])
+  if (cards.length !== previous.size) return true
+  return cards.some((card) => {
+    const old = previous.get(card.id)
+    if (old?.repository !== card.repository) return true
+    if (old === card) return false
+    if (card.id === id && card.repository === repository)
+      return replaceEqualDeep(old, { ...card, open_questions: old.open_questions }) !== old
+    if (card.id in linked) return old.stage !== card.stage || old.title !== card.title
+    return old.archived !== card.archived || old.title !== card.title
+  })
+}
+
 export function boardRefreshesTicket(
   before: Board | null | undefined,
   after: Board | null | undefined,
   repository: string,
   id: string,
   streamReady = false,
+  linked: Readonly<Record<string, unknown>> = {},
 ): boolean {
-  if (!before || !after || !sameExcept(before, after, 'columns')) return true
+  if (!before || !after) return true
+  if (streamReady) return connectedBoardRefreshesTicket(before, after, repository, id, linked)
+  if (!sameExcept(before, after, 'columns')) return true
   return STAGES.some((stage) => {
     const previous = before.columns[stage]
     const next = after.columns[stage]
@@ -28,7 +52,7 @@ export function boardRefreshesTicket(
         if (old === card) return false
         return (
           !old ||
-          (!streamReady && card.repository === repository && card.id === id) ||
+          (card.repository === repository && card.id === id) ||
           !sameExcept(old, card, 'open_questions')
         )
       })
