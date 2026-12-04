@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, WebSocket } from '@playwright/test'
 import {
@@ -425,6 +425,50 @@ test.describe('Replacement for legacy database listener outage polling', () => {
       }
     })
   })
+})
+
+test('expanded session history stays in place when another process appends a prompt', async ({
+  page,
+  served,
+}, info) => {
+  const id = 'long-live-session'
+  const state = info.outputPath('state')
+  const spool = join(state, 'spool')
+  mkdirSync(spool, { recursive: true })
+  const start = Date.now() / 1000 - 1200
+  function ingest(first: number, count: number) {
+    const lines = Array.from({ length: count }, (_, index) =>
+      JSON.stringify({
+        session_id: id,
+        hook_event_name: 'UserPromptSubmit',
+        transcript_path: join(state, 'transcript.jsonl'),
+        prompt: `History prompt ${String(first + index)}`,
+        _captured_at: start + first + index,
+      }),
+    )
+    appendFileSync(join(spool, id + '.jsonl'), lines.join('\n') + '\n')
+    codeFactory(['sessions', 'ingest'], {
+      ...process.env,
+      CODE_FACTORY_DB_SCHEMA: served.schema,
+      CODE_FACTORY_STATE_DIR: state,
+    })
+  }
+  ingest(1, 1020)
+  await page.goto(served.url + '/sessions/' + id)
+  await page.getByRole('button', { name: 'Show earlier' }).click()
+  const timeline = page.getByRole('list', { name: 'Timeline', exact: true })
+  const oldest = timeline.getByRole('button', { name: /Turn 21 History prompt 21\b/ })
+  await expect(oldest).toBeAttached()
+  const anchor = timeline.getByRole('button', { name: /Turn 26 History prompt 26\b/ })
+  await anchor.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', behavior: 'instant' })
+  })
+  const top = () => anchor.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top()
+  ingest(1021, 1)
+  await expect(timeline.getByRole('button', { name: /History prompt 1021\b/ })).toBeAttached()
+  await expect(oldest).toBeAttached()
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1)
 })
 
 test('a session committed by another process appears in the open timeline without a poll', async ({
