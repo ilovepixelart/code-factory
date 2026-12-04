@@ -180,9 +180,13 @@ def timeline(events: Sequence[Event]) -> list[Entry]:
     return entries
 
 
-def window(entries: Sequence[Entry], last: int) -> tuple[Sequence[Entry], int]:
-    """The latest `last` entries, and how many prompts come before them."""
+def window(
+    entries: Sequence[Entry], last: int, first_seq: int | None = None
+) -> tuple[Sequence[Entry], int]:
+    """Keep the latest entries and any expanded history from first_seq, with its prompt offset."""
     cut = max(len(entries) - last, 0)
+    if first_seq is not None:
+        cut = next((i for i in range(cut) if entries[i].seq >= first_seq), cut)
     return entries[cut:], sum(1 for entry in entries[:cut] if entry.kind == "prompt")
 
 

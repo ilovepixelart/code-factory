@@ -789,8 +789,9 @@ describe('the cost', () => {
 describe('a long session', () => {
   // CF-1066-R3
   test('shows_the_latest_entries_and_asks_for_earlier_ones', async () => {
+    const entries = [...turn('one', 'done'), ...turn('two', 'done')]
     const view = await page({
-      entries: [...turn('one', 'done'), ...turn('two', 'done')],
+      entries,
       total: 1200,
     })
 
@@ -803,6 +804,10 @@ describe('a long session', () => {
     await flushPromises()
 
     expect(timelinesAsked().at(-1)).toBe('/api/sessions/s-1/timeline?last=1000')
+    await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+    expect(timelinesAsked().at(-1)).toBe(
+      `/api/sessions/s-1/timeline?last=1000&first_seq=${String(present(entries[0], 'first entry').seq)}`,
+    )
     view.unmount()
   })
 

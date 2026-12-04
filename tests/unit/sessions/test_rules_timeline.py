@@ -152,6 +152,8 @@ def test_a_window_keeps_the_last_entries_and_counts_the_earlier_prompts() -> Non
     entries = rules.timeline(events)
     shown, earlier = rules.window(entries, 2)
     assert ([entry.seq for entry in shown], earlier) == ([4, 5], 2)
+    shown, earlier = rules.window(entries, 2, first_seq=2)
+    assert ([entry.seq for entry in shown], earlier) == ([2, 3, 4, 5], 1)
     shown, earlier = rules.window(entries, 5)
     assert ([entry.seq for entry in shown], earlier) == ([1, 2, 3, 4, 5], 0)
 

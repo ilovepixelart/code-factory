@@ -46,10 +46,13 @@ async def usage(
     "/{session_id}/timeline", summary="One session and its latest events", responses=NOT_FOUND
 )
 async def timeline(
-    session_id: str, service: SessionsDep, last: Annotated[int, Query(ge=1)] = DEFAULT_LAST
+    session_id: str,
+    service: SessionsDep,
+    last: Annotated[int, Query(ge=1)] = DEFAULT_LAST,
+    first_seq: Annotated[int | None, Query(ge=0)] = None,
 ) -> Any:  # noqa: ANN401  # the timeline answer the service shapes
     """The `last` events, oldest first."""
-    return await service.timeline(session_id, last)
+    return await service.timeline(session_id, last, first_seq)
 
 
 @router.get(

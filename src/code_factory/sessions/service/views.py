@@ -71,7 +71,9 @@ class ViewReader:
         found = subagents_at_work(await self.board_views(at))
         return [item for item in found if item.fresh(at)] if fresh_only else found
 
-    async def timeline(self, session_id: str, last: int = DEFAULT_LAST) -> JsonAnswer:
+    async def timeline(
+        self, session_id: str, last: int = DEFAULT_LAST, first_seq: int | None = None
+    ) -> JsonAnswer:
         """One session and its timeline's latest `last` entries.
 
         Raises:
@@ -84,7 +86,7 @@ class ViewReader:
                 raise NotFoundError("no such session")
             events = await LedgerRepository(session).events_from(session_id)
         entries = rules_timeline.timeline(events)
-        shown, earlier = rules_timeline.window(entries, last)
+        shown, earlier = rules_timeline.window(entries, last, first_seq)
         return {
             "session": session_json(settled(stored.view, now), now),
             "entries": [rules_timeline.entry_json(entry) for entry in shown],
