@@ -14,6 +14,27 @@ from websockets.typing import Origin
 
 from database_guard import assert_test_database
 
+TICKET_WRITES = {
+    "rename": """
+        UPDATE tickets SET title = 'Renamed live ticket' WHERE number = 1
+    """,
+    "stage": """
+        INSERT INTO stage_declarations (ticket_number, stage, at)
+        VALUES (1, 'build', now()) ON CONFLICT (ticket_number)
+        DO UPDATE SET stage = 'build', at = now()
+    """,
+    "run": """
+        INSERT INTO runs (id, repository, ticket_id, ticket_key, stage, started_at)
+        VALUES ('browser-live-run', 'sample', 1, 'CF-1', 'build', now())
+    """,
+    "check": """
+        INSERT INTO check_runs (repository, subject, scope, commit, state, contained,
+            owner, requested_by, queued_at, beat_at)
+        VALUES ('sample', 'CF-1', 'fast', 'abc', 'queued', 'none',
+            'sample', 'browser test', now(), now())
+    """,
+}
+
 
 async def main(action: str, origin: str, session: str) -> None:
     url = os.environ["CODE_FACTORY_DATABASE_URL"]
@@ -23,36 +44,13 @@ async def main(action: str, origin: str, session: str) -> None:
         raise ValueError("expected a disposable browser schema")
     endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
 
-    if action in {"interrupt", "disconnect", "check", "run", "stage", "rename"}:
+    if action in TICKET_WRITES or action in {"interrupt", "disconnect"}:
         connection = await asyncpg.connect(
             url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
         )
         try:
-            if action == "rename":
-                await connection.execute(
-                    "UPDATE tickets SET title = 'Renamed live ticket' WHERE number = 1"
-                )
-                return
-            if action == "stage":
-                await connection.execute("""
-                    INSERT INTO stage_declarations (ticket_number, stage, at)
-                    VALUES (1, 'build', now()) ON CONFLICT (ticket_number)
-                    DO UPDATE SET stage = 'build', at = now()
-                """)
-                return
-            if action == "run":
-                await connection.execute("""
-                    INSERT INTO runs (id, repository, ticket_id, ticket_key, stage, started_at)
-                    VALUES ('browser-live-run', 'sample', 1, 'CF-1', 'build', now())
-                """)
-                return
-            if action == "check":
-                await connection.execute("""
-                    INSERT INTO check_runs (repository, subject, scope, commit, state, contained,
-                        owner, requested_by, queued_at, beat_at)
-                    VALUES ('sample', 'CF-1', 'fast', 'abc', 'queued', 'none',
-                        'sample', 'browser test', now(), now())
-                """)
+            if action in TICKET_WRITES:
+                await connection.execute(TICKET_WRITES[action])
                 return
             channel = (
                 "factory_live_" + hashlib.md5(schema.encode(), usedforsecurity=False).hexdigest()
