@@ -26,6 +26,8 @@ page has data on it there ([quickstart.md](quickstart.md#sample-boards)).
 | Ended sessions are hidden by default, one toggle away | They pile up within a day and bury the live ones |
 | Blocked sessions is whole; the rest come a page at a time (50, `page` and `size` in the address), grouped by repository in the server's order (`GET /api/sessions?page&size`, `ended=1` with Show ended); the state chip is `state` in the address and the request, applied before paging, and the chips and the repository headings read the answer's `counts` and `repositories` (over every page); costs fill in after the list shows | Drawing over a thousand rows held the page for a second, and the whole list was read at every poll; usage reads every changed transcript, seconds after a deploy; chips counted the page's rows only (CF-1086, CF-1194, CF-1265) |
 
+The [Inbox live-update measurements](guides/live-update-measurement.md) compare badge latency, request counts and recovery after a disconnect.
+
 ## The timeline
 
 | Rule | Reason |
