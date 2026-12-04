@@ -122,19 +122,27 @@ function closeAdd(): void {
 
 function openAdd(): void {
   addError.value = ''
-  repository.value = memory.value?.repositories[0] ?? ''
+  repository.value = selectedRepository.value || (memory.value?.repositories[0] ?? '')
   adding.value = true
 }
 
 // The search is read under its address, so a new text or page reads by itself. A read that fails
 // takes the earlier answer away: its results are not this query's.
+const selectedRepository = computed(() =>
+  typeof route.query.repository === 'string' ? route.query.repository : '',
+)
+function selectRepository(name: string): void {
+  void router.replace({ query: { ...route.query, page: undefined, repository: name || undefined } })
+}
 const memoryAddress = computed(() => {
   const place = fromAddress(route.query, '', LIST_SIZE)
   const asked = { q: query.value, page: String(place.page), size: String(place.size) }
-  return `/api/memory?${new URLSearchParams(asked).toString()}`
+  const params = new URLSearchParams(asked)
+  if (selectedRepository.value) params.set('repository', selectedRepository.value)
+  return `/api/memory?${params.toString()}`
 })
 const client = useQueryClient()
-const memoryKey = computed(() => keys.memory(memoryAddress.value))
+const memoryKey = computed(() => keys.memory(memoryAddress.value, selectedRepository.value))
 const memoryRead = useQuery({
   queryKey: memoryKey,
   queryFn: ({ signal }) => ask<Memory>(memoryAddress.value, signal),
@@ -175,6 +183,17 @@ onScopeDispose(search.cancel)
         placeholder="Search docs, tickets, memory"
       />
     </form>
+    <NativeSelect
+      v-if="memory && (selectedRepository || memory.repositories.length > 1)"
+      aria-label="Filter memory by repository"
+      :model-value="selectedRepository"
+      @update:model-value="selectRepository(String($event))"
+    >
+      <NativeSelectOption value="">All repositories</NativeSelectOption>
+      <NativeSelectOption v-for="name in memory.repositories" :key="name" :value="name">
+        {{ name }}
+      </NativeSelectOption>
+    </NativeSelect>
     <Button ref="addButton" type="button" @click="openAdd()">
       <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />Add an entry
     </Button>

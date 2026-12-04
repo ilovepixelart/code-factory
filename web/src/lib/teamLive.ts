@@ -15,6 +15,7 @@ type LiveEvent =
       type: 'views'
       group: keyof typeof affectedViews
       ticket?: string
+      repository?: string
       preview_repository?: string
     }
 
@@ -29,6 +30,7 @@ const affectedViews = {
     'agents',
     'team',
     'repositories',
+    'memory',
     'preview',
     'flow',
     FACTORY_DASHBOARD_PATH,
@@ -80,6 +82,23 @@ async function refreshAttention(client: QueryClient, refresh: TeamLive['refresh'
   await refresh(keys.inboxCount)
 }
 
+function refreshMemory(
+  client: QueryClient,
+  refresh: TeamLive['refresh'],
+  changedRepository?: string,
+) {
+  const queries = client.getQueryCache().findAll({ queryKey: ['memory'], type: 'active' })
+  for (const { queryKey } of queries) {
+    const repository = queryKey[2]
+    if (!repository || !changedRepository || repository === changedRepository)
+      void refresh(queryKey)
+  }
+}
+
+function includesTicket(event: Extract<LiveEvent, { type: 'views' | 'config' }>, ticket: unknown) {
+  return event.type === 'config' || !event.ticket || event.ticket === ticket
+}
+
 function refreshViews(
   client: QueryClient,
   refresh: TeamLive['refresh'],
@@ -87,6 +106,10 @@ function refreshViews(
 ) {
   if (event.type === 'views' && event.preview_repository && event.ticket) {
     void refresh(keys.preview(event.preview_repository, event.ticket))
+    return
+  }
+  if (event.type === 'views' && event.group === 'memory') {
+    refreshMemory(client, refresh, event.repository)
     return
   }
   const families: readonly string[] =
@@ -97,13 +120,7 @@ function refreshViews(
   for (const query of client.getQueryCache().findAll({ type: 'active' })) {
     const [root, path] = query.queryKey
     const family = String(root === 'factory' ? path : root)
-    if (
-      event.type === 'views' &&
-      family === 'tickets' &&
-      event.ticket &&
-      query.queryKey[2] !== event.ticket
-    )
-      continue
+    if (family === 'tickets' && !includesTicket(event, query.queryKey[2])) continue
     if (family !== 'inbox' && families.includes(family)) void refresh(query.queryKey)
   }
 }

@@ -58,6 +58,8 @@ def _view_change(event: dict[str, object]) -> str | None:
         result["ticket"] = event["ticket"]
         if event["group"] == "tickets" and isinstance(event.get("preview_repository"), str):
             result["preview_repository"] = event["preview_repository"]
+    if event["group"] == "memory" and isinstance(event.get("repository"), str):
+        result["repository"] = event["repository"]
     return json.dumps(result)
 
 
