@@ -1,5 +1,5 @@
 import { replaceEqualDeep } from '@tanstack/vue-query'
-import { STAGES, type Board } from './board'
+import { STAGES, type Board, type Card } from './board'
 
 // TanStack Query structurally shares unchanged fields between consecutive HTTP snapshots.
 function sameExcept<T extends object>(before: T, after: T, field: keyof T): boolean {
@@ -16,8 +16,12 @@ function connectedBoardRefreshesTicket(
   id: string,
   linked: Readonly<Record<string, unknown>>,
 ): boolean {
-  const previous = new Map(STAGES.flatMap((stage) => before.columns[stage]).map((c) => [c.id, c]))
-  const cards = STAGES.flatMap((stage) => after.columns[stage])
+  if (before.columns === after.columns) return false
+  const relevant = (card: Card) => card.repository === repository || card.id in linked
+  const relevantCards = (board: Board) =>
+    STAGES.flatMap((stage) => board.columns[stage].filter(relevant))
+  const previous = new Map(relevantCards(before).map((card) => [card.id, card]))
+  const cards = relevantCards(after)
   if (cards.length !== previous.size) return true
   return cards.some((card) => {
     const old = previous.get(card.id)

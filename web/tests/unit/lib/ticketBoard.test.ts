@@ -78,3 +78,14 @@ test('a stage move refreshes linked detail while unrelated pickers can read the 
     boardRefreshesTicket(board, moved, card.repository, 'CF-999', true, { [card.id]: {} }),
   ).toBe(true)
 })
+
+test('membership changes outside the repository refresh only linked ticket details', () => {
+  const board = goldenBoard()
+  const removed = present(board.columns.spec[0], 'ticket removed from the board')
+  const next = { ...board, columns: { ...board.columns, spec: board.columns.spec.slice(1) } }
+  expect(boardRefreshesTicket(board, next, 'another-repo', 'CF-999', true)).toBe(false)
+  expect(
+    boardRefreshesTicket(board, next, 'another-repo', 'CF-999', true, { [removed.id]: {} }),
+  ).toBe(true)
+  expect(boardRefreshesTicket(board, next, removed.repository, 'CF-999', true)).toBe(true)
+})
