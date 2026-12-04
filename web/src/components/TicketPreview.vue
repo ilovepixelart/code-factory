@@ -27,7 +27,7 @@ const path = computed(
 )
 // A refusal reads as no preview; a read the board does not answer leaves the last one.
 const preview = usePageRead(
-  () => keys.preview(path.value),
+  () => keys.preview(repository, id),
   (signal) => readJson<PreviewState>(path.value, signal),
 )
 const state = preview.data

@@ -342,3 +342,33 @@ test('Factory reads separate dashboard inputs from scorer and configuration chan
     tab.stop()
   }
 })
+
+test('preview changes refresh only the matching repository and ticket', async () => {
+  const receive = captureSocket()
+  const changed = vi.fn().mockResolvedValue('ready')
+  const other = vi.fn().mockResolvedValue('unchanged')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.preview('sample', 'CF-1'), queryFn: changed })
+    useQuery({ queryKey: keys.preview('sample', 'CF-2'), queryFn: other })
+    return useTeamLive(() => true)
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(tab.client.isFetching()).toBe(0)
+    })
+    receive({
+      data: '{"type":"views","group":"tickets","ticket":"CF-1","preview_repository":"sample"}',
+    })
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(2)
+    })
+    expect(other).toHaveBeenCalledOnce()
+    receive({ data: '{"type":"config"}' })
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(3)
+      expect(other).toHaveBeenCalledTimes(2)
+    })
+  } finally {
+    tab.stop()
+  }
+})

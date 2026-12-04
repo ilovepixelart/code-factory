@@ -11,7 +11,12 @@ type LiveEvent =
   | { type: 'config' }
   | { type: 'question' | 'post'; repository: string; ticket: string }
   | { type: 'session'; session: string }
-  | { type: 'views'; group: keyof typeof affectedViews; ticket?: string }
+  | {
+      type: 'views'
+      group: keyof typeof affectedViews
+      ticket?: string
+      preview_repository?: string
+    }
 
 const affectedViews = {
   factory: [FACTORY_DASHBOARD_PATH],
@@ -29,17 +34,8 @@ const affectedViews = {
     FACTORY_DASHBOARD_PATH,
     FACTORY_SCORERS_PATH,
   ],
-  tickets: [
-    'board',
-    'tickets',
-    'preview',
-    'team',
-    'agents',
-    'inbox',
-    'flow',
-    FACTORY_DASHBOARD_PATH,
-  ],
-  work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
+  tickets: ['board', 'tickets', 'team', 'agents', 'inbox', 'flow', FACTORY_DASHBOARD_PATH],
+  work: ['board', 'tickets', 'team', 'agents', 'inbox'],
   checks: ['board', 'setup-check', 'tickets', 'team', 'inbox'],
   agents: ['board', 'agents', 'team'],
   attention: ['inbox', 'board', 'team'],
@@ -87,12 +83,16 @@ async function refreshAttention(client: QueryClient, refresh: TeamLive['refresh'
 function refreshViews(
   client: QueryClient,
   refresh: TeamLive['refresh'],
-  event: { type: 'views' | 'config'; group?: keyof typeof affectedViews; ticket?: string },
+  event: Extract<LiveEvent, { type: 'views' | 'config' }>,
 ) {
+  if (event.type === 'views' && event.preview_repository && event.ticket) {
+    void refresh(keys.preview(event.preview_repository, event.ticket))
+    return
+  }
   const families: readonly string[] =
     event.type === 'config'
-      ? [...affectedViews.work, ...affectedViews.scorers]
-      : affectedViews[event.group ?? 'work']
+      ? [...affectedViews.work, ...affectedViews.scorers, 'preview']
+      : affectedViews[event.group]
   if (families.includes('inbox')) void refreshAttention(client, refresh)
   for (const query of client.getQueryCache().findAll({ type: 'active' })) {
     const [root, path] = query.queryKey
