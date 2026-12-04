@@ -15,6 +15,7 @@ type LiveEvent =
 
 const affectedViews = {
   archive: ['archive'],
+  memory: ['memory'],
   repositories: ['board', 'agents', 'team', 'repositories', 'preview'],
   tickets: ['board', 'tickets', 'preview', 'team', 'agents', 'inbox'],
   work: ['board', 'tickets', 'team', 'agents', 'inbox', 'preview'],
