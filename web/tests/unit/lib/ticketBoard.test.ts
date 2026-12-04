@@ -59,7 +59,7 @@ test('another ticket’s check update does not reload a connected detail page', 
   const checked = changeCard(board, { check: { passed: true, commit: 'abc' } })
   expect(boardRefreshesTicket(board, checked, card.repository, 'CF-999', true)).toBe(false)
   const renamed = changeCard(board, { title: 'New link picker title' })
-  expect(boardRefreshesTicket(board, renamed, card.repository, 'CF-999', true)).toBe(true)
+  expect(boardRefreshesTicket(board, renamed, card.repository, 'CF-999', true)).toBe(false)
 })
 
 test('a stage move refreshes linked detail while unrelated pickers can read the board stage', () => {

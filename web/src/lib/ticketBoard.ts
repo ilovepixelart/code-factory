@@ -26,7 +26,7 @@ function connectedBoardRefreshesTicket(
     if (card.id === id && card.repository === repository)
       return replaceEqualDeep(old, { ...card, open_questions: old.open_questions }) !== old
     if (card.id in linked) return old.stage !== card.stage || old.title !== card.title
-    return old.archived !== card.archived || old.title !== card.title
+    return old.archived !== card.archived
   })
 }
 

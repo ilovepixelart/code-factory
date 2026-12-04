@@ -23,11 +23,16 @@ async def main(action: str, origin: str, session: str) -> None:
         raise ValueError("expected a disposable browser schema")
     endpoint = origin.replace("http:", "ws:", 1) + "/api/live"
 
-    if action in {"interrupt", "disconnect", "check", "run", "stage"}:
+    if action in {"interrupt", "disconnect", "check", "run", "stage", "rename"}:
         connection = await asyncpg.connect(
             url.replace("+asyncpg", "", 1), server_settings={"search_path": schema}
         )
         try:
+            if action == "rename":
+                await connection.execute(
+                    "UPDATE tickets SET title = 'Renamed live ticket' WHERE number = 1"
+                )
+                return
             if action == "stage":
                 await connection.execute("""
                     INSERT INTO stage_declarations (ticket_number, stage, at)
