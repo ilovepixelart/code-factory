@@ -106,7 +106,8 @@ watch(
 watch(
   () => live?.board.value,
   (after, before) => {
-    if (boardRefreshesTicket(before, after, repository, id, streamReady())) void load()
+    if (boardRefreshesTicket(before, after, repository, id, streamReady(), view.value?.linked))
+      void load()
   },
 )
 

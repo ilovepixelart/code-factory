@@ -61,3 +61,20 @@ test('another ticket’s check update does not reload a connected detail page', 
   const renamed = changeCard(board, { title: 'New link picker title' })
   expect(boardRefreshesTicket(board, renamed, card.repository, 'CF-999', true)).toBe(true)
 })
+
+test('a stage move refreshes linked detail while unrelated pickers can read the board stage', () => {
+  const board = goldenBoard()
+  const card = present(board.columns.spec[0], 'sample ticket')
+  const moved: Board = {
+    ...board,
+    columns: {
+      ...board.columns,
+      spec: board.columns.spec.slice(1),
+      build: [...board.columns.build, { ...card, stage: 'build' }],
+    },
+  }
+  expect(boardRefreshesTicket(board, moved, card.repository, 'CF-999', true)).toBe(false)
+  expect(
+    boardRefreshesTicket(board, moved, card.repository, 'CF-999', true, { [card.id]: {} }),
+  ).toBe(true)
+})
