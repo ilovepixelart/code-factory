@@ -2,7 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { Label } from '@/components/ui/label'
+import { FieldLabel } from '@/components/ui/field'
 import DataTable from './data-table/DataTable.vue'
 import type { DataTableColumn } from './data-table/features'
 import { computed, ref, useId } from 'vue'
@@ -14,13 +14,13 @@ import { BENCHMARKS_PATH } from '../lib/queryKeys'
 import { refusalText } from '../lib/notice'
 
 type Compared = ReturnType<typeof compareTasks>[number]
+const props = defineProps<{ runs: BenchmarkResult[] }>()
 const columns: DataTableColumn<Compared>[] = [
   { accessorFn: (row) => row.task.task_id, id: 'task', header: 'Task' },
   { accessorFn: (row) => row.task.run_no, id: 'attempt', header: 'Attempt' },
   { accessorFn: (row) => row.task.role, id: 'role', header: 'Role' },
   { accessorKey: 'change', header: 'Outcome change' },
 ]
-const props = defineProps<{ runs: BenchmarkResult[] }>()
 const fieldId = useId()
 const baseline = ref(0)
 const candidate = ref(0)
@@ -53,7 +53,7 @@ const comparison = useQuery({
     ><CollapsibleContent>
       <div class="flex flex-wrap gap-3 py-2">
         <div v-for="side in ['Baseline', 'Candidate'] as const" :key="side">
-          <Label :for="fieldId + side"> {{ side }}</Label>
+          <FieldLabel :for="fieldId + side"> {{ side }}</FieldLabel>
           <NativeSelect
             :id="fieldId + side"
             :model-value="side === 'Baseline' ? baseline : candidate"
