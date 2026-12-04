@@ -156,3 +156,78 @@ async def test_run_work_targets_owner_until_repository_spend_changes(
                 if event.get("group") == "work":
                     break
             assert event["ticket"] == expected
+
+
+async def test_verify_work_reports_both_owners_and_unassigned_changes(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        run = await conn.fetchval(
+            "INSERT INTO check_verify_runs (repository, release, at, exit_code, log_path)"
+            " VALUES ('sample', '1.2.3', now(), 0, '') RETURNING id"
+        )
+        for statement, args, affected in (
+            (None, (), {None}),
+            (
+                "UPDATE check_verify_runs SET ticket_id = $2 WHERE id = $1",
+                (run, "CF-11"),
+                {None, "CF-11"},
+            ),
+            (
+                "UPDATE check_verify_runs SET ticket_id = $2 WHERE id = $1",
+                (run, "CF-12"),
+                {"CF-11", "CF-12"},
+            ),
+            ("DELETE FROM check_verify_runs WHERE id = $1", (run,), {"CF-12"}),
+        ):
+            if statement:
+                await conn.execute(statement, *args)
+            owners = set()
+            while owners != affected:
+                frame = json.loads(await asyncio.wait_for(frames.get(), 3))
+                if frame.get("group") == "work":
+                    assert frame["ticket"] in affected
+                    owners.add(frame["ticket"])
+
+
+async def test_queue_plan_notifies_the_queued_ticket(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        ticket = await conn.fetchval(
+            "INSERT INTO tickets (repository, title) VALUES ('sample', 'Queue') RETURNING number"
+        )
+        await conn.execute(
+            "INSERT INTO follower_queue_plan (ticket_number, planned_at) VALUES ($1, now())", ticket
+        )
+        while True:
+            frame = json.loads(await asyncio.wait_for(frames.get(), 3))
+            if frame.get("group") == "work":
+                break
+        assert frame["ticket"] == f"CF-{ticket}"
+
+
+async def test_lease_run_uses_its_parent_ticket(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        ticket = await conn.fetchval(
+            "INSERT INTO tickets (repository, title) VALUES ('sample', 'Claim') RETURNING number"
+        )
+        lease = await conn.fetchval(
+            "INSERT INTO team_leases (ticket_number, agent, claimed_at, beat_at)"
+            " VALUES ($1, '', now(), now()) RETURNING id",
+            ticket,
+        )
+        for sql in (
+            None,
+            "INSERT INTO team_lease_runs (lease_id, run_id) VALUES ($1, 'lease-run')",
+            "DELETE FROM team_leases WHERE id = $1",
+        ):
+            if sql:
+                await conn.execute(sql, lease)
+            while True:
+                event = json.loads(await asyncio.wait_for(frames.get(), 3))
+                if event.get("group") == "work":
+                    break
+            assert event["ticket"] == f"CF-{ticket}"
