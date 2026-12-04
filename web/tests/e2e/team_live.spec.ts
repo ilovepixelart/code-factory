@@ -12,6 +12,7 @@ import {
   start,
   test,
 } from './fixtures'
+import { present } from '../support/present'
 import { OWNER_TOKEN } from './owner'
 
 function inboxName(count: number): string {
@@ -549,4 +550,44 @@ test('the team socket follows client-side navigation and stays closed on static 
   await reopened
   await expect(page).toHaveURL(served.url + '/tickets')
   expect(sockets).toHaveLength(2)
+})
+
+test('a live board update preserves the column scroll position and active filter', async ({
+  page,
+  served,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 600 })
+  const ids: string[] = []
+  for (let i = 0; i < 10; i++) {
+    const created = await served.api('POST', '/api/tickets', {
+      repository: 'sample',
+      type: 'bug',
+      title: `Scroll fixture ${String(i)}`,
+    })
+    expect(created.status).toBe(201)
+    ids.push((created.json as { id: string }).id)
+  }
+  const address = served.url + '/tickets?type=bug'
+  await page.goto(address)
+  const target = page.getByText('Scroll fixture 0', { exact: true })
+  await expect(target).toBeAttached()
+  const offset = () =>
+    target.evaluate((el) => el.closest('[data-slot="scroll-area-viewport"]')?.scrollTop)
+  await target.evaluate((el) =>
+    el.closest('[data-slot="scroll-area-viewport"]')?.scrollTo({ top: 200, behavior: 'instant' }),
+  )
+  const before = await offset()
+  expect(before).toBeGreaterThan(0)
+  const changed = await served.api(
+    'PATCH',
+    '/api/tickets/sample/' + present(ids[1], 'created ticket'),
+    {
+      title: 'Remote board edit',
+    },
+  )
+  expect(changed.status).toBe(200)
+  await expect(page.getByText('Remote board edit', { exact: true })).toBeAttached()
+  await expect(page.getByLabel('Active filters').getByText('type: bug')).toBeVisible()
+  await expect(page).toHaveURL(address)
+  expect(await offset()).toBe(before)
 })
