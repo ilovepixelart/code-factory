@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import asyncpg
@@ -13,11 +13,12 @@ from code_factory.platform.config import Settings
 @asynccontextmanager
 async def live_frames(
     settings: Settings, schema: str
-) -> AsyncIterator[tuple[asyncpg.Connection, asyncio.Queue[str]]]:
+) -> AsyncGenerator[tuple[asyncpg.Connection, asyncio.Queue[str]]]:
     conn = await asyncpg.connect(
         settings.database_url.get_secret_value().replace("+asyncpg", "", 1),
         server_settings={"search_path": schema},
     )
+    assert isinstance(conn, asyncpg.Connection)
     frames: asyncio.Queue[str] = asyncio.Queue()
     try:
         channel = await conn.fetchval("SELECT 'factory_live_' || md5(current_schema())")
