@@ -123,6 +123,35 @@ for (const remote of [false, true]) {
   })
 }
 
+test('a remote ticket check refreshes its detail and preserves an unrelated draft', async ({
+  page,
+  served,
+  browser,
+}) => {
+  const other = await browser.newPage({ storageState: await page.context().storageState() })
+  try {
+    await Promise.all([
+      openLiveTicket(page, served.url + '/tickets/sample/CF-1'),
+      openLiveTicket(other, served.url + '/tickets/sample/CF-2'),
+    ])
+    const draft = other.getByRole('textbox', { name: 'Title', exact: true })
+    await draft.fill('Local check draft')
+    // eslint-disable-next-line playwright/no-networkidle -- request counts require a quiescent HTTP baseline
+    await Promise.all([page.waitForLoadState('networkidle'), other.waitForLoadState('networkidle')])
+    const reads: string[] = []
+    other.on('request', (request) => reads.push(new URL(request.url()).pathname))
+    const own = page.waitForResponse((r) => r.url().endsWith('/api/tickets/sample/CF-1') && r.ok())
+    const board = other.waitForResponse((r) => r.url().endsWith('/api/board'))
+    liveProbe(served, 'check', '')
+    await Promise.all([own, board])
+    await expect(draft).toBeFocused()
+    await expect(draft).toHaveValue('Local check draft')
+    expect(reads).not.toContain('/api/tickets/sample/CF-2')
+  } finally {
+    await other.close()
+  }
+})
+
 test('Archive keeps its active search and sort across a remote archive and restore', async ({
   page,
   served,
