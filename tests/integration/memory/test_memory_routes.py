@@ -339,3 +339,24 @@ async def test_an_untracked_repository_lists_consolidation_and_undo_restores_bot
     assert refused.status_code == 409
     assert _ids((await _page(client))["retired"]) == [folded.id]
     assert (await client.get(f"/api/memory/sample/{kept.id}")).json()["source"] == "CF-3"
+
+
+async def test_repository_filters_memory_records_and_search(client: httpx.AsyncClient) -> None:
+    for name in ("sample", "second"):
+        created = await client.post(
+            "/api/memory",
+            json={
+                "repository": name,
+                "kind": "rule",
+                "statement": f"Filter marker for {name}",
+                "source": "CF-1",
+            },
+        )
+        assert created.status_code == 201, created.text
+    all_entries = await _page(client, "?q=Filter+marker")
+    scoped = await _page(client, "?repository=second&q=Filter+marker")
+    assert all_entries["matched"] == 2
+    assert scoped["matched"] == 1
+    assert {row["repository"] for row in scoped["results"]} == {"second"}
+    assert {row["repository"] for row in scoped["unreviewed"]} == {"second"}
+    assert {"sample", "second"} <= set(scoped["repositories"])
