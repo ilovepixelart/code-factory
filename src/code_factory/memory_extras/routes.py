@@ -108,17 +108,18 @@ async def page(  # noqa: PLR0913, PLR0917  # three services and search paginatio
     q: str = "",
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=PAGE_MAX)] = 25,
+    repository: str | None = None,
 ) -> JSONResponse:
     """Entries by where they load, the history, and search results for `q`."""
-    active = await memory.list(MemoryFilter())
-    proposed = await memory.list(MemoryFilter(status="proposed"))
-    retired = await memory.list(MemoryFilter(status="retired"))
+    active = await memory.list(MemoryFilter(repository=repository))
+    proposed = await memory.list(MemoryFilter(repository=repository, status="proposed"))
+    retired = await memory.list(MemoryFilter(repository=repository, status="retired"))
     unreviewed = [*proposed, *(e for e in active if not e.reviewed)]
     reviewed = [e for e in active if e.reviewed]
     repositories = sorted(
         {*await board.repositories(), *(e.repository for e in [*active, *proposed, *retired])}
     )
-    found = await memory.search(q, MemoryFilter()) if q.strip() else []
+    found = await memory.search(q, MemoryFilter(repository=repository)) if q.strip() else []
     window = _window(len(found), page, size)
     shown = int(window.start // size) + 1
     pairs, proposals = await extras.suggestions_for(active)

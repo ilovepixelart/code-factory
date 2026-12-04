@@ -52,3 +52,107 @@ async def test_preview_insert_update_and_delete_notify_the_owner(
         ):
             await conn.execute(statement, number)
             assert json.loads(await asyncio.wait_for(frames.get(), 3)) == expected
+
+
+async def test_link_reassignment_refreshes_old_and_new_endpoints(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        rows = await conn.fetch(
+            "INSERT INTO tickets (repository, title) SELECT 'sample', title "
+            "FROM unnest(ARRAY['Child','First parent','Second parent']) t(title) RETURNING number"
+        )
+        child, first, second = [row["number"] for row in rows]
+        for _ in rows:
+            await asyncio.wait_for(frames.get(), 3)
+        for sql, args, affected in (
+            (
+                (
+                    "INSERT INTO ticket_links (ticket_number, kind, linked_number) "
+                    "VALUES ($1, 'parent', $2)"
+                ),
+                (child, first),
+                {child, first},
+            ),
+            (
+                "UPDATE ticket_links SET linked_number = $2 WHERE ticket_number = $1",
+                (child, second),
+                {child, first, second},
+            ),
+            ("DELETE FROM ticket_links WHERE ticket_number = $1", (child,), {child, second}),
+        ):
+            await conn.execute(sql, *args)
+            events = [json.loads(await asyncio.wait_for(frames.get(), 3)) for _ in affected]
+            assert {event["ticket"] for event in events} == {f"CF-{n}" for n in affected}
+
+
+async def test_check_run_events_follow_subject_changes(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+
+        async def next_subject() -> str | None:
+            while True:
+                event = json.loads(await asyncio.wait_for(frames.get(), 3))
+                if event["group"] == "checks":
+                    ticket = event["ticket"]
+                    assert ticket is None or isinstance(ticket, str)
+                    return ticket
+
+        run = await conn.fetchval(
+            "INSERT INTO check_runs (repository, subject, scope, commit, state, contained, "
+            "owner, requested_by, queued_at, beat_at) VALUES ('sample', 'CF-10', 'fast', 'abc', "
+            "'queued', 'none', 'alice', 'bob', now(), now()) RETURNING id"
+        )
+        assert await next_subject() == "CF-10"
+        await conn.execute("UPDATE check_runs SET subject = 'main' WHERE id = $1", run)
+        assert {await next_subject(), await next_subject()} == {"CF-10", None}
+        await conn.execute("DELETE FROM check_runs WHERE id = $1", run)
+        assert await next_subject() is None
+
+
+async def test_stage_moves_notify_the_ticket(serve_env: dict[str, str], settings: Settings) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        number = await conn.fetchval(
+            "INSERT INTO tickets (repository, title) VALUES ('sample', 'Move') RETURNING number"
+        )
+        for statement in (
+            "INSERT INTO stage_declarations (ticket_number, stage, at) VALUES ($1, 'spec', now())",
+            "UPDATE stage_declarations SET stage = 'build' WHERE ticket_number = $1",
+            "DELETE FROM stage_declarations WHERE ticket_number = $1",
+        ):
+            await conn.execute(statement, number)
+            while True:
+                event = json.loads(await asyncio.wait_for(frames.get(), 3))
+                if event["group"] == "work":
+                    break
+            assert event["ticket"] == f"CF-{number}"
+
+
+async def test_run_work_targets_owner_until_repository_spend_changes(
+    serve_env: dict[str, str], settings: Settings
+) -> None:
+    async with live_frames(settings, serve_env["CODE_FACTORY_DB_SCHEMA"]) as (conn, frames):
+        number = await conn.fetchval(
+            "INSERT INTO tickets (repository, title) VALUES ('sample', 'Run') RETURNING number"
+        )
+        ticket = f"CF-{number}"
+        await conn.execute(
+            "INSERT INTO runs (id, repository, ticket_id, ticket_key, stage, started_at) "
+            "VALUES ('r-scope', 'sample', $1, $2, 'build', now())",
+            number,
+            ticket,
+        )
+        for statement, expected in (
+            (None, ticket),
+            ("UPDATE runs SET exit_code = 0 WHERE id = 'r-scope'", ticket),
+            ("UPDATE runs SET cost = 2 WHERE id = 'r-scope'", None),
+            ("DELETE FROM runs WHERE id = 'r-scope'", None),
+        ):
+            if statement:
+                await conn.execute(statement)
+            while True:
+                event = json.loads(await asyncio.wait_for(frames.get(), 3))
+                if event.get("group") == "work":
+                    break
+            assert event["ticket"] == expected
