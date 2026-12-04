@@ -24,8 +24,8 @@ The [recovery scenarios](../../web/tests/e2e/team_live.spec.ts) posted a questio
 
 | Interval | Median | Observed range |
 | --- | ---: | ---: |
-| Browser reconnect allowed to missed question visible | 203 ms | 202–204 ms |
-| Database listener unavailable frame to missed question visible | 713 ms | 686–773 ms |
-| Database listener ready frame to missed question visible | 193 ms | 189–306 ms |
+| Browser reconnect allowed to missed question visible | 203 ms | 202 to 204 ms |
+| Database listener unavailable frame to missed question visible | 713 ms | 686 to 773 ms |
+| Database listener ready frame to missed question visible | 193 ms | 189 to 306 ms |
 
 These recovery timings use the test runner's observation of the visible question and include assertion overhead. The latency target applies to ordinary committed answers. Network distance, concurrent users and database contention can change both delivery and recovery times on a hosted team deployment.
