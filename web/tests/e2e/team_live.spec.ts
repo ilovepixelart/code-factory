@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Page, WebSocket } from '@playwright/test'
 import {
   type Served,
   card,
@@ -507,4 +507,46 @@ test('tracking a repository updates the open Factory scorers range', async ({
   )
   await expect(page.getByText('Did the tests pass?', { exact: true })).toBeVisible()
   await expect(page).toHaveURL(address)
+})
+
+test('the team socket follows client-side navigation and stays closed on static pages', async ({
+  page,
+  served,
+}) => {
+  const sockets: WebSocket[] = []
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname === '/api/live') sockets.push(socket)
+  })
+
+  await page.goto(served.url + '/design')
+  await expect(page.getByRole('heading', { name: 'Theme', exact: true })).toBeVisible()
+  await page.goto(served.url + '/missing-live-route')
+  const missing = page.getByRole('heading', { name: 'Nothing at this address' })
+  await expect(missing).toBeVisible()
+  expect(sockets).toHaveLength(0)
+
+  const teamReady = () =>
+    page
+      .waitForEvent('websocket', (socket) => socket.url().endsWith('/api/live'))
+      .then(async (socket) => {
+        await socket.waitForEvent(
+          'framereceived',
+          (frame) => JSON.parse(String(frame.payload)).type === 'ready',
+        )
+        return socket
+      })
+  const opened = teamReady()
+  await page.getByRole('main').getByRole('link', { name: 'Tickets' }).click()
+  const first = await opened
+  const closed = first.waitForEvent('close')
+  await page.goBack()
+  await expect(missing).toBeVisible()
+  await closed
+  expect(sockets).toHaveLength(1)
+
+  const reopened = teamReady()
+  await page.goForward()
+  await reopened
+  await expect(page).toHaveURL(served.url + '/tickets')
+  expect(sockets).toHaveLength(2)
 })
