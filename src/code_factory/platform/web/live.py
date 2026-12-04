@@ -27,7 +27,19 @@ def _live_change(payload: str) -> str | None:
         return None
     if not isinstance(event, dict):
         return None
-    if event.get("type") == "views" and event.get("group") in (
+    if event.get("type") == "views":
+        return _view_change(event)
+    if event.get("type") == "session" and isinstance(event.get("session"), str):
+        return json.dumps({"type": "session", "session": event["session"]})
+    if event.get("type") in ("question", "post"):
+        repo, ticket = event.get("repository"), event.get("ticket")
+        if isinstance(repo, str) and isinstance(ticket, str):
+            return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
+    return None
+
+
+def _view_change(event: dict[str, object]) -> str | None:
+    if event.get("group") not in (
         "tickets",
         "archive",
         "work",
@@ -40,17 +52,13 @@ def _live_change(payload: str) -> str | None:
         "factory",
         "scorers",
     ):
-        result = {"type": "views", "group": event["group"]}
-        if isinstance(event.get("ticket"), str):
-            result["ticket"] = event["ticket"]
-        return json.dumps(result)
-    if event.get("type") == "session" and isinstance(event.get("session"), str):
-        return json.dumps({"type": "session", "session": event["session"]})
-    if event.get("type") in ("question", "post"):
-        repo, ticket = event.get("repository"), event.get("ticket")
-        if isinstance(repo, str) and isinstance(ticket, str):
-            return json.dumps({"type": event["type"], "repository": repo, "ticket": ticket})
-    return None
+        return None
+    result = {"type": "views", "group": event["group"]}
+    if isinstance(event.get("ticket"), str):
+        result["ticket"] = event["ticket"]
+        if event["group"] == "tickets" and isinstance(event.get("preview_repository"), str):
+            result["preview_repository"] = event["preview_repository"]
+    return json.dumps(result)
 
 
 def _worker_changed(name: str, broadcast: Callable[[str], None]) -> None:

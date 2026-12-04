@@ -31,7 +31,6 @@ test('e2e_the_preview_button_shows_only_when_a_preview_command_is_set', async ({
   await expect(preview).toHaveCount(0)
 
   writeFileSync(join(config, 'config.toml'), '[preview]\ncommand = "true"\n')
-  await ticket(writesBoard, served)
 
   await expect(preview).toContainText('This board has no isolated preview runtime.', {
     timeout: TIMEOUT,

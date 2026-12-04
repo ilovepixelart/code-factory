@@ -110,6 +110,11 @@ def test_scoped_changes_expose_only_the_group_and_ticket() -> None:
     assert live._live_change('{"type":"views","group":"unknown"}') is None
 
 
+def test_preview_changes_include_only_the_preview_owner() -> None:
+    event = {"type": "views", "group": "tickets", "ticket": "CF-1", "preview_repository": "demo"}
+    assert json.loads(live._live_change(json.dumps(event | {"port": 6000})) or "null") == event
+
+
 async def test_usage_subscription_is_replaced_and_closed_on_invalid_input(
     offline_settings: Settings,
 ) -> None:
