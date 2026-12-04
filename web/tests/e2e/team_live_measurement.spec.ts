@@ -46,9 +46,12 @@ test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
         attributeFilter: ['data-attention'],
       })
     })
+    let boardRequests = 0
     let requests = 0
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api/')) requests++
+      const path = new URL(request.url()).pathname
+      if (path.startsWith('/api/')) requests++
+      if (path === '/api/board') boardRequests++
     })
     const idleMs = 10000
     const intervalMs = 1000
@@ -56,6 +59,7 @@ test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
     await delay(idleMs)
     const idleRequests = requests
     requests = 0
+    boardRequests = 0
     const started = performance.now()
     for (const [index, q] of samples.entries()) {
       await delay(Math.max(0, started + index * intervalMs - performance.now()))
@@ -70,6 +74,7 @@ test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
     }
     await delay(Math.max(0, started + activeMs - performance.now()))
     expect(latencies).toHaveLength(samples.length)
+    expect(boardRequests).toBe(0)
     latencies.sort((a, b) => a - b)
     console.log(
       JSON.stringify({

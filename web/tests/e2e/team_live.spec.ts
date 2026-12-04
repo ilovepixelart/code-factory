@@ -2,7 +2,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { type Served, codeFactory, expect, liveProbe, seedInbox, start, test } from './fixtures'
+import {
+  type Served,
+  card,
+  codeFactory,
+  expect,
+  liveProbe,
+  seedInbox,
+  start,
+  test,
+} from './fixtures'
 import { OWNER_TOKEN } from './owner'
 
 function inboxName(count: number): string {
@@ -98,6 +107,14 @@ for (const remote of [false, true]) {
       expect(detailReads).toBe(1)
       await expect(draft).toBeFocused()
       await expect(draft).toHaveValue('Unfinished draft')
+      const boardRead = bob.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/board' && response.ok(),
+      )
+      await bob.getByRole('link', { name: 'Tickets', exact: true }).click()
+      await boardRead
+      const answeredCard = card(bob, 'CF-1')
+      await expect(answeredCard).toBeVisible()
+      await expect(answeredCard).not.toContainText('open question')
     } finally {
       await cara.close()
       await bobContext.close()

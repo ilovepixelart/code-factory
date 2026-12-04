@@ -137,7 +137,10 @@ function routeEvent(event: LiveEvent, client: QueryClient, refresh: TeamLive['re
     case 'post':
       if (event.type === 'question') {
         void refreshAttention(client, refresh)
-        void refresh(keys.board)
+        // The Inbox renders questions from its own snapshot. Tickets reads the board on entry.
+        if (cache.find({ queryKey: keys.inbox, exact: true })?.isActive())
+          void client.invalidateQueries({ queryKey: keys.board, exact: true, refetchType: 'none' })
+        else void refresh(keys.board)
       }
       void refresh(keys.ticket(event.repository, event.ticket))
       break
