@@ -6,7 +6,7 @@ from typing import Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from code_factory.evals.benchmark_cases import BenchmarkCases
+from code_factory.evals.models.benchmark_cases import BenchmarkCases
 
 _INT_MAX = 2**31 - 1
 _BIGINT_MAX = 2**63 - 1

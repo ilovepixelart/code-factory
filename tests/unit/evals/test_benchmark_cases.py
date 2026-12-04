@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from code_factory.evals.benchmark_cases import BenchmarkCases
+from code_factory.evals.models.benchmark_cases import BenchmarkCases
 
 
 @pytest.mark.parametrize("invalid", [-1, 1.5, False, "1"])
