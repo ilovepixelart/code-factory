@@ -6,6 +6,8 @@ from typing import Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from code_factory.evals.models.benchmark_cases import BenchmarkCases
+
 _INT_MAX = 2**31 - 1
 _BIGINT_MAX = 2**63 - 1
 
@@ -151,6 +153,7 @@ class BenchmarkMetadata(Frozen):
     revision: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     runner: str = Field(min_length=1, max_length=256, pattern=r"^\S+$")
     status: Literal["completed"]
+    cases: BenchmarkCases | None = None
     k: int | None = Field(default=None, gt=0, le=_INT_MAX)
 
 

@@ -17,8 +17,8 @@ class ActivityQueries:
 
     _session: AsyncSession
 
-    async def spec_heads(self, heads: dict[int, str]) -> set[int]:
-        """Tickets whose observed tip was produced by Spec, its reader, or the plan critic."""
+    async def incomplete_heads(self, heads: dict[int, str]) -> set[int]:
+        """Tickets whose tip came from planning or a Build paused for an owner decision."""
         tips = (
             values(column("number", BigInteger), column("head", Text))
             .data(list(heads.items()))
@@ -30,7 +30,10 @@ class ActivityQueries:
             .join(TicketActivityRow, TicketActivityRow.ticket_number == tips.c.number)
             .where(
                 TicketActivityRow.kind == "run.ended",
-                TicketActivityRow.data["stage"].astext.in_(("spec", "read", "critique")),
+                or_(
+                    TicketActivityRow.data["stage"].astext.in_(("spec", "read", "critique")),
+                    TicketActivityRow.data["partial_build"].as_boolean().is_(True),
+                ),
                 TicketActivityRow.data["commits"].bool_op("?")(tips.c.head),
             )
         )

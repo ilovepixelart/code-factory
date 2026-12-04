@@ -148,11 +148,15 @@ async def test_benchmark_receipt_replays_only_for_identical_metadata(
     )
     assert eval_command.run_async is not None
     metadata = {"status": "completed", "revision": "sha256:" + "a" * 64, "runner": "ci", "k": 1}
+    metadata["cases"] = {"passed": 10, "failed": 7, "skipped": 0, "cancelled": 0}
     path.write_text(json.dumps(RESULT | {"benchmark": metadata}))
     assert await eval_command.run_async(args, services) == 0
     first = capsys.readouterr().out
     assert await eval_command.run_async(args, services) == 0
     assert capsys.readouterr().out == first
+
+    stored = await services.get(EvalService).records(project.name, "smoke")
+    assert stored[0].model_dump()["benchmark"]["cases"] == metadata["cases"]
 
     path.write_text(json.dumps(RESULT | {"benchmark": metadata | {"runner": "another-runner"}}))
     with pytest.raises(ConflictError, match="different result"):
@@ -185,9 +189,18 @@ async def test_benchmark_pages_use_completion_range_and_stable_tie_order(
                 "receipt": receipt,
                 "recorded_at": timestamp,
                 "benchmark": benchmark,
+                "task_runs": [{"task_id": "compile", "run_no": 1, "role": "build", "passed": True}],
             }
         )
-        await service.record(record)
+        record_id = await service.record(record)
+        detail = await client.get(f"/api/evals/benchmarks/{record_id}")
+        if benchmark is None:
+            assert detail.status_code == 404
+        else:
+            assert detail.status_code == 200
+            assert detail.json()["task_runs"] == [
+                task.model_dump(mode="json") for task in record.task_runs
+            ]
 
     route = "/api/evals/benchmarks"
     params = {"from": start, "to": end, "limit": "1"}

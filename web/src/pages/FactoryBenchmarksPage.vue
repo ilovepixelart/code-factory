@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BenchmarkComparison from '../components/BenchmarkComparison.vue'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import SectionCard from '../components/SectionCard.vue'
 import DataTable from '../components/data-table/DataTable.vue'
@@ -19,8 +20,24 @@ const columns: DataTableColumn<BenchmarkResult>[] = [
   { accessorFn: (row) => row.benchmark.runner, id: 'runner', header: 'Runner' },
   { accessorKey: 'runs', header: 'Runs' },
   { id: 'scores', header: 'Scores' },
+  { id: 'cases', header: 'Test cases' },
   { accessorKey: 'cost', header: 'Cost (USD)' },
 ]
+function caseLabel({ benchmark }: BenchmarkResult) {
+  const cases = benchmark.cases
+  if (!cases) return 'Not reported'
+  const { passed, failed, skipped, cancelled } = cases
+  const total = passed + failed + skipped + cancelled
+  if (!total) return '0 cases'
+  return [
+    `${String(passed)}/${String(total)} passed`,
+    failed && `${String(failed)} failed`,
+    skipped && `${String(skipped)} skipped`,
+    cancelled && `${String(cancelled)} cancelled`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 function setupLabel(row: BenchmarkResult) {
   const setup = row.setup
   return [
@@ -79,8 +96,10 @@ function setupLabel(row: BenchmarkResult) {
               {{ row.failed }}</template
             >
           </template>
+          <template #cell-cases="{ row }">{{ caseLabel(row) }}</template>
           <template #cell-cost="{ row }">{{ row.cost ?? 'Unknown' }}</template>
         </DataTable>
+        <BenchmarkComparison v-if="group.items.length > 1" :runs="group.items" />
       </section>
       <Button
         v-if="query.hasNextPage.value"

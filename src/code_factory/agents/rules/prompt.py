@@ -17,7 +17,12 @@ _TOOLS = (
     "directory, the ticket's own checkout; work only inside it."
 )
 _ASK = (
-    " If a decision needs the owner, ask it with `ask_question`: one question, a topic of a few "
+    " Use the spec, prior owner answers and repository conventions to resolve routine "
+    "implementation choices within your role. Continue authorized work, including independent "
+    "work you can finish before asking. Ask only when a missing decision about promised "
+    "behavior, scope or permission blocks the next step. Explain what you checked and what "
+    "would change with the answer. If a decision needs the owner, ask it with `ask_question`: "
+    "one question, a topic of a few "
     "words, and 2 to 4 choices, each a short label with a description, the one you recommend "
     "marked, then stop."
 )

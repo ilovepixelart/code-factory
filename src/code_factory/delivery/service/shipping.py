@@ -55,8 +55,8 @@ class ShippingMixin(Collaborators):
             return self._not(ticket, "the branch has no commit")
         if not await git.holds_code(repository, default, tip):
             return self._not(ticket, "the branch holds no code of its own")
-        if await self._ports.tickets.is_spec_head(ticket.id, tip):
-            return self._not(ticket, "waiting for a Build commit after Spec")
+        if await self._ports.tickets.is_incomplete_head(ticket.id, tip):
+            return self._not(ticket, "waiting for a completed Build commit")
         if automatic and (hold := await self._check_hold(ticket, tip)):
             return self._not(ticket, hold)
         events = await self._events_of(ticket.id)
@@ -205,7 +205,7 @@ class ShippingMixin(Collaborators):
             return False
         if tip == pull.shipped_head == pull.head:
             await self._ports.checks.recover_shipped_check(repository, ticket.id, tip)
-        if tip == pull.shipped_head or await self._ports.tickets.is_spec_head(ticket.id, tip):
+        if tip == pull.shipped_head or await self._ports.tickets.is_incomplete_head(ticket.id, tip):
             return False
         if not await git.descends(repository, pull.shipped_head, tip) or (
             origin and not await git.descends(repository, origin, tip)

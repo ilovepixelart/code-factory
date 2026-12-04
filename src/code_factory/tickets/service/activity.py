@@ -146,13 +146,13 @@ class ActivityService:
         async with self._uow() as session:
             return await TicketRepository(session).count_activity(by, kind)
 
-    async def spec_heads(self, heads: Mapping[str, str]) -> set[str]:
-        """Identify exact ticket heads already recorded by Spec or either independent reader."""
+    async def incomplete_heads(self, heads: Mapping[str, str]) -> set[str]:
+        """Identify exact ticket heads that still need a completed Build."""
         numbers = _heads(heads)
         if not numbers:
             return set()
         async with self._uow() as session:
-            matched = await TicketRepository(session).spec_heads(numbers)
+            matched = await TicketRepository(session).incomplete_heads(numbers)
         return {ticket_id(number) for number in matched}
 
     async def unanswered_latest(

@@ -274,6 +274,7 @@ class FakeFlow:
         self.prepare_error: Exception | None = None
         self.verified: list[tuple[str, str]] = []
         self.verify_error: Exception | None = None
+        self.question_runs: set[tuple[str, str]] = set()
         self.reservations: list[tuple[str, Repair, str]] = []
         self.released: list[tuple[str, str]] = []
 
@@ -297,6 +298,10 @@ class FakeFlow:
 
     async def spec_ended(self, ticket_id: str, branch: str) -> None:
         self.calls.append(("spec", ticket_id, branch))
+
+    async def asked_for_decision(self, ticket_id: str, run_id: str) -> bool:
+        """Whether this run requested an owner decision before handing back its work."""
+        return (ticket_id, run_id) in self.question_runs
 
     async def build_ended(self, ticket_id: str, head: str) -> None:
         self.calls.append(("build", ticket_id, head))

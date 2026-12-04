@@ -62,6 +62,8 @@ def test_the_task_and_the_branch_lines_follow() -> None:
 def test_a_decision_for_the_owner_is_asked_with_ask_question_and_the_run_stops() -> None:
     prompt = build_prompt(parts())
 
+    assert "prior owner answers" in prompt
+    assert "what you checked and what would change with the answer" in prompt
     assert "ask it with `ask_question`" in prompt
     assert "with `post_note` as one question" not in prompt
     assert "then stop." in prompt
