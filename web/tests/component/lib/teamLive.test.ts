@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/vue-query'
 import { afterEach, expect, test, vi } from 'vitest'
-import { keys } from '@/lib/queryKeys'
+import { keys, PULL_SERIES_PATH } from '@/lib/queryKeys'
 import { useTeamLive } from '@/lib/teamLive'
 import { inQuery } from '../../support/query'
 
@@ -279,6 +279,33 @@ test('work notifications refresh the matching ticket and config changes refresh 
       expect(second).toHaveBeenCalledTimes(2)
     })
     expect(first).toHaveBeenCalledTimes(3)
+  } finally {
+    tab.stop()
+  }
+})
+
+test('Flow notifications refresh the selected range and leave inactive ranges cached', async () => {
+  const receive = captureSocket()
+  const read = vi.fn().mockResolvedValue('current')
+  const chart = vi.fn().mockResolvedValue('series')
+  const tab = inQuery(() => {
+    useQuery({ queryKey: keys.flow('30d'), queryFn: read })
+    useQuery({ queryKey: keys.factory(PULL_SERIES_PATH, '30d'), queryFn: chart })
+    return useTeamLive(() => true)
+  })
+  try {
+    tab.client.setQueryData(keys.flow('7d'), 'previous')
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledOnce()
+    })
+    for (const [index, group] of ['flow', 'tickets', 'repositories'].entries()) {
+      receive({ data: JSON.stringify({ type: 'views', group }) })
+      await vi.waitFor(() => {
+        expect(read).toHaveBeenCalledTimes(index + 2)
+      })
+    }
+    expect(chart).toHaveBeenCalledTimes(2)
+    expect(tab.client.getQueryData(keys.flow('7d'))).toBe('previous')
   } finally {
     tab.stop()
   }
