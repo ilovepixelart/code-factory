@@ -52,3 +52,29 @@ test('mixed changes, moves, removals and initial snapshots retain the fallback',
   }
   expect(boardRefreshesTicket(null, board, card.repository, card.id)).toBe(true)
 })
+
+test('another ticket’s check update does not reload a connected detail page', () => {
+  const board = goldenBoard()
+  const card = present(board.columns.spec[0], 'sample ticket')
+  const checked = changeCard(board, { check: { passed: true, commit: 'abc' } })
+  expect(boardRefreshesTicket(board, checked, card.repository, 'CF-999', true)).toBe(false)
+  const renamed = changeCard(board, { title: 'New link picker title' })
+  expect(boardRefreshesTicket(board, renamed, card.repository, 'CF-999', true)).toBe(false)
+})
+
+test('a stage move refreshes linked detail while unrelated pickers can read the board stage', () => {
+  const board = goldenBoard()
+  const card = present(board.columns.spec[0], 'sample ticket')
+  const moved: Board = {
+    ...board,
+    columns: {
+      ...board.columns,
+      spec: board.columns.spec.slice(1),
+      build: [...board.columns.build, { ...card, stage: 'build' }],
+    },
+  }
+  expect(boardRefreshesTicket(board, moved, card.repository, 'CF-999', true)).toBe(false)
+  expect(
+    boardRefreshesTicket(board, moved, card.repository, 'CF-999', true, { [card.id]: {} }),
+  ).toBe(true)
+})

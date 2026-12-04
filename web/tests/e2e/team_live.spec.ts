@@ -20,12 +20,17 @@ function inboxName(count: number): string {
 
 // Deliver the real ready frame after the initial ticket load so its refresh has a
 // distinct response. Both tabs finish that refresh before mutation reads are counted.
-async function openLiveTicket(page: Page, url: string): Promise<void> {
+async function openLiveTicket(
+  page: Page,
+  url: string,
+  observe?: { group: string; received: () => void },
+): Promise<void> {
   const loaded = Promise.withResolvers<true>()
   await page.routeWebSocket('**/api/live', (route) => {
     const server = route.connectToServer()
     server.onMessage(async (message) => {
       if (JSON.parse(String(message)).type === 'ready') await loaded.promise
+      if (observe && JSON.parse(String(message)).group === observe.group) observe.received()
       route.send(message)
     })
   })
@@ -119,6 +124,64 @@ for (const remote of [false, true]) {
       await cara.close()
       await bobContext.close()
       peer?.stop()
+    }
+  })
+}
+
+// This measurement counts requests both before and after processing a socket event.
+function waitForHttpIdle(page: Page): Promise<void> {
+  // eslint-disable-next-line playwright/no-networkidle -- establish a quiescent HTTP baseline
+  return page.waitForLoadState('networkidle')
+}
+
+for (const action of ['check', 'run', 'stage', 'rename'] as const) {
+  test(`a remote ticket ${action} refreshes its detail and preserves an unrelated draft`, async ({
+    page,
+    served,
+    browser,
+  }) => {
+    const other = await browser.newPage({ storageState: await page.context().storageState() })
+    const changed = Promise.withResolvers<true>()
+    const reads: string[] = []
+    const groups = { check: 'checks', run: 'work', stage: 'work', rename: 'tickets' }
+    try {
+      await Promise.all([
+        openLiveTicket(page, served.url + '/tickets/sample/CF-1'),
+        openLiveTicket(other, served.url + '/tickets/sample/CF-5', {
+          group: groups[action],
+          received: () => {
+            changed.resolve(true)
+          },
+        }),
+      ])
+      const draft = other.getByRole('textbox', { name: 'Title', exact: true })
+      await draft.fill('Local check draft')
+      await Promise.all([waitForHttpIdle(page), waitForHttpIdle(other)])
+      void changed.promise.then(() => {
+        other.on('request', (request) => reads.push(new URL(request.url()).pathname))
+      })
+      const own = page.waitForResponse(
+        (r) => r.url().endsWith('/api/tickets/sample/CF-1') && r.ok(),
+      )
+      const board = other.waitForResponse((r) => r.url().endsWith('/api/board'))
+      liveProbe(served, action, '')
+      await Promise.all([changed.promise, own, board])
+      await waitForHttpIdle(other)
+      await expect(draft).toBeFocused()
+      await expect(draft).toHaveValue('Local check draft')
+      expect(reads).not.toContain('/api/tickets/sample/CF-5')
+      const titles = {
+        check: 'Specs written',
+        run: 'Specs written',
+        stage: 'Specs written',
+        rename: 'Renamed live ticket',
+      }
+      const title = titles[action]
+      await other.getByRole('button', { name: 'Link a ticket' }).click()
+      await other.getByRole('combobox', { name: 'Find a ticket by id or title' }).fill(title)
+      await expect(other.getByRole('option').filter({ hasText: title })).toBeVisible()
+    } finally {
+      await other.close()
     }
   })
 }
