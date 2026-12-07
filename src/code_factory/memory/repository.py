@@ -85,9 +85,9 @@ class MemoryRepository:
             query = query.where(row.retired == "", row.proposed.is_(where.status == "proposed"))
         if "\x00" in text or (cursor is not None and "\x00" in cursor):
             return []
-        # PostgreSQL's built-in Unicode collation applies full, locale-independent lowercase.
+        # The ICU root collation applies full, locale-independent lowercase.
         haystack = func.lower(
-            (row.name + " " + row.statement + " " + row.why).collate("pg_unicode_fast")
+            (row.name + " " + row.statement + " " + row.why).collate("und-x-icu")
         )
         for word in text.lower().split():
             query = query.where(func.strpos(haystack, word) > 0)
