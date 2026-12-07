@@ -42,6 +42,26 @@ async def test_a_run_is_due_on_the_tip_until_one_is_recorded_and_again_on_a_new_
     assert await checks.due_main(REPO) == moved
 
 
+async def test_keeper_checks_the_selected_commit_if_main_moves_before_queueing(
+    checks: CheckService, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(root, MAIN_ONLY)
+    original = git(root, "rev-parse", "origin/main")
+    due_main = checks.due_main
+
+    async def advance_after_selection(repository: str) -> str | None:
+        selected = await due_main(repository)
+        merge_feature(root, "next", **{"next.txt": "new tip"})
+        return selected
+
+    monkeypatch.setattr(checks, "due_main", advance_after_selection)
+    await checks.tick()
+    (queued,) = await checks.recent_runs(subject="main")
+    assert queued.commit == original
+    await checks.run_now(queued.id)
+    assert await due_main(REPO) == git(root, "rev-parse", "origin/main")
+
+
 async def test_no_run_of_main_is_due_while_a_ticket_check_is_queued(
     checks: CheckService, started: Ticket, root: Path
 ) -> None:
