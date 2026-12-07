@@ -86,9 +86,7 @@ class MemoryRepository:
         if "\x00" in text or (cursor is not None and "\x00" in cursor):
             return []
         # The ICU root collation applies full, locale-independent lowercase.
-        haystack = func.lower(
-            (row.name + " " + row.statement + " " + row.why).collate("und-x-icu")
-        )
+        haystack = func.lower((row.name + " " + row.statement + " " + row.why).collate("und-x-icu"))
         for word in text.lower().split():
             query = query.where(func.strpos(haystack, word) > 0)
         if cursor is not None:
