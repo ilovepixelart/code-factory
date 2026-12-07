@@ -58,8 +58,28 @@ async def test_keeper_checks_the_selected_commit_if_main_moves_before_queueing(
     await checks.tick()
     (queued,) = await checks.recent_runs(subject="main")
     assert queued.commit == original
+    assert await checks.main_check_status(REPO, original) == "queued"
+    assert await checks.main_check_status(REPO, git(root, "rev-parse", "origin/main")) is None
     await checks.run_now(queued.id)
+    assert await checks.main_check_status(REPO, original) == "passed"
     assert await due_main(REPO) == git(root, "rev-parse", "origin/main")
+
+
+async def test_keeper_checks_consecutive_merges_in_first_parent_order(
+    checks: CheckService, root: Path
+) -> None:
+    write_config(root, MAIN_ONLY)
+    await checks.run_now(await checks.start_main(REPO))
+    first = merge_feature(root, "first", first="one")
+    second = merge_feature(root, "second", second="two")
+
+    for expected in (first, second):
+        await checks.tick()
+        queued = (await checks.recent_runs(subject="main"))[0]
+        assert queued.commit == expected
+        await checks.run_now(queued.id)
+        assert await checks.main_check_status(REPO, expected) == "passed"
+    assert await checks.due_main(REPO) is None
 
 
 async def test_no_run_of_main_is_due_while_a_ticket_check_is_queued(

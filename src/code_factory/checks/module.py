@@ -72,6 +72,10 @@ class CardChecksAdapter:
     def __init__(self, checks: CheckService) -> None:
         self._checks = checks
 
+    async def main_check_status(self, repository: str, commit: str) -> str | None:
+        """Return the check recorded on the delivered revision."""
+        return await self._checks.main_check_status(repository, commit)
+
     async def latest_checks(self, heads: dict[str, str]) -> dict[str, list[CheckRecord]]:
         """The latest verdict for each supplied head."""
         found = await self._checks.card_records(heads)

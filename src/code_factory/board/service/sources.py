@@ -8,6 +8,7 @@ from code_factory.board.ports import (
     CardQueue,
     CardRuns,
     ColumnLimits,
+    MergeLedger,
 )
 from code_factory.releases.service import ReleaseService
 from code_factory.repositories.service import RepositoryService
@@ -41,4 +42,5 @@ class BoardSources:
     runs: CardRuns
     checks: CardChecks
     delivery: CardDelivery
+    ledger: MergeLedger
     limits: ColumnLimits

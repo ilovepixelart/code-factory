@@ -60,6 +60,7 @@ def board_sources(services: Services) -> BoardSources:
         runs=services.get(CardRuns),
         checks=services.get(CardChecks),
         delivery=services.get(CardDelivery),
+        ledger=services.get(MergeLedger),
         limits=services.get(ColumnLimits),
     )
 

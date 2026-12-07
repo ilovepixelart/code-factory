@@ -12,6 +12,7 @@ from code_factory.checks.rules import (
     clean_log_tail,
     complete_main,
     failed_step,
+    first_parent_merges,
     refusal_sentence,
     tree_name,
 )
@@ -82,6 +83,19 @@ class RemoteMixin(QueryMixin):
                 )
         return None
 
+    async def _next_main_commit(
+        self, repository: str, recorded: MainRecord | None, tip: str
+    ) -> str:
+        """Catch up on first-parent merges after the last checked revision, oldest first."""
+        if recorded is None or recorded.commit == tip:
+            return tip
+        git = self._deps.git
+        if not await git.is_ancestor(repository, recorded.commit, tip):
+            return tip
+        entries = await git.read_new_commits(repository, recorded.commit, tip)
+        merges = first_parent_merges({entry.commit: entry.parents for entry in entries}, tip)
+        return merges[0] if merges else tip
+
     async def _claim_main(self, runner: str, repository: str) -> Claim | None:
         config = await self._config(repository)
         tip = await self._deps.git.base_tip(repository)
@@ -92,6 +106,8 @@ class RemoteMixin(QueryMixin):
             active = {row.subject for row in await store.runs.active(repository)}
         if (recorded is not None and recorded.commit == tip) or MAIN in active:
             return None
+        if await self._next_main_commit(repository, recorded, tip) != tip:
+            return None  # The board runs earlier merges locally before offering the current tip.
         if await self._won(runner, repository, MAIN, tip):
             tree_id = await self._deps.git.tree_id(repository, tip)
             return Claim(repository=repository, id=MAIN, head=tip, tree_id=tree_id)

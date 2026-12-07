@@ -101,6 +101,7 @@ async def test_a_main_result_is_recorded_and_frees_the_claim(
     await checks.accept("r1", REPO, MAIN, claim.head, result(claim, 0, "all good\n"))
     (record,) = await checks.main_records()
     assert (record.repository, record.commit, record.exit_code) == (REPO, claim.head, 0)
+    assert await checks.main_check_status(REPO, claim.head) == "passed"
     assert await checks.claim_for_runner("r2", [REPO]) is None
 
 

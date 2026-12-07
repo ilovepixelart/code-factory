@@ -43,6 +43,9 @@ class CardRuns(Protocol):
 class CardChecks(Protocol):
     """The checks of tickets."""
 
+    async def main_check_status(self, repository: str, commit: str) -> str | None:
+        """The latest default-branch check state or verdict on this exact revision."""
+
     async def latest_checks(self, heads: dict[str, str]) -> dict[str, list[CheckRecord]]:
         """The latest verdict for each supplied head."""
         ...
@@ -77,6 +80,9 @@ class CardDelivery(Protocol):
 
 class MergeLedger(Protocol):
     """When tickets' work landed on their default branch, as the Flow page counts it."""
+
+    async def landed_commit(self, repository: str, ticket: str) -> str | None:
+        """The revision on the default branch corresponding to this delivery."""
 
     async def merged_at(self, ticket_ids: Sequence[str]) -> dict[str, float]:
         """Each ticket's first merge that was not reverted; a ticket with none is absent."""
