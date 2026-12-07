@@ -9,6 +9,7 @@ and the board's address.
 
 import logging
 import os
+import re
 import secrets
 import sys
 
@@ -16,7 +17,7 @@ from code_factory.agents.models import PromptParts
 from code_factory.agents.service import AgentService, CommandParts
 from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
-from code_factory.platform.errors import CodeFactoryError, UnavailableError
+from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 from code_factory.platform.served import Served
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
@@ -132,10 +133,46 @@ class RunLauncher:
                     messages=tuple(m.text for m in waiting),
                 )
             )
+        prompt += await self._project_guidance(plan.ticket.repository)
         decisions = await self._owner_decisions(plan.ticket.id)
         if decisions:
             prompt += decisions
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
+
+    async def _project_guidance(self, repository: str) -> str:
+        """Read selected Markdown from one revision of the tracked repository."""
+        try:
+            root = await self._services.get(RepositoryService).get(repository)
+        except NotFoundError:
+            return ""
+        config = await self._services.get(SettingsService).load(root)
+        paths = config.agents.project_guidance if config.agents else None
+        if paths is None or not paths:
+            return ""
+        git = self._services.get(GitService)
+        commit = await git.base_tip(repository)
+        if commit is None:
+            raise UnavailableError("Project guidance needs a committed default branch")
+        sections = []
+        remaining = 48_000
+        for path in dict.fromkeys(paths):
+            if not re.fullmatch(
+                r"CLAUDE\.md|\.claude/(?:rules/(?:[\w-]+/)*[\w.-]+\.md|skills/[\w-]+/SKILL\.md)",
+                path,
+            ):
+                raise UnavailableError(f"Invalid project guidance path {path}")
+            content = await git.read_file_at(repository, commit, path)
+            if content is None:
+                raise UnavailableError(f"Missing project guidance at {commit}: {path}")
+            remaining -= len(content.encode()) + len(path.encode())
+            if remaining < 0:
+                raise UnavailableError("Project guidance exceeds 48000 bytes")
+            sections.append(f"\n\n{path}\n{content}")
+        return (
+            f"\n\nRepository guidance from {commit}. Apply path-scoped rules only to matching "
+            "files and skills only to matching tasks. Factory permissions still apply."
+            + "".join(sections)
+        )
 
     async def _owner_decisions(self, ticket: str) -> str:
         """Carry current answers across document, stage, and harness boundaries."""

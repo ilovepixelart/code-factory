@@ -19,10 +19,11 @@ class DeliveryForge(ShippingMixin):
         self, repository: str, *, branch: str, head: str, base: str, title: str
     ) -> PullRef:
         """The open pull request of `branch` into `base` at `head`, created when there is none."""
+        draft = (await self._ports.places.switches(repository)).draft
         if remote := await self._cloud_repo(repository):
             async with cloud_reviews(remote) as reviews:
                 review = await reviews.find(branch, base) or await reviews.create(
-                    branch, base, title, title
+                    branch, base, title, title, draft=draft
                 )
             if (
                 review.branch != branch
@@ -47,7 +48,19 @@ class DeliveryForge(ShippingMixin):
             return PullRef(number=int(found["number"]), url=url)
         answer = await self._gh_in(
             repository,
-            ["pr", "create", "--head", branch, "--base", base, "--title", title, "--body", title],
+            [
+                "pr",
+                "create",
+                *(["--draft"] if draft else []),
+                "--head",
+                branch,
+                "--base",
+                base,
+                "--title",
+                title,
+                "--body",
+                title,
+            ],
         )
         if not answer.ok:
             msg = f"GitHub did not open the pull request: {answer.reason}"

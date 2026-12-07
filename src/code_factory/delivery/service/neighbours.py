@@ -235,6 +235,7 @@ class PlacesAdapter(_Neighbour):
         config = await self._services.get(SettingsService).load(await self.root(repository))
         agents, intake = config.agents, config.intake
         return Switches(
+            draft=bool(config.forge and config.forge.draft),
             ship=ships(agents),
             merge_waits=not (agents is not None and agents.merge_approval is False),
             github_issues=bool(intake and intake.github_issues),

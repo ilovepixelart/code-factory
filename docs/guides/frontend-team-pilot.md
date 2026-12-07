@@ -1,0 +1,66 @@
+# Run one frontend ticket from Windows
+
+Host the board, repository checkout, credential store and agent on the same Linux machine.
+Windows developers can use their browsers through an SSH tunnel to the board's loopback
+address. For a Windows-hosted trial, install WSL 2 with `wsl --install`, check the version
+with `wsl -l -v`, and clone the repository inside the distro's Linux filesystem. Test the
+actual service account after sign-in and after restart. It needs an unlocked Secret Service
+session reachable by `secret-tool`, a working Claude connection and an `srt` sandbox
+capable of starting a command. Having the binaries on PATH alone proves none of these.
+See [Microsoft's WSL installation guide](https://learn.microsoft.com/en-us/windows/wsl/install)
+and the [factory runner setup](development.md).
+
+For WSL local mode, install the [local-mode prerequisites](../quickstart.md#local-mode)
+and sign in to the coding CLI inside Ubuntu as the same user that runs Factory. Enable
+Docker integration for that distro if using Docker Desktop. From the checkout in Ubuntu,
+run `sh scripts/start.sh --local` and open its printed sign-in link in the Windows browser.
+For a separate Linux host, run `ssh -N -L 4000:127.0.0.1:4000 user@host` from PowerShell
+and use the board's sign-in link through the tunnel.
+
+In the pilot repository's `.code-factory/config.toml`, select the team documents by their
+actual paths. For example:
+
+```toml
+[agents]
+project_guidance = ["CLAUDE.md", ".claude/rules/ui-text.md", ".claude/skills/frontend/SKILL.md"]
+
+[forge]
+draft = true
+branch_prefix = "factory"
+
+[checks]
+command = "pnpm lint && pnpm test:ui-text"
+```
+
+Replace the example check with the project's configured runner command that invokes both
+existing checks. Run a deliberately failing fixture first and verify delivery waits for
+the green result. Project guidance is Markdown from the tracked default branch at launch.
+The run receives the selected skill body and path conditions as text. Claude event hooks,
+skill scripts, includes and settings are separate features. The checks execute at the
+delivery gate. A team that requires edit-by-edit hook feedback should record this timing
+difference in the pilot. See [Claude settings scopes](https://code.claude.com/docs/en/settings).
+
+A new ticket such as FE-12 titled “Fix menu focus” gets `factory/FE-12-fix-menu-focus`.
+Jira browse URLs and Linear issue URLs supply their issue key. Other sources use the Factory ticket ID. Set `[tickets] prefix` to choose its prefix.
+The first draft targets the repository's detected default branch. Review it and mark it
+ready using the forge. For GitHub, after merge, run `sh scripts/promote-ticket.sh 123 test`
+from the tracked repository, substituting the merged PR number. Install the script from
+Factory if running from another checkout. Use a merge commit for multi-commit tickets.
+The script applies the merged delta to a clone of the target, opens a second draft and
+leaves conflicts for review. To automate it, copy the [example workflow](examples/promote-ticket.yml)
+to the pilot repository’s `.github/workflows/` and the script to its `scripts/` directory.
+Enable Actions permission to create pull requests. If promotion PRs must trigger downstream
+workflows automatically, use your approved GitHub App installation token for both checkout
+and the CLI, and verify those checks appear on the promotion PR. The Git user needs
+author identity and permission to push a branch and open a PR.
+
+Select one UI ticket comparable to the team's baseline in scope and acceptance checks.
+Record time from ready spec to first green draft, human questions and active minutes,
+check failures, review corrections, cost, and time to the test PR. Verify both draft
+states, branch names and changed files on the forge. Record host setup time separately.
+One ticket can establish workflow fit; estimating a productivity change takes more runs.
+
+The Windows WSL pilot workflow provisions a fresh Ubuntu distribution on a Windows runner.
+It exercises a disposable credential round-trip, real Git promotion, launch integration tests
+and a Windows PowerShell request to the running Factory board through localhost forwarding.
+An authenticated model run and the team's hook commands still require the team's pilot environment.

@@ -294,6 +294,8 @@ class TicketRef(Frozen):
     labels: list[str]
     branch: str
     blocker_ids: list[str]
+    source: str = ""
+    branch_prefix: str = ""
 
 
 class PullRef(Frozen):

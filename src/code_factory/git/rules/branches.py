@@ -2,6 +2,11 @@
 
 import re
 
+from code_factory.git.models import TicketRef
+
+_TRACKER_URL = re.compile(
+    r"https?://[^/?#]+/(?:[^?#]*/)?(?:browse|issue)/([A-Z][A-Z0-9_]*-[0-9]+)(?:[/?#].*)?"
+)
 _HEX = re.compile(r"[0-9a-f]+", re.IGNORECASE)
 _PREFIXES = ("origin/", "remotes/", "refs/", "heads/", "tags/")
 _HELD = " ~^:?*[\\"
@@ -88,9 +93,19 @@ def wip_ref(ticket_id: str) -> str:
     return f"refs/wip/{ticket_id}"
 
 
-def branch_for(ticket_id: str) -> str:
+def branch_for(ticket_id: str, prefix: str = "", title: str = "", source: str = "") -> str:
     """The branch a ticket gets: `CF-12` works on `ticket/cf-12`."""
+    if prefix:
+        slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:64].rstrip("-")
+        issue = _TRACKER_URL.fullmatch(source)
+        key = issue.group(1) if issue else ticket_id
+        return f"{prefix.rstrip('/')}/{key}" + (f"-{slug}" if slug else "")
     return f"ticket/{ticket_id.lower()}"
+
+
+def ticket_branch(ticket: TicketRef) -> str:
+    """Keep an assigned branch across renames and configuration changes."""
+    return ticket.branch or branch_for(ticket.id, ticket.branch_prefix, ticket.title, ticket.source)
 
 
 def attempt_tree_name(ticket_id: str, attempt: int) -> str:
