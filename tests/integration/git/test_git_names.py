@@ -107,6 +107,10 @@ def test_a_ticket_id_is_one_plain_segment() -> None:
 def test_names_derived_from_a_ticket_id() -> None:
     assert wip_ref("CF-12") == "refs/wip/CF-12"
     assert branch_for("CF-12") == "ticket/cf-12"
+    assert branch_for("FE-12", "factory", "Fix menu focus!") == "factory/FE-12-fix-menu-focus"
+    assert branch_for("FE-12", "factory/", "!!!") == "factory/FE-12"
+    for source in ("https://jira.example/browse/FE-12", "https://linear.app/team/issue/FE-12/menu"):
+        assert branch_for("CF-9", "factory", "Fix menu", source) == "factory/FE-12-fix-menu"
     assert attempt_tree_name("CF-12", 0) == "CF-12"
     assert attempt_tree_name("CF-12", 2) == "CF-12-2"
     assert attempt_branch("ticket/cf-12", 0) == "ticket/cf-12"

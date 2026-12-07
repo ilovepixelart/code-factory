@@ -3,11 +3,13 @@
 import asyncio
 import json
 import os
+import shlex
 import sys
 import tomllib
 from dataclasses import replace
 from pathlib import Path
 
+import anyio
 import pytest
 from anyio import Path as AsyncPath
 from fastapi import FastAPI
@@ -17,6 +19,7 @@ from code_factory.agents.service import AgentService
 from code_factory.git.service import GitService
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.served import Served
+from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import RunHooks
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
 from code_factory.runs.service import codex
@@ -25,6 +28,7 @@ from code_factory.talk.models import Choice, QuestionFilter, Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
+from settings_support import agit, arepository
 
 BOARD = "http://127.0.0.1:4000"
 HOOKS = RunHooks(
@@ -280,3 +284,103 @@ async def test_owner_decision_follows_the_builder_across_documents(
     revised = next(arg for arg in updated.argv if "Implement spec.md" in arg)
     assert "Read its full answer" in revised
     assert "Keep the anchor" not in revised
+
+
+async def test_launch_uses_committed_project_guidance(app: FastAPI, tmp_path: Path) -> None:
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": '[agents]\nproject_guidance=["CLAUDE.md"]',
+            "CLAUDE.md": "Use the frontend vocabulary.",
+        },
+    )
+    await agit(root, "commit", "-m", "Team guidance")
+    await app.state.services.get(RepositoryService).track(root)
+    await AsyncPath(root / "CLAUDE.md").write_text("Uncommitted replacement.")
+    launch = await _launcher(app).launch(await _plan(app, tmp_path))
+    assert "Use the frontend vocabulary." in " ".join(launch.argv)
+    assert "Uncommitted replacement." not in " ".join(launch.argv)
+    assert "--setting-sources=" in launch.argv
+
+
+@pytest.mark.parametrize(
+    ("path", "committed", "error"),
+    [
+        ("", True, ""),
+        ("CLAUDE.md", False, "committed default branch"),
+        (".claude/settings.json", True, "Invalid project guidance path"),
+        (".claude/rules/missing.md", True, "Missing project guidance"),
+        (".claude/skills/large/SKILL.md", True, "exceeds 48000 bytes"),
+    ],
+)
+async def test_project_guidance_configuration(
+    app: FastAPI, tmp_path: Path, path: str, committed: bool, error: str
+) -> None:
+    config = f'[agents]\nproject_guidance=["{path}"]' if path else "[agents]"
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": config,
+            ".claude/skills/large/SKILL.md": "x" * 48_001,
+        },
+    )
+    if committed:
+        await agit(root, "commit", "-m", "Configure guidance")
+    await app.state.services.get(RepositoryService).track(root)
+    launcher = _launcher(app)
+    plan = await _plan(app, tmp_path)
+    if error:
+        with pytest.raises(UnavailableError, match=error):
+            await launcher._project_inputs(plan)
+    else:
+        assert await launcher._project_inputs(plan) == ("", [])
+
+
+async def test_committed_edit_hook_runs_contained_with_native_feedback(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    command = (
+        'test -z "$CODE_FACTORY_MCP_TOKEN" && test -f "$CLAUDE_PROJECT_DIR/README.md" '
+        '&& touch "$TMPDIR/hook-temp" && cat > edited-event || exit 9; '
+        '(echo leak > "$CLAUDE_PROJECT_DIR/../hook-escape") 2>/dev/null && exit 8; '
+        'echo "Use sentence case" >&2; exit 2'
+    )
+    source = {
+        "hooks": {
+            "PostToolUse": [
+                {
+                    "matcher": "Edit|Write",
+                    "hooks": [{"type": "command", "command": command, "timeout": 35}],
+                }
+            ]
+        },
+        "permissions": {"allow": ["Bash(*)"]},
+    }
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": "[agents]\nproject_edit_hooks=true",
+            ".claude/settings.json": json.dumps(source),
+            "README.md": "Team project",
+        },
+    )
+    await agit(root, "commit", "-m", "Team edit hooks")
+    await app.state.services.get(RepositoryService).track(root)
+    plan = await _plan(app, tmp_path)
+    made = await app.state.services.get(GitService).start_worktree("sample", plan.ticket.id)
+    tree = Tree(name=made.name, path=Path(made.path), branch=made.branch)
+    await AsyncPath(tree.path / ".claude/settings.json").write_text("{}")
+    launch = await _launcher(app).launch(replace(plan, tree=tree))
+    settings = json.loads(_after(launch.argv, "--settings"))
+    assert "--setting-sources=" in launch.argv
+    assert "Bash(*)" not in settings["permissions"]["allow"]
+    hook = next(g for g in settings["hooks"]["PostToolUse"] if g.get("matcher") == "Edit|Write")[
+        "hooks"
+    ][0]
+    assert hook["timeout"] == 35
+    event = b'{"tool_name":"Write","tool_input":{"file_path":"menu.vue"}}'
+    result = await anyio.run_process(
+        shlex.split(hook["command"]), input=event, cwd=tmp_path, env=launch.env, check=False
+    )
+    assert (result.returncode, result.stderr.strip()) == (2, b"Use sentence case")
+    assert await AsyncPath(tree.path / "edited-event").read_bytes() == event

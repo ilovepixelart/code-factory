@@ -1,6 +1,10 @@
 import asyncio
 from pathlib import Path
+from unittest.mock import Mock
 
+import pytest
+
+from code_factory.platform import file_changes
 from code_factory.platform.file_changes import watch_files
 
 
@@ -26,3 +30,16 @@ async def test_native_watch_follows_new_directories_and_atomic_replacement(tmp_p
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+def test_new_target_during_watch_registration_rearms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "session"
+    observer = Mock()
+    observer.start.side_effect = target.mkdir
+    monkeypatch.setattr(file_changes, "_observer", lambda: observer)
+    wake = Mock()
+    file_changes._Paths(set(), {target}, wake).start()
+    observer.schedule.assert_called_once()
+    wake.assert_called_once_with(True)

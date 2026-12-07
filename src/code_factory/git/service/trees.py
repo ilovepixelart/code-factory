@@ -25,9 +25,9 @@ from code_factory.git.rules import facts as fact_rules
 from code_factory.git.rules.branches import (
     attempt_branch,
     attempt_tree_name,
-    branch_for,
     branch_refusal,
     is_commit_id,
+    ticket_branch,
 )
 from code_factory.git.rules.folders import TREES, kept_paths, validate_tree
 from code_factory.git.rules.landing import lost_words
@@ -121,7 +121,7 @@ class TreesMixin(PlainMixin):
         if facts.default_branch not in facts.local:
             msg = "the repository has no commits yet, so no branch or worktree can be created"
             raise BadRequestError(msg)
-        own = ticket.branch or branch_for(ticket_id)
+        own = ticket_branch(ticket)
         if review_head and facts.tips.get(own) != review_head:
             raise StaleDispatchError("the ticket branch changed before review could start")
         why = branch_refusal(own)

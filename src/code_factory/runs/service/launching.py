@@ -9,14 +9,17 @@ and the board's address.
 
 import logging
 import os
+import re
 import secrets
 import sys
+from pathlib import Path
+from typing import Any
 
 from code_factory.agents.models import PromptParts
 from code_factory.agents.service import AgentService, CommandParts
 from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
-from code_factory.platform.errors import CodeFactoryError, UnavailableError
+from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 from code_factory.platform.served import Served
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
@@ -24,6 +27,7 @@ from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
 from code_factory.runs.service.permissions import PermissionService
+from code_factory.runs.service.project_hooks import project_edit_hooks
 from code_factory.sessions.service import SessionService
 from code_factory.settings.service import SettingsService
 from code_factory.talk.service import TalkService
@@ -80,7 +84,8 @@ class RunLauncher:
         given = plan.given
         if (refusal := self.launch_refusal(given)) is not None:
             raise UnavailableError(refusal)
-        prompt = await self._prompt(plan)
+        guidance, edit_hooks = await self._project_inputs(plan)
+        prompt = await self._prompt(plan, guidance)
         if given.runtime == "codex":
             return await self._codex.launch(plan, prompt)
         kit = self._services.get(AgentService).kit
@@ -91,7 +96,7 @@ class RunLauncher:
                 prompt=prompt,
                 permissions=plan.permissions,
                 remaining=plan.remaining,
-                settings=await self._run_settings(),
+                settings=await self._run_settings(edit_hooks),
                 model=given.model,
                 mcp=kit.mcp_http_config(self._mcp_url()),
                 local=given.local,
@@ -103,7 +108,7 @@ class RunLauncher:
         )  # fmt: skip
         return Launch(argv=argv, env=await self._env(plan), digest=kit.digest(prompt))
 
-    async def _prompt(self, plan: LaunchPlan) -> str:
+    async def _prompt(self, plan: LaunchPlan, guidance: str) -> str:
         kit = self._services.get(AgentService).kit
         if plan.prompt is not None:
             prompt = plan.prompt
@@ -132,10 +137,62 @@ class RunLauncher:
                     messages=tuple(m.text for m in waiting),
                 )
             )
+        prompt += guidance
         decisions = await self._owner_decisions(plan.ticket.id)
         if decisions:
             prompt += decisions
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
+
+    async def _project_inputs(self, plan: LaunchPlan) -> tuple[str, list[dict[str, Any]]]:
+        """Read enabled project inputs from the same committed revision."""
+        repository = plan.ticket.repository
+        try:
+            root = await self._services.get(RepositoryService).get(repository)
+        except NotFoundError:
+            return "", []
+        config = await self._services.get(SettingsService).load(root)
+        agents = config.agents
+        paths = agents.project_guidance or [] if agents else []
+        edits = (
+            plan.given.runtime == "claude"
+            and agents is not None
+            and agents.project_edit_hooks is True
+        )
+        if not paths and not edits:
+            return "", []
+        commit = await self._services.get(GitService).base_tip(repository)
+        if commit is None:
+            raise UnavailableError("Project guidance needs a committed default branch")
+        guidance = await self._project_guidance(repository, paths, commit) if paths else ""
+        hooks = (
+            await project_edit_hooks(self._services, Path(self._home), root, plan, commit)
+            if edits
+            else []
+        )
+        return guidance, hooks
+
+    async def _project_guidance(self, repository: str, paths: list[str], commit: str) -> str:
+        git = self._services.get(GitService)
+        sections = []
+        remaining = 48_000
+        for path in dict.fromkeys(paths):
+            if not re.fullmatch(
+                r"CLAUDE\.md|\.claude/(?:rules/(?:[\w-]+/)*[\w.-]+\.md|skills/[\w-]+/SKILL\.md)",
+                path,
+            ):
+                raise UnavailableError(f"Invalid project guidance path {path}")
+            content = await git.read_file_at(repository, commit, path)
+            if content is None:
+                raise UnavailableError(f"Missing project guidance at {commit}: {path}")
+            remaining -= len(content.encode()) + len(path.encode())
+            if remaining < 0:
+                raise UnavailableError("Project guidance exceeds 48000 bytes")
+            sections.append(f"\n\n{path}\n{content}")
+        return (
+            f"\n\nRepository guidance from {commit}. Apply path-scoped rules only to matching "
+            "files and skills only to matching tasks. Factory permissions still apply."
+            + "".join(sections)
+        )
 
     async def _owner_decisions(self, ticket: str) -> str:
         """Carry current answers across document, stage, and harness boundaries."""
@@ -197,7 +254,7 @@ class RunLauncher:
         ]
         return "\n\n".join(note for note in notes if note)
 
-    async def _run_settings(self) -> str:
+    async def _run_settings(self, edit_hooks: list[dict[str, Any]]) -> str:
         kit = self._services.get(AgentService).kit
         hooks = self._hooks.run_hooks()
         capture = self._services.get(SessionService).capture_hook()
@@ -205,6 +262,7 @@ class RunLauncher:
         settings = kit.with_permission_hook(rules, approval=True, command=hooks.permission)
         settings = kit.with_capture_hooks(settings, capture.command, hooks.recall)
         settings = kit.with_rewrite_guard(kit.with_tell_hook(settings, hooks.tell), hooks.rewrite)
+        settings["hooks"]["PostToolUse"].extend(edit_hooks)
         return kit.run_settings(
             state=kit.state_forms(self._home, self._resolved),
             hooks=settings,

@@ -3,14 +3,14 @@
 import os
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Protocol, override
+from typing import override
 from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
+from code_factory.delivery.adapters.review_provider import HostedReview, ReviewProvider
 from code_factory.delivery.models import Ci, PullReading, PullState
 from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.text.git_host import GitHost, HostedRepository
@@ -22,40 +22,6 @@ _AZURE_STATES: dict[str, PullState] = {
     "completed": "merged",
     "abandoned": "closed",
 }
-
-
-@dataclass(frozen=True)
-class HostedReview:
-    """A cloud review and the source branch currently under review."""
-
-    number: int
-    url: str
-    branch: str
-    reading: PullReading
-
-
-class ReviewProvider(Protocol):
-    """Operations needed to adopt, open and refresh a hosted review."""
-
-    async def status(self, commit: str, state: str, context: str, description: str) -> None:
-        """Report a named check on one source commit."""
-        ...
-
-    def opened(self, branch: str = "", base: str = "") -> AsyncGenerator[HostedReview]:
-        """Iterate open reviews originating in this repository."""
-        ...
-
-    async def find(self, branch: str, base: str) -> HostedReview | None:
-        """Find an open review for these source and target branches."""
-        ...
-
-    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
-        """Open a review for a branch already pushed to the host."""
-        ...
-
-    async def read(self, number: int) -> HostedReview:
-        """Read a review by its repository-local number."""
-        ...
 
 
 class _Pipeline(BaseModel):
@@ -214,7 +180,9 @@ class GitLabReviews(_Cloud):
             page += 1
 
     @override
-    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
+    async def create(
+        self, branch: str, base: str, title: str, body: str, *, draft: bool = False
+    ) -> HostedReview:
         """Open a review for a branch already pushed to the host."""
         raw = await self.request(
             "POST",
@@ -222,7 +190,7 @@ class GitLabReviews(_Cloud):
             body={
                 "source_branch": branch,
                 "target_branch": base,
-                "title": title,
+                "title": f"Draft: {title}" if draft else title,
                 "description": body,
             },
         )
@@ -301,7 +269,9 @@ class AzureReviews(_Cloud):
             skip += len(items)
 
     @override
-    async def create(self, branch: str, base: str, title: str, body: str) -> HostedReview:
+    async def create(
+        self, branch: str, base: str, title: str, body: str, *, draft: bool = False
+    ) -> HostedReview:
         """Open a review for a branch already pushed to the host."""
         raw = await self.request(
             "POST",
@@ -310,6 +280,7 @@ class AzureReviews(_Cloud):
             body={
                 "sourceRefName": f"refs/heads/{branch}",
                 "targetRefName": f"refs/heads/{base}",
+                **({"isDraft": True} if draft else {}),
                 "title": title,
                 "description": body,
             },

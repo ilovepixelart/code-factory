@@ -30,6 +30,7 @@ class Candidate(_Frozen):
 class Switches(_Frozen):
     """The repository's delivery settings."""
 
+    draft: bool = False
     ship: bool = False
     merge_waits: bool = True
     github_issues: bool = False
