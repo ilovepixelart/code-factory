@@ -13,6 +13,9 @@ apt-get update -qq
 apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep nodejs npm
 npm install --global @anthropic-ai/sandbox-runtime@0.0.83
 useradd -m -s /bin/bash factory
+XDG_RUNTIME_DIR="/run/user/$(id -u factory)"
+export XDG_RUNTIME_DIR
+install -d -m 700 -o factory -g factory "$XDG_RUNTIME_DIR"
 chown -R factory:factory /opt/factory
 service postgresql start
 runuser -u postgres -- createuser pilot
