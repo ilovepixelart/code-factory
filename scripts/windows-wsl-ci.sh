@@ -11,6 +11,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep nodejs npm
+npm install --global node@26.13.1
+hash -r
+node --version
 npm install --global @anthropic-ai/sandbox-runtime@0.0.83
 useradd -m -s /bin/bash factory
 XDG_RUNTIME_DIR="/run/user/$(id -u factory)"
