@@ -299,3 +299,35 @@ async def test_launch_uses_committed_project_guidance(app: FastAPI, tmp_path: Pa
     assert "Use the frontend vocabulary." in " ".join(launch.argv)
     assert "Uncommitted replacement." not in " ".join(launch.argv)
     assert "--setting-sources=" in launch.argv
+
+
+@pytest.mark.parametrize(
+    ("path", "committed", "error"),
+    [
+        ("", True, ""),
+        ("CLAUDE.md", False, "committed default branch"),
+        (".claude/settings.json", True, "Invalid project guidance path"),
+        (".claude/rules/missing.md", True, "Missing project guidance"),
+        (".claude/skills/large/SKILL.md", True, "exceeds 48000 bytes"),
+    ],
+)
+async def test_project_guidance_configuration(
+    app: FastAPI, tmp_path: Path, path: str, committed: bool, error: str
+) -> None:
+    config = f'[agents]\nproject_guidance=["{path}"]' if path else "[agents]"
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": config,
+            ".claude/skills/large/SKILL.md": "x" * 48_001,
+        },
+    )
+    if committed:
+        await agit(root, "commit", "-m", "Configure guidance")
+    await app.state.services.get(RepositoryService).track(root)
+    launcher = _launcher(app)
+    if error:
+        with pytest.raises(UnavailableError, match=error):
+            await launcher._project_guidance("sample")
+    else:
+        assert await launcher._project_guidance("sample") == ""

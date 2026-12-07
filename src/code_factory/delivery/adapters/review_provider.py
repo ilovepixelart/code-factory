@@ -22,22 +22,17 @@ class ReviewProvider(Protocol):
 
     async def status(self, commit: str, state: str, context: str, description: str) -> None:
         """Report a named check on one source commit."""
-        ...
 
     def opened(self, branch: str = "", base: str = "") -> AsyncGenerator[HostedReview]:
         """Iterate open reviews originating in this repository."""
-        ...
 
     async def find(self, branch: str, base: str) -> HostedReview | None:
         """Find an open review for these source and target branches."""
-        ...
 
     async def create(
         self, branch: str, base: str, title: str, body: str, *, draft: bool = False
     ) -> HostedReview:
         """Open a review for a branch already pushed to the host."""
-        ...
 
     async def read(self, number: int) -> HostedReview:
         """Read a review by its repository-local number."""
-        ...
