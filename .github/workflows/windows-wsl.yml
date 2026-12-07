@@ -30,7 +30,11 @@ jobs:
         run: |
           $path = wsl -d Ubuntu-24.04 -u root -- wslpath -a "$env:GITHUB_WORKSPACE"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- git -c safe.directory='*' clone --no-local "$path" /opt/factory
+          git bundle create pilot.bundle HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- bash -ec 'apt-get update -qq && apt-get install -y git'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- git clone "$path/pilot.bundle" /opt/factory
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl -d Ubuntu-24.04 -u root -- git -C /opt/factory checkout --detach "$env:GITHUB_SHA"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

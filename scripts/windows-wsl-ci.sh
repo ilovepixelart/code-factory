@@ -28,5 +28,7 @@ runuser -u factory -- dbus-run-session -- bash -ec '
     secret-tool clear probe factory
 '
 runuser -u factory -- srt --version
+install -d -m 700 -o factory -g factory /runner-tmp
+export TMPDIR=/runner-tmp
 runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/integration/runs/test_run_launching.py tests/integration/git/test_ticket_promotion.py tests/integration/git/test_git_names.py tests/integration/checks/test_checks_composed.py
 runuser -u factory -- .venv/bin/alembic upgrade head
