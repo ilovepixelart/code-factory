@@ -139,8 +139,13 @@ def _register_reads(mcp: FastMCP, tickets: TicketService) -> None:
             parent=parent,
             archived=None if include_archived else False,
         )
-        found = [_row(ticket) for ticket in await tickets.list(where)]
-        return page_after(found, limit, cursor, lambda row: row.id)
+        page = page_after(
+            await tickets.list(where, limit=limit, cursor=cursor),
+            limit,
+            cursor,
+            lambda ticket: ticket.id,
+        )
+        return Page(items=[_row(ticket) for ticket in page.items], next_cursor=page.next_cursor)
 
 
 def _register_writes(mcp: FastMCP, tickets: TicketService, activity: ActivityService) -> None:

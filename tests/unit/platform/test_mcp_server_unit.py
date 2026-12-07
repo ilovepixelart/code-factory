@@ -101,3 +101,37 @@ async def test_an_unexpected_error_reaches_the_model_as_a_generic_sentence_and_i
     ]
     assert [r.levelno for r in logged] == [logging.ERROR]
     assert "update_ticket" in logged[0].getMessage()
+
+
+@pytest.mark.parametrize(
+    ("field", "hint"),
+    [("limti", "did you mean limit?"), ("unrelated", "accepted: limit, cursor")],
+)
+async def test_unknown_argument_gives_a_schema_based_retry(field: str, hint: str) -> None:
+    calls = []
+
+    def register(mcp: FastMCP, _services: Services) -> None:
+        @mcp.tool
+        def list_tickets(limit: int = 25, cursor: str = "") -> int:
+            calls.append((limit, cursor))
+            return limit
+
+    module = Module(name="paging", register_tools=register)
+    async with Client(build_mcp(Services(), [module], access=owner_access())) as client:
+        refused = await client.call_tool(
+            "list_tickets", {field: "private-value"}, raise_on_error=False
+        )
+        assert refused.is_error
+        assert hint in _text(refused)
+        assert "private-value" not in _text(refused)
+        assert calls == []
+        result = await client.call_tool("list_tickets", {"limit": 3})
+        assert result.data == 3
+        assert calls == [(3, "")]
+
+
+async def test_whoami_explains_that_it_takes_no_arguments() -> None:
+    async with Client(build_mcp(Services(), [PROBE], access=owner_access())) as client:
+        refused = await client.call_tool("whoami", {"ticket_id": "CF-1"}, raise_on_error=False)
+    assert refused.is_error
+    assert "this tool takes no arguments" in _text(refused)

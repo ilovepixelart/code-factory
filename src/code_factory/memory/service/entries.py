@@ -268,6 +268,15 @@ class Entries:
         found = await self.list(where)
         return [e for e in found if matches(query, e.id, e.statement, e.why)]
 
+    async def search_page(
+        self, query: str, where: MemoryFilter, limit: int, cursor: str | None
+    ) -> builtins.list[MemoryEntry]:
+        """The search window including its cursor and one lookahead entry."""
+        async with self._uow() as session:
+            rows = await MemoryRepository(session).search_page(query, where, limit, cursor)
+        today = self._today()
+        return [to_entry(row, today) for row in rows]
+
     async def edit(self, repository: str, name: str, edit: MemoryEdit) -> MemoryEntry:
         """Change the fields the edit names; the entry counts as reviewed today."""
         changes = edit.model_dump(exclude_none=True)

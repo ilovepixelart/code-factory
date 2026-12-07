@@ -181,3 +181,42 @@ async def test_entries_of_the_same_day_and_name_page_in_repository_order(
         "alpha",
         "zeta",
     ]
+
+
+async def test_filtered_page_matches_unicode_and_literal_wildcards(
+    services: Services, memory: MemoryService
+) -> None:
+    await _seed(memory, "Other 100x")
+    first = await _seed(memory, "First İtem 100%_")
+    second = await _seed(memory, "Second İtem 100%_")
+    args = {"query": "i\u0307tem %_", "limit": 1}
+    page = await call(services, [memory_module], OWNER, "search_memory", **args)
+    assert [row["id"] for row in page.data["items"]] == [first]
+    more = await call(
+        services, [memory_module], OWNER, "search_memory", cursor=page.data["next_cursor"], **args
+    )
+    assert [row["id"] for row in more.data["items"]] == [second]
+    assert more.data["next_cursor"] is None
+    stale = await call(
+        services,
+        [memory_module],
+        OWNER,
+        "search_memory",
+        query="Other",
+        cursor=page.data["next_cursor"],
+    )
+    assert not stale.ok
+    assert "cursor no longer matches" in stale.text
+
+
+async def test_retired_memory_and_nul_search_inputs(
+    services: Services, memory: MemoryService
+) -> None:
+    name = await _seed(memory, "Review this decision")
+    await memory.retire("sample", name, "replaced")
+    retired = await call(services, [memory_module], OWNER, "search_memory", status="retired")
+    assert [item["id"] for item in retired.data["items"]] == [name]
+    empty = await call(services, [memory_module], OWNER, "search_memory", query="\x00")
+    assert empty.data["items"] == []
+    invalid = await call(services, [memory_module], OWNER, "search_memory", cursor="\x00")
+    assert "cursor no longer matches" in invalid.text

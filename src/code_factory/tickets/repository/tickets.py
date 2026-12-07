@@ -3,17 +3,23 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import Select, case, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
-from code_factory.platform.errors import ConflictError, UnavailableError
-from code_factory.tickets.models import PullRequest, PullRequestState, TicketCandidate, TicketFilter
+from code_factory.platform.errors import BadRequestError, ConflictError, UnavailableError
+from code_factory.tickets.models import (
+    Column,
+    PullRequest,
+    PullRequestState,
+    TicketCandidate,
+    TicketFilter,
+)
 from code_factory.tickets.repository.activity import ActivityQueries
 from code_factory.tickets.repository.feed import FeedQueries
 from code_factory.tickets.repository.links import LinkQueries
-from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id
+from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id, ticket_number
 from code_factory.tickets.tables import (
     VISIBLE,
     TicketActivityRow,
@@ -300,6 +306,39 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
             for number, repository, title, branch, source, state in rows
         ]
 
+    async def select_page(
+        self,
+        where: TicketFilter,
+        parent: int | None,
+        numbers: list[int] | None,
+        limit: int,
+        cursor: str | None,
+    ) -> list[TicketRow]:
+        """Include the cursor for membership validation, plus a lookahead row."""
+        query = self._filtered(where, parent, numbers)
+        if where.column is not None:
+            pull = TicketPullRequestRow
+            column = case(
+                (or_(TicketRow.merged, pull.state == PullRequestState.MERGED), Column.MERGED.value),
+                (pull.state == PullRequestState.OPEN, Column.REVIEW.value),
+                (TicketRow.branch != "", Column.BUILD.value),
+                else_=Column.SPEC.value,
+            )
+            query = query.outerjoin(pull, pull.ticket_number == TicketRow.number).where(
+                column == where.column.value
+            )
+        if cursor is not None:
+            try:
+                number = ticket_number(cursor)
+            except BadRequestError:
+                return []
+            if number > MAX_NUMBER or ticket_id(number) != cursor:
+                return []
+            anchor = select(*_BOARD_ORDER).where(TicketRow.number == number).correlate(None)
+            query = query.where(tuple_(*_BOARD_ORDER) >= anchor.scalar_subquery())
+        query = query.order_by(*_BOARD_ORDER).limit(limit + 1 + (cursor is not None))
+        return list(await self._session.scalars(query))
+
     async def select(
         self, where: TicketFilter, parent: int | None, numbers: list[int] | None = None
     ) -> list[TicketRow]:
@@ -308,6 +347,13 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
         Board order: a rank first (1 before 2), unranked (0) after every ranked one, then the
         number.
         """
+        query = self._filtered(where, parent, numbers)
+        return list(await self._session.scalars(query.order_by(*_BOARD_ORDER)))
+
+    @staticmethod
+    def _filtered(
+        where: TicketFilter, parent: int | None, numbers: list[int] | None
+    ) -> Select[TicketRow]:
         query = select(TicketRow).where(VISIBLE)
         if numbers is not None:
             query = query.where(TicketRow.number.in_(numbers))
@@ -325,4 +371,4 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
                     )
                 )
             )
-        return list(await self._session.scalars(query.order_by(*_BOARD_ORDER)))
+        return query
