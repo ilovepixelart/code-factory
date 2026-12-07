@@ -350,7 +350,10 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
             "PostToolUse": [
                 {
                     "matcher": "Edit|Write",
-                    "hooks": [{"type": "command", "command": command, "timeout": 35}],
+                    "hooks": [
+                        {"type": "command", "command": "true", "async": True},
+                        {"type": "command", "command": command, "timeout": 35},
+                    ],
                 }
             ]
         },
@@ -374,9 +377,11 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
     settings = json.loads(_after(launch.argv, "--settings"))
     assert "--setting-sources=" in launch.argv
     assert "Bash(*)" not in settings["permissions"]["allow"]
-    hook = next(g for g in settings["hooks"]["PostToolUse"] if g.get("matcher") == "Edit|Write")[
-        "hooks"
-    ][0]
+    formatter, hook = next(
+        g for g in settings["hooks"]["PostToolUse"] if g.get("matcher") == "Edit|Write"
+    )["hooks"]
+    assert formatter["async"] is True
+    assert "async" not in hook
     assert hook["timeout"] == 35
     event = b'{"tool_name":"Write","tool_input":{"file_path":"menu.vue"}}'
     result = await anyio.run_process(
