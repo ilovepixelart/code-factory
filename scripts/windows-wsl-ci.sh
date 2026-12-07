@@ -2,6 +2,7 @@
 # Runs only inside the ephemeral Ubuntu distribution in the Windows CI job.
 set -eu
 cd /opt/factory
+export PATH="/opt/factory-tools/bin:$PATH"
 export CODE_FACTORY_DATABASE_URL=postgresql+asyncpg://pilot:pilot@127.0.0.1:5432/pilot_test
 if [ "${1:-}" = serve ]; then
     export CODE_FACTORY_PORT=4321
@@ -10,17 +11,18 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep libatomic1 curl ca-certificates xz-utils
+apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep gh libatomic1 curl ca-certificates xz-utils
+install -d -m 755 /opt/factory-tools
 node_dist=node-v26.13.1-linux-x64
 (
     cd /tmp
     curl --fail --silent --show-error --remote-name "https://nodejs.org/dist/v26.13.1/$node_dist.tar.xz"
     curl --fail --silent --show-error https://nodejs.org/dist/v26.13.1/SHASUMS256.txt |
         awk -v name="$node_dist.tar.xz" '$2 == name' | sha256sum --check --strict -
-    tar -xJf "$node_dist.tar.xz" --directory=/usr/local --strip-components=1
+    tar -xJf "$node_dist.tar.xz" --directory=/opt/factory-tools --strip-components=1 --no-same-owner --no-same-permissions
 )
 node --version
-npm install --global @anthropic-ai/sandbox-runtime@0.0.83
+npm install --global --prefix /opt/factory-tools @anthropic-ai/sandbox-runtime@0.0.83
 useradd -m -s /bin/bash factory
 XDG_RUNTIME_DIR="/run/user/$(id -u factory)"
 export XDG_RUNTIME_DIR
