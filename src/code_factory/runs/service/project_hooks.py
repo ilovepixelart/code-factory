@@ -110,8 +110,7 @@ async def project_edit_hooks(
             command = 'export TMPDIR="$CLAUDE_CODE_TMPDIR"; ' + hook.command
             await files.write_atomic(
                 script,
-                f"cd {shlex.quote(str(tree))} || exit 2\n"
-                f"exec {shlex.join([*prefix, command])}\n",
+                f"cd {shlex.quote(str(tree))} || exit 2\nexec {shlex.join([*prefix, command])}\n",
             )
             hooks.append(
                 {
