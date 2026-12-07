@@ -35,9 +35,11 @@ async def repairs_for(
 ) -> dict[str, Repair]:
     """Read check and pull evidence in batches for idle tickets that already have commits."""
     heads = {
-        ticket: facts.head
+        ticket: head
         for ticket, facts in assessed.items()
-        if facts.head and facts.stage in {"build", "review"} and ticket not in running
+        if (head := facts.head or facts.observed_head)
+        and facts.stage in {"build", "review"}
+        and ticket not in running
     }
     if not heads:
         return {}
@@ -52,4 +54,5 @@ async def repairs_for(
         if ticket not in active
         and (repair := repair_for(head, pulls.get(ticket), check_failed=ticket in failed))
         is not None
+        and (assessed[ticket].head or repair.reason == "conflict")
     }
