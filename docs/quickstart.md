@@ -15,7 +15,8 @@ Open the printed one-time sign-in link in your browser. The script creates a dat
 starts PostgreSQL, applies migrations, and waits for the board. Docker builds the image on the first
 run. If you have a prebuilt compatible image, set `CODE_FACTORY_IMAGE` to its name before launching.
 Use `CODE_FACTORY_COMPOSE_PORT=4010` if port 4000 is in use. PostgreSQL and the board state are
-stored in named volumes. Docker restarts the board automatically if its process crashes.
+stored in named volumes. Docker restarts the board and PostgreSQL automatically after a process exits. For unattended
+server operation, use a host that stays awake and starts Docker on boot.
 `docker compose stop` stops the stack and retains the data. Run the script again for a fresh sign-in
 link. After updating the source, use `docker compose build factory` to rebuild the app image.
 
