@@ -18,6 +18,7 @@ services:
       - credentials:/credentials
 
   db:
+    restart: unless-stopped
     image: postgres:18-bookworm
     depends_on:
       credentials:
