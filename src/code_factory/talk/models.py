@@ -108,6 +108,7 @@ class QuestionFilter(BaseModel):
 
     ticket_id: str | None = None
     status: StatusFilter = "open"
+    topic: str | None = None
     document: str | None = None
 
 

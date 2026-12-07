@@ -24,7 +24,9 @@ from code_factory.follower.models import Card
 from code_factory.follower.rules import plan_queue
 from code_factory.follower.rules.queue import ready
 from code_factory.follower.service import FollowerService, QueueService
+from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter, WorkAdapter
+from code_factory.git.service import GitService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
@@ -40,8 +42,9 @@ from code_factory.runs.service import RunService
 from code_factory.runs.service.flow import FlowAdapter
 from code_factory.runs.service.neighbours import TeamsAdapter, TicketsAdapter
 from code_factory.settings.service import SettingsService
+from code_factory.stages.models import FixLedger, FixRound
 from code_factory.stages.service import Ports, StageService
-from code_factory.talk.models import Reply
+from code_factory.talk.models import Choice, Reply
 from code_factory.talk.service import TalkService
 from code_factory.team.service import TeamService
 from code_factory.tickets.models import (
@@ -708,3 +711,122 @@ async def test_review_dispatch_waits_for_checks_on_the_repair_commit(
     assert await repair_board.get(CheckService).running_heads([in_review.id]) == {
         in_review.id: "a" * 40
     }
+
+
+async def test_base_resolution_preserves_other_decisions_and_emits_one_receipt(
+    repair_board: Services, in_review: Ticket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime.now(UTC)
+    head, base = "a" * 40, "b" * 40
+    run = a_run(in_review.number, commits=[head], settled_at=now, worktree="/fixture/CF-1")
+    last = FixRound(head="old", reason="conflict", review="", run_id=run.id, at=now)
+    talk = repair_board.get(TalkService)
+    options = [
+        Choice(text="Provide current base", recommended=True),
+        Choice(text="Choose another base"),
+    ]
+    requested = await talk.ask(
+        in_review.id,
+        "Which commit is the current base?",
+        options,
+        topic="PR base",
+        by=f"run:{run.id}",
+        run_id=run.id,
+    )
+    other = await talk.ask(
+        in_review.id,
+        "Should we change the target?",
+        [],
+        topic="PR base",
+        by=f"run:{run.id}",
+        run_id=run.id,
+    )
+    ledger = FixLedger(rounds=[last], waits=[], halts=[], verdicts=[])
+    monkeypatch.setattr(repair_board.get(StageService), "ledger", AsyncMock(return_value=ledger))
+    monkeypatch.setattr(repair_board.get(RunService), "get", AsyncMock(return_value=run))
+    monkeypatch.setattr(repair_board.get(GitService), "head_of", AsyncMock(return_value=head))
+    monkeypatch.setattr(
+        repair_board.get(DeliveryService), "conflict_base", AsyncMock(return_value="main")
+    )
+    prepare = AsyncMock(side_effect=[UnavailableError("target unavailable"), base])
+    monkeypatch.setattr(repair_board.get(GitService), "prepare_repair_base", prepare)
+    await resolve_base_questions(repair_board)
+    assert (await talk.get(requested.question_id)).status == "open"
+    await resolve_base_questions(repair_board)
+    await resolve_base_questions(repair_board)
+    assert (await talk.get(requested.question_id)).status == "withdrawn"
+    assert (await talk.get(other.question_id)).status == "open"
+    (receipt,) = await talk.pending_messages(in_review.id)
+    assert receipt.author == "factory"
+    assert head in receipt.text
+    assert base in receipt.text
+    assert prepare.await_count == 2
+
+
+async def test_partial_head_only_dispatches_conflict_repair(
+    repair_board: Services, in_review: Ticket, failed_hosted_head: str
+) -> None:
+    head = failed_hosted_head
+    await repair_board.get(ActivityService).append(
+        in_review.id,
+        NewActivity(
+            kind="run.ended", data={"stage": "build", "partial_build": True, "commits": [head]}
+        ),
+        by="board",
+    )
+    stages = repair_board.get(StageService)
+    await stages.observe([in_review.id])
+    facts = await stages.assess(in_review.id)
+    assert facts.head == ""
+    assert facts.observed_head == head
+    board = BoardAdapter(repair_board)
+    assert (await _card(board, in_review)).repair is None
+    assert in_review.pull_request is not None
+    await repair_board.get(DeliveryService).record_reading(
+        in_review.id,
+        in_review.repository,
+        in_review.pull_request.url,
+        PullReading(state="open", head=head, conflict=True, base="main"),
+    )
+    card = await _card(board, in_review)
+    assert card.repair is not None
+    assert (card.stage, card.repair.reason, card.repair.head) == ("build", "conflict", head)
+
+
+@pytest.mark.parametrize(
+    "guard", ["archived", "no round", "different run", "active run", "stale head"]
+)
+async def test_unverified_base_request_stays_open(
+    repair_board: Services, in_review: Ticket, monkeypatch: pytest.MonkeyPatch, guard: str
+) -> None:
+    now = datetime.now(UTC)
+    talk = repair_board.get(TalkService)
+    run = a_run(
+        in_review.number, commits=["head"], settled_at=None if guard == "active run" else now
+    )
+    asked = await talk.ask(
+        in_review.id,
+        "Which is the current base?",
+        [Choice(text="Provide current base", recommended=True), Choice(text="Use another")],
+        topic="PR base",
+        by=f"run:{run.id}",
+        run_id=run.id,
+    )
+    last = FixRound(
+        head="before",
+        reason="conflict",
+        review="",
+        at=now,
+        run_id="different" if guard == "different run" else run.id,
+    )
+    ledger = FixLedger(
+        rounds=[] if guard == "no round" else [last], waits=[], halts=[], verdicts=[]
+    )
+    monkeypatch.setattr(repair_board.get(StageService), "ledger", AsyncMock(return_value=ledger))
+    monkeypatch.setattr(repair_board.get(RunService), "get", AsyncMock(return_value=run))
+    monkeypatch.setattr(repair_board.get(GitService), "head_of", AsyncMock(return_value="stale"))
+    if guard == "archived":
+        await repair_board.get(TicketService).archive(in_review.id, by=OWNER)
+    await resolve_base_questions(repair_board)
+    assert (await talk.get(asked.question_id)).status == "open"
+    assert await talk.pending_messages(in_review.id) == []

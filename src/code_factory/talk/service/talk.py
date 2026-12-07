@@ -246,7 +246,7 @@ class TalkService:
         target = answer_target(await self.list_for_ticket(ticket), document, index, shown)
         return await self.answer(target.id, reply, replace=replace, by=by, channel=channel)
 
-    async def withdraw(self, question_id: int, *, by: str) -> None:
+    async def withdraw(self, question_id: int, *, by: str, evidence: str = "") -> None:
         """Take a question back; withdrawing one already withdrawn changes nothing."""
         async with self._uow() as session:
             repository = TalkRepository(session)
@@ -259,6 +259,8 @@ class TalkService:
             if row.answered_at is not None:
                 raise ConflictError(f"{row.text} is answered already")
             row.withdrawn_at, row.withdrawn_by = self._clock(), by
+            if evidence:
+                await repository.record_resolution(row, by, evidence)
             await repository.notify_ticket(row.ticket_number, "question")
 
     async def _post(self, ticket: str, values: dict[str, Any]) -> PostRow:

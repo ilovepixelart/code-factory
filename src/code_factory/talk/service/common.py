@@ -125,6 +125,8 @@ def question_conditions(where: QuestionFilter) -> list[Any]:
         conditions.extend(
             (QuestionRow.answered_at.is_not(None), QuestionRow.withdrawn_at.is_(None))
         )
+    if where.topic is not None:
+        conditions.append(QuestionRow.topic == where.topic)
     if where.document is not None:
         conditions.append(QuestionRow.document == document_name(where.document))
     return conditions

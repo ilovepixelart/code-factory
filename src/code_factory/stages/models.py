@@ -143,6 +143,7 @@ class StageAssessment(_Value):
     git_unreadable: bool
     observed_at: datetime | None
     head: str = ""
+    observed_head: str = ""
 
 
 class StageMove(_Value):
