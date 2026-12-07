@@ -156,8 +156,17 @@ class TicketService(TicketLookups):
             recent_activity=[to_activity(record) for record in recent],
         )
 
-    async def list(self, where: TicketFilter | None = None) -> builtins.list[Ticket]:
-        """The tickets `where` selects (by default those not archived), in board order."""
+    async def list(
+        self,
+        where: TicketFilter | None = None,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> builtins.list[Ticket]:
+        """The matching tickets in board order.
+
+        A limited read includes the cursor and one lookahead ticket for pagination.
+        """
         where = where or TicketFilter()
         parent = ticket_number(where.parent) if where.parent is not None else None
         wanted = None if where.ids is None else [ticket_number(i) for i in where.ids]
@@ -165,7 +174,10 @@ class TicketService(TicketLookups):
             return []
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            rows = await tickets.select(where, parent, wanted)
+            if limit is None:
+                rows = await tickets.select(where, parent, wanted)
+            else:
+                rows = await tickets.select_page(where, parent, wanted, limit, cursor)
             numbers = [row.number for row in rows]
             links = await tickets.links_of(numbers)
             pulls = await tickets.pull_requests_of(numbers)

@@ -92,7 +92,7 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         where = MemoryFilter(
             repository=policy.scope_repository(actor, repository), kinds=kinds, status=status
         )
-        entries = await memory.search(query, where)
+        entries = await memory.search_page(query, where, limit, cursor)
         found = page_after(entries, limit, cursor, lambda entry: f"{entry.repository}:{entry.id}")
         page = Page[MemoryRow](
             items=[_row(entry) for entry in found.items], next_cursor=found.next_cursor

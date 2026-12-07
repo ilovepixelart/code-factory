@@ -10,7 +10,15 @@ from code_factory.memory.module import module as memory_module
 from code_factory.memory.service import MemoryService
 from code_factory.platform.mcp.scope import TicketRepositories
 from code_factory.platform.services import Services
-from code_factory.tickets.models import DocumentName, DocumentWrite, NewTicket, Ticket, TicketFields
+from code_factory.tickets.models import (
+    DocumentName,
+    DocumentWrite,
+    NewTicket,
+    PullRequest,
+    PullRequestState,
+    Ticket,
+    TicketFields,
+)
 from code_factory.tickets.module import module as tickets_module
 from code_factory.tickets.service import (
     ActivityService,
@@ -548,3 +556,45 @@ async def test_a_page_size_inside_the_bound_lists_and_one_outside_is_refused_bef
         "bad arguments: limit input should be less than or equal to 100. "
         "Call again within the tool's input schema."
     )
+
+
+async def test_ranked_pages_cross_ties_and_reject_an_archived_cursor(
+    services: Services, tickets: TicketService, ticket: Ticket
+) -> None:
+    ranked = [await _other(tickets), await _other(tickets)]
+    for item in ranked:
+        await tickets.update(item.id, TicketFields(rank=1), by="owner:test")
+    cursor = None
+    for item in [*ranked, ticket]:
+        page = await _as(services, OWNER, "list_tickets", cursor=cursor, limit=1)
+        assert [row["id"] for row in page.data["items"]] == [item.id]
+        cursor = page.data["next_cursor"]
+    assert cursor is None
+    await tickets.archive(ranked[0].id, by="owner:test")
+    refused = await _as(services, OWNER, "list_tickets", cursor=ranked[0].id)
+    assert not refused.ok
+    assert "cursor no longer matches" in refused.text
+
+
+@pytest.mark.parametrize("cursor", ["bad", "CF-01", "CF-999999999999999999999999"])
+async def test_ticket_page_rejects_noncanonical_cursor(services: Services, cursor: str) -> None:
+    result = await _as(services, OWNER, "list_tickets", cursor=cursor)
+    assert "cursor no longer matches" in result.text
+
+
+async def test_filtered_pages_follow_pull_request_state(
+    services: Services, tickets: TicketService, ticket: Ticket
+) -> None:
+    await tickets.set_branch(ticket.id, "ticket/cf-x", by="owner:test")
+    for state, column in [
+        (PullRequestState.OPEN, "review"),
+        (PullRequestState.CLOSED, "build"),
+        (PullRequestState.MERGED, "merged"),
+    ]:
+        await tickets.set_pull_request(
+            ticket.id,
+            PullRequest(number=1, state=state, url="https://example.test/pull/1"),
+            by="owner:test",
+        )
+        page = await _as(services, OWNER, "list_tickets", column=column, limit=1)
+        assert [item["id"] for item in page.data["items"]] == [ticket.id]
