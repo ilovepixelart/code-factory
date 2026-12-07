@@ -22,6 +22,7 @@ actual paths. For example:
 
 ```toml
 [agents]
+project_edit_hooks = true
 project_guidance = ["CLAUDE.md", ".claude/rules/ui-text.md", ".claude/skills/frontend/SKILL.md"]
 
 [forge]
@@ -35,10 +36,16 @@ command = "pnpm lint && pnpm test:ui-text"
 Replace the example check with the project's configured runner command that invokes both
 existing checks. Run a deliberately failing fixture first and verify delivery waits for
 the green result. Project guidance is Markdown from the tracked default branch at launch.
-The run receives the selected skill body and path conditions as text. Claude event hooks,
-skill scripts, includes and settings are separate features. The checks execute at the
-delivery gate. A team that requires edit-by-edit hook feedback should record this timing
-difference in the pilot. See [Claude settings scopes](https://code.claude.com/docs/en/settings).
+The run receives the selected skill body and path conditions as text. For edit-time feedback, enable `project_edit_hooks` when the default branch
+contains synchronous `PostToolUse` command hooks in `.claude/settings.json`. Factory
+imports groups whose matcher is exactly `Edit`, `Write`, `Edit|Write` or `Write|Edit`.
+Each command receives Claude's event JSON on stdin and runs in the ticket worktree with
+the offline sandbox and a clean environment. Use `$CLAUDE_PROJECT_DIR` for project scripts.
+A command can return exit code 2 and write a diagnostic to stderr for Claude. The default
+timeout is 30 seconds and an explicit timeout can be 1 to 120 seconds. Unsupported options on
+selected hooks stop launch with an error. Other project settings and hook events stay outside
+this opt-in. Keep the delivery check for changes made by shell commands or other tools.
+See [Claude's PostToolUse reference](https://code.claude.com/docs/en/hooks#posttooluse).
 
 A new ticket such as FE-12 titled “Fix menu focus” gets `factory/FE-12-fix-menu-focus`.
 Jira browse URLs and Linear issue URLs supply their issue key. Other sources use the Factory ticket ID. Set `[tickets] prefix` to choose its prefix.

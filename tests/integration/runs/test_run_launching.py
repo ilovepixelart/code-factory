@@ -3,11 +3,13 @@
 import asyncio
 import json
 import os
+import shlex
 import sys
 import tomllib
 from dataclasses import replace
 from pathlib import Path
 
+import anyio
 import pytest
 from anyio import Path as AsyncPath
 from fastapi import FastAPI
@@ -326,8 +328,59 @@ async def test_project_guidance_configuration(
         await agit(root, "commit", "-m", "Configure guidance")
     await app.state.services.get(RepositoryService).track(root)
     launcher = _launcher(app)
+    plan = await _plan(app, tmp_path)
     if error:
         with pytest.raises(UnavailableError, match=error):
-            await launcher._project_guidance("sample")
+            await launcher._project_inputs(plan)
     else:
-        assert await launcher._project_guidance("sample") == ""
+        assert await launcher._project_inputs(plan) == ("", [])
+
+
+async def test_committed_edit_hook_runs_contained_with_native_feedback(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    command = (
+        'test -z "$CODE_FACTORY_MCP_TOKEN" && test -f "$CLAUDE_PROJECT_DIR/README.md" '
+        "&& cat > edited-event || exit 9; "
+        '(echo leak > "$CLAUDE_PROJECT_DIR/../hook-escape") 2>/dev/null && exit 8; '
+        'echo "Use sentence case" >&2; exit 2'
+    )
+    source = {
+        "hooks": {
+            "PostToolUse": [
+                {
+                    "matcher": "Edit|Write",
+                    "hooks": [{"type": "command", "command": command, "timeout": 35}],
+                }
+            ]
+        },
+        "permissions": {"allow": ["Bash(*)"]},
+    }
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": "[agents]\nproject_edit_hooks=true",
+            ".claude/settings.json": json.dumps(source),
+            "README.md": "Team project",
+        },
+    )
+    await agit(root, "commit", "-m", "Team edit hooks")
+    await app.state.services.get(RepositoryService).track(root)
+    plan = await _plan(app, tmp_path)
+    made = await app.state.services.get(GitService).start_worktree("sample", plan.ticket.id)
+    tree = Tree(name=made.name, path=Path(made.path), branch=made.branch)
+    await AsyncPath(tree.path / ".claude/settings.json").write_text("{}")
+    launch = await _launcher(app).launch(replace(plan, tree=tree))
+    settings = json.loads(_after(launch.argv, "--settings"))
+    assert "--setting-sources=" in launch.argv
+    assert "Bash(*)" not in settings["permissions"]["allow"]
+    hook = next(g for g in settings["hooks"]["PostToolUse"] if g.get("matcher") == "Edit|Write")[
+        "hooks"
+    ][0]
+    assert hook["timeout"] == 35
+    event = b'{"tool_name":"Write","tool_input":{"file_path":"menu.vue"}}'
+    result = await anyio.run_process(
+        shlex.split(hook["command"]), input=event, cwd=tmp_path, env=launch.env, check=False
+    )
+    assert (result.returncode, result.stderr.strip()) == (2, b"Use sentence case")
+    assert await AsyncPath(tree.path / "edited-event").read_bytes() == event
