@@ -21,26 +21,26 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl --install --web-download --no-launch -d Ubuntu-24.04
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- uname -r | Select-String -Pattern 'WSL2' -Quiet | ForEach-Object {
+          wsl -d Ubuntu-24.04 -u root --exec uname -r | Select-String -Pattern 'WSL2' -Quiet | ForEach-Object {
             if (-not $_) { throw 'Expected a WSL 2 kernel' }
           }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify Factory from Windows and Ubuntu
         shell: pwsh
         run: |
-          $path = wsl -d Ubuntu-24.04 -u root -- wslpath -a "$env:GITHUB_WORKSPACE"
+          $path = wsl -d Ubuntu-24.04 -u root --exec pwd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git bundle create pilot.bundle HEAD
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- bash -ec 'apt-get update -qq && apt-get install -y git'
+          wsl -d Ubuntu-24.04 -u root --exec bash -ec 'apt-get update -qq && apt-get install -y git'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- git clone "$path/pilot.bundle" /opt/factory
+          wsl -d Ubuntu-24.04 -u root --exec git clone "$path/pilot.bundle" /opt/factory
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- git -C /opt/factory checkout --detach "$env:GITHUB_SHA"
+          wsl -d Ubuntu-24.04 -u root --exec git -C /opt/factory checkout --detach "$env:GITHUB_SHA"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          wsl -d Ubuntu-24.04 -u root -- bash /opt/factory/scripts/windows-wsl-ci.sh
+          wsl -d Ubuntu-24.04 -u root --exec bash /opt/factory/scripts/windows-wsl-ci.sh
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $board = Start-Process wsl.exe -ArgumentList '-d Ubuntu-24.04 -u factory -- bash /opt/factory/scripts/windows-wsl-ci.sh serve' -PassThru
+          $board = Start-Process wsl.exe -ArgumentList '-d Ubuntu-24.04 -u factory --exec bash /opt/factory/scripts/windows-wsl-ci.sh serve' -PassThru
           try {
             foreach ($attempt in 1..45) {
               if ($board.HasExited) { throw "Factory exited with $($board.ExitCode)" }
