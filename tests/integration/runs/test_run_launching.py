@@ -17,6 +17,7 @@ from code_factory.agents.service import AgentService
 from code_factory.git.service import GitService
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.served import Served
+from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import RunHooks
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
 from code_factory.runs.service import codex
@@ -25,6 +26,7 @@ from code_factory.talk.models import Choice, QuestionFilter, Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
+from settings_support import agit, arepository
 
 BOARD = "http://127.0.0.1:4000"
 HOOKS = RunHooks(
@@ -280,3 +282,20 @@ async def test_owner_decision_follows_the_builder_across_documents(
     revised = next(arg for arg in updated.argv if "Implement spec.md" in arg)
     assert "Read its full answer" in revised
     assert "Keep the anchor" not in revised
+
+
+async def test_launch_uses_committed_project_guidance(app: FastAPI, tmp_path: Path) -> None:
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": '[agents]\nproject_guidance=["CLAUDE.md"]',
+            "CLAUDE.md": "Use the frontend vocabulary.",
+        },
+    )
+    await agit(root, "commit", "-m", "Team guidance")
+    await app.state.services.get(RepositoryService).track(root)
+    await AsyncPath(root / "CLAUDE.md").write_text("Uncommitted replacement.")
+    launch = await _launcher(app).launch(await _plan(app, tmp_path))
+    assert "Use the frontend vocabulary." in " ".join(launch.argv)
+    assert "Uncommitted replacement." not in " ".join(launch.argv)
+    assert "--setting-sources=" in launch.argv

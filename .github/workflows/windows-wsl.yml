@@ -1,0 +1,50 @@
+name: Windows WSL pilot
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wsl:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Ubuntu on WSL 2
+        shell: pwsh
+        run: |
+          wsl --set-default-version 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl --install --web-download --no-launch -d Ubuntu-24.04
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- uname -r | Select-String -Pattern 'WSL2' -Quiet | ForEach-Object {
+            if (-not $_) { throw 'Expected a WSL 2 kernel' }
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify Factory from Windows and Ubuntu
+        shell: pwsh
+        run: |
+          $path = wsl -d Ubuntu-24.04 -u root -- wslpath -a "$env:GITHUB_WORKSPACE"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- git -c safe.directory='*' clone --no-local "$path" /opt/factory
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- git -C /opt/factory checkout --detach "$env:GITHUB_SHA"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl -d Ubuntu-24.04 -u root -- bash /opt/factory/scripts/windows-wsl-ci.sh
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $board = Start-Process wsl.exe -ArgumentList '-d Ubuntu-24.04 -u factory -- bash /opt/factory/scripts/windows-wsl-ci.sh serve' -PassThru
+          try {
+            foreach ($attempt in 1..45) {
+              if ($board.HasExited) { throw "Factory exited with $($board.ExitCode)" }
+              try { $health = Invoke-RestMethod 'http://127.0.0.1:4321/api/health' -TimeoutSec 2 } catch { $health = $null }
+              if ($health.status -eq 'ok') { return }
+              Start-Sleep -Seconds 1
+            }
+            throw 'Windows could not reach Factory through WSL localhost forwarding'
+          } finally {
+            wsl --terminate Ubuntu-24.04
+          }

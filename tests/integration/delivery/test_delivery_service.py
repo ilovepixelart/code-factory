@@ -100,9 +100,11 @@ async def test_spec_heads_are_neither_opened_nor_pushed_to_existing_pulls(
     assert fakes.pushed == [("b" * 40, ticket.branch)]
 
 
+@pytest.mark.parametrize("draft", [True, False])
 async def test_a_finished_branch_is_pushed_by_id_and_its_pull_request_opened(
-    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh
+    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, draft: bool
 ) -> None:
+    fakes.switches = fakes.switches.model_copy(update={"draft": draft})
     _ready_to_ship(gh)
 
     outcome = await delivery.ship(fakes.ticket.id)
@@ -110,6 +112,7 @@ async def test_a_finished_branch_is_pushed_by_id_and_its_pull_request_opened(
     assert (outcome.shipped, outcome.url) == (True, URL)
     assert fakes.pushed == [(TIP, "ticket/cf-1")]
     create = next(call for call in gh.calls if call[:2] == ["pr", "create"])
+    assert ("--draft" in create) == draft
     assert create[create.index("--title") + 1] == f"{fakes.ticket.id}: Add x"
     assert create[create.index("--base") + 1] == "main"
     pull = await delivery.pull(fakes.ticket.id)

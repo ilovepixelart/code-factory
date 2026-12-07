@@ -8,3 +8,4 @@
 | [../quickstart.md](../quickstart.md) | Running, upgrading and backing up the board |
 | [../testing.md](../testing.md) | How tests are written here |
 | [git-providers.md](git-providers.md) | Connecting GitHub, GitLab and Azure Repos and checking which delivery operations are available |
+| [frontend-team-pilot.md](frontend-team-pilot.md) | Trial a frontend ticket with team guidance, draft reviews and promotion |

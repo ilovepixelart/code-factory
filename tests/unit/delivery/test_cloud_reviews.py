@@ -76,7 +76,10 @@ def test_unrecognized_origin_cannot_select_cloud_credentials(remote: str) -> Non
         ("https://dev.azure.com/acme/project/_git/repo", AZ),
     ],
 )
-async def test_provider_review_and_status_contract(remote: str, item: dict[str, Any]) -> None:
+@pytest.mark.parametrize("draft", [False, True])
+async def test_provider_review_and_status_contract(
+    remote: str, item: dict[str, Any], draft: bool
+) -> None:
     repo = hosted_repository(remote)
     assert repo is not None
     gitlab = repo.host == GitHost.GITLAB
@@ -97,13 +100,15 @@ async def test_provider_review_and_status_contract(remote: str, item: dict[str, 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
         provider = GitLabReviews(repo, client) if gitlab else AzureReviews(repo, client)
         found = await provider.find("work", "main")
-        created = await provider.create("work", "main", "Title", "Body")
+        created = await provider.create("work", "main", "Title", "Body", draft=draft)
         assert await provider.read(17) == found == created
         assert created.url == repo.review_url(17)
         assert created.reading.title == "Hosted repair"
         assert (created.reading.head, created.branch, created.reading.base) == (SHA, "work", "main")
         await provider.status(SHA, "failure", "code-factory/checks", "failure message")
-    assert json.loads(requests[1].content)["title"] == "Title"
+    payload = json.loads(requests[1].content)
+    assert payload["title"] == ("Draft: Title" if draft and gitlab else "Title")
+    assert payload.get("isDraft", False) == (draft and not gitlab)
     assert json.loads(requests[-1].content)["state"] == "failed"
     assert SHA in requests[-1].url.path
 

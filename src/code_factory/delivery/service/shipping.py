@@ -128,10 +128,11 @@ class ShippingMixin(Collaborators):
         body = pull_body(
             ticket.title, [], default, tip, await self._ports.tickets.behaviour(ticket.id)
         )
+        draft = (await self._ports.places.switches(repository)).draft
         if remote := await self._cloud_repo(repository):
             try:
                 async with cloud_reviews(remote) as reviews:
-                    review = await reviews.create(ticket.branch, default, title, body)
+                    review = await reviews.create(ticket.branch, default, title, body, draft=draft)
             except CodeFactoryError as error:
                 return await self._failed(ticket, tip, str(error), events)
             if (review.branch, review.reading.base, review.reading.head) != (
@@ -149,6 +150,7 @@ class ShippingMixin(Collaborators):
                 [
                     "pr",
                     "create",
+                    *(["--draft"] if draft else []),
                     "--head",
                     ticket.branch,
                     "--base",

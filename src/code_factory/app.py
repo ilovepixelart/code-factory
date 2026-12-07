@@ -72,6 +72,7 @@ from code_factory.sample.module import module as sample
 from code_factory.screens.module import module as screens
 from code_factory.sessions.module import module as sessions
 from code_factory.settings.module import module as settings_module
+from code_factory.settings.service import SettingsService
 from code_factory.stages.module import module as stages
 from code_factory.stages.service import StageService
 from code_factory.talk.module import module as talk
@@ -127,8 +128,11 @@ class _GitTickets(TicketPort):
     @override
     async def ticket(self, repository: str, ticket_id: str) -> TicketRef:
         ticket = await self._services.get(TicketService).get_in_repository(repository, ticket_id)
+        root = await self._services.get(RepositoryService).get(repository)
+        forge = (await self._services.get(SettingsService).load(root)).forge
         return TicketRef(
             id=ticket.id, title=ticket.title, kind=ticket.type, labels=ticket.labels,
+            source=ticket.source, branch_prefix=(forge.branch_prefix or "") if forge else "",
             branch=ticket.branch, blocker_ids=ticket.blocked_by,
         )  # fmt: skip
 
