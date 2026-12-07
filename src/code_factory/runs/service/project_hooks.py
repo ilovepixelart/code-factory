@@ -23,6 +23,7 @@ SETTINGS_BYTES = 64_000
 class _Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     type: Literal["command"]
+    background: bool = Field(default=False, alias="async")
     command: str = Field(min_length=1)
     timeout: int = Field(default=30, gt=0, le=120)
 
@@ -34,7 +35,7 @@ class _Edits(BaseModel):
 
 
 def edit_groups(text: str) -> list[_Edits]:
-    """Only synchronous Edit/Write groups. Preserve order and reject unsupported semantics."""
+    """Select Edit/Write groups. Preserve order and reject unsupported semantics."""
     try:
         events = json.loads(text)["hooks"]["PostToolUse"]
         selected = [
@@ -116,6 +117,7 @@ async def project_edit_hooks(
                 {
                     "type": "command",
                     "timeout": hook.timeout,
+                    **({"async": True} if hook.background else {}),
                     "command": shlex.join(["/bin/sh", str(script)]),
                 }
             )
