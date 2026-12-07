@@ -34,15 +34,20 @@ class _Paths(FileSystemEventHandler):
     def start(self) -> BaseObserver:
         observer = _observer()
         roots: set[Path] = set()
+        missing: set[Path] = set()
         for target in self.targets:
             path = target
             while not path.is_dir() and path != path.parent:
                 self.topology.add(path)
+                missing.add(path)
                 path = path.parent
             roots.add(path)
         for root in roots:
             observer.schedule(self, str(root), recursive=False)
         observer.start()
+        # A target can appear between choosing its ancestor and registering the watch.
+        if any(path.is_dir() for path in missing):
+            self.wake(True)
         return observer
 
     @override
