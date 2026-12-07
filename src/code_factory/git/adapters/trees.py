@@ -69,7 +69,7 @@ async def make_clone(runner: GitRunner, root: Path, tree: Path, start: str, toke
     await runner.checked(tree, fetch, timeout_s=WRITE_TIMEOUT_S, clone=True)
     await runner.checked(
         tree,
-        ["checkout", "--quiet", "--end-of-options", start],
+        ["switch", "--quiet", *(["--detach"] if by_id else []), "--", start],
         timeout_s=WRITE_TIMEOUT_S,
         clone=True,
     )

@@ -1,6 +1,7 @@
 """Smoke-test the Compose setup with a disposable project and persisted volumes."""
 
 import http.cookiejar
+import json
 import os
 import re
 import socket
@@ -9,7 +10,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from urllib.request import HTTPCookieProcessor, build_opener
+from urllib.request import HTTPCookieProcessor, OpenerDirector, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,6 +43,80 @@ def _recover(env: dict[str, str], service: str, *command: str) -> None:
         time.sleep(1)
     msg = f"{service} did not restart automatically and become healthy within 60 seconds"
     raise RuntimeError(msg)
+
+
+def _unattended_check(env: dict[str, str]) -> tuple[str, str]:
+    """Change main with the HTTP client disconnected, then observe completion through Postgres."""
+    execute = ("docker", "compose", "exec", "-T", "factory")
+    commit = _run(
+        env,
+        *execute,
+        "sh",
+        "-ec",
+        """
+git init --quiet --initial-branch=main /repositories/offline-proof
+cd /repositories/offline-proof
+mkdir -p .code-factory
+cat > .code-factory/config.toml <<'CONFIG'
+[agents]
+sandbox = false
+[checks]
+main = "test -f offline-marker"
+CONFIG
+touch offline-marker
+git add .
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m fixture
+git clone --bare --quiet . /repositories/offline-origin.git
+git remote add origin /repositories/offline-origin.git
+git fetch --quiet origin
+git remote set-head origin main
+git rev-parse HEAD
+""",
+    ).strip()
+    if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+        raise RuntimeError("Fixture did not produce a Git commit")
+    _run(env, *execute, "code-factory-container", "track", "/repositories/offline-proof")
+    query = (
+        "SELECT id, state, verdict FROM check_runs WHERE repository='offline-proof' "  # noqa: S608
+        f"""AND subject='main' AND scope='full' AND "commit"='{commit}' ORDER BY id DESC LIMIT 1"""
+    )
+    deadline = time.monotonic() + 150
+    while time.monotonic() < deadline:
+        result = (
+            _run(
+                env,
+                "docker",
+                "compose",
+                "exec",
+                "-T",
+                "db",
+                "psql",
+                "-U",
+                "code_factory",
+                "-d",
+                "code_factory",
+                "-Atc",
+                query,
+            )
+            .strip()
+            .split("|")
+        )
+        if result[1:2] == ["finished"]:
+            if result[2] != "passed":
+                raise RuntimeError(f"Unattended main check {result[0]} finished with {result[2]}")
+            return commit, result[0]
+        time.sleep(2)
+    raise RuntimeError("No completed main check while the HTTP client was disconnected")
+
+
+def _verify_reconnected_owner(env: dict[str, str], opener: OpenerDirector, base: str) -> None:
+    commit, check_id = _unattended_check(env)
+    with opener.open(
+        base + f"/api/repositories/offline-proof/setup-checks/{check_id}", timeout=10
+    ) as response:
+        result = json.load(response)
+    if result["commit"] != commit or result["verdict"] != "passed":
+        raise RuntimeError("Reconnected owner did not see the passing check on the fixture commit")
 
 
 def main() -> int:
@@ -105,10 +180,11 @@ def main() -> int:
             if b'"example"' not in response.read():
                 msg = "Compose did not preserve the signed-in owner's repository after recreation"
                 raise RuntimeError(msg)
+        _verify_reconnected_owner(env, opener, base)
     finally:
         _run(env, "docker", "compose", "down", "--volumes")
     print(
-        "Compose sign-in and persistence passed. "
+        "Compose sign-in, persistence and unattended main check passed. "
         f"First start {first_s:.1f}s, crash recovery {crash_s:.1f}s, "
         f"database recovery {database_s:.1f}s, recreation {restart_s:.1f}s."
     )
