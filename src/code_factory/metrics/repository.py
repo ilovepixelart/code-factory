@@ -49,6 +49,17 @@ class MetricsRepository:
         )
         return [_fact(row) for row in rows]
 
+    async def landed_commit(self, repository: str, ticket: str) -> str | None:
+        """The latest unreverted delivery of this ticket in this repository."""
+        return await self._session.scalar(
+            select(MergeRow.commit)
+            .where(
+                MergeRow.repository == repository, MergeRow.ticket_id == ticket, ~MergeRow.reverted
+            )
+            .order_by(MergeRow.merged_at.desc(), MergeRow.commit.desc())
+            .limit(1)
+        )
+
     async def first_merged(self, tickets: Sequence[str]) -> dict[str, datetime]:
         """When each ticket's first merge that was not reverted landed; one with none is absent."""
         rows = await self._session.execute(

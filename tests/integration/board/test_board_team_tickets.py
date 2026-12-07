@@ -5,6 +5,7 @@ from typing import cast
 
 from fastapi import FastAPI
 
+from code_factory.board.service import BoardService
 from code_factory.delivery.models import DeliveryEvent, PullReading
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.metrics.models import Autonomy, ChecksVerdict, MergeFact
@@ -144,6 +145,8 @@ async def test_a_merge_the_ledger_read_from_git_dates_a_merge_the_board_did_not_
     facts = await _facts(app, (now - timedelta(days=1)).timestamp())
 
     assert facts[outside].merged == landed.timestamp()
+    page = await _services(app).get(BoardService).ticket_page("sample", outside)
+    assert page["delivery_check"] == {"commit": "c0ffee", "status": None}
 
 
 async def test_records_of_other_kinds_are_carried_only_among_the_newest_five(

@@ -50,6 +50,19 @@ class _SleptError(Exception):
 class MainMixin(RemoteMixin):
     """Due runs of `[checks] main`, their records and their blame."""
 
+    async def main_check_status(self, repository: str, commit: str) -> str | None:
+        """Read the latest main check for an exact commit, including unfinished runs."""
+        async with self._db() as store:
+            row = await store.runs.latest(repository, MAIN, commit=commit)
+            if row is not None:
+                return (row.verdict or row.state).value
+            record = await store.records.main(repository)
+        if record is None or record.commit != commit:
+            return None
+        return verdict_of(
+            record.exit_code, no_verdict=self._deps.stages.no_verdict(record.exit_code)
+        ).value
+
     async def main_records(self) -> list[MainRecord]:
         """Every repository's latest run on its default branch."""
         async with self._db() as store:
@@ -71,6 +84,9 @@ class MainMixin(RemoteMixin):
             active = await store.runs.active(repository)
         if active or not main_due(recorded, tip):
             return None
+        candidate = await self._next_main_commit(repository, recorded, tip)
+        if candidate != tip:
+            return candidate
         return None if await self.main_left_to_runners(repository, tip) else tip
 
     async def start_main(self, repository: str, tip: str | None = None) -> int:

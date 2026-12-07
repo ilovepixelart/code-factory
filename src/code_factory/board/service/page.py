@@ -82,6 +82,19 @@ class PageReader:
             verdicts = await sources.stages.review_verdicts(ticket.id)
             reviewed = verdicts[-1].head if verdicts and verdicts[-1].outcome == "passed" else ""
             receipt = merge_receipt(facts.delivery_history, facts.pull.url, facts.check, reviewed)
+        landed = (
+            await sources.ledger.landed_commit(ticket.repository, ticket.id)
+            if ticket.merged
+            else None
+        )
+        delivery_check = (
+            {
+                "commit": landed,
+                "status": await sources.checks.main_check_status(ticket.repository, landed),
+            }
+            if landed is not None
+            else None
+        )
         same = [t for t in world.tickets if t.repository == ticket.repository]
         fields = ticket_fields(ticket, world.entered(ticket), placed.declared)
         if ticket.source:
@@ -89,6 +102,7 @@ class PageReader:
         link = world.relations().link(ticket)
         return {
             **spent,
+            **({"delivery_check": delivery_check} if delivery_check is not None else {}),
             **({"merge_receipt": receipt} if receipt else {}),
             "ticket": fields,
             "repository": ticket.repository,

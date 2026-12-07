@@ -36,7 +36,13 @@ const summaryShown = computed(() => {
   return settled.value && Boolean(gate ?? capture ?? verdict)
 })
 // Nothing to say of a ticket with no checks, summary or log: no empty heading.
-const shown = computed(() => checksShown.value || summaryShown.value || Boolean(view.runner_log))
+const shown = computed(
+  () =>
+    checksShown.value ||
+    summaryShown.value ||
+    Boolean(view.runner_log) ||
+    Boolean(view.delivery_check),
+)
 </script>
 
 <template>
@@ -83,6 +89,15 @@ const shown = computed(() => checksShown.value || summaryShown.value || Boolean(
         checks
       </Button>
     </div>
+    <section v-if="view.delivery_check" aria-label="Delivered revision check">
+      <h3 class="text-sm font-medium">Delivered revision check</h3>
+      <p class="text-sm">
+        <code :title="view.delivery_check.commit">{{
+          view.delivery_check.commit.slice(0, 8)
+        }}</code>
+        · {{ view.delivery_check.status ?? 'No check recorded' }}
+      </p>
+    </section>
     <TicketSummary v-if="summaryShown" :summary="view.summary" />
     <Trace v-if="view.runner_log" class="mt-2">
       <Terminal title="Runner's log" :output="view.runner_log" label="Runner's log" />

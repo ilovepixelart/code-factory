@@ -53,6 +53,11 @@ class MetricsService:
         """The Flow page for `24h`, `7d` or `30d`; any other text, or none, reads as `7d`."""
         return await flow_page(self._deps, self._web, range_name)
 
+    async def landed_commit(self, repository: str, ticket: str) -> str | None:
+        """Read the ticket's latest unreverted revision from the merge ledger."""
+        async with self._deps.uow() as session:
+            return await MetricsRepository(session).landed_commit(repository, ticket)
+
     async def merged_at(self, tickets: Sequence[str]) -> dict[str, float]:
         """When each ticket's work landed on its default branch, as the Flow page counts it."""
         async with self._deps.uow() as session:

@@ -76,7 +76,9 @@ class RunStore:
         row = await self._session.get(CheckRunRow, check_id)
         return None if row is None else to_run(row)
 
-    async def latest(self, repository: str, subject: str) -> CheckRun | None:
+    async def latest(
+        self, repository: str, subject: str, *, commit: str | None = None
+    ) -> CheckRun | None:
         """The newest run of the subject."""
         statement = (
             select(CheckRunRow)
@@ -84,6 +86,8 @@ class RunStore:
             .order_by(CheckRunRow.id.desc())
             .limit(1)
         )
+        if commit is not None:
+            statement = statement.where(CheckRunRow.commit == commit)
         row = (await self._session.execute(statement)).scalar_one_or_none()
         return None if row is None else to_run(row)
 
