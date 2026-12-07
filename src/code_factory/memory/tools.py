@@ -92,8 +92,11 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         where = MemoryFilter(
             repository=policy.scope_repository(actor, repository), kinds=kinds, status=status
         )
-        rows = [_row(entry) for entry in await memory.search(query, where)]
-        page = page_after(rows, limit, cursor, lambda row: f"{row.repository}:{row.id}")
+        entries = await memory.search(query, where)
+        found = page_after(entries, limit, cursor, lambda entry: f"{entry.repository}:{entry.id}")
+        page = Page[MemoryRow](
+            items=[_row(entry) for entry in found.items], next_cursor=found.next_cursor
+        )
         if actor.run_id is not None and actor.ticket_id is not None:
             await services.get(TicketService).record_activity(
                 actor.ticket_id,

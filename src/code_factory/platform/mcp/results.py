@@ -30,11 +30,13 @@ def page_after[T](
     size = min(max(limit, 1), PAGE_MAX)
     start = 0
     if cursor is not None:
-        keys = [key(item) for item in items]
-        if cursor not in keys:
+        for index, item in enumerate(items):
+            if key(item) == cursor:
+                start = index + 1
+                break
+        else:
             msg = "the cursor no longer matches the list; call again without a cursor"
             raise BadRequestError(msg)
-        start = keys.index(cursor) + 1
     chosen = list(items[start : start + size])
     more = start + size < len(items)
     return Page(items=chosen, next_cursor=key(chosen[-1]) if more and chosen else None)
