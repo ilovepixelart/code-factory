@@ -10,9 +10,15 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep nodejs npm
-npm install --global node@26.13.1
-hash -r
+apt-get install -y --no-install-recommends git python3-venv postgresql libsecret-tools dbus-x11 gnome-keyring bubblewrap socat ripgrep libatomic1 curl ca-certificates xz-utils
+node_dist=node-v26.13.1-linux-x64
+(
+    cd /tmp
+    curl --fail --silent --show-error --remote-name "https://nodejs.org/dist/v26.13.1/$node_dist.tar.xz"
+    curl --fail --silent --show-error https://nodejs.org/dist/v26.13.1/SHASUMS256.txt |
+        awk -v name="$node_dist.tar.xz" '$2 == name' | sha256sum --check --strict -
+    tar -xJf "$node_dist.tar.xz" --directory=/usr/local --strip-components=1
+)
 node --version
 npm install --global @anthropic-ai/sandbox-runtime@0.0.83
 useradd -m -s /bin/bash factory
