@@ -667,14 +667,19 @@ async def test_a_repair_uses_one_build_run_and_passes_the_task_as_a_nudge(
     runs: RunService, fakes: Fakes, facts: TicketFacts
 ) -> None:
     fakes.tickets.facts_by_id[facts.id] = facts.model_copy(update={"parallel": "3"})
-    repair = Repair(head="head0", reason="conflict", task="Resolve the merge conflict.")
+    repair = Repair(
+        head="head0", reason="conflict", base_branch="release", task="Resolve conflicts."
+    )
 
     (run,) = (await runs.start(facts.id, options=StartOptions(repair=repair))).runs
 
     assert run.attempt == 0
     assert fakes.flow.reservations == [(facts.id, repair, run.id)]
     assert fakes.flow.released == []
-    assert fakes.agents.plans[0].nudge == repair.task
+    assert f"repair_base:{facts.repository}:{facts.id.lower()}-0:release" in fakes.calls.log
+    assert fakes.agents.plans[0].nudge == (
+        f"{repair.task} Merge the prepared target commit {'a' * 40} into this branch."
+    )
 
 
 async def test_oversized_parallel_value_starts_the_default_run(

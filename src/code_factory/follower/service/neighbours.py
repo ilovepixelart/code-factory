@@ -302,12 +302,12 @@ class WorkAdapter(_Neighbour):
         if current is None or current.head != planned.head or current.reason != planned.reason:
             msg = "the repair evidence changed before the Build run could start"
             raise ConflictError(msg)
-        if current.reason != "ci":
-            return current
+        delivery = self._services.get(DeliveryService)
+        if current.reason == "conflict":
+            base = await delivery.conflict_base(ticket_id, current.head)
+            return current.model_copy(update={"base_branch": base})
         local = await stages.checks_task(ticket_id, current.head)
-        hosted = await self._services.get(DeliveryService).failed_job_evidence(
-            ticket_id, current.head
-        )
+        hosted = await delivery.failed_job_evidence(ticket_id, current.head)
         task = "\n\n".join(part for part in (local or current.task, hosted) if part is not None)
         return current.model_copy(update={"task": task})
 

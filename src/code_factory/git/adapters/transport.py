@@ -71,3 +71,27 @@ async def fetch_origin(runner: GitRunner, root: Path) -> None:
         why = lines[0] if lines else "git said nothing"
         msg = f"cannot fetch origin: {why}. Check `git remote -v`"
         raise UnavailableError(msg)
+
+
+async def fetch_repair_target(runner: GitRunner, root: Path, branch: str) -> str:
+    """Read and retain the advertised target in one fetch through the board checkout."""
+    ref = f"refs/code-factory/repair-targets/{branch}"
+    async with runner.ref_lock(root):
+        done = await runner.run(
+            root,
+            [
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                "--refmap=",
+                "origin",
+                f"+refs/heads/{branch}:{ref}",
+            ],
+            timeout_s=NETWORK_TIMEOUT_S,
+        )
+        if not done.ok:
+            msg = f"Cannot fetch origin branch {branch}. Check the target and board access."
+            raise UnavailableError(msg)
+        return await runner.checked(root, ["rev-parse", "--verify", f"{ref}^{{commit}}"])

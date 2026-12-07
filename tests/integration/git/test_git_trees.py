@@ -426,3 +426,47 @@ async def test_read_only_commit_is_not_a_shippable_change(root: Path, service: G
     git(root, "add", "guide.md")
     git(root, "commit", "-m", "Document the walkthrough")
     assert await service.holds_code(root.name, "main", "HEAD")
+
+
+async def test_conflict_repair_gets_the_live_pull_target_without_worker_remote_access(
+    service: GitService, root: Path, clone: Path, tmp_path: Path
+) -> None:
+    stale = git(root, "rev-parse", "main")
+    editor = tmp_path / "upstream-editor"
+    git(root, "clone", "-q", git(root, "remote", "get-url", "origin"), str(editor))
+    upstream = commit(editor, "Advance upstream", **{"readme.md": "upstream\n"})
+    git(editor, "push", "origin", "HEAD:main")
+    ticket = commit(clone, "Change ticket", **{"readme.md": "ticket\n"})
+    assert git(clone, "remote") == ""
+    assert git(root, "rev-parse", "origin/main") == stale
+
+    base = await service.prepare_repair_base(root.name, clone.name, "main")
+
+    assert base == upstream
+    assert git(clone, "rev-parse", "HEAD") == ticket
+    assert git(clone, "rev-parse", "main") == stale
+    assert git(clone, "show", f"{base}:readme.md") == "upstream"
+    assert git(clone, "remote") == ""
+    git(clone, "merge", "--no-commit", base, check=False)
+    assert git(clone, "diff", "--name-only", "--diff-filter=U") == "readme.md"
+    commit(clone, "Resolve using prepared base", **{"readme.md": "ticket and upstream\n"})
+    assert git(clone, "rev-parse", "HEAD^2") == base
+
+
+@pytest.mark.parametrize(
+    ("target", "error"),
+    [("", "no usable target"), ("missing-target", "Cannot fetch origin branch")],
+)
+async def test_repair_refuses_an_unavailable_target(
+    service: GitService, root: Path, clone: Path, target: str, error: str
+) -> None:
+    original = git(clone, "rev-parse", "HEAD")
+    with pytest.raises(UnavailableError, match=error):
+        await service.prepare_repair_base(root.name, clone.name, target)
+    assert git(clone, "rev-parse", "HEAD") == original
+
+
+async def test_repair_requires_an_isolated_clone(service: GitService, root: Path) -> None:
+    await service.start_worktree(root.name, "CF-1", owner_by_hand=True)
+    with pytest.raises(ConflictError, match="recorded run clone"):
+        await service.prepare_repair_base(root.name, "CF-1", "main")

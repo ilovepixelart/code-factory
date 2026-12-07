@@ -147,6 +147,11 @@ class FakeTrees:
             made=self.made,
         )
 
+    async def repair_base(self, repository: str, tree: Tree, branch: str) -> str:
+        """Make the pull target commit available to the worker and return its ID."""
+        self.calls.add(f"repair_base:{repository}:{tree.name}:{branch}")
+        return "a" * 40
+
     async def head(self, tree: Tree) -> str:  # noqa: ARG002
         if self.head_error is not None:
             raise self.head_error
