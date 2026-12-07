@@ -830,3 +830,30 @@ async def test_unverified_base_request_stays_open(
     await resolve_base_questions(repair_board)
     assert (await talk.get(asked.question_id)).status == "open"
     assert await talk.pending_messages(in_review.id) == []
+
+
+async def test_live_conflict_refresh_requires_the_recorded_shipment(
+    repair_board: Services,
+    in_review: Ticket,
+    failed_hosted_head: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    head = failed_hosted_head
+    delivery = repair_board.get(DeliveryService)
+    assert in_review.pull_request is not None
+    url = in_review.pull_request.url
+    live = PullReading(state="open", head=head, conflict=True, base="main")
+    monkeypatch.setattr(delivery, "_host_reading", AsyncMock(return_value=live))
+    with pytest.raises(StaleDispatchError, match="recorded pull changed"):
+        await delivery.conflict_base(in_review.id, head)
+    await delivery.record_reading(
+        in_review.id,
+        in_review.repository,
+        url,
+        live.model_copy(update={"conflict": False}),
+        shipped_head=head,
+    )
+    assert await delivery.conflict_base(in_review.id, head) == "main"
+    pull = await delivery.pull(in_review.id)
+    assert pull is not None
+    assert pull.conflict
