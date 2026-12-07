@@ -341,7 +341,7 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
 ) -> None:
     command = (
         'test -z "$CODE_FACTORY_MCP_TOKEN" && test -f "$CLAUDE_PROJECT_DIR/README.md" '
-        "&& cat > edited-event || exit 9; "
+        '&& touch "$TMPDIR/hook-temp" && cat > edited-event || exit 9; '
         '(echo leak > "$CLAUDE_PROJECT_DIR/../hook-escape") 2>/dev/null && exit 8; '
         'echo "Use sentence case" >&2; exit 2'
     )
