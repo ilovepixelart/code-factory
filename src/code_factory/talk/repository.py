@@ -221,6 +221,19 @@ class TalkRepository:
         )
         return dict(rows.all())
 
+    async def record_resolution(self, row: QuestionRow, by: str, evidence: str) -> None:
+        """Keep the verified evidence with the withdrawal for the next worker."""
+        await self.insert_post(
+            {
+                "ticket_number": row.ticket_number,
+                "created_at": row.withdrawn_at,
+                "kind": "message",
+                "route": "next_run",
+                "author": by,
+                "text": f"Question {row.id} resolved. {evidence}",
+            }
+        )
+
     async def insert_post(self, values: dict[str, Any]) -> PostRow | None:
         """Insert a comment or message; `None` when the ticket does not exist."""
         row = PostRow(**values)

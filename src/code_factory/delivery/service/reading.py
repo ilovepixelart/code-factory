@@ -28,6 +28,12 @@ class ReadingMixin(Collaborators):
             raise UnavailableError("Cannot read the PR target. Check board forge access.")
         if live.head != head or live.state != "open" or not live.conflict:
             raise StaleDispatchError("The pull request changed before conflict repair could start.")
+        if not pull.conflict:
+            updated = await self.record_reading(
+                ticket_id, pull.repository, pull.url, live, expected_head=head
+            )
+            if updated is None:
+                raise StaleDispatchError("The recorded pull changed before conflict repair.")
         return live.base
 
     async def failed_job_evidence(self, ticket_id: str, head: str) -> str | None:

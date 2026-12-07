@@ -14,6 +14,7 @@ from code_factory.follower.rules import due_for_fix, due_for_review
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
+from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.queue_facts import QueueFacts, pinned_spec, run_history
 from code_factory.follower.service.readiness import prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
@@ -279,7 +280,9 @@ class WorkAdapter(_Neighbour):
 
     async def observe(self) -> int:
         """Observe the stages."""
-        return (await self._services.get(StageService).observe()).observed
+        observed = await self._services.get(StageService).observe()
+        await resolve_base_questions(self._services)
+        return observed.observed
 
     async def start(
         self, ticket_id: str, stage: str, repair: Repair | None = None, *, expected_head: str = ""
