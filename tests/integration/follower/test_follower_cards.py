@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -375,7 +376,6 @@ async def test_the_board_selects_a_fast_failure_and_holds_the_next_conflict_at_t
     conflict = await _card(board, in_review)
     assert conflict.repair is not None
     assert (conflict.repair.head, conflict.repair.reason) == ("h2", "conflict")
-    assert await work._current_repair(in_review.id, conflict.repair) == conflict.repair
     assert conflict.repair_hold == "Fix rounds exhausted (1) on h2"
     assert len((await stages.ledger(in_review.id)).halts) == 1
 
@@ -396,6 +396,36 @@ async def failed_hosted_head(
     branch_facts.give(in_review.id, head=head, local=True, pushed=True, has_commits=True)
     await repair_board.get(StageService).observe([in_review.id])
     return head
+
+
+async def test_retargeted_conflict_uses_the_live_branch(
+    repair_board: Services,
+    in_review: Ticket,
+    failed_hosted_head: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    delivery = repair_board.get(DeliveryService)
+    with pytest.raises(StaleDispatchError, match="no longer has a pull request"):
+        await delivery.conflict_base("CF-99999", failed_hosted_head)
+    assert in_review.pull_request is not None
+    cached = PullReading(state="open", head=failed_hosted_head, conflict=True, base="main")
+    await delivery.record_reading(
+        in_review.id, in_review.repository, in_review.pull_request.url, cached
+    )
+    fetch = AsyncMock(return_value=cached.model_copy(update={"base": "release"}))
+    monkeypatch.setattr(delivery, "_host_reading", fetch)
+    card = await _card(BoardAdapter(repair_board), in_review)
+    assert card.repair is not None
+    work = WorkAdapter(repair_board)
+    repair = await work._current_repair(in_review.id, card.repair)
+    assert repair.base_branch == "release"
+    fetch.assert_awaited_once_with(in_review.repository, in_review.pull_request.url)
+    fetch.return_value = None
+    with pytest.raises(UnavailableError, match="forge access"):
+        await work._current_repair(in_review.id, card.repair)
+    fetch.return_value = cached.model_copy(update={"head": "changed"})
+    with pytest.raises(StaleDispatchError):
+        await work._current_repair(in_review.id, card.repair)
 
 
 async def test_hosted_failure_reaches_the_repair_launch(

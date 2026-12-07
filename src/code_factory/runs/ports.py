@@ -208,6 +208,10 @@ class Trees(Protocol):
         """The ticket's tree for an attempt, made when it is not there."""
         ...
 
+    async def repair_base(self, repository: str, tree: Tree, branch: str) -> str:
+        """Make the pull target commit available to the worker and return its ID."""
+        ...
+
     async def head(self, tree: Tree) -> str:
         """The commit checked out in the tree."""
         ...

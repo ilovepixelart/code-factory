@@ -8,7 +8,7 @@ from code_factory.delivery.adapters.gitlab_diagnostics import gitlab_failure
 from code_factory.delivery.models import DeliveryEvent, PullHistory, PullView
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.service.base import Collaborators, logger
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import CodeFactoryError, StaleDispatchError, UnavailableError
 
 
 class ReadingMixin(Collaborators):
@@ -17,6 +17,18 @@ class ReadingMixin(Collaborators):
     async def pull(self, ticket_id: str) -> PullView | None:
         """The ticket's recorded pull request."""
         return await self._pull_of(ticket_id)
+
+    async def conflict_base(self, ticket_id: str, head: str) -> str:
+        """Read the current target from the forge before dispatching a conflict repair."""
+        pull = await self._pull_of(ticket_id)
+        if pull is None:
+            raise StaleDispatchError("The ticket no longer has a pull request to repair.")
+        live = await self._host_reading(pull.repository, pull.url)
+        if live is None or not live.base:
+            raise UnavailableError("Cannot read the PR target. Check board forge access.")
+        if live.head != head or live.state != "open" or not live.conflict:
+            raise StaleDispatchError("The pull request changed before conflict repair could start.")
+        return live.base
 
     async def failed_job_evidence(self, ticket_id: str, head: str) -> str | None:
         """Read hosted diagnostics only when dispatching a repair for this failed PR head."""

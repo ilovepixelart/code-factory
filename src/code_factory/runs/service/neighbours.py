@@ -1,9 +1,4 @@
-"""The runs ports over the other modules' services.
-
-Each class is the one place its neighbour is reached; the runs service sees the protocols of
-`runs/ports.py` only. A service is looked up in the registry when it is used, so the order of
-`app.MODULES` does not decide which neighbour must exist first.
-"""
+"""Run ports resolve neighbouring services lazily so module registration order is immaterial."""
 
 import hashlib
 from collections.abc import Callable, Sequence
@@ -198,6 +193,10 @@ class TreesAdapter:
             review_head=review_head,
         )
         return Tree(name=info.name, path=Path(info.path), branch=info.branch, made=info.made)
+
+    async def repair_base(self, repository: str, tree: Tree, branch: str) -> str:
+        """Make the pull target commit available to the worker and return its ID."""
+        return await self._git.prepare_repair_base(repository, tree.name, branch)
 
     async def head(self, tree: Tree) -> str:
         """The commit checked out in the tree."""

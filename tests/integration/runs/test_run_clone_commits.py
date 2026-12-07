@@ -10,6 +10,7 @@ from code_factory.git.service import GitService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
 from code_factory.runs.adapters.processes import ProcessRegistry
+from code_factory.runs.models import Repair, StartOptions
 from code_factory.runs.ports import TicketFacts
 from code_factory.runs.service import RunService
 from code_factory.runs.service.neighbours import TreesAdapter
@@ -60,3 +61,20 @@ async def test_the_commits_a_run_made_in_its_clone_are_recorded(
     assert made != run.head
     assert (await real_runs.get(run.id)).commits == [made]
     assert git(root, "rev-parse", run.branch) == made
+
+
+async def test_conflict_launch_supplies_the_pinned_local_commit(
+    real_runs: RunService, fakes: Fakes, facts: TicketFacts, root: Path
+) -> None:
+    original = git(root, "rev-parse", "main")
+    repair = Repair(head=original, reason="conflict", base_branch="main", task="Resolve conflict.")
+    fakes.agents.script = COMMIT
+    run = (await real_runs.start(facts.id, options=StartOptions(repair=repair))).runs[0]
+    try:
+        assert original in (fakes.agents.plans[0].nudge or "")
+        assert (
+            git(Path(run.worktree), "rev-parse", f"refs/code-factory/repair-bases/{original}")
+            == original
+        )
+    finally:
+        await real_runs.stop(run.id)

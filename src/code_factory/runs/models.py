@@ -100,6 +100,7 @@ class Repair(_Frozen):
     """A scheduler repair bound to the branch head that needs it."""
 
     head: str
+    base_branch: str = ""
     reason: Literal["ci", "conflict"]
     task: str
 

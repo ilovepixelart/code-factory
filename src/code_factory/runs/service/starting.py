@@ -62,6 +62,7 @@ class _Start:
     settings: Settings = field(default_factory=Settings)
     given: Given | None = None
     tree: Tree | None = None
+    nudge: str | None = None
     remaining: float | None = None
     run: Run | None = None
     spawned: Spawned | None = None
@@ -248,6 +249,7 @@ class Starting(Reading):
             raise StaleDispatchError("the review head changed before the retry could start")
         if begin.stage == "build":
             await self._ports.flow.verify_build(facts.id, head)
+        begin.nudge = await self._launch_nudge(begin, tree)
         run_id = secrets.token_hex(6)
         now = self._clock()
         run = Run(
@@ -274,6 +276,17 @@ class Starting(Reading):
             await RunRepository(session).insert(run)
         begin.run = run
 
+    async def _launch_nudge(self, begin: _Start, tree: Tree) -> str | None:
+        repair = begin.options.repair
+        if repair is None:
+            return begin.options.nudge
+        if repair.reason == "conflict":
+            base = await self._ports.trees.repair_base(
+                begin.facts.repository, tree, repair.base_branch
+            )
+            return f"{repair.task} Merge the prepared target commit {base} into this branch."
+        return repair.task
+
     async def _launch(self, begin: _Start) -> Run:
         run, tree, given = begin.made()
         facts = begin.facts
@@ -293,7 +306,7 @@ class Starting(Reading):
             exit_file=self.exit_path(run.id),
             log=Path(run.log),
             prompt=begin.options.prompt,
-            nudge=begin.options.repair.task if begin.options.repair else begin.options.nudge,
+            nudge=begin.nudge,
             looping=run.looping,
             iteration=run.iteration,
             timeout_s=limit,

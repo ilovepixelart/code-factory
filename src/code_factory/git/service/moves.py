@@ -29,7 +29,12 @@ from code_factory.git.rules.branches import (
 )
 from code_factory.git.rules.folders import fast_forward_merge
 from code_factory.git.service.trees import TreesMixin
-from code_factory.platform.errors import BadRequestError, CodeFactoryError, ConflictError
+from code_factory.platform.errors import (
+    BadRequestError,
+    CodeFactoryError,
+    ConflictError,
+    UnavailableError,
+)
 
 BRANCH_REDIRECTED = "its branch's ref names another ref, so the board neither moves nor pushes it"
 FILTER_SET = "a filter is set in this tree's git config"
@@ -37,6 +42,31 @@ FILTER_SET = "a filter is set in this tree's git config"
 
 class MovesMixin(TreesMixin):
     """Fetch back, save, push, catch up."""
+
+    async def prepare_repair_base(self, repository: str, name: str, branch: str) -> str:
+        """Pin the live target from the board's origin in the recorded repair clone."""
+        if branch_refusal(branch) is not None:
+            raise UnavailableError(
+                "The pull request has no usable target branch. Refresh its metadata."
+            )
+        root = await self._root(repository)
+        folders = await self._folders(repository, name)
+        if not folders.is_clone:
+            raise ConflictError("A conflict repair needs a recorded run clone.")
+        head = await transport.fetch_repair_target(self._runner, root, branch)
+        await self._runner.checked(
+            Path(folders.worktree),
+            [
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                str(root),
+                f"{head}:refs/code-factory/repair-bases/{head}",
+            ],
+            clone=True,
+        )
+        return head
 
     async def _plain_tip(self, root: Path, branch: str) -> str | None:
         """The id `refs/heads/<branch>` holds when it is a plain ref; `None` when absent."""
