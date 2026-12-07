@@ -91,7 +91,7 @@ async def project_edit_hooks(
         "-i",
         f"PATH={path}",
         f"HOME={Path.home()}",
-        f"TMPDIR={scratch}",
+        f"XDG_RUNTIME_DIR={scratch}",
         f"CLAUDE_PROJECT_DIR={tree}",
         f"CLAUDE_CODE_TMPDIR={scratch}",
         "CODE_FACTORY_OFFLINE=1",
@@ -105,10 +105,13 @@ async def project_edit_hooks(
         hooks = []
         for j, hook in enumerate(group.hooks):
             script = home / f"edit-{i}-{j}.sh"
+            # srt creates Unix bridge sockets before entering its Linux sandbox. Keep its
+            # own OS temp path short; give the command its private scratch once inside.
+            command = 'export TMPDIR="$CLAUDE_CODE_TMPDIR"; ' + hook.command
             await files.write_atomic(
                 script,
                 f"cd {shlex.quote(str(tree))} || exit 2\n"
-                f"exec {shlex.join([*prefix, hook.command])}\n",
+                f"exec {shlex.join([*prefix, command])}\n",
             )
             hooks.append(
                 {
