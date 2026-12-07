@@ -3,6 +3,10 @@
 Choose [Local mode](#local-mode) to use Claude Code or Codex installed on your machine.
 Choose [Server mode](#server-mode) to run the board and database in Docker.
 
+On Windows, use a WSL 2 distribution or connect your browser to a Linux-hosted board.
+The [Windows frontend pilot guide](guides/frontend-team-pilot.md) covers the checkout,
+credentials, sandbox and Windows-to-board connection.
+
 ## Server mode
 
 With the Docker Compose plugin available and the source checked out, run:

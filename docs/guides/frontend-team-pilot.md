@@ -10,6 +10,13 @@ capable of starting a command. Having the binaries on PATH alone proves none of 
 See [Microsoft's WSL installation guide](https://learn.microsoft.com/en-us/windows/wsl/install)
 and the [factory runner setup](development.md).
 
+For WSL local mode, install the [local-mode prerequisites](../quickstart.md#local-mode)
+and sign in to the coding CLI inside Ubuntu as the same user that runs Factory. Enable
+Docker integration for that distro if using Docker Desktop. From the checkout in Ubuntu,
+run `sh scripts/start.sh --local` and open its printed sign-in link in the Windows browser.
+For a separate Linux host, run `ssh -N -L 4000:127.0.0.1:4000 user@host` from PowerShell
+and use the board's sign-in link through the tunnel.
+
 In the pilot repository's `.code-factory/config.toml`, select the team documents by their
 actual paths. For example:
 
