@@ -58,6 +58,20 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
   return execFileSync(file, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
+export function seedSession(
+  served: Served,
+  id: string,
+  begin: number,
+  events: Record<string, unknown>[],
+): void {
+  const args = [resolve(ROOT, 'tests/support/browser_session_seed.py')]
+  execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify({ id, begin, events }),
+    stdio: 'pipe',
+  })
+}
+
 export function liveProbe(
   served: Served,
   action:

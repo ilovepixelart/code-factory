@@ -2,8 +2,6 @@
 // axis, idle gaps, a failed call marked besides its color, a subagent's calls under one row, an
 // icon per tool kind, in both themes.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import {
   TIMEOUT,
@@ -11,6 +9,7 @@ import {
   contrast,
   expect,
   scroller,
+  seedSession,
   serve,
   test as base,
   drawnIn,
@@ -26,7 +25,7 @@ const TURN_SECONDS = 700
 function seed(served: Served): void {
   const begin = Date.now() / 1000 - 900
   const events: Record<string, unknown>[] = [
-    { hook_event_name: 'SessionStart', cwd: served.root, source: 'startup' },
+    { hook_event_name: 'SessionStart', cwd: '/work/sample', source: 'startup' },
     { at: 0, hook_event_name: 'UserPromptSubmit', prompt: 'Trace it' },
     {
       at: 120,
@@ -86,24 +85,19 @@ function seed(served: Served): void {
     { at: 662, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_use_id: 't5' },
     { at: TURN_SECONDS, hook_event_name: 'Stop', last_assistant_message: 'Done' },
   ]
-  mkdirSync(join(served.home, 'spool'), { recursive: true })
-  const lines = events.map(({ at, ...event }) =>
-    JSON.stringify({
-      session_id: SESSION,
-      _captured_at: begin + ((at as number | undefined) ?? 0),
-      ...event,
-    }),
-  )
-  writeFileSync(join(served.home, 'spool', `${SESSION}.jsonl`), `${lines.join('\n')}\n`)
+  seedSession(served, SESSION, begin, events)
 }
 
 const test = base.extend<{ page: Page }, { seeded: Served }>({
   seeded: [
     async ({}, use) => {
-      const { served, stop } = await serve('api', 'false', false)
-      seed(served)
-      await use(served)
-      await stop()
+      const { served, stop } = await serve()
+      try {
+        seed(served)
+        await use(served)
+      } finally {
+        await stop()
+      }
     },
     { scope: 'worker' },
   ],
@@ -145,7 +139,7 @@ test('e2e_a_failed_call_is_marked_on_its_row_and_not_by_color_alone', async ({ p
   const failed = rowOf(page, 'cargo broken')
 
   expect(await drawnIn(failed, 'destructive', 'border-left-color')).toBe(true)
-  await expect(failed).toContainText('failed')
+  await expect(failed).toContainText('Failed')
   // Its status carries an icon a call that did not fail lacks.
   expect(await iconsOf(failed)).toHaveLength((await iconsOf(rowOf(page, 'a.rs'))).length + 1)
   expect(await drawnIn(rowOf(page, 'a.rs'), 'destructive', 'border-left-color')).toBe(false)
@@ -220,14 +214,11 @@ test('e2e_a_call_s_payload_button_is_named_for_its_call_and_keeps_its_name', asy
 test('e2e_a_long_unbroken_prompt_word_does_not_widen_the_page', async ({ browser, seeded }) => {
   const id = 's-long'
   const begin = Date.now() / 1000 - 60
-  const lines = [
-    { hook_event_name: 'SessionStart', cwd: seeded.root },
-    { _at: 1, hook_event_name: 'UserPromptSubmit', prompt: `see ${'w'.repeat(100)} here` },
-    { _at: 2, hook_event_name: 'Stop', last_assistant_message: 'Done' },
-  ].map(({ _at, ...event }) =>
-    JSON.stringify({ session_id: id, _captured_at: begin + (_at ?? 0), ...event }),
-  )
-  writeFileSync(join(seeded.home, 'spool', `${id}.jsonl`), `${lines.join('\n')}\n`)
+  seedSession(seeded, id, begin, [
+    { hook_event_name: 'SessionStart', cwd: '/work/sample' },
+    { at: 1, hook_event_name: 'UserPromptSubmit', prompt: `see ${'w'.repeat(100)} here` },
+    { at: 2, hook_event_name: 'Stop', last_assistant_message: 'Done' },
+  ])
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
   await page.goto(`${seeded.url}/sessions/${id}`)
