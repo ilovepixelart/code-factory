@@ -40,6 +40,7 @@ from isolated_sessions import isolated_sessions
 # The tables the demo leaves empty, each with the reason. A table missing from here that is empty
 # after the load fails the test, so a page whose source the demo stops filling is noticed.
 LEFT_EMPTY = {
+    "factory_installations": "only named factories register their local state folder",
     "run_previews": "a preview belongs to a run",
     "permission_requests": "a permission request belongs to a run",
     "permission_reviews": "a permission review belongs to a run",
