@@ -16,6 +16,15 @@ The single row holding the data format version of the stored state.
 | `data_format_version` | `INTEGER` | no |  |  |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | no | `now()` |  |
 
+### factory_installations
+
+The local state identity registered under each shared Factory name.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `name` | `TEXT` | no |  | primary key |
+| `identity` | `UUID` | no |  |  |
+
 ## auth
 
 ### auth_tokens

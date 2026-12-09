@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.db import check_engine
+from code_factory.platform.db.installations import check_installation
 from code_factory.platform.module import Resources
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ async def running(resources: Resources) -> AsyncGenerator[BackgroundTasks]:
     """
     try:
         await check_engine(resources.engine, resources.settings)
+        await check_installation(resources.settings, resources.uow)
         async with resources.tasks.run():
             try:
                 yield resources.tasks
