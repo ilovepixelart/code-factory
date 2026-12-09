@@ -1,11 +1,18 @@
 """Stopping one run or every run, and the halt that keeps agents from starting."""
 
+import argparse
 import asyncio
+import io
 import signal
+from contextlib import redirect_stdout
+from pathlib import Path
 
 import pytest
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.services import Services
+from code_factory.runs import cli, routes
 from code_factory.runs.adapters.processes import ProcessRegistry, Target
 from code_factory.runs.models import Run, StartOptions
 from code_factory.runs.ports import TicketFacts
@@ -237,3 +244,33 @@ async def test_a_stop_whose_tree_record_is_gone_still_ends_the_run(
     assert stopped.exit_code == -signal.SIGTERM
     assert stopped.settled_at is not None
     assert not await alive(registry, run)
+
+
+async def test_remote_stop_waits_for_owning_factory(
+    uow: UnitOfWork, runs: RunService, fakes: Fakes, facts: TicketFacts, tmp_path: Path
+) -> None:
+    peer = RunService(
+        uow, fakes.ports, ProcessRegistry(), state_dir=tmp_path / "bob", factory_id="bob"
+    )
+    fakes.agents.script = "sleep 30"
+    run = await started(runs, facts)
+    assert await peer.collect() == []
+    assert await peer.halt_run(run.id, "capacity") is True
+    pending = await peer.stop(run.id)
+    assert pending.exit_code is None
+    assert pending.stop_requested == "capacity"
+    with pytest.raises(NotFoundError, match="originating Factory"):
+        await peer.log(run.id)
+    assert (await routes.stop(run.id, peer)).notice == "Stop requested from the originating Factory"
+    services = Services()
+    services.add(RunService, peer)
+    output = io.StringIO()
+    with redirect_stdout(output):
+        await cli._runs(argparse.Namespace(action="stop", run=run.id), services)
+    assert output.getvalue().strip() == f"stop requested for run {run.id}"
+    await runs.collect()
+    ended = await peer.get(run.id)
+    assert ended.exit_code == -signal.SIGTERM
+    assert ended.halted == "capacity"
+    assert ended.settled_at is not None
+    assert await peer.stop(run.id) == ended

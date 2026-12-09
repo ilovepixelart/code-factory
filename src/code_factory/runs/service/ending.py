@@ -75,6 +75,11 @@ class Ending(Reading):
                 current = await self.get(run_id)
                 if current.exit_code is not None:
                     return current
+                if current.factory_id != self._factory_id:
+                    async with self._uow() as session:
+                        store = RunRepository(session)
+                        await store.request_stop(current.id, halted)
+                        return await store.get(current.id) or current
                 return await self._stopped(current, halted)
         finally:
             self._stopping.pop(run_id, None)
@@ -116,8 +121,9 @@ class Ending(Reading):
         await self._end_groups(active)
         stopped: list[str] = []
         for run in active:
-            await self._stop(run.id, "")
-            stopped.append(run.id)
+            result = await self._stop(run.id, "")
+            if result.exit_code is not None:
+                stopped.append(run.id)
         return stopped
 
     async def _end_groups(self, runs: list[Run]) -> None:
@@ -132,12 +138,6 @@ class Ending(Reading):
         async with self._uow() as session:
             await HaltRepository(session).resume()
 
-    async def halted_at(self) -> datetime | None:
-        """When agents were held, `None` while they may start."""
-        async with self._uow() as session:
-            halt = await HaltRepository(session).halted()
-        return None if halt is None else halt.halted_at
-
     async def collect(self) -> list[Ended]:
         """One pass: end every run that finished, run the effects of every unsettled end.
 
@@ -146,11 +146,14 @@ class Ending(Reading):
         async with self._pass:
             async with self._uow() as session:
                 store = RunRepository(session)
-                active = await store.active()
-                pending = await store.unsettled()
+                active = await store.active(self._factory_id)
+                pending = await store.unsettled(self._factory_id)
             ended: list[Ended] = []
             for run in active:
                 try:
+                    if run.stop_requested is not None and run.pid is not None:
+                        await self._stop(run.id, run.stop_requested)
+                        continue
                     result = await self._collect_one(run)
                 except (CodeFactoryError, OSError) as error:
                     logger.warning("run %s collection will retry: %s", run.id, masked(str(error)))

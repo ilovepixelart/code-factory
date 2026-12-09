@@ -3,6 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.errors import ConflictError
 from code_factory.runs.models import Halt, PreviewRecord
 from code_factory.runs.repository import HaltRepository, PreviewRepository
 from code_factory.tickets.models import Ticket
@@ -97,3 +98,16 @@ async def test_a_preview_is_deleted_only_while_it_is_the_one_that_was_checked(
     assert await previews.get(ticket.number) is not None
     assert await previews.delete(ticket.number, pgid=4343) is True
     assert await previews.get(ticket.number) is None
+
+
+async def test_preview_owner_compares_factory_even_when_pids_match(
+    db_session: AsyncSession, ticket: Ticket
+) -> None:
+    repo = PreviewRepository(db_session)
+    alice = preview(ticket.number).model_copy(update={"factory_id": "alice"})
+    await repo.put(alice)
+    bob = alice.model_copy(update={"factory_id": "bob"})
+    with pytest.raises(ConflictError, match="another Factory"):
+        await repo.put(bob)
+    assert await repo.delete(ticket.number, alice.pgid, factory_id="bob") is False
+    assert await repo.get(ticket.number) == alice

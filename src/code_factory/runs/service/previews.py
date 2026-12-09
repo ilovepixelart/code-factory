@@ -67,10 +67,12 @@ class PreviewService:
         registry: ProcessRegistry,
         *,
         state_dir: Path,
+        factory_id: str = "",
         board: str = "http://localhost",
         clock: Callable[[], datetime] = utc_now,
         pick_port: Callable[[], Awaitable[int]] = free_port,
     ) -> None:
+        self._factory_id = factory_id
         self._uow = uow
         self._ports = ports
         self._setup = setup
@@ -92,9 +94,9 @@ class PreviewService:
             record = await repo.get(number)
             if record is None:
                 return None
-            if await self._registry.alive(_target(record)):
+            if record.factory_id != self._factory_id or await self._registry.alive(_target(record)):
                 return record
-            await repo.delete(number, record.pgid)
+            await repo.delete(number, record.pgid, factory_id=self._factory_id)
         return None
 
     async def status(self, ticket_id: str) -> PreviewStatus:
@@ -108,7 +110,9 @@ class PreviewService:
             running=record is not None,
             unavailable_reason=self._setup.unavailable_reason() if configured else None,
             port=None if record is None else record.port,
-            address=None if record is None else preview_address(self._board, record.port),
+            address=preview_address(self._board, record.port)
+            if record and record.factory_id == self._factory_id
+            else None,
             started=None if record is None else record.started_at,
             idle_seconds=settings.preview_idle_s,
         )
@@ -141,17 +145,25 @@ class PreviewService:
         log = self.log_path(facts.id)
         await files.remove(log)
         spawned = await self._registry.spawn(launch.argv, env=launch.env, cwd=tree, log=log)
-        async with self._uow() as session:
-            await PreviewRepository(session).put(
-                PreviewRecord(
-                    ticket_id=facts.number,
-                    repository=facts.repository,
-                    pgid=spawned.pid,
-                    pgid_started_at=spawned.started_at or self._clock(),
-                    port=port,
-                    started_at=self._clock(),
+        try:
+            async with self._uow() as session:
+                await PreviewRepository(session).put(
+                    PreviewRecord(
+                        factory_id=self._factory_id,
+                        ticket_id=facts.number,
+                        repository=facts.repository,
+                        pgid=spawned.pid,
+                        pgid_started_at=spawned.started_at or self._clock(),
+                        port=port,
+                        started_at=self._clock(),
+                    )
                 )
-            )
+        except BaseException:
+            with anyio.CancelScope(shield=True):
+                await self._registry.kill(
+                    Target(spawned.pid, spawned.started_at, Path(marker(port)))
+                )
+            raise
 
     async def stop(self, ticket_id: str) -> bool:
         """End the ticket's preview; `False` when it had none."""
@@ -163,9 +175,13 @@ class PreviewService:
             record = await PreviewRepository(session).get(number)
         if record is None:
             return False
+        if record.factory_id != self._factory_id:
+            raise ConflictError("the preview runs on another Factory")
         await self._registry.kill(_target(record))
         async with self._uow() as session:
-            await PreviewRepository(session).delete(number, record.pgid)
+            await PreviewRepository(session).delete(
+                number, record.pgid, factory_id=self._factory_id
+            )
         return True
 
     async def running(self) -> list[PreviewRecord]:
@@ -182,6 +198,8 @@ class PreviewService:
         """
         stopped: list[str] = []
         for record in await self.running():
+            if record.factory_id != self._factory_id:
+                continue
             ticket_id = f"{TICKET_PREFIX}{record.ticket_id}"
             settings = await self._ports.config.settings(record.repository)
             idle = settings.preview_idle_s

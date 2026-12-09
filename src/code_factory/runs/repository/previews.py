@@ -6,6 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.errors import ConflictError
 from code_factory.runs.models import Halt, PreviewRecord
 from code_factory.runs.tables import AgentHaltRow, RunPreviewRow
 
@@ -50,23 +51,33 @@ class PreviewRepository:
     async def put(self, preview: PreviewRecord) -> None:
         """Record the preview in place of any the ticket had."""
         values = preview.model_dump()
-        await self._session.execute(
+        saved = await self._session.scalar(
             insert(RunPreviewRow)
             .values(**values)
-            .on_conflict_do_update(index_elements=["ticket_id"], set_=values)
+            .on_conflict_do_update(
+                index_elements=["ticket_id"],
+                set_=values,
+                where=RunPreviewRow.factory_id == preview.factory_id,
+            )
+            .returning(RunPreviewRow.ticket_id)
         )
+
+        if saved is None:
+            raise ConflictError("the preview runs on another Factory")
 
     async def get(self, number: int) -> PreviewRecord | None:
         """The ticket's preview, or `None`."""
         row = await self._session.get(RunPreviewRow, number, populate_existing=True)
         return None if row is None else _record(row)
 
-    async def delete(self, number: int, pgid: int | None = None) -> bool:
+    async def delete(self, number: int, pgid: int | None = None, *, factory_id: str = "") -> bool:
         """Remove the ticket's preview, only the one of process group `pgid` when it is given.
 
         `False` when there is none, or when a later start replaced the one that was checked.
         """
-        query = delete(RunPreviewRow).where(RunPreviewRow.ticket_id == number)
+        query = delete(RunPreviewRow).where(
+            RunPreviewRow.ticket_id == number, RunPreviewRow.factory_id == factory_id
+        )
         if pgid is not None:
             query = query.where(RunPreviewRow.pgid == pgid)
         gone = await self._session.scalar(query.returning(RunPreviewRow.ticket_id))

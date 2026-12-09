@@ -104,6 +104,7 @@ class Settings(BaseSettings):
         dotenv_filtering="match_prefix",
     )
 
+    factory_id: Annotated[str, Field(max_length=128)] = ""
     database_url: SecretStr
     host: str = "127.0.0.1"
     port: Annotated[int, Field(ge=0, le=65535)] = 4000  # 0: a free port, printed at start

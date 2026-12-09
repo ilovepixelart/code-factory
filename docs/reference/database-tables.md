@@ -795,6 +795,8 @@ One run of an agent.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
+| `factory_id` | `TEXT` | no | `''` |  |
+| `stop_requested` | `TEXT` | yes |  |  |
 | `id` | `TEXT` | no |  | primary key |
 | `ticket_id` | `BIGINT` | yes |  | `tickets.number` |
 | `ticket_key` | `TEXT` | no |  |  |
@@ -852,6 +854,7 @@ A tool call an agent waits on. Answered rows are kept: suggestions are a query o
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
+| `factory_id` | `TEXT` | no | `''` |  |
 | `id` | `TEXT` | no |  | primary key |
 | `run_id` | `TEXT` | yes |  | `runs.id` |
 | `repository` | `TEXT` | no |  |  |
@@ -911,6 +914,7 @@ A ticket's running preview: one per ticket, by its key.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
+| `factory_id` | `TEXT` | no | `''` |  |
 | `ticket_id` | `BIGINT` | no |  | primary key, `tickets.number` |
 | `repository` | `TEXT` | no |  |  |
 | `pgid` | `BIGINT` | no |  |  |

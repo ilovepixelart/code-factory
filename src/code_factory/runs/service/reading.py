@@ -16,7 +16,7 @@ from code_factory.runs.models import (
     RunView,
 )
 from code_factory.runs.ports import Given, Settings, TicketFacts
-from code_factory.runs.repository import RunRepository
+from code_factory.runs.repository import HaltRepository, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent, period
 from code_factory.runs.rules.records import state_of
@@ -91,6 +91,12 @@ class Reading(ServiceBase):
             runs = await RunRepository(session).for_ticket(number)
         views = [view_of(run) for run in runs if state is None or state_of(run) == state]
         return views if limit is None else views[:limit]
+
+    async def halted_at(self) -> datetime | None:
+        """When agents were held, `None` while they may start."""
+        async with self._uow() as session:
+            halt = await HaltRepository(session).halted()
+        return None if halt is None else halt.halted_at
 
     async def card_runs(self, ticket_ids: Sequence[str]) -> dict[str, list[RunView]]:
         """Each ticket's runs, newest first; a ticket with none has an empty list."""
@@ -190,6 +196,8 @@ class Reading(ServiceBase):
             run = await RunRepository(session).get(run_id)
         if run is None:
             raise NotFoundError(msg)
+        if run.factory_id != self._factory_id:
+            raise NotFoundError("the run log is on its originating Factory")
         return await files.read_tail(Path(run.log), LOG_SERVED) or ""
 
     async def month_budget(self, repository: str, now: datetime) -> BudgetScope | None:

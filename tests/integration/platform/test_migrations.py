@@ -102,6 +102,7 @@ NULLABLE = {
             "limited_until",
             "context_at",
             "memory_digest",
+            "stop_requested",  # null until another Factory requests a stop
         )
     ),
     ("permission_requests", "run_id"),
