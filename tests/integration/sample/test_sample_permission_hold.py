@@ -16,10 +16,10 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
 from code_factory.platform.module import Resources
 from code_factory.runs.models import PermissionRequest
-from code_factory.runs.repository import RunRepository
+from code_factory.runs.repository import PermissionRepository, RunRepository
 from code_factory.runs.service import PermissionService
 from code_factory.sample.module import module
-from code_factory.sample.service.permissions import hold_request
+from code_factory.sample.service.permissions import _answered, hold_request
 from code_factory.tickets.models import Ticket
 from runs_fakes import Fakes
 from runs_values import a_run
@@ -98,3 +98,22 @@ async def test_the_request_is_held_only_on_a_sample_schema_of_a_test_database(
             assert tasks.names == started
     finally:
         await engine.dispose()
+
+
+async def test_demo_answers_only_its_own_request(
+    uow: UnitOfWork, db_session: AsyncSession, ticket: Ticket, tmp_path: Path
+) -> None:
+    await RunRepository(db_session).insert(a_run(ticket.number, REPAIR_RUN, worktree=str(tmp_path)))
+    permissions = PermissionService(uow, Fakes(tmp_path).config)
+    older = PermissionRequest(
+        id="abcdef000001",
+        run_id=REPAIR_RUN,
+        repository=ticket.repository,
+        ticket_key=ticket.id,
+        tool="Bash",
+        summary=FIRST,
+        requested_at=datetime.now(UTC),
+    )
+    await PermissionRepository(db_session).add_request(older)
+    await _answered(permissions, REPAIR_RUN, FIRST, allow=True, by="demo")
+    assert [row.id for row in await permissions.pending(datetime.now(UTC))] == [older.id]

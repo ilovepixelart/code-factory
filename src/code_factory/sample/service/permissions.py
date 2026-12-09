@@ -3,7 +3,6 @@
 import asyncio
 import itertools
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
 from code_factory.platform.errors import NotFoundError
 from code_factory.runs.service import PermissionService
@@ -14,7 +13,6 @@ HOLD_TASK = "demo-permission-request"
 # After an answer the next request follows, so the inbox of a served demo always holds one.
 ASK_AGAIN_S = 20.0
 ANSWER_WITHIN_S = 30.0
-LOOK_AGAIN_S = 0.01
 
 
 def _call(command: str) -> dict[str, object]:
@@ -25,12 +23,12 @@ async def _answered(
     permissions: PermissionService, run: str, command: str, *, allow: bool, by: str
 ) -> None:
     """Ask as the run's hook does and answer as the owner does, the hook waiting meanwhile."""
-    async with asyncio.TaskGroup() as group, asyncio.timeout(ANSWER_WITHIN_S):
-        group.create_task(permissions.request(run, _call(command)))
-        # The request is a row the hook's task writes; no event announces it.
-        while not (waiting := await permissions.pending(datetime.now(UTC))):  # noqa: ASYNC110
-            await asyncio.sleep(LOOK_AGAIN_S)
-        await permissions.answer(waiting[0].id, allow=allow, by=by)
+
+    async def answer(request_id: str) -> None:
+        await permissions.answer(request_id, allow=allow, by=by)
+
+    async with asyncio.timeout(ANSWER_WITHIN_S):
+        await permissions.request(run, _call(command), on_pending=answer)
 
 
 async def record_answers(permissions: PermissionService, ids: Mapping[str, str], by: str) -> None:

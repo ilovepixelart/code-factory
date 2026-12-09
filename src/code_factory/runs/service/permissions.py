@@ -80,7 +80,13 @@ class PermissionService:
         self._waiters: dict[str, asyncio.Event] = {}
 
     async def request(
-        self, run_id: str, payload: dict[str, Any], wait: float = WAIT_S, *, sandboxed: bool = False
+        self,
+        run_id: str,
+        payload: dict[str, Any],
+        wait: float = WAIT_S,
+        *,
+        sandboxed: bool = False,
+        on_pending: Callable[[str], Awaitable[None]] | None = None,
     ) -> Output:
         """The hook output for one tool call of a run; `NotFoundError("no such run")`.
 
@@ -103,7 +109,7 @@ class PermissionService:
                 earlier = await self._by_reviewer(run, tool, call, session)
             if earlier is not None:
                 return earlier
-        return await self._by_owner(run, tool, call, note, wait)
+        return await self._by_owner(self._owner_request(run, tool, call, note), wait, on_pending)
 
     async def _run(self, run_id: str) -> Run:
         async with self._uow() as session:
@@ -211,8 +217,8 @@ class PermissionService:
             return hook_output(allow=True)
         return hook_output(allow=False, message=REVIEWER_DENIED + reason)
 
-    async def _by_owner(self, run: Run, tool: str, call: object, note: str, wait: float) -> Output:
-        asked = PermissionRequest(
+    def _owner_request(self, run: Run, tool: str, call: object, note: str) -> PermissionRequest:
+        return PermissionRequest(
             factory_id=self._factory_id,
             id=secrets.token_hex(6),
             run_id=run.id,
@@ -224,10 +230,19 @@ class PermissionService:
             note=note,
             requested_at=self._clock(),
         )
+
+    async def _by_owner(
+        self,
+        asked: PermissionRequest,
+        wait: float,
+        on_pending: Callable[[str], Awaitable[None]] | None,
+    ) -> Output:
         async with self._uow() as session:
             await PermissionRepository(session).add_request(asked)
         event = self._waiters[asked.id] = asyncio.Event()
         try:
+            if on_pending is not None:
+                await on_pending(asked.id)
             verdict = await self._answer_of(asked.id, event, wait)
         finally:
             self._waiters.pop(asked.id, None)
