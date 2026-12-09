@@ -28,9 +28,12 @@ class Rebuilder:
         locator: CheckoutLocator,
         ingest: Ingester,
         lock_wait_ms: int = LOCK_WAIT_MS,
+        *,
+        spool_prefix: str = "",
     ) -> None:
         self._uow = uow
         self._locator = locator
+        self._spool_prefix = spool_prefix
         self._ingest = ingest
         self._lock_wait_ms = lock_wait_ms
 
@@ -46,16 +49,23 @@ class Rebuilder:
                 if stale_only
                 else await views.session_ids()
             )
+        rebuilt = 0
         for start in range(0, len(ids), batch):
-            await self._rebuild_batch(ids[start : start + batch])
-        return len(ids)
+            rebuilt += await self._rebuild_batch(ids[start : start + batch])
+        return rebuilt
 
-    async def _rebuild_batch(self, ids: list[str]) -> None:
+    async def _rebuild_batch(self, ids: list[str]) -> int:
         built: list[NewView] = []
         async with self._uow() as session:
             ledger = LedgerRepository(session)
             for session_id in ids:
                 events = await ledger.events_from(session_id)
+                if (
+                    events
+                    and self._spool_prefix
+                    and not events[-1].spool.startswith(self._spool_prefix)
+                ):
+                    continue
                 view = derive.derive_unsettled([derive.for_views(e) for e in events])
                 if view is not None:
                     last, start = events[-1].seq, _window_start(events)
@@ -71,6 +81,7 @@ class Rebuilder:
                 [item for item in placed if latest.get(item.view.session_id) == item.last_seq]
             )
         self._ingest.forget_windows(ids)
+        return len(placed)
 
     async def _placed(self, item: NewView) -> NewView:
         place = await self._locator.locate(item.view.cwd)

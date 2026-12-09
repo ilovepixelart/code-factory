@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 from anyio import CapacityLimiter, to_thread
 
@@ -88,9 +89,11 @@ class SpoolReader:
         self,
         directory: Path,
         *,
+        factory_id: str = "",
         max_line: int = MAX_LINE_BYTES,
         limiter: CapacityLimiter | None = None,
     ) -> None:
+        self.prefix = f"{quote(factory_id, safe='')}/" if factory_id else ""
         self._directory = directory
         self._max_line = max_line
         self._limiter = limiter or CapacityLimiter(2)
@@ -107,9 +110,19 @@ class SpoolReader:
     def _names(self) -> list[str]:
         try:
             with os.scandir(self._directory) as entries:
-                return sorted(e.name for e in entries if e.name.endswith(".jsonl"))
+                return sorted(self.prefix + e.name for e in entries if e.name.endswith(".jsonl"))
         except FileNotFoundError:
             return []
+
+    def _file(self, key: str) -> Path:
+        name = key.removeprefix(self.prefix)
+        if (
+            not key.startswith(self.prefix)
+            or Path(name).name != name
+            or not name.endswith(".jsonl")
+        ):
+            raise ValueError("spool belongs to another installation")
+        return self._directory / name
 
     async def stats(self, names: Iterable[str]) -> dict[str, tuple[int, float]]:
         """The size and modification time of each named file that still exists."""
@@ -119,7 +132,7 @@ class SpoolReader:
         found = {}
         for name in names:
             with contextlib.suppress(OSError):
-                status = (self._directory / name).stat()
+                status = self._file(name).stat()
                 found[name] = (status.st_size, status.st_mtime)
         return found
 
@@ -129,7 +142,7 @@ class SpoolReader:
         A line over the limit comes back as one `too_long` line holding only its head.
         """
         return await to_thread.run_sync(
-            _read_spool, self._directory / name, offset, self._max_line, limiter=self._limiter
+            _read_spool, self._file(name), offset, self._max_line, limiter=self._limiter
         )
 
     async def remove(self, expected: Mapping[str, tuple[int, float]]) -> list[str]:
@@ -143,7 +156,7 @@ class SpoolReader:
     def _remove(self, expected: dict[str, tuple[int, float]]) -> list[str]:
         gone = []
         for name, seen in expected.items():
-            path = self._directory / name
+            path = self._file(name)
             try:
                 status = path.stat()
                 if (status.st_size, status.st_mtime) != seen:

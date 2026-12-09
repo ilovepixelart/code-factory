@@ -110,9 +110,15 @@ class ViewRepository:
         )
         return found or 0
 
-    async def transcripts(self, session_ids: Sequence[str] | None) -> dict[str, str]:
+    async def transcripts(
+        self, session_ids: Sequence[str] | None, *, spool_prefix: str = ""
+    ) -> dict[str, str]:
         """The transcript of each named session (all when None); unknown ones are left out."""
         query = select(SessionViewRow.session_id, SessionViewRow.transcript)
+        if spool_prefix:
+            query = query.join(
+                SessionEventRow, SessionEventRow.seq == SessionViewRow.last_seq
+            ).where(SessionEventRow.spool.startswith(spool_prefix, autoescape=True))
         if session_ids is not None:
             query = query.where(SessionViewRow.session_id.in_(session_ids))
         return dict((await self._session.execute(query)).all())

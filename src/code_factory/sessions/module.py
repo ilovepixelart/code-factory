@@ -43,6 +43,7 @@ def _provide(services: Services, resources: Resources) -> None:
     service = SessionService(
         resources.uow,
         state_dir=resources.settings.state_dir,
+        factory_id=resources.settings.factory_id,
         listen_dsn=dsn,
         schema=resources.settings.db_schema,
     )
