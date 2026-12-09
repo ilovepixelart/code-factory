@@ -157,7 +157,14 @@ in `_test` and the default schema. Every sample holds the owner's fixed session,
 `web/tests/e2e/owner.ts` sends as the cookie.
 
 ```sh
-export CODE_FACTORY_DATABASE_URL=...   # a database ending in _test
-pnpm --dir web build
-CODE_FACTORY_E2E_BUILT=1 pnpm --dir web e2e e2e/served_app.spec.ts
+# Set CODE_FACTORY_DATABASE_URL to your disposable PostgreSQL database ending in _test.
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web exec playwright install chromium
+pnpm --dir web e2e served_app.spec.ts
 ```
+
+Run `pnpm --dir web e2e --workers=5` from the checkout to run every browser scenario.
+Playwright builds the web app before starting the tests. When testing an existing build,
+set `CODE_FACTORY_E2E_BUILT=1` to reuse it. PR checks run the workflow specs listed in
+[the verification workflow](../.github/workflows/verify.yml), including board actions,
+drag and drop, and pagination.
