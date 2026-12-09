@@ -44,6 +44,7 @@ class GitTreeRow(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     repository: Mapped[str] = mapped_column(Text)
+    factory_id: Mapped[str] = mapped_column(Text, server_default=text("''"))
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
     ticket_id: Mapped[str] = mapped_column(Text)

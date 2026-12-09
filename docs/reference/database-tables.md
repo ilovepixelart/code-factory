@@ -367,6 +367,7 @@ The trust record of one board-made place (a clone or a linked worktree).
 |---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | primary key |
 | `repository` | `TEXT` | no |  |  |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `name` | `TEXT` | no |  |  |
 | `kind` | `TEXT` | no |  |  |
 | `ticket_id` | `TEXT` | no |  |  |
