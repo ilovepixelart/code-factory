@@ -53,7 +53,6 @@ async def insert_run(
 
 async def seed(conn: asyncpg.Connection) -> None:
     await conn.execute("""
-        insert into repositories(name,path) values('trial','/tmp/alice/trial');
         insert into tickets(repository,title)
         values('trial','Read the spec'),('trial','Stop control');
     """)

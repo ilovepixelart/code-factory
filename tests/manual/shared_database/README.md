@@ -10,7 +10,8 @@ They share one disposable PostgreSQL schema on an internal network. No host port
 agent account or forge credential is needed. The script removes its Compose project
 and volumes on exit.
 
-The fixture starts a real idle process and HTTP preview in Alice, then seeds their
+Both installations use the public `track` command to register the same repository
+name at different absolute paths. The fixture starts a real idle process and HTTP preview in Alice, then seeds their
 database rows and a pending permission request. It compares Alice's control with
 the shared records after Bob starts, opens the ticket, reads preview status, and
 runs housekeeping. It checks the underlying processes directly on Alice. A second

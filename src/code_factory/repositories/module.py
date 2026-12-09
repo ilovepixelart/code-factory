@@ -11,7 +11,7 @@ from code_factory.repositories.service import RepositoryService
 
 
 def _provide(services: Services, resources: Resources) -> None:
-    service = RepositoryService(resources.uow)
+    service = RepositoryService(resources.uow, resources.settings.factory_id)
     services.add(RepositoryService, service)
 
     async def watch_configs(_ids: tuple[str, ...], changed: Callable[[], None]) -> None:

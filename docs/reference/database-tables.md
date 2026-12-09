@@ -175,6 +175,7 @@ One tracked repository; the name is unique, so one folder name is one repository
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `path` | `TEXT` | no |  |  |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | no | `now()` |  |
