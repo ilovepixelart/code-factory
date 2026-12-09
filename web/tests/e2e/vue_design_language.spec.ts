@@ -136,7 +136,7 @@ test('e2e_every_screen_fits_1024', async ({ served, browser }) => {
   expect(
     Math.abs(create.y + create.height / 2 - (filter.y + filter.height / 2)),
   ).toBeLessThanOrEqual(4)
-  await card(page, 'CF-2').getByRole('link', { name: 'Bare', exact: true }).click()
+  await card(page, 'CF-2').getByRole('link', { name: 'A bug in flight', exact: true }).click()
   const sheet = page.getByRole('form', { name: 'Edit ticket CF-2' })
   await sheet.waitFor({ timeout: TIMEOUT })
   await settle(page, OPEN_OVERLAY)
@@ -173,7 +173,7 @@ test('e2e_every_screen_fits_1024', async ({ served, browser }) => {
 })
 
 test('e2e_opening_a_panel_focuses_its_header', async ({ writesBoard }) => {
-  await card(writesBoard, 'CF-2').getByRole('link', { name: 'Bare', exact: true }).click()
+  await card(writesBoard, 'CF-2').getByRole('link', { name: 'A bug in flight', exact: true }).click()
   const header = writesBoard.getByRole('dialog').getByRole('heading', { name: /CF-2/, level: 2 })
   await header.waitFor({ timeout: TIMEOUT })
 
@@ -192,7 +192,7 @@ const CONTRAST_PROBES: [string, (page: Page) => Locator][] = [
         .getByRole('heading', { level: 2 })
         .getByText('0', { exact: true }),
   ],
-  ['a high priority', (page) => card(page, 'CF-2').getByText('high', { exact: true })],
+  ['a high priority', (page) => card(page, 'CF-2').getByText('High', { exact: true })],
 ]
 
 test('e2e_text_meets_the_contrast_minimum', async ({ api: served, page }) => {
@@ -224,7 +224,7 @@ test('e2e_every_design_page_button_reads_and_a_chosen_one_stands_out', async ({
     .waitFor({ timeout: TIMEOUT })
   await hold(page)
   const main = page.getByRole('main')
-  const chosen = [main.getByRole('link', { name: '2', exact: true })]
+  const chosen = [main.getByRole('link', { name: 'Page 2', exact: true })]
   for (const theme of ['light', 'dark']) {
     await useTheme(page, theme)
     for (const button of await main.getByRole('button').filter({ visible: true }).all()) {
