@@ -29,8 +29,8 @@ class ChecksService(Shared):
 
     async def _read(self, name: str) -> tuple[AgentDefinition, list[ConnectionDefinition]]:
         async with self._uow() as session:
-            agent = await AgentRepository(session).get(name)
-            connections = await ConnectionRepository(session).all()
+            agent = await AgentRepository(session, self._factory_id).get(name)
+            connections = await ConnectionRepository(session, self._factory_id).all()
         if agent is None:
             raise NotFoundError(NO_AGENT)
         return agent, connections
@@ -56,9 +56,9 @@ class ChecksService(Shared):
             )
             async with self._uow() as session:
                 await RosterLock(session).take()
-                repo = AgentRepository(session)
+                repo = AgentRepository(session, self._factory_id)
                 now = await repo.get(name)
-                connections_now = await ConnectionRepository(session).all()
+                connections_now = await ConnectionRepository(session, self._factory_id).all()
                 if (
                     now is None
                     or (now.runtime, now.connection, now.model)
@@ -83,7 +83,7 @@ class ChecksService(Shared):
     async def model_checks(self) -> dict[str, ModelCheck]:
         """Each agent's current check, by name."""
         async with self._uow() as session:
-            repo = AgentRepository(session)
+            repo = AgentRepository(session, self._factory_id)
             agents, checks = await repo.all(), await repo.checks()
         return {a.name: kept for a in agents if (kept := current(checks.get(a.name), a))}
 
@@ -94,7 +94,7 @@ class ChecksService(Shared):
         """
         agent, connections = await self._read(name)
         async with self._uow() as session:
-            check = (await AgentRepository(session).checks()).get(name)
+            check = (await AgentRepository(session, self._factory_id).checks()).get(name)
         if (why := run_refusal(check, agent)) is not None:
             return why
         connection = next((c for c in connections if c.name == agent.connection), None)
@@ -148,7 +148,7 @@ class ChecksService(Shared):
     async def team_agents(self) -> list[AgentFacts]:
         """Every agent as the team reads it; `refusal` is a failed check's sentence."""
         async with self._uow() as session:
-            repo = AgentRepository(session)
+            repo = AgentRepository(session, self._factory_id)
             agents, checks = await repo.all(), await repo.checks()
         return [
             AgentFacts(

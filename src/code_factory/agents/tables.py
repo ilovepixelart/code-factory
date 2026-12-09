@@ -42,13 +42,14 @@ class ConnectionRow(Base):
 
     __tablename__ = "connections"
     __table_args__ = (
-        UniqueConstraint("name"),
+        UniqueConstraint("factory_id", "name"),
         CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name"),
         CheckConstraint(f"kind IN ({_quoted(KIND_NAMES)})", name="kind"),
         Index("ix_connections_position", "position"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     position: Mapped[int] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
@@ -69,7 +70,7 @@ class AgentRow(Base):
 
     __tablename__ = "agents"
     __table_args__ = (
-        UniqueConstraint("name"),
+        UniqueConstraint("factory_id", "name"),
         CheckConstraint(f"name ~ '{NAME_PATTERN}'", name="name"),
         CheckConstraint(f"runtime IN ({_quoted(RUNTIMES)})", name="runtime"),
         CheckConstraint(f"roles <@ ARRAY[{_quoted(ROLES)}]::text[]", name="roles"),
@@ -89,6 +90,7 @@ class AgentRow(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     position: Mapped[int] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(Text)
     runtime: Mapped[str] = mapped_column(Text)

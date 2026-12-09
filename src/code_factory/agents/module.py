@@ -22,7 +22,7 @@ class _TeamAgents:
 
 
 def _provide(services: Services, resources: Resources) -> None:
-    agents = AgentService(resources.uow)
+    agents = AgentService(resources.uow, factory_id=resources.settings.factory_id)
     services.add(AgentService, agents)
     services.add(AgentSource, _TeamAgents(agents))
 

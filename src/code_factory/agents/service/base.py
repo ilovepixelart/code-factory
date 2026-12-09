@@ -25,6 +25,7 @@ class Shared:
         self,
         uow: UnitOfWork,
         *,
+        factory_id: str = "",
         clock: Callable[[], datetime] = utc_now,
         store: KeyStore | None = None,
         probe: ModelProbe | None = None,
@@ -33,6 +34,7 @@ class Shared:
         logs: RunLogReader | None = None,
     ) -> None:
         self._uow = uow
+        self._factory_id = factory_id
         self._clock = clock
         self._store = store or CredentialStore()
         self._probe = probe or ModelProbe()

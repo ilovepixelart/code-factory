@@ -69,6 +69,7 @@ A model connection: where a kind of model server answers and the name of its key
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `position` | `INTEGER` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `kind` | `TEXT` | no |  |  |
@@ -85,6 +86,7 @@ An agent: its runtime, connection, model, columns, takes, limits, prices and con
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `position` | `INTEGER` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `runtime` | `TEXT` | no |  |  |

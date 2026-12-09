@@ -32,8 +32,8 @@ GUARD_TIMEOUT_S = 10.0
 _renders = anyio.CapacityLimiter(2)
 
 
-async def _connected(session: AsyncSession, agent: AgentDefinition) -> None:
-    connections = await ConnectionRepository(session).all()
+async def _connected(session: AsyncSession, agent: AgentDefinition, factory_id: str) -> None:
+    connections = await ConnectionRepository(session, factory_id).all()
     if (why := agent_refusal(agent, connections)) is not None:
         raise BadRequestError(why)
 
@@ -70,7 +70,7 @@ class RosterService(Shared):
     async def list_definitions(self) -> AgentList:
         """The roster, the runtimes with their gaps, and each agent's current check."""
         async with self._uow() as session:
-            repo = AgentRepository(session)
+            repo = AgentRepository(session, self._factory_id)
             agents, checks = await repo.all(), await repo.checks()
         kept = {a.name: found for a in agents if (found := current(checks.get(a.name), a))}
         return AgentList(
@@ -84,19 +84,19 @@ class RosterService(Shared):
     async def agents(self) -> list[AgentDefinition]:
         """Every agent in roster order."""
         async with self._uow() as session:
-            return await AgentRepository(session).all()
+            return await AgentRepository(session, self._factory_id).all()
 
     async def get_agent(self, name: str) -> AgentDefinition:
         """The agent named `name`, else `NotFoundError`."""
         async with self._uow() as session:
-            found = await AgentRepository(session).get(name)
+            found = await AgentRepository(session, self._factory_id).get(name)
         if found is None:
             raise NotFoundError(NO_AGENT)
         return found
 
     async def _locked(self, session: AsyncSession) -> AgentRepository:
         await RosterLock(session).take()
-        return AgentRepository(session)
+        return AgentRepository(session, self._factory_id)
 
     async def add_agent(self, change: AgentChange) -> Changed:
         """Add an agent at the end of the roster."""
@@ -105,7 +105,7 @@ class RosterService(Shared):
             agent = apply_change(blank(), change, self._clock())
             if any(known.name == agent.name for known in await repo.all()):
                 raise ConflictError(f"an agent named {agent.name} is defined")
-            await _connected(session, agent)
+            await _connected(session, agent, self._factory_id)
             await repo.add(agent)
         return Changed(
             notice=f"Added {agent.name}",
@@ -153,7 +153,7 @@ class RosterService(Shared):
                 raise ConflictError(f"an agent named {after.name} is defined")
             if after.name != name:
                 await self._held(name, after.name)
-            await _connected(session, after)
+            await _connected(session, after, self._factory_id)
             await repo.replace(name, after)
         verb = "Saved"
         if _paused_only(change):
@@ -233,7 +233,7 @@ class RosterService(Shared):
             await RosterLock(session).take()
             if renamed is not None:
                 await self._held(*renamed)
-            await handler(session, step.payload)
+            await handler(session, step.payload, self._factory_id)
 
 
 def _undone_rename(step: UndoStep) -> tuple[str, str] | None:
@@ -250,36 +250,36 @@ def _agent(raw: dict[str, Any] | None) -> AgentDefinition:
     return AgentDefinition.model_validate(raw)
 
 
-async def _undo_add(session: AsyncSession, payload: dict[str, Any]) -> None:
+async def _undo_add(session: AsyncSession, payload: dict[str, Any], factory_id: str) -> None:
     after = _agent(payload["after"])
-    repo = AgentRepository(session)
+    repo = AgentRepository(session, factory_id)
     if await repo.get(after.name) != after:
         raise inverse.changed_since(after.name)
     await repo.remove(after.name)
 
 
-async def _undo_remove(session: AsyncSession, payload: dict[str, Any]) -> None:
+async def _undo_remove(session: AsyncSession, payload: dict[str, Any], factory_id: str) -> None:
     before = _agent(payload["before"])
-    repo = AgentRepository(session)
+    repo = AgentRepository(session, factory_id)
     if await repo.get(before.name) is not None:
         raise ConflictError(f"an agent named {before.name} is defined; nothing was undone")
-    await _connected(session, before)
+    await _connected(session, before, factory_id)
     await repo.add(before, payload["index"])
 
 
-async def _undo_replace(session: AsyncSession, payload: dict[str, Any]) -> None:
+async def _undo_replace(session: AsyncSession, payload: dict[str, Any], factory_id: str) -> None:
     before, after = _agent(payload["before"]), _agent(payload["after"])
-    repo = AgentRepository(session)
+    repo = AgentRepository(session, factory_id)
     if await repo.get(after.name) != after:
         raise inverse.changed_since(after.name)
     if before.name != after.name and await repo.get(before.name) is not None:
         raise ConflictError(f"an agent named {before.name} is defined; nothing was undone")
-    await _connected(session, before)
+    await _connected(session, before, factory_id)
     await repo.replace(after.name, before)
 
 
-async def _undo_order(session: AsyncSession, payload: dict[str, Any]) -> None:
-    repo = AgentRepository(session)
+async def _undo_order(session: AsyncSession, payload: dict[str, Any], factory_id: str) -> None:
+    repo = AgentRepository(session, factory_id)
     if [a.name for a in await repo.all()] != payload["after"]:
         raise inverse.changed_since("the order")
     await repo.reorder(payload["before"])

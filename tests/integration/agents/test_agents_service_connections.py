@@ -14,6 +14,7 @@ from code_factory.agents.models.agents import AgentChange
 from code_factory.agents.models.connections import ConnectionChange, Silence
 from code_factory.agents.rules.model_checks import Request
 from code_factory.agents.service import AgentService
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from stub_server import respond, serve
 
@@ -366,3 +367,22 @@ async def test_a_check_in_flight_is_not_kept_when_its_connection_moved_meanwhile
         with pytest.raises(ConflictError) as caught:
             await agents.check_model("q")
     assert str(caught.value) == "agent q changed while its model was checked; nothing was kept"
+
+
+async def test_two_factories_keep_separate_rosters_and_connections(uow: UnitOfWork) -> None:
+    alice = AgentService(uow, factory_id="alice")
+    bob = AgentService(uow, factory_id="bob")
+    await alice.add_connection(conn(name="local", kind="ollama"))
+    await alice.add_agent(agent(name="writer", connection="local", model="alice-model"))
+    assert await bob.agents() == []
+    with pytest.raises(NotFoundError):
+        await bob.connection_definition("local")
+    await bob.add_connection(conn(name="local", kind="ollama"))
+    await bob.add_agent(agent(name="writer", connection="local", model="bob-model"))
+    await bob.edit_connection("local", conn(name="bob-local"))
+    change = await bob.remove_agent("writer")
+    assert change.undo is not None
+    await bob.undo(change.undo)
+    assert (await bob.get_agent("writer")).connection == "bob-local"
+    original = await alice.get_agent("writer")
+    assert (original.connection, original.model) == ("local", "alice-model")
