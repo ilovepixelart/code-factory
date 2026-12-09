@@ -135,6 +135,13 @@ export class Served {
     this.schema = schema
   }
 
+  command(args: string[]): string {
+    return codeFactory(
+      args,
+      environment(this.schema, { CODE_FACTORY_PORT: new URL(this.url).port }),
+    )
+  }
+
   /** The API's answer to a request the signed-in owner makes: its status and JSON. */
   async api(
     method: string,
