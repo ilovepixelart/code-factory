@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { goldenBoard } from '../../support/board'
 import { present } from '../../support/present'
 import type { Card } from '@/lib/board'
-import { deliveryStatus } from '@/lib/delivery'
+import { cardDeliveryStatus, deliveryStatus } from '@/lib/delivery'
 
 const base: Card = {
   ...present(goldenBoard().columns.build[0], 'a card'),
@@ -111,6 +111,26 @@ describe('deliveryStatus', () => {
       label: 'Merge conflict',
     })
     expect(deliveryStatus(card({ pull: { ...pull, draft: true } }))).toBeNull()
+  })
+
+  test('a_card_leaves_its_own_failed_check_to_its_check_line_and_still_says_a_failed_ci', () => {
+    // The card's line of facts already reads "Checks failed" for the board's own run.
+    const own = { passed: false, commit: 'h' }
+    expect(cardDeliveryStatus(card({ pull, check: own }))).toBeNull()
+    expect(cardDeliveryStatus(card({ pull: { ...pull, ci: 'failed' }, check: own }))).toBeNull()
+    // Nothing on the card says the host's CI failed but this chip.
+    expect(cardDeliveryStatus(card({ pull: { ...pull, ci: 'failed' } }))).toEqual({
+      label: 'Checks failed',
+    })
+    expect(
+      cardDeliveryStatus(
+        card({ pull: { ...pull, ci: 'failed' }, check: { passed: true, commit: 'h' } }),
+      ),
+    ).toEqual({ label: 'Checks failed' })
+    // Every other status passes through untouched.
+    expect(cardDeliveryStatus(card({ pull: { ...pull, conflict: true }, check: own }))).toEqual({
+      label: 'Merge conflict',
+    })
   })
 
   test('failed_checks_on_the_board_or_elsewhere_say_checks_failed', () => {

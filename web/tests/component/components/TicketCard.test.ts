@@ -274,6 +274,22 @@ describe('a card in plain words (CF-1076)', () => {
     expect(failures(view)).toBe(1)
   })
 
+  test('a_failed_check_is_not_said_again_by_the_delivery_chip_of_an_open_pull_request', () => {
+    // A card with nothing else to report: no question or run, so the chip is free to speak.
+    const quiet = { open_questions: 0, runs: [], stage: 'review' as const }
+    const view = shown({ ...quiet, pull: pull('failed', 'open'), check: check(false) })
+
+    expect(failures(view)).toBe(1)
+    expect(view.find('[data-delivery-status]').exists()).toBe(false)
+  })
+
+  test('a_failed_ci_alone_is_still_said_by_the_delivery_chip', () => {
+    const quiet = { open_questions: 0, runs: [], stage: 'review' as const }
+    const view = shown({ ...quiet, pull: pull('failed', 'open'), check: null })
+
+    expect(view.find('[data-delivery-status]').text()).toBe('Checks failed')
+  })
+
   test('a_failed_check_beside_a_conflict_says_both', () => {
     const view = shown({
       pull: { ...pull('none', 'open'), conflict: true },

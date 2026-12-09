@@ -2,12 +2,17 @@
 import { computed } from 'vue'
 import type { Card } from '../lib/board'
 import { span } from '../lib/format'
-import { deliveryStatus, useDeliveryClock } from '../lib/delivery'
+import { cardDeliveryStatus, deliveryStatus, useDeliveryClock } from '../lib/delivery'
 import StatusBadge from './StatusBadge.vue'
 
-const { card, announce } = defineProps<{ card: Card; announce?: boolean }>()
+// `besideCheck`: the caller shows the board's own check next to this chip, as a card does.
+const { card, announce, besideCheck } = defineProps<{
+  card: Card
+  announce?: boolean
+  besideCheck?: boolean
+}>()
 const now = useDeliveryClock()
-const status = computed(() => deliveryStatus(card))
+const status = computed(() => (besideCheck ? cardDeliveryStatus(card) : deliveryStatus(card)))
 const tone = computed(() => status.value?.state ?? status.value?.label.toLowerCase() ?? '')
 const suffix = computed(() => {
   const current = status.value
