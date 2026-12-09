@@ -47,7 +47,7 @@ async function drag(
   const box = await target.boundingBox()
   expect(box).not.toBeNull()
   const drawn = present(box, 'the target')
-  const y = drawn.y + (below ? drawn.height + 30 : drawn.height / 2)
+  const y = drawn.y + (below ? drawn.height * 0.85 : drawn.height / 2)
   await page.mouse.move(drawn.x + drawn.width / 2, y, { steps: 20 })
   const stage = await target.evaluate((node) =>
     node.closest('[data-stage]')?.getAttribute('data-stage'),
@@ -127,29 +127,28 @@ test('e2e_a_refused_drop_puts_the_card_back', async ({ served, writesBoard }) =>
   expect(await served.fields('CF-1')).toStrictEqual(before)
 })
 
-test('e2e_a_drop_within_a_column_ranks_it', async ({ served, writesBoard }) => {
-  const other = card(writesBoard, 'CF-1', 'second')
-  await expect.poll(async () => (await order(writesBoard, 'Spec'))[0]).toMatch(/^sample\//)
-  const refreshed = boardAfterMove(writesBoard)
-  await drag(writesBoard, card(writesBoard, 'CF-2'), other, true)
-  await expect.poll(() => served.ticket('CF-1', 'second').includes('rank: 1')).toBe(true)
-  await refreshed
-
-  await expect
-    .poll(() => order(writesBoard, 'Spec'))
-    .toStrictEqual(['sample/CF-1', 'second/CF-1', 'sample/CF-2'])
-  // Each repository's cards are ranked in the dropped order from 1 (rank_tickets).
-  expect(served.ticket('CF-2')).toContain('rank: 2')
-})
-
-/** Settle once the board is read after a drop's move is answered: it then draws the server's
- *  order, no longer the one the drag left in the page. */
-async function boardAfterMove(page: Page): Promise<void> {
-  await page.waitForResponse((r) => r.url().endsWith('/move'), { timeout: TIMEOUT })
-  const read = await page.waitForResponse((r) => r.url().endsWith('/api/board'), {
-    timeout: TIMEOUT,
+for (const [direction, sourceIndex, targetIndex, insert] of [
+  ['up', -1, 0, 'unshift'],
+  ['down', 0, -1, 'push'],
+] as const) {
+  test(`dragging a card ${direction} preserves its position after reload`, async ({
+    writesBoard,
+  }) => {
+    const before = await order(writesBoard, 'Spec')
+    const moved = present(before.at(sourceIndex), 'the moved card')
+    const target = present(before.at(targetIndex), 'the target card')
+    const expected = before.filter((key) => key !== moved)
+    expected[insert](moved)
+    const locate = (key: string) => {
+      const [repository, id] = key.split('/')
+      return card(writesBoard, present(id, 'the ticket id'), repository)
+    }
+    const response = writesBoard.waitForResponse((r) => r.url().endsWith('/move'))
+    await drag(writesBoard, locate(moved), locate(target), direction === 'down')
+    expect((await response).status()).toBe(200)
+    await writesBoard.reload()
+    await expect.poll(() => order(writesBoard, 'Spec')).toStrictEqual(expected)
   })
-  await read.finished()
 }
 
 test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
@@ -188,19 +187,6 @@ test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
   expect(reads).toStrictEqual([])
   await page.mouse.up()
   await expect(added).toBeVisible()
-})
-
-test('e2e_a_card_dragged_up_its_column_takes_that_place', async ({ served, writesBoard }) => {
-  const first = card(writesBoard, 'CF-2')
-  await expect.poll(async () => (await order(writesBoard, 'Spec'))[0]).toBe('sample/CF-2')
-  const refreshed = boardAfterMove(writesBoard)
-  await drag(writesBoard, card(writesBoard, 'CF-1', 'second'), first)
-  await expect.poll(() => served.ticket('CF-1', 'second').includes('rank: 1')).toBe(true)
-  await refreshed
-
-  await expect
-    .poll(() => order(writesBoard, 'Spec'))
-    .toStrictEqual(['second/CF-1', 'sample/CF-2', 'sample/CF-1'])
 })
 
 test('e2e_a_lane_takes_only_its_own_cards', async ({ served, writesBoard }) => {

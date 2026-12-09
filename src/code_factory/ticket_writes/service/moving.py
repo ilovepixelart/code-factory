@@ -11,7 +11,6 @@ from code_factory.ticket_writes.rules import (
     bulk_choice,
     bulk_notice,
     check_bulk,
-    drop_groups,
     plan_update,
     rank_positions,
 )
@@ -64,27 +63,31 @@ class Moving(WriteBase):
         )
 
     async def _rank(self, order: Sequence[str]) -> list[dict[str, Any]]:
-        """Number each repository's cards of the drop; the ranks they held, as undo ops."""
-        groups = drop_groups(order)
+        """Persist the displayed column order across all repositories in the drop."""
+        refs = [parse_ref(entry) for entry in order]
+        repositories = list(dict.fromkeys(ref.repository for ref in refs))
+        positions: dict[str, None] = {}
+        held: dict[str, int] = {}
         back: list[dict[str, Any]] = []
-        async with self._unit([repository for repository, _ in groups]) as unit:
-            for repository, ids in groups:
-                held: dict[str, int] = {}
-                positions: dict[str, None] = {}
-                for ticket in ids:
-                    try:
-                        found = await unit.get(TicketAddress(repository=repository, id=ticket))
-                    except BadRequestError:
-                        found = None
-                    if found is not None:
-                        held[found.id] = found.rank
-                    positions[found.id if found is not None else ticket] = None
-                changes = rank_positions(list(positions), held)
-                await unit.set_ranks(repository, changes)
-                back += [
-                    {"op": "rank", "repository": repository, "id": t, "to": held[t]}
-                    for t in changes
-                ]
+        async with self._unit(repositories) as unit:
+            for ref in refs:
+                try:
+                    found = await unit.get(ref)
+                except BadRequestError:
+                    found = None
+                key = f"{ref.repository}/{found.id if found else ref.id}"
+                positions[key] = None
+                if found is not None:
+                    held[key] = found.rank
+            changes: dict[str, dict[str, int]] = {}
+            for key, rank in rank_positions(list(positions), held).items():
+                ref = parse_ref(key)
+                changes.setdefault(ref.repository, {})[ref.id] = rank
+                back.append(
+                    {"op": "rank", "repository": ref.repository, "id": ref.id, "to": held[key]}
+                )
+            for repository, ranks in changes.items():
+                await unit.set_ranks(repository, ranks)
         return back
 
     async def bulk_request(self, body: Mapping[str, Any], by: str) -> Changed:
