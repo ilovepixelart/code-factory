@@ -335,3 +335,39 @@ def test_empty_shard_finishes_without_starting_pytest(
     data.read()
     assert data.has_arcs()
     assert not data.measured_files()
+
+
+def test_the_gate_checks_the_default_schema_whatever_a_local_settings_file_names(
+    tmp_path: Path,
+) -> None:
+    """A `.env.local` naming a schema of the board's own database must not redirect the check.
+
+    The gate chooses the database, so it chooses the schema too: the process environment wins
+    over a settings file. The test runs choose their own schemas, so they are handed none.
+    """
+    seen = tmp_path / "seen"
+    _fake(tmp_path, "security", "echo fake-password")
+    _fake(tmp_path, "uv", f'echo "$* schema=${{CODE_FACTORY_DB_SCHEMA:-}}" >> {seen}')
+    _fake(tmp_path, "pnpm", "exit 0")
+    environment = {k: v for k, v in os.environ.items() if k != "CODE_FACTORY_DB_SCHEMA"}
+    result = subprocess.run(  # noqa: S603  # the gate is this repository's own script
+        ["/bin/sh", str(GATE)],
+        env={
+            **environment,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "CODE_FACTORY_TEST_DATABASE": "code_factory_gate_probe_test",
+            "CODE_FACTORY_DATABASE_URL": "",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = seen.read_text(encoding="utf-8").splitlines()
+    assert [line for line in lines if "code-factory db " in line] == [
+        "run --no-sync --quiet code-factory db check schema=public"
+    ]
+    assert {line.rsplit(" ", 1)[1] for line in lines if "code-factory db " not in line} == {
+        "schema="
+    }
