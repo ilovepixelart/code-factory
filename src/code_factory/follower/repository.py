@@ -16,10 +16,10 @@ from code_factory.platform.db.unit_of_work import connection_lost
 from code_factory.platform.errors import DatabaseUnavailableError
 
 PREFIX = "CF-"
-# Each upsert row uses five bind parameters. Leave room below the driver's limit.
+# Each upsert row uses six bind parameters. Leave room below the driver's limit.
 PLAN_BATCH = 1000
 # One leader per schema: advisory locks are database wide, so the key names the schema.
-LOCK_KEY = "hashtextextended(current_schema() || '/code-factory-follower-leader', 0)"
+LOCK_KEY = "hashtextextended(current_schema() || :leader_name, 0)"
 
 
 def _number(ticket_id: str) -> int:
@@ -29,8 +29,9 @@ def _number(ticket_id: str) -> int:
 class QueueRepository:
     """The queue plan."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def decisions(self, *, timestamp: bool = False) -> dict[str, Planned]:
         """The last scheduler decision for each queued ticket."""
@@ -41,7 +42,7 @@ class QueueRepository:
                 QueuePlanRow.requires_owner,
                 QueuePlanRow.waiting_for_capacity,
                 QueuePlanRow.planned_at,
-            )
+            ).where(QueuePlanRow.factory_id == self._factory_id)
         )
         decisions = {}
         for number, note, owner, capacity, at in rows:
@@ -58,7 +59,9 @@ class QueueRepository:
     async def owner_notes(self) -> dict[str, str]:
         """Only queue decisions requiring owner action."""
         rows = await self._session.execute(
-            select(QueuePlanRow.ticket_number, QueuePlanRow.note).where(QueuePlanRow.requires_owner)
+            select(QueuePlanRow.ticket_number, QueuePlanRow.note).where(
+                QueuePlanRow.factory_id == self._factory_id, QueuePlanRow.requires_owner
+            )
         )
         return {f"{PREFIX}{number}": note for number, note in rows}
 
@@ -68,10 +71,14 @@ class QueueRepository:
         gone = (_number(ticket) for ticket in held if ticket not in decisions)
         for numbers in batched(gone, PLAN_BATCH, strict=False):
             await self._session.execute(
-                delete(QueuePlanRow).where(QueuePlanRow.ticket_number.in_(numbers))
+                delete(QueuePlanRow).where(
+                    QueuePlanRow.factory_id == self._factory_id,
+                    QueuePlanRow.ticket_number.in_(numbers),
+                )
             )
         changed = (
             {
+                "factory_id": self._factory_id,
                 "ticket_number": _number(ticket),
                 "note": decision.reason,
                 "planned_at": now,
@@ -85,7 +92,7 @@ class QueueRepository:
             statement = pg_insert(QueuePlanRow).values(values)
             await self._session.execute(
                 statement.on_conflict_do_update(
-                    index_elements=[QueuePlanRow.ticket_number],
+                    index_elements=[QueuePlanRow.ticket_number, QueuePlanRow.factory_id],
                     set_={
                         "note": statement.excluded.note,
                         "requires_owner": statement.excluded.requires_owner,
@@ -99,8 +106,9 @@ class QueueRepository:
 class Leader:
     """A Postgres session advisory lock held on one connection for the leader's life."""
 
-    def __init__(self, engine: AsyncEngine) -> None:
+    def __init__(self, engine: AsyncEngine, factory_id: str = "") -> None:
         self._engine = engine
+        self._name = "/code-factory-follower-leader" + (f"/{factory_id}" if factory_id else "")
         self._connection: AsyncConnection | None = None
 
     async def lead(self) -> bool:
@@ -123,7 +131,7 @@ class Leader:
         else:
             statement = "SELECT 1"
         try:
-            took = await connection.scalar(text(statement))
+            took = await connection.scalar(text(statement), {"leader_name": self._name})
             await connection.commit()
         except BaseException:
             try:
@@ -147,7 +155,9 @@ class Leader:
         if connection is None:
             return
         try:
-            await connection.scalar(text(f"SELECT pg_advisory_unlock({LOCK_KEY})"))
+            await connection.scalar(
+                text(f"SELECT pg_advisory_unlock({LOCK_KEY})"), {"leader_name": self._name}
+            )
             await connection.commit()
         except SQLAlchemyError:
             await connection.invalidate()

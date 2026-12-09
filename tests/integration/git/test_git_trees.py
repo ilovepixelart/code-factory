@@ -21,7 +21,7 @@ from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
-from git_support import Fakes, commit, git, make_repo, ticket_ref, write
+from git_support import Fakes, commit, git, make_repo, make_service, ticket_ref, write
 
 
 def tree_of(root: Path, name: str = "CF-1") -> Path:
@@ -470,3 +470,27 @@ async def test_repair_requires_an_isolated_clone(service: GitService, root: Path
     await service.start_worktree(root.name, "CF-1", owner_by_hand=True)
     with pytest.raises(ConflictError, match="recorded run clone"):
         await service.prepare_repair_base(root.name, "CF-1", "main")
+
+
+async def test_peer_reconciliation_and_restart_preserve_an_owned_dirty_tree(
+    uow: UnitOfWork, tmp_path: Path
+) -> None:
+    alice_root = make_repo(tmp_path / "alice")
+    bob_root = make_repo(tmp_path / "bob")
+    owners = Fakes(roots={"sample": alice_root}, tickets={"CF-1": ticket_ref("CF-1")})
+    peers = Fakes(roots={"sample": bob_root}, tickets={"CF-1": ticket_ref("CF-1")})
+    alice = make_service(uow, owners, factory_id="alice")
+    bob = make_service(uow, peers, factory_id="bob")
+    await alice.start_worktree("sample", "CF-1")
+    local = tree_of(alice_root)
+    write(local, "draft.txt", "unfinished work")
+    assert await bob.reconcile_trees("sample") == []
+    assert await bob.list_trees("sample") == []
+    with pytest.raises(StaleDispatchError, match="belongs to Factory alice"):
+        await bob.start_worktree("sample", "CF-1")
+    with pytest.raises(StaleDispatchError, match="belongs to Factory alice"):
+        await bob.remove_tree("sample", "CF-1")
+    restarted = make_service(uow, owners, factory_id="alice")
+    assert (await restarted.start_worktree("sample", "CF-1")).path == str(local)
+    assert (local / "draft.txt").read_text() == "unfinished work"
+    assert not tree_of(bob_root).exists()

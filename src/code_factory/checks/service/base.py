@@ -82,6 +82,7 @@ class CheckOptions:
     shutdown_s: float = 10.0
     program: str = "srt"
     sleep_time: Callable[[], Awaitable[str | None]] = field(default=sleep_time)
+    factory_id: str = ""
 
 
 def process_token() -> str:
@@ -102,7 +103,7 @@ class CheckBase:
         self._owner = process_token()
         state = options.state_dir
         self._spec_state = state.resolve()
-        self._logs = LogFiles(state)
+        self._logs = LogFiles(state, options.factory_id)
         self._policy = CheckPolicy(deps.settings, deps.repositories, deps.git, state)
         self._runner = ContainedRunner(
             policy=self._policy, sandbox=deps.sandbox, state_dir=state, program=options.program
@@ -141,7 +142,7 @@ class CheckBase:
     async def _db(self) -> AsyncGenerator[CheckStore]:
         """One short transaction over the checks tables; no subprocess runs inside it."""
         async with self._uow() as session:
-            yield CheckStore(session)
+            yield CheckStore(session, self._opts.factory_id)
 
     async def _root(self, repository: str) -> Path:
         return await self._deps.repositories.get(repository)

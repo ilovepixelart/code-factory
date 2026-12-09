@@ -72,14 +72,16 @@ def _values(agent: AgentDefinition, connection_id: int | None) -> dict[str, obje
 class AgentRepository:
     """Agents with their context versions, in the order the board tries them."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def all(self) -> list[AgentDefinition]:
         """Every agent, first in the order its columns are tried."""
         rows = (
             await self._session.execute(
                 select(AgentRow, ConnectionRow.name)
+                .where(AgentRow.factory_id == self._factory_id)
                 .outerjoin(ConnectionRow, AgentRow.connection_id == ConnectionRow.id)
                 .order_by(AgentRow.position, AgentRow.id)
             )
@@ -108,7 +110,9 @@ class AgentRepository:
         if not name:
             return None
         found = await self._session.scalar(
-            select(ConnectionRow.id).where(ConnectionRow.name == name)
+            select(ConnectionRow.id).where(
+                ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == name
+            )
         )
         if found is None:
             msg = "no such connection"
@@ -116,7 +120,11 @@ class AgentRepository:
         return found
 
     async def _id(self, name: str) -> int:
-        found = await self._session.scalar(select(AgentRow.id).where(AgentRow.name == name))
+        found = await self._session.scalar(
+            select(AgentRow.id).where(
+                AgentRow.factory_id == self._factory_id, AgentRow.name == name
+            )
+        )
         if found is None:
             msg = "no such agent"
             raise NotFoundError(msg)
@@ -136,7 +144,9 @@ class AgentRepository:
         """Insert `agent` at `index` among the agents (the end when None), with its versions."""
         names = [existing.name for existing in await self.all()]
         row = AgentRow(
-            position=len(names) + 1, **_values(agent, await self._connection_id(agent.connection))
+            factory_id=self._factory_id,
+            position=len(names) + 1,
+            **_values(agent, await self._connection_id(agent.connection)),
         )
         self._session.add(row)
         await self._session.flush()
@@ -155,13 +165,17 @@ class AgentRepository:
 
     async def remove(self, name: str) -> None:
         """Delete the agent; its versions and its check go with it."""
-        await self._session.execute(delete(AgentRow).where(AgentRow.name == name))
+        await self._session.execute(
+            delete(AgentRow).where(AgentRow.factory_id == self._factory_id, AgentRow.name == name)
+        )
 
     async def reorder(self, names: list[str]) -> None:
         """Number the agents 1 to n in the order of `names`."""
         for place, name in enumerate(names, start=1):
             await self._session.execute(
-                update(AgentRow).where(AgentRow.name == name).values(position=place)
+                update(AgentRow)
+                .where(AgentRow.factory_id == self._factory_id, AgentRow.name == name)
+                .values(position=place)
             )
 
     async def uses_connection(self, connection: str) -> str | None:
@@ -169,7 +183,7 @@ class AgentRepository:
         return await self._session.scalar(
             select(AgentRow.name)
             .join(ConnectionRow, AgentRow.connection_id == ConnectionRow.id)
-            .where(ConnectionRow.name == connection)
+            .where(ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == connection)
             .order_by(AgentRow.position)
         )
 
@@ -178,16 +192,16 @@ class AgentRepository:
         users = (
             select(AgentRow.id)
             .join(ConnectionRow, AgentRow.connection_id == ConnectionRow.id)
-            .where(ConnectionRow.name == connection)
+            .where(ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == connection)
         )
         await self._session.execute(delete(ModelCheckRow).where(ModelCheckRow.agent_id.in_(users)))
 
     async def checks(self) -> dict[str, ModelCheck]:
         """Each agent's kept check, by agent name."""
         rows = await self._session.execute(
-            select(AgentRow.name, ModelCheckRow).join(
-                ModelCheckRow, ModelCheckRow.agent_id == AgentRow.id
-            )
+            select(AgentRow.name, ModelCheckRow)
+            .join(ModelCheckRow, ModelCheckRow.agent_id == AgentRow.id)
+            .where(AgentRow.factory_id == self._factory_id)
         )
         return {name: _check(row) for name, row in rows}
 
@@ -232,13 +246,16 @@ def _connection(row: ConnectionRow) -> ConnectionDefinition:
 class ConnectionRepository:
     """Connections, in the order the page lists them."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def all(self) -> list[ConnectionDefinition]:
         """Every connection in its order."""
         rows = await self._session.scalars(
-            select(ConnectionRow).order_by(ConnectionRow.position, ConnectionRow.id)
+            select(ConnectionRow)
+            .where(ConnectionRow.factory_id == self._factory_id)
+            .order_by(ConnectionRow.position, ConnectionRow.id)
         )
         return [_connection(row) for row in rows]
 
@@ -247,6 +264,7 @@ class ConnectionRepository:
         names = [existing.name for existing in await self.all()]
         self._session.add(
             ConnectionRow(
+                factory_id=self._factory_id,
                 position=len(names) + 1,
                 name=connection.name,
                 kind=connection.kind,
@@ -263,7 +281,7 @@ class ConnectionRepository:
         """Rewrite the connection `name`; the agents that use it follow by id."""
         await self._session.execute(
             update(ConnectionRow)
-            .where(ConnectionRow.name == name)
+            .where(ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == name)
             .values(
                 name=connection.name,
                 kind=connection.kind,
@@ -276,11 +294,17 @@ class ConnectionRepository:
 
     async def remove(self, name: str) -> None:
         """Delete the connection; the database refuses while an agent uses it."""
-        await self._session.execute(delete(ConnectionRow).where(ConnectionRow.name == name))
+        await self._session.execute(
+            delete(ConnectionRow).where(
+                ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == name
+            )
+        )
 
     async def reorder(self, names: list[str]) -> None:
         """Number the connections 1 to n in the order of `names`."""
         for place, name in enumerate(names, start=1):
             await self._session.execute(
-                update(ConnectionRow).where(ConnectionRow.name == name).values(position=place)
+                update(ConnectionRow)
+                .where(ConnectionRow.factory_id == self._factory_id, ConnectionRow.name == name)
+                .values(position=place)
             )

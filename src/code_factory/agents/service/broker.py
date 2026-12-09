@@ -16,7 +16,7 @@ class BrokerSource(Shared):
     async def connection_definition(self, name: str) -> ConnectionDefinition:
         """The connection `name`; `NotFoundError` when it is gone."""
         async with self._uow() as session:
-            known = await ConnectionRepository(session).all()
+            known = await ConnectionRepository(session, self._factory_id).all()
         found = next((c for c in known if c.name == name), None)
         if found is None:
             msg = "no such connection"

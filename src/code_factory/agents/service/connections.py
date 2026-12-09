@@ -55,7 +55,7 @@ class ConnectionsService(Shared):
     async def list_connections(self) -> ConnectionList:
         """Every connection with whether its key is set; never the key."""
         async with self._uow() as session:
-            known = await ConnectionRepository(session).all()
+            known = await ConnectionRepository(session, self._factory_id).all()
         views = [
             ConnectionView(
                 connection=c,
@@ -70,7 +70,7 @@ class ConnectionsService(Shared):
         """Add a connection at the end of the list."""
         async with self._uow() as session:
             await RosterLock(session).take()
-            repo = ConnectionRepository(session)
+            repo = ConnectionRepository(session, self._factory_id)
             made = apply_connection_change(_blank(), change)
             if any(c.name == made.name for c in await repo.all()):
                 raise ConflictError(f"a connection named {made.name} is defined")
@@ -84,7 +84,7 @@ class ConnectionsService(Shared):
         """Change the connection `name`; agents that use it follow it, whatever its name."""
         async with self._uow() as session:
             await RosterLock(session).take()
-            repo = ConnectionRepository(session)
+            repo = ConnectionRepository(session, self._factory_id)
             known = await repo.all()
             before = next((c for c in known if c.name == name), None)
             if before is None:
@@ -95,7 +95,7 @@ class ConnectionsService(Shared):
             await self._agents_still_fit(session, name, after)
             await repo.replace(name, after)
             if (before.kind, before.base_url) != (after.kind, after.base_url):
-                await AgentRepository(session).drop_checks_using(after.name)
+                await AgentRepository(session, self._factory_id).drop_checks_using(after.name)
         return Changed(
             notice=f"Saved {after.name}",
             undo=inverse.step(
@@ -106,7 +106,7 @@ class ConnectionsService(Shared):
     async def _agents_still_fit(
         self, session: AsyncSession, name: str, after: ConnectionDefinition
     ) -> None:
-        for agent in await AgentRepository(session).all():
+        for agent in await AgentRepository(session, self._factory_id).all():
             if agent.connection == name:
                 moved = agent.model_copy(update={"connection": after.name})
                 if (why := agent_refusal(moved, [after])) is not None:
@@ -116,12 +116,14 @@ class ConnectionsService(Shared):
         """Remove the connection `name`, refused while an agent uses it."""
         async with self._uow() as session:
             await RosterLock(session).take()
-            repo = ConnectionRepository(session)
+            repo = ConnectionRepository(session, self._factory_id)
             known = await repo.all()
             before = next((c for c in known if c.name == name), None)
             if before is None:
                 raise NotFoundError(NO_CONNECTION)
-            if (user := await AgentRepository(session).uses_connection(name)) is not None:
+            if (
+                user := await AgentRepository(session, self._factory_id).uses_connection(name)
+            ) is not None:
                 raise ConflictError(f"agent {user} uses connection {name}")
             await repo.remove(name)
         index = next(i for i, c in enumerate(known) if c.name == name)
@@ -134,14 +136,17 @@ class ConnectionsService(Shared):
         """Apply the inverse of a connection write; `ConflictError` when it changed since."""
         async with self._uow() as session:
             await RosterLock(session).take()
-            repo = ConnectionRepository(session)
+            repo = ConnectionRepository(session, self._factory_id)
             known = {c.name: c for c in await repo.all()}
             payload = step.payload
             if step.kind == inverse.CONNECTION_ADD:
                 after = _conn(payload["after"])
                 if known.get(after.name) != after:
                     raise inverse.changed_since(after.name)
-                if await AgentRepository(session).uses_connection(after.name) is not None:
+                if (
+                    await AgentRepository(session, self._factory_id).uses_connection(after.name)
+                    is not None
+                ):
                     raise ConflictError(f"connection {after.name} is in use; nothing was undone")
                 await repo.remove(after.name)
             elif step.kind == inverse.CONNECTION_REMOVE:
@@ -157,7 +162,7 @@ class ConnectionsService(Shared):
                     raise ConflictError(f"a connection named {before.name} is defined")
                 await self._agents_still_fit(session, after.name, before)
                 await repo.replace(after.name, before)
-                await AgentRepository(session).drop_checks_using(before.name)
+                await AgentRepository(session, self._factory_id).drop_checks_using(before.name)
 
     async def _key_for(self, connection: ConnectionDefinition) -> SecretStr | None:
         return await self._store.read(connection.key_env) if connection.key_env else None
@@ -174,8 +179,8 @@ class ConnectionsService(Shared):
     async def connection_status(self) -> ConnectionStatus:
         """Whether each connection answers, the local servers found, and each agent's reach."""
         async with self._uow() as session:
-            known = await ConnectionRepository(session).all()
-            agents = await AgentRepository(session).all()
+            known = await ConnectionRepository(session, self._factory_id).all()
+            agents = await AgentRepository(session, self._factory_id).all()
         async with asyncio.TaskGroup() as group:
             local = group.create_task(self._probe.local())
             asked = [group.create_task(self._guarded(c)) for c in known]
@@ -198,7 +203,7 @@ class ConnectionsService(Shared):
     ) -> RunConnection:
         """What a run of an agent on connection `name` is started with."""
         async with self._uow() as session:
-            known = await ConnectionRepository(session).all()
+            known = await ConnectionRepository(session, self._factory_id).all()
         connection = next((c for c in known if c.name == name), None)
         if connection is None:
             raise NotFoundError(NO_CONNECTION)

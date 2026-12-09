@@ -23,18 +23,19 @@ def _record(row: RepositoryRow) -> RepositoryRecord:
 class RepositoryService:
     """Tracked repositories: list, look up a root by name, track and untrack."""
 
-    def __init__(self, uow: UnitOfWork) -> None:
+    def __init__(self, uow: UnitOfWork, factory_id: str = "") -> None:
         self._uow = uow
+        self._factory_id = factory_id
 
     async def list(self) -> builtins.list[RepositoryRecord]:
         """Every tracked repository, ordered by name."""
         async with self._uow() as session:
-            return [_record(row) for row in await RepositoryStore(session).all()]
+            return [_record(row) for row in await RepositoryStore(session, self._factory_id).all()]
 
     async def name_for_path(self, path: Path) -> str:
         """The deepest tracked checkout containing the given path."""
         async with self._uow() as session:
-            name = await RepositoryStore(session).containing(path)
+            name = await RepositoryStore(session, self._factory_id).containing(path)
         if name is None:
             msg = f"{path} is not inside a tracked repository"
             raise NotFoundError(msg)
@@ -46,7 +47,7 @@ class RepositoryService:
         Raises `NotFoundError` ("unknown repository", the sentence the app shows) when none is.
         """
         async with self._uow() as session:
-            row = await RepositoryStore(session).find(name)
+            row = await RepositoryStore(session, self._factory_id).find(name)
         if row is None:
             msg = "unknown repository"
             raise NotFoundError(msg)
@@ -61,7 +62,7 @@ class RepositoryService:
         checked = checked_root(root)
         name, path = name_of(checked), checked.as_posix()
         async with self._uow() as session:
-            row = await RepositoryStore(session).add(name, path)
+            row = await RepositoryStore(session, self._factory_id).add(name, path)
             if row.path != path:  # raised inside the block so the no-op write rolls back
                 msg = f"a repository named {name} is tracked already at {row.path}"
                 raise ConflictError(msg)
@@ -71,4 +72,6 @@ class RepositoryService:
         """Stop tracking the checkout at `root`; false when it was not tracked."""
         checked = checked_root(root)
         async with self._uow() as session:
-            return await RepositoryStore(session).remove(name_of(checked), checked.as_posix())
+            return await RepositoryStore(session, self._factory_id).remove(
+                name_of(checked), checked.as_posix()
+            )

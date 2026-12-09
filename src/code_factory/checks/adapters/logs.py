@@ -1,5 +1,6 @@
 """The checks logs in the state folder: where they are, which may be opened, and their ages."""
 
+import hashlib
 import os
 import stat
 from pathlib import Path
@@ -87,8 +88,11 @@ def _remove(paths: list[Path]) -> None:
 class LogFiles:
     """The logs under `<state>/checks`."""
 
-    def __init__(self, state_dir: Path) -> None:
+    def __init__(self, state_dir: Path, factory_id: str = "") -> None:
         self._folder = state_dir / LOG_FOLDER
+        if factory_id:
+            # A shared activity record can name the same absolute state path on a peer.
+            self._folder /= hashlib.sha256(factory_id.encode()).hexdigest()
 
     @property
     def folder(self) -> Path:

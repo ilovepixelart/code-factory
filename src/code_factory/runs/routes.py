@@ -89,7 +89,9 @@ async def resume(runs: RunsDep) -> Changed:
 )
 async def stop(run_id: str, runs: RunsDep) -> Changed:
     """Its process group is ended; the stop is recorded."""
-    await runs.stop(run_id)
+    run = await runs.stop(run_id)
+    if run.exit_code is None:
+        return Changed(notice="Stop requested from the originating Factory", undo=None)
     return NOTHING
 
 

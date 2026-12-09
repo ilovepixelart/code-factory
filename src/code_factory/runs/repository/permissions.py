@@ -67,11 +67,15 @@ class PermissionRepository:
         )
         return won is not None
 
-    async def withdraw_pending_before(self, moment: datetime) -> int:
+    async def withdraw_pending_before(self, moment: datetime, factory_id: str = "") -> int:
         """End the pending requests made before `moment`: their waiters died with the process."""
         rows = await self._session.scalars(
             update(PermissionRequestRow)
-            .where(_PENDING, PermissionRequestRow.requested_at < moment)
+            .where(
+                _PENDING,
+                PermissionRequestRow.requested_at < moment,
+                PermissionRequestRow.factory_id == factory_id,
+            )
             .values(status="withdrawn")
             .returning(PermissionRequestRow.id)
         )

@@ -126,6 +126,14 @@ class RunRepository:
         row = await self._session.get(RunRow, run_id)
         return None if row is None else _run(row)
 
+    async def request_stop(self, run_id: str, reason: str) -> None:
+        """Keep the first request until the owning Factory records an exit."""
+        await self._session.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id, _ACTIVE, RunRow.stop_requested.is_(None))
+            .values(stop_requested=reason)
+        )
+
     async def set_pid(self, run_id: str, pid: int, started_at: datetime | None) -> bool:
         """Record the process of a run that has not ended; `False` when it has.
 
@@ -167,9 +175,12 @@ class RunRepository:
             .values(settled_at=at)
         )
 
-    async def active(self) -> list[Run]:
+    async def active(self, factory_id: str | None = None) -> list[Run]:
         """Every run with no exit, oldest first."""
-        return await self._many(select(RunRow).where(_ACTIVE).order_by(RunRow.started_at))
+        query = select(RunRow).where(_ACTIVE)
+        if factory_id is not None:
+            query = query.where(RunRow.factory_id == factory_id)
+        return await self._many(query.order_by(RunRow.started_at))
 
     async def active_ticket_keys(self) -> set[str]:
         """Ticket keys with at least one unfinished attempt, regardless of start time."""
@@ -178,11 +189,15 @@ class RunRepository:
         )
         return set(keys)
 
-    async def unsettled(self) -> list[Run]:
+    async def unsettled(self, factory_id: str = "") -> list[Run]:
         """Ended runs whose end's side effects are not recorded as done."""
         return await self._many(
             select(RunRow)
-            .where(RunRow.exit_code.is_not(None), RunRow.settled_at.is_(None))
+            .where(
+                RunRow.exit_code.is_not(None),
+                RunRow.settled_at.is_(None),
+                RunRow.factory_id == factory_id,
+            )
             .order_by(RunRow.ended_at)
         )
 
@@ -225,11 +240,11 @@ class RunRepository:
             .order_by(RunRow.started_at)
         )
 
-    async def latest_by_agent(self, names: Sequence[str]) -> list[Run]:
+    async def latest_by_agent(self, names: Sequence[str], factory_id: str = "") -> list[Run]:
         """The latest run by start of each named agent."""
         latest = (
             select(RunRow)
-            .where(RunRow.agent.in_(names))
+            .where(RunRow.factory_id == factory_id, RunRow.agent.in_(names))
             .ext(distinct_on(RunRow.agent))
             .order_by(RunRow.agent, RunRow.started_at.desc())
         )

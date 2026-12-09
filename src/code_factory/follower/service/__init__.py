@@ -11,7 +11,7 @@ from code_factory.follower.repository import Leader, QueueRepository
 from code_factory.follower.rules import NOT_STARTED, recurring_due
 from code_factory.follower.rules.queue import iter_queue
 from code_factory.platform.background import PassObserver
-from code_factory.platform.db import UnitOfWork
+from code_factory.platform.db import UnitOfWork, lock_until_commit
 from code_factory.platform.errors import (
     CodeFactoryError,
     DatabaseBusyError,
@@ -41,7 +41,8 @@ def utc_now() -> datetime:
 class QueueService:
     """The queue plan the board cards and the inbox read."""
 
-    def __init__(self, uow: UnitOfWork) -> None:
+    def __init__(self, uow: UnitOfWork, factory_id: str = "") -> None:
+        self._factory_id = factory_id
         self._uow = uow
 
     async def plan(self) -> dict[str, str]:
@@ -51,12 +52,12 @@ class QueueService:
     async def decisions(self, *, timestamp: bool = False) -> dict[str, Planned]:
         """Read the decisions from the most recent scheduler pass."""
         async with self._uow() as session:
-            return await QueueRepository(session).decisions(timestamp=timestamp)
+            return await QueueRepository(session, self._factory_id).decisions(timestamp=timestamp)
 
     async def owner_actions(self) -> dict[str, str]:
         """Explanations for decisions the scheduler marked for the owner."""
         async with self._uow() as session:
-            notes = await QueueRepository(session).owner_notes()
+            notes = await QueueRepository(session, self._factory_id).owner_notes()
         return {ticket: note.removeprefix(NOT_STARTED) for ticket, note in notes.items()}
 
     async def write(
@@ -75,7 +76,7 @@ class QueueService:
     async def write_decisions(self, decisions: dict[str, Planned], now: datetime) -> None:
         """Persist the reason and routing of each current scheduler decision together."""
         async with self._uow() as session:
-            await QueueRepository(session).replace(decisions, now)
+            await QueueRepository(session, self._factory_id).replace(decisions, now)
 
 
 class FollowerService:
@@ -87,7 +88,10 @@ class FollowerService:
         ports: FollowerPorts,
         queue: QueueService,
         clock: Callable[[], datetime] = utc_now,
+        *,
+        factory_id: str = "",
     ) -> None:
+        self._factory_id = factory_id
         self._uow = uow
         self._ports = ports
         self._queue = queue
@@ -100,6 +104,13 @@ class FollowerService:
 
     async def run_pass(self, steps: tuple[str, ...] = STEPS) -> PassReport:
         """One pass, steps in order; a failing step is logged and the rest run."""
+        if self._factory_id:
+            async with self._uow() as session:
+                await lock_until_commit(session, "shared-follower-pass")
+                return await self._run_steps(steps)
+        return await self._run_steps(steps)
+
+    async def _run_steps(self, steps: tuple[str, ...]) -> PassReport:
         report: dict[str, str] = {}
         failed: list[str] = []
         for step in steps:

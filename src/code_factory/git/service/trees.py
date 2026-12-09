@@ -137,7 +137,7 @@ class TreesMixin(PlainMixin):
             return _info(existing)
         if existing is not None:  # the row outlived its folder
             async with self._uow() as session:
-                await GitStore(session).remove_tree(repository, tree.name)
+                await GitStore(session, self._factory_id).remove_tree(repository, tree.name)
         if await threaded(lambda: os.path.lexists(tree)):
             msg = f"{tree} exists with no record, so the board neither uses nor deletes it"
             raise ConflictError(msg)
@@ -199,7 +199,7 @@ class TreesMixin(PlainMixin):
 
     async def _insert(self, record: TreeRecord) -> None:
         async with self._uow() as session:
-            added = await GitStore(session).add_tree(record)
+            added = await GitStore(session, self._factory_id).add_tree(record)
         if not added:
             msg = f"{record.name} is already recorded for {record.repository}"
             raise ConflictError(msg)
@@ -238,7 +238,7 @@ class TreesMixin(PlainMixin):
         if record is not None and record.kind is TreeKind.WORKTREE:
             await self._runner.run(root, ["worktree", "prune"])
         async with self._uow() as session:
-            await GitStore(session).remove_tree(repository, name)
+            await GitStore(session, self._factory_id).remove_tree(repository, name)
         self.invalidate(repository)
 
     async def empty_trash(self, repository: str) -> list[tuple[str, str]]:
@@ -253,16 +253,16 @@ class TreesMixin(PlainMixin):
             root = await self._root(repository)
         except NotFoundError:
             async with self._uow() as session:
-                store = GitStore(session)
+                store = GitStore(session, self._factory_id)
                 for record in await store.trees(repository):
                     await store.remove_tree(repository, record.name)
             return []
         async with self._uow() as session:
-            records = await GitStore(session).trees(repository)
+            records = await GitStore(session, self._factory_id).trees(repository)
         gone = [r.name for r in records if not await exists(Path(r.path))]
         async with self._uow() as session:
             for name in gone:
-                await GitStore(session).remove_tree(repository, name)
+                await GitStore(session, self._factory_id).remove_tree(repository, name)
         folder = root / TREES
         known = {r.name for r in records}
         present = await threaded(
@@ -274,7 +274,7 @@ class TreesMixin(PlainMixin):
         """Rows joined with their folders; a row without a folder, or the reverse, is flagged."""
         root = await self._root(repository)
         async with self._uow() as session:
-            records = await GitStore(session).trees(repository)
+            records = await GitStore(session, self._factory_id).trees(repository)
         listed = [await self._described(repository, r) for r in records]
         known = {r.name for r in records}
         folder = root / TREES
@@ -343,7 +343,7 @@ class TreesMixin(PlainMixin):
                 and (await self._runner.run(root, ["branch", "-q", "-D", "--", branch])).ok
             )
         async with self._uow() as session:
-            await GitStore(session).remove_tree(repository, ticket_id)
+            await GitStore(session, self._factory_id).remove_tree(repository, ticket_id)
         self.invalidate(repository)
         return Removed(branch=branch, branch_deleted=deleted)
 

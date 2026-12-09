@@ -37,8 +37,9 @@ def to_seconds(moment: datetime) -> float:
 class LeaseRepository:
     """Claims and the runs recorded under them."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def lock(self) -> None:
         """Take the module's advisory lock until the transaction ends."""
@@ -67,6 +68,7 @@ class LeaseRepository:
         return {
             claim_ticket(row.ticket_number): Lease(
                 agent=row.agent,
+                factory_id=row.factory_id,
                 runs=tuple(run_ids.get(row.id, ())),
                 claimed_at=to_seconds(row.claimed_at),
                 beat_at=to_seconds(row.beat_at),
@@ -84,6 +86,7 @@ class LeaseRepository:
             async with self._session.begin_nested():
                 row = TeamLeaseRow(
                     ticket_number=number,
+                    factory_id=self._factory_id,
                     agent=agent,
                     claimed_at=to_moment(now),
                     beat_at=to_moment(now),
@@ -109,7 +112,9 @@ class LeaseRepository:
     async def id_for(self, number: int) -> int | None:
         """The id of this ticket's current claim."""
         return await self._session.scalar(
-            select(TeamLeaseRow.id).where(TeamLeaseRow.ticket_number == number)
+            select(TeamLeaseRow.id).where(
+                TeamLeaseRow.ticket_number == number, TeamLeaseRow.factory_id == self._factory_id
+            )
         )
 
     async def attach(self, number: int, run_id: str, *, expected: int | None = None) -> bool:

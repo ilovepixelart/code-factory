@@ -21,14 +21,17 @@ PASS_S = float(os.environ.get("CODE_FACTORY_FOLLOWER_SECONDS", "5"))
 
 
 def _provide(services: Services, resources: Resources) -> None:
-    queue = QueueService(resources.uow)
+    factory_id = resources.settings.factory_id
+    queue = QueueService(resources.uow, factory_id)
     ports = FollowerPorts(
         board=BoardAdapter(services), work=WorkAdapter(services), filing=FilingAdapter(services)
     )
     services.add(QueueService, queue)
     services.add(CardQueue, QueueAdapter(services, queue))
-    services.add(FollowerService, FollowerService(resources.uow, ports, queue))
-    leader = Leader(resources.engine)
+    services.add(
+        FollowerService, FollowerService(resources.uow, ports, queue, factory_id=factory_id)
+    )
+    leader = Leader(resources.engine, factory_id)
     services.add(Leader, leader)
     resources.on_stop.append(leader.let_go)
 

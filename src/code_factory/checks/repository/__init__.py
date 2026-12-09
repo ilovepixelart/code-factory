@@ -10,8 +10,8 @@ from code_factory.checks.repository.runs import RunStore
 class CheckStore:
     """Runs, runners and records over one session."""
 
-    def __init__(self, session: AsyncSession) -> None:
-        self.runs = RunStore(session)
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
+        self.runs = RunStore(session, factory_id)
         self.remote = RemoteStore(session)
         self.records = RecordStore(session)
 

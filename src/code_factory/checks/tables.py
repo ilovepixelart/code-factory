@@ -85,6 +85,7 @@ class CheckRunRow(Base):
     exit_code: Mapped[int | None] = mapped_column(Integer)
     verdict: Mapped[str | None] = mapped_column(Text)
     log_path: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     workspace: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
 
 

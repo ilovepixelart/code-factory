@@ -51,24 +51,32 @@ class UsageReader:
     """Usage of sessions from their transcripts, with a bounded memory of what was read."""
 
     def __init__(
-        self, uow: UnitOfWork, transcripts: TranscriptReader, *, kept: int = KEPT_TRANSCRIPTS
+        self,
+        uow: UnitOfWork,
+        transcripts: TranscriptReader,
+        *,
+        kept: int = KEPT_TRANSCRIPTS,
+        spool_prefix: str = "",
     ) -> None:
         self._uow = uow
         self._transcripts = transcripts
         self._limit = kept
+        self._spool_prefix = spool_prefix
         self._kept: OrderedDict[str, _Kept] = OrderedDict()
 
     async def watch(self, ids: tuple[str, ...], changed: Callable[[], None]) -> None:
         """Watch server-resolved files, including subagent files created after subscription."""
         async with self._uow() as session:
-            found = await ViewRepository(session).transcripts(ids)
+            found = await ViewRepository(session).transcripts(ids, spool_prefix=self._spool_prefix)
         files = {Path(name) for name in found.values() if name and Path(name).is_absolute()}
         await watch_files(files, {path.with_suffix("") / "subagents" for path in files}, changed)
 
     async def usage(self, session_ids: tuple[str, ...] = ()) -> dict[str, dict[str, object]]:
         """The usage of each named known session (every session when none is named)."""
         async with self._uow() as session:
-            found = await ViewRepository(session).transcripts(session_ids or None)
+            found = await ViewRepository(session).transcripts(
+                session_ids or None, spool_prefix=self._spool_prefix
+            )
         order = list(dict.fromkeys(session_ids)) if session_ids else list(found)
         return {
             session_id: _json(await self._session_usage(found[session_id]))

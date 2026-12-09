@@ -22,15 +22,17 @@ def utc_now() -> datetime:
 class ServiceBase:
     """The state of the run service's parts."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- service dependencies and installation identity
         self,
         uow: UnitOfWork,
         ports: RunPorts,
         registry: ProcessRegistry,
         *,
         state_dir: Path,
+        factory_id: str = "",
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
+        self._factory_id = factory_id
         self._uow = uow
         self._ports = ports
         self._registry = registry
@@ -62,6 +64,6 @@ class ServiceBase:
         return Path(run.log).with_suffix(".exit") if run.log else self.exit_path(run.id)
 
     def _target(self, run: Run) -> Target | None:
-        if run.pid is None:
+        if run.pid is None or run.factory_id != self._factory_id:
             return None
         return Target(run.pid, run.pid_started_at, self.exit_file_of(run))

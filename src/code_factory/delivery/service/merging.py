@@ -1,6 +1,5 @@
 """The board merge: every guard on the same head, then `gh pr merge --match-head-commit`."""
 
-import asyncio
 import json
 
 from code_factory.delivery.adapters.cloud_reviews import GitLabReviews, cloud_reviews
@@ -141,14 +140,12 @@ class MergingMixin(Collaborators):
 
         An owner call (`by` set) can resolve an unattended hold and skips the retry wait.
         """
-        lock = self._merging.setdefault(ticket_id, asyncio.Lock())
-        async with lock:
+        async with self._exclusive(f"ticket/{ticket_id}"):
             return await self._merge(ticket_id, by, expected_head=expected_head)
 
     async def land(self, ticket_id: str, url: str, head: str) -> Merged:
         """Merge the exact pull and commit pushed by the owner's land command."""
-        lock = self._merging.setdefault(ticket_id, asyncio.Lock())
-        async with lock:
+        async with self._exclusive(f"ticket/{ticket_id}"):
             ticket = await self._ports.tickets.get(ticket_id)
             pull = await self._read_pull(ticket_id, ticket.repository, url, shipped_head=head)
             if pull is None:
@@ -324,14 +321,17 @@ class MergingMixin(Collaborators):
         async with self._uow() as session:
             pulls = await DeliveryRepository(session).pending_merges()
         for pull in pulls:
-            lock = self._merging.setdefault(pull.ticket_id, asyncio.Lock())
-            async with lock:
-                async with self._uow() as session:
-                    claimed = await DeliveryRepository(session).claim_poll(
-                        f"merge-finalize:{pull.ticket_id}:{pull.url}", self._clock()
-                    )
-                if claimed:
-                    await self._finish_merged(pull)
+            with delivery_attempt("finalize", pull.repository, pull.ticket_id):
+                await self._finalize_pending(pull)
+
+    async def _finalize_pending(self, pull: PullView) -> None:
+        async with self._exclusive(f"ticket/{pull.ticket_id}"):
+            async with self._uow() as session:
+                claimed = await DeliveryRepository(session).claim_poll(
+                    f"merge-finalize:{pull.ticket_id}:{pull.url}", self._clock()
+                )
+            if claimed:
+                await self._finish_merged(pull)
 
     async def merge_finished(self) -> list[str]:
         """Merge every open pull request whose repository does not wait for the owner."""

@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 
 import pytest
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.platform.services import Services
 from code_factory.runs.ports import Settings
@@ -403,3 +404,24 @@ async def test_a_starting_claim_can_be_kept_without_beating_its_replacement(
     await runs.attach_run(ticket.id, "actual", lease_id=replacement.lease_id)
     [kept] = await team.list_claims()
     assert kept.runs == ("actual",)
+
+
+async def test_disconnected_starter_loses_its_claim_after_the_lease_expires(
+    uow: UnitOfWork, fakes: Fakes, clock: FakeClock, ticket: Ticket
+) -> None:
+    alice = TeamService(uow, fakes.ports, clock=clock, factory_id="alice")
+    bob = TeamService(uow, fakes.ports, clock=clock, factory_id="bob")
+    original = await alice.claim_for_run(ticket.id, "build")
+    assert original.lease_id is not None
+    assert not await bob.beat_start(ticket.id, original.lease_id)
+    clock.now = NOW + 61
+    assert await bob.keep() == 0
+    replacement = await bob.claim_for_run(ticket.id, "build")
+    assert replacement.lease_id != original.lease_id
+    assert not await alice.beat_start(ticket.id, original.lease_id)
+    with pytest.raises(ConflictError, match="claim changed"):
+        await alice.attach_run(ticket.id, "old-run", lease_id=original.lease_id)
+    with pytest.raises(ConflictError, match="another Factory"):
+        await alice.end_claim(ticket.id)
+    await bob.attach_run(ticket.id, "new-run", lease_id=replacement.lease_id)
+    assert (await bob.list_claims())[0].runs == ("new-run",)

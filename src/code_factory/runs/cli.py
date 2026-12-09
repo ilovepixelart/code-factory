@@ -76,7 +76,8 @@ async def _runs(args: argparse.Namespace, services: Services) -> int:
             msg = "stop needs a run id: `code-factory runs list --active` shows them"
             raise BadRequestError(msg)
         stopped = await runs.stop(args.run)
-        sys.stdout.write(f"stopped run {stopped.id}\n")
+        action = "stop requested for" if stopped.exit_code is None else "stopped"
+        sys.stdout.write(f"{action} run {stopped.id}\n")
         return 0
     await _list(runs, args)
     return 0

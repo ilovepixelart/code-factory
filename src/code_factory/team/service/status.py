@@ -25,7 +25,11 @@ class Status(ServiceBase):
         async with together() as group:
             agents = group.create_task(self._read("the agents", ports.agents.team_agents()))
             leases = group.create_task(self._leases())
-        return agents.result(), leases.result()
+        return agents.result(), {
+            key: lease
+            for key, lease in leases.result().items()
+            if lease.factory_id == self._factory_id
+        }
 
     async def _repository_of(self, ticket_id: str) -> str:
         try:
@@ -58,7 +62,12 @@ class Status(ServiceBase):
         )
         found = await fan_out([self._repository_of(key) for key in leases])
         repositories = dict(zip(leases, found, strict=True))
-        return agents, leases, merged(extra, runs), repositories
+        return (
+            agents,
+            leases,
+            [run for run in merged(extra, runs) if run.factory_id == self._factory_id],
+            repositories,
+        )
 
     async def doing(self, now: float | None = None) -> dict[str, Doing]:
         """What each defined agent that is not idle is doing."""
@@ -93,7 +102,16 @@ class Status(ServiceBase):
         if agent is None:
             return None
         return rules.at_cap(
-            agent, Ask(key=ticket_id, runs=tuple(merged(today.result(), here.result())), now=at)
+            agent,
+            Ask(
+                key=ticket_id,
+                runs=tuple(
+                    run
+                    for run in merged(today.result(), here.result())
+                    if run.factory_id == self._factory_id
+                ),
+                now=at,
+            ),
         )
 
     async def queue_rule(self, ticket_ids: list[str] | None = None) -> rules.QueueRule:
@@ -116,6 +134,9 @@ class Status(ServiceBase):
             ports=ports,
         )
         team = rules.Team(
-            agents=tuple(agents), runs=tuple(runs), busy=rules.busy(leases, runs, at), now=at
+            agents=tuple(agents),
+            runs=tuple(run for run in runs if run.factory_id == self._factory_id),
+            busy=rules.busy(leases, runs, at, factory_id=self._factory_id),
+            now=at,
         )
         return rules.QueueRule(team)

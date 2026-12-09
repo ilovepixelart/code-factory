@@ -35,13 +35,15 @@ async def test_a_queue_replacement_uses_one_upsert_for_all_changed_notes() -> No
     )
 
     _, deletion, upsert = [call.args[0].compile() for call in session.execute.await_args_list]
-    assert deletion.params == {"ticket_number_1": [3]}
+    assert deletion.params == {"ticket_number_1": [3], "factory_id_1": ""}
     assert upsert.params == {
+        "factory_id_m0": "",
         "ticket_number_m0": 2,
         "note_m0": "another job is running",
         "waiting_for_capacity_m0": True,
         "planned_at_m0": NOW,
         "requires_owner_m0": False,
+        "factory_id_m1": "",
         "ticket_number_m1": 4,
         "note_m1": "new",
         "waiting_for_capacity_m1": False,
