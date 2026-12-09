@@ -17,6 +17,7 @@ from code_factory.evals.models import (
 from code_factory.evals.ports import Places, Tickets
 from code_factory.evals.repository import EvalRepository
 from code_factory.evals.rules import compare, counts, due, report_lines, set_name_ok
+from code_factory.evals.service.improvements import LinkedImprovements
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 
@@ -106,10 +107,12 @@ class JudgeService:
     async def record_answer(
         self, repository: str, row: AnswerRow, *, log: str = "", cost: float | None = None,
         by: StartedBy = StartedBy.OWNER,
-    ) -> None:  # fmt: skip
-        """Store a scorer's answer about a session."""
+    ) -> int:  # fmt: skip
+        """Store a scorer's answer about a session; the id an improvement link names it by."""
         async with self._uow() as session:
-            await EvalRepository(session).add_answer(repository, row, log=log, cost=cost, by=by)
+            return await EvalRepository(session).add_answer(
+                repository, row, log=log, cost=cost, by=by
+            )
 
     async def record_score(  # noqa: PLR0913  # one judgement's fields
         self,
@@ -206,4 +209,4 @@ class JudgeService:
             return await EvalRepository(session).scheduled_spent(repository, start, now)
 
 
-__all__ = ["EvalService", "JudgeService"]
+__all__ = ["EvalService", "JudgeService", "LinkedImprovements"]

@@ -1,14 +1,12 @@
 """What the `demo` sample writes outside the database: git repositories and agent transcripts.
 
 The board reads git and the agents' hooks for its facts, so the demo gives it real ones: each
-repository is a clone of a bare `origin` with a back-dated history, and a session is recorded by
-running the board's own capture hook on the payload an agent runtime sends.
+repository is a clone of a bare `origin` with a back-dated history, and a session's transcript is
+written as an agent runtime writes it.
 """
 
-import asyncio
 import json
 import os
-import shlex
 import struct
 import zlib
 from collections.abc import Mapping, Sequence
@@ -23,7 +21,6 @@ from code_factory.platform.process import run_process
 DAY_S = 86_400
 AUTHOR = ("Demo Builder", "builder@demo.invalid")
 FORGE = "acme"
-HOOK_TIMEOUT_S = 10.0
 
 
 class DemoGit:
@@ -99,18 +96,6 @@ class DemoGit:
         message = f"Merge pull request #{pull} from {FORGE}/{branch}"
         await self._git("merge", "--no-ff", "-m", message, branch, at=self._days_ago(days_ago))
         await self._git("push", "origin", "main", branch)
-
-
-async def run_hook(command: str, payload: Mapping[str, object]) -> None:
-    """Run a hook command as an agent runtime does: the payload on standard input."""
-    process = await asyncio.create_subprocess_exec(
-        *shlex.split(command),
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
-    async with asyncio.timeout(HOOK_TIMEOUT_S):
-        await process.communicate(json.dumps(payload).encode())
 
 
 def write_transcript(path: Path, records: Sequence[Mapping[str, object]]) -> None:

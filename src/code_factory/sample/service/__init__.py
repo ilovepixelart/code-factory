@@ -24,6 +24,15 @@ SAMPLE_AUTHOR = "sample"
 _FACTS = ("branch", "merged", "archived")
 
 
+def on_sample(settings: Settings) -> bool:
+    """Whether the settings name a sample's target: what the sample commands would accept."""
+    try:
+        check_target(settings)
+    except BadRequestError:
+        return False
+    return True
+
+
 def check_target(settings: Settings) -> None:
     """Refuse a settings target that is not a test database in a schema of its own."""
     url = parse_database_url(settings.database_url.get_secret_value())
