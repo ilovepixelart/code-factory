@@ -1134,6 +1134,7 @@ A queued ticket's note: the cap that holds it, empty when it starts next.
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `ticket_number` | `BIGINT` | no |  | primary key, `tickets.number` |
+| `factory_id` | `TEXT` | no | `''` | primary key |
 | `note` | `TEXT` | no | `''` |  |
 | `waiting_for_capacity` | `BOOLEAN` | no | `false` |  |
 | `requires_owner` | `BOOLEAN` | no | `false` |  |
