@@ -10,7 +10,7 @@ from code_factory.factory.service import FactoryService
 from code_factory.runs.models import Run
 from code_factory.runs.service import RunService
 from code_factory.sample.models.demo import DEMO_PULL_SIZES, DEMO_TICKETS, DemoTicket, Stage
-from code_factory.sample.rules import pull_url
+from code_factory.sample.rules import pull_url, run_id
 from code_factory.talk.models import Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket, Review
@@ -20,6 +20,12 @@ CLOSED_PULL = "Checkout keeps the address after a failed payment"
 IDLE_PULL = "Search ranks in-stock products first"
 READY_PULL = "Issue a gift card code on purchase"
 OWNER_TIME_DEMO_DAYS = 7
+REPAIRED_HOURS_AGO = 3
+# A ticket in Review: its spec run began five hours before the load, its build run three (the
+# branch's first commit falls inside it), its pull request opened after that, its review run one.
+REVIEW_RUNS_HOURS_AGO = 5
+# An open pull request was opened a couple of hours before the load, after its first commit.
+OPENED_DAYS_AGO = 0.08
 
 
 async def record_open_pull(
@@ -29,6 +35,8 @@ async def record_open_pull(
     additions, deletions, changed_files = DEMO_PULL_SIZES.get(spec.title, (202, 74, 5))
     idle = spec.title == IDLE_PULL
     ready = spec.title == READY_PULL
+    opened = now - timedelta(days=5 if idle else OPENED_DAYS_AGO)
+    await delivery.import_opened(ticket, pull_url(spec.repository, ticket), head, opened)
     await delivery.record_reading(
         ticket,
         spec.repository,
@@ -41,7 +49,7 @@ async def record_open_pull(
             additions=additions,
             deletions=deletions,
             changed_files=changed_files,
-            created_on_host=now - timedelta(days=5 if idle else 1),
+            created_on_host=opened,
             updated_on_host=now - timedelta(days=3) if idle else now,
         ),
         shipped_head=head if ready else "",
@@ -61,7 +69,7 @@ def _runs(
         ended = began + timedelta(minutes=6 + number)
         rows.append(
             Run(
-                id=f"demo-{ticket.lower()}-{stage}",
+                id=run_id(ticket, stage),
                 ticket_id=number,
                 ticket_key=ticket,
                 repository=spec.repository,
@@ -82,6 +90,14 @@ def _runs(
             )
         )
     return rows
+
+
+def repair_run(spec: DemoTicket, ticket: str, repair: str, now: datetime, head: str) -> Run:
+    """The run a repair round names: the repairer's build on the ticket, ended an hour ago."""
+    build = _runs(spec, ticket, now - timedelta(hours=REPAIRED_HOURS_AGO), head=head, failed=False)[
+        1
+    ]
+    return build.model_copy(update={"id": repair, "agent": "repairer", "model": "gpt-6.2-sol"})
 
 
 def _open_ci(spec: DemoTicket, *, idle: bool) -> Ci:
@@ -122,13 +138,16 @@ async def record_pull_history(
         head = heads.get(spec.title, "")
         closed = spec.title == CLOSED_PULL
         if not closed and (spec.stage is Stage.REVIEW or spec.title == IDLE_PULL):
-            history.extend(_runs(spec, ticket, now - timedelta(days=1), head=head, failed=False))
+            hours = 24 if spec.title == IDLE_PULL else REVIEW_RUNS_HOURS_AGO
+            started = now - timedelta(hours=hours)
+            history.extend(_runs(spec, ticket, started, head=head, failed=False))
             continue
         if not closed and spec.stage not in {Stage.MERGED, Stage.RELEASED}:
             continue
         merged = None if closed else now - timedelta(days=spec.merged_days_ago)
         opened = (merged or now) - timedelta(days=1)
         number = int(ticket.removeprefix("CF-"))
+        await delivery.import_opened(ticket, pull_url(spec.repository, ticket), head, opened)
         await delivery.record_reading(
             ticket,
             spec.repository,
@@ -151,7 +170,7 @@ async def record_owner_time(factory: FactoryService, ids: Mapping[str, str]) -> 
                 ticket,
                 OwnerTime(
                     pull_url=pull_url(spec.repository, ticket),
-                    active_minutes=spec.merged_days_ago + 5,
+                    active_minutes=round(spec.merged_days_ago) + 5,
                     hourly_rate_usd=90,
                 ),
             )

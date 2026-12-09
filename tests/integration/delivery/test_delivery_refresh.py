@@ -251,3 +251,22 @@ async def test_refresh_continues_when_first_lookup_is_unavailable(
     assert set(calls) == {pull.url for pull in before}
     assert after[calls[0]].read_at != clock.now
     assert after[calls[1]].read_at == clock.now
+
+
+async def test_an_imported_opening_is_an_event_at_the_stated_time_for_that_ticket_only(
+    pushed: AfterPush, tickets: TicketService
+) -> None:
+    delivery, _gh, _clock, fakes = pushed
+    earlier = await tickets.create(
+        NewTicket(repository="sample", title="Earlier"), by="owner:owner"
+    )
+    opened = START - timedelta(days=3)
+    before = await delivery.events([fakes.ticket.id])
+
+    await delivery.import_opened(earlier.id, URL + "7", TIP, opened)
+
+    found = await delivery.events([earlier.id, fakes.ticket.id])
+    assert [(e.kind, e.url, e.head, e.at) for e in found[earlier.id]] == [
+        ("pull_request", URL + "7", TIP, opened)
+    ]
+    assert found[fakes.ticket.id] == before[fakes.ticket.id]

@@ -1,4 +1,4 @@
-"""The demo board, seeded through real git repositories, capture hooks and module services."""
+"""The demo board, seeded through real git repositories and module services."""
 
 import asyncio
 from collections.abc import Callable
@@ -11,19 +11,17 @@ from code_factory.agents.service import AgentService
 from code_factory.board.service import BoardService
 from code_factory.checks.service import CheckService
 from code_factory.delivery.service import DeliveryService
-from code_factory.evals.models import AnswerRow
-from code_factory.evals.service import JudgeService
+from code_factory.evals.service import EvalService, JudgeService, LinkedImprovements
 from code_factory.factory.service import FactoryService
 from code_factory.memory.models import NewMemory
 from code_factory.memory.service import MemoryService
 from code_factory.metrics.service import MetricsService
 from code_factory.releases.service import ReleaseService
 from code_factory.repositories.service import RepositoryService
-from code_factory.runs.service import RunService
-from code_factory.sample.adapters import DemoGit, run_hook, write_png, write_transcript
+from code_factory.runs.service import PermissionService, RunService
+from code_factory.sample.adapters import DemoGit, write_png, write_transcript
 from code_factory.sample.models.demo import (
     DEMO_AGENTS,
-    DEMO_ANSWERS,
     DEMO_CHECKS,
     DEMO_COMMENTS,
     DEMO_CONNECTIONS,
@@ -32,6 +30,7 @@ from code_factory.sample.models.demo import (
     DEMO_PROPOSALS,
     DEMO_QUESTIONS,
     DEMO_RELEASES,
+    DEMO_REPAIR,
     DEMO_REPOSITORIES,
     DEMO_REVIEWS,
     DEMO_SCORER,
@@ -41,7 +40,7 @@ from code_factory.sample.models.demo import (
     DemoTicket,
     Stage,
 )
-from code_factory.sample.rules import pull_url, session_transcript, tool_input
+from code_factory.sample.rules import pull_url, session_events, session_transcript
 from code_factory.sample.service.analytics import (
     IDLE_PULL,
     file_tickets,
@@ -50,7 +49,11 @@ from code_factory.sample.service.analytics import (
     record_pull_history,
     record_response_history,
     record_review_notes,
+    repair_run,
 )
+from code_factory.sample.service.benchmarks import record_benchmarks
+from code_factory.sample.service.permissions import record_answers
+from code_factory.sample.service.scoring import record_scores
 from code_factory.screens.service import ScreensService
 from code_factory.sessions.service import SessionService
 from code_factory.stages.service import StageService
@@ -78,8 +81,9 @@ HISTORY_DAYS = 60
 BRANCHED_BEFORE_MERGE_DAYS = 1
 CAPTURED = ("Dark theme for the storefront", ("home.png", "product.png"))
 _LIVE = (Stage.BUILD, Stage.REVIEW)
-# PostgreSQL's generic plan after five runs cannot match the partial queue index.
-MOST_CHECK_RUNS = 5
+HOUR_S = 3600
+# A branch at work took its first commit a few hours before the load.
+LIVE_STARTED_DAYS = 0.12
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,9 @@ class DemoDeps:
     screens: ScreensService
     runs: RunService
     judge: JudgeService
+    evals: EvalService
+    improvements: LinkedImprovements
+    permissions: PermissionService
     delivery: DeliveryService
     factory: FactoryService
 
@@ -155,10 +162,14 @@ class DemoLoader:
         await self._record_sessions()
         await self._capture_screens()
         await record_pull_history(self._d.delivery, self._d.runs, self._ids, self._heads, at)
+        await record_scores(self._d.judge, self._d.improvements, self._ids, at)
         await record_owner_time(self._d.factory, self._ids)
         await record_response_history(self._d.talk_at, self._ids, at)
         reviewed = self._ticket("Product images load lazily below the fold")
         await record_review_notes(self._d.activities, self._d.reviews, reviewed)
+        await record_benchmarks(self._d.evals, at)
+        await self._repair(at)
+        await record_answers(self._d.permissions, self._ids, AUTHOR)
         archived = self._ticket("Product page shows delivery estimate")
         await self._d.tickets.archive(archived, by=AUTHOR)
         await self._d.board.save_view("High priority", "priority=high")
@@ -172,6 +183,13 @@ class DemoLoader:
 
     def _ticket(self, title: str) -> str:
         return self._ids[title]
+
+    async def _repair(self, at: datetime) -> None:
+        title, run = DEMO_REPAIR
+        spec = next(t for t in DEMO_TICKETS if t.title == title)
+        ticket, head = self._ticket(title), self._heads[title]
+        await self._d.runs.import_completed([repair_run(spec, ticket, run, at, head)])
+        await self._d.stages.begin_fix_round(ticket, head, "ci", run_id=run, now=at)
 
     async def _build_repositories(self) -> None:
         for name, git in self._git.items():
@@ -187,12 +205,17 @@ class DemoLoader:
             git, ticket = self._git[spec.repository], self._ticket(spec.title)
             branch = _branch(ticket)
             started = spec.merged_days_ago + BRANCHED_BEFORE_MERGE_DAYS
-            self._heads[spec.title] = await git.branch(branch, spec.change, spec.title, started)
+            subject = f"{ticket}: {spec.title}"
+            self._heads[spec.title] = await git.branch(branch, spec.change, subject, started)
             await git.merge(branch, _number(ticket), spec.merged_days_ago)
         for spec in DEMO_TICKETS:
             if spec.stage in _LIVE:
                 git, branch = self._git[spec.repository], _branch(self._ticket(spec.title))
-                self._heads[spec.title] = await git.branch(branch, spec.change, spec.title, 1)
+                ticket = self._ticket(spec.title)
+                subject = f"{ticket}: {spec.title}"
+                self._heads[spec.title] = await git.branch(
+                    branch, spec.change, subject, LIVE_STARTED_DAYS
+                )
                 if spec.stage is Stage.REVIEW:
                     await git.push(branch)
 
@@ -278,10 +301,10 @@ class DemoLoader:
 
     async def _remember(self) -> None:
         for entry in DEMO_MEMORY:
-            new = NewMemory.model_validate({**entry, "repository": "shop-api"})
+            new = NewMemory.model_validate({"repository": "shop-api", **entry})
             await self._d.memory.add(new, by=AUTHOR)
         for entry in DEMO_PROPOSALS:
-            new = NewMemory.model_validate({**entry, "repository": "shop-api"})
+            new = NewMemory.model_validate({"repository": "shop-api", **entry})
             await self._d.memory.propose(new, by=_BUILDER)
 
     async def _connect_agents(self) -> None:
@@ -310,32 +333,21 @@ class DemoLoader:
             await self._d.stages.apply_review(ticket, run, self._heads[title])
 
     async def _run_checks(self) -> None:
-        live = [spec for spec in DEMO_TICKETS if spec.stage in _LIVE]
-        for spec in live[:MOST_CHECK_RUNS]:
-            check = await self._d.checks.start(self._ticket(spec.title), by=AUTHOR)
-            await self._d.checks.run_now(check)
+        checked = [spec for spec in DEMO_TICKETS if spec.stage is not Stage.SPEC]
+        started = [
+            await self._d.checks.start(self._ticket(spec.title), by=AUTHOR) for spec in checked
+        ]
+        # Each run is a process in its own tree; together they take the time of the slowest.
+        async with asyncio.TaskGroup() as group:
+            for check in started:
+                group.create_task(self._d.checks.run_now(check))
 
     async def _record_sessions(self) -> None:
-        hook = self._d.sessions.capture_hook().command
         for session in DEMO_SESSIONS:
-            await self._record_session(hook, session)
+            await self._record_session(session)
         await self._d.sessions.ingest_once(wait=True)
-        at = datetime.fromtimestamp(self._now, UTC)
-        for session_id, answer, evidence in DEMO_ANSWERS:
-            session = next(s for s in DEMO_SESSIONS if s.session_id == session_id)
-            spec = next(t for t in DEMO_TICKETS if t.title == session.ticket)
-            row = AnswerRow.model_validate(
-                {
-                    "session_id": session_id,
-                    "scorer": DEMO_SCORER[0],
-                    "answer": answer,
-                    "evidence": evidence,
-                    "at": at,
-                }
-            )
-            await self._d.judge.record_answer(spec.repository, row)
 
-    async def _record_session(self, hook: str, session: DemoSession) -> None:
+    async def _record_session(self, session: DemoSession) -> None:
         spec = next(t for t in DEMO_TICKETS if t.title == session.ticket)
         ticket = self._ticket(session.ticket)
         cwd = await self._git[spec.repository].worktree(ticket.lower(), _branch(ticket))
@@ -348,19 +360,10 @@ class DemoLoader:
             "cwd": str(cwd),
             "transcript_path": str(transcript),
         }
-        events: list[dict[str, object]] = [
-            {"hook_event_name": "SessionStart", "source": "startup"},
-            {"hook_event_name": "UserPromptSubmit", "prompt": session.prompt},
-        ]
-        for at, (tool, target) in enumerate(session.tools):
-            call = {"tool_name": tool, "tool_input": tool_input(tool, target, cwd)}
-            call["tool_use_id"] = f"{session.session_id}-{at}"
-            events += [{"hook_event_name": "PreToolUse", **call}]
-            events += [{"hook_event_name": "PostToolUse", **call}]
-        if session.ended:
-            events += [{"hook_event_name": "Stop"}, {"hook_event_name": "SessionEnd"}]
-        for event in events:
-            await run_hook(hook, {**base, **event})
+        # A session at work did its last call as it was loaded, so the board shows it working.
+        end = self._now - session.ended_hours_ago * HOUR_S if session.ended else load_time()
+        for payload, at in session_events(session, cwd, end):
+            await self._d.sessions.capture({**base, **payload}, at)
 
     async def _capture_screens(self) -> None:
         title, images = CAPTURED

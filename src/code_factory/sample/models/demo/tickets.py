@@ -34,7 +34,7 @@ class DemoTicket:
     blocked_by: tuple[str, ...] = ()
     blocked: str = ""
     # Days before the load the pull request was merged; merged and released tickets only.
-    merged_days_ago: int = 0
+    merged_days_ago: float = 0
     # The file the ticket's commit adds, under the repository.
     change: str = ""
 
@@ -51,6 +51,8 @@ class DemoSession:
     messages: tuple[tuple[int, int, int, int], ...]
     model: str = "claude-sonnet-5-5"
     ended: bool = True
+    # Hours before the load an ended session ended.
+    ended_hours_ago: float = 20
 
 
 DEMO_REPOSITORIES = ("shop-api", "web", "infra")
@@ -270,5 +272,16 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         "Product page shows delivery estimate",
         Stage.SPEC,
         labels=("catalog",),
+    ),
+    DemoTicket(
+        "shop-api",
+        "Fail the build when a change has no failing test first",
+        Stage.MERGED,
+        labels=("factory",),
+        priority="medium",
+        description="The test-first scorer said no on two sessions in a week.",
+        # A few hours before the load: the merge the Team page counts as today's.
+        merged_days_ago=0.1,
+        change="tests/test_first.py",
     ),
 )
