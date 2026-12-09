@@ -12,7 +12,7 @@ async function openInbox(
   page: Page,
   prepare: (served: Served) => void = () => undefined,
   env: NodeJS.ProcessEnv = {},
-): Promise<{ served: Served; stop: () => void }> {
+): Promise<{ served: Served; stop: () => Promise<void> }> {
   const { served, stop } = await serve('metrics', 'false', false, env)
   prepare(served)
   await page.goto(`${served.url}/inbox`)
@@ -46,7 +46,7 @@ test('e2e_a_permission_request_is_denied_from_the_inbox', async ({ page }) => {
   await expectAnnounced(page, 'Denied Bash on CF-7')
   const answer = readFileSync(join(served.home, 'permissions', `${request}.answer`), 'utf8')
   expect(answer.trim()).toBe('deny')
-  stop()
+  await stop()
 })
 
 test('e2e_a_permission_request_is_allowed_from_the_inbox', async ({ page }) => {
@@ -61,7 +61,7 @@ test('e2e_a_permission_request_is_allowed_from_the_inbox', async ({ page }) => {
   await expectAnnounced(page, 'Allowed Bash on CF-7')
   const answer = readFileSync(join(served.home, 'permissions', `${request}.answer`), 'utf8')
   expect(answer.trim()).toBe('allow')
-  stop()
+  await stop()
 })
 
 test('e2e_a_rule_is_adopted_from_the_inbox', async ({ page }) => {
@@ -73,7 +73,7 @@ test('e2e_a_rule_is_adopted_from_the_inbox', async ({ page }) => {
   await expectAnnounced(page, 'Always allowing Bash uv run pytest')
   const adopted = readFileSync(join(served.home, 'permissions', 'rules.json'), 'utf8')
   expect(JSON.parse(adopted)).toContain('Bash uv run pytest')
-  stop()
+  await stop()
 })
 
 test('e2e_screens_are_approved_from_the_inbox', async ({ page }) => {
@@ -84,7 +84,7 @@ test('e2e_screens_are_approved_from_the_inbox', async ({ page }) => {
   await expect(screens).toBeHidden({ timeout: TIMEOUT })
   await expectAnnounced(page, 'Approved the screens of CF-9')
   expect(activity(served, 'CF-9')).toContain('"kind": "capture_approved"')
-  stop()
+  await stop()
 })
 
 test('e2e_screens_are_sent_back_from_the_inbox', async ({ page }) => {
@@ -99,7 +99,7 @@ test('e2e_screens_are_sent_back_from_the_inbox', async ({ page }) => {
   const sent = activity(served, 'CF-9')
   expect(sent).toContain('"kind": "capture_changes"')
   expect(sent).toContain('Too dark')
-  stop()
+  await stop()
 })
 
 test('e2e_request_changes_takes_focus_and_cancel_gives_it_back', async ({ page }) => {
@@ -114,7 +114,7 @@ test('e2e_request_changes_takes_focus_and_cancel_gives_it_back', async ({ page }
 
   await expect(form).toHaveCount(0)
   await expect(opener).toBeFocused()
-  stop()
+  await stop()
 })
 
 test('e2e_a_stopped_agent_is_restarted_from_the_inbox', async ({ page }) => {
@@ -130,7 +130,7 @@ test('e2e_a_stopped_agent_is_restarted_from_the_inbox', async ({ page }) => {
     .click()
 
   await expect.poll(() => runsOf('CF-7'), { timeout: TIMEOUT }).toBe(before + 1)
-  stop()
+  await stop()
 })
 
 test('e2e_a_refused_merge_shows_its_reason_from_the_inbox', async ({ page }) => {
@@ -153,7 +153,7 @@ test('e2e_a_refused_merge_shows_its_reason_from_the_inbox', async ({ page }) => 
     { timeout: TIMEOUT },
   )
   await expect(ready).toBeHidden()
-  stop()
+  await stop()
 })
 
 test('e2e_a_failing_check_links_to_its_pull_request', async ({ page }) => {
@@ -169,7 +169,7 @@ test('e2e_a_failing_check_links_to_its_pull_request', async ({ page }) => {
 
   expect(wc13).toMatch(/^https:/)
   await expect(link).toHaveAttribute('href', wc13 ?? '')
-  stop()
+  await stop()
 })
 
 // CF-1299: a failing check on a ticket that also holds a question is drawn by its question alone.
@@ -218,5 +218,5 @@ test('e2e_an_escalated_request_shows_why_in_the_inbox', async ({ page }) => {
   const requests = page.getByRole('region', { name: 'Permission requests' })
 
   await expect(requests.getByText(`· ${why}`)).toBeVisible({ timeout: TIMEOUT })
-  stop()
+  await stop()
 })

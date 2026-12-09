@@ -18,7 +18,7 @@ import {
 } from './fixtures'
 
 let url = ''
-let stop = (): void => undefined
+let stop: (() => Promise<void>) | undefined
 let schema = ''
 let state = ''
 
@@ -44,8 +44,8 @@ test.beforeAll(async () => {
   stop = started.stop
 })
 
-test.afterAll(() => {
-  stop()
+test.afterAll(async () => {
+  await stop?.()
   dropSample(schema)
   rmSync(state, { recursive: true, force: true })
 })

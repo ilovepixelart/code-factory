@@ -106,7 +106,7 @@ test('e2e_a_permission_is_allowed_from_its_reply_link', async ({ page }) => {
     await expect(page.getByText(REFUSAL)).toBeVisible({ timeout: TIMEOUT })
     await expect(page.getByRole('button')).toHaveCount(0)
   } finally {
-    stop()
+    await stop()
     hook.server.close()
   }
 })
@@ -122,7 +122,7 @@ test('e2e_an_unknown_reply_link_is_refused', async ({ page }) => {
     await page.goto(`${served.url}/reply/abc`)
     await expect(page.getByText('There is no page at')).toBeVisible({ timeout: TIMEOUT })
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -179,7 +179,7 @@ test('e2e_a_question_is_answered_from_its_reply_link', async ({ page }) => {
 
     await expect(page.getByText(REFUSAL)).toBeVisible({ timeout: TIMEOUT })
   } finally {
-    stop()
+    await stop()
     hook.server.close()
   }
 })

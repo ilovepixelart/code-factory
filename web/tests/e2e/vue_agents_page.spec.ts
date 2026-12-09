@@ -46,7 +46,7 @@ const test = base.extend<{ board: { served: Served; address: string } }>({
       JSON.stringify([{ name: 'local', kind: 'lm-studio', base_url: address, key_env: '' }]),
     )
     await use({ served, address })
-    stop()
+    await stop()
     server.closeAllConnections()
     server.close()
   },

@@ -31,7 +31,7 @@ const test = base.extend<{ running: Served }>({
       ]),
     )
     await use(served)
-    stop()
+    await stop()
   },
 })
 

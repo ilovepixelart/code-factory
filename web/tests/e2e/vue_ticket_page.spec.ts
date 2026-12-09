@@ -31,7 +31,7 @@ const test = boardTest.extend<{ tracked: Served }>({
       CODE_FACTORY_STATE_DIR: join(directory, 'state'),
       PATH: [directory, process.env.PATH].join(delimiter),
     }
-    let stop: (() => void) | undefined
+    let stop: (() => Promise<void>) | undefined
     try {
       mkdirSync(repo)
       git(repo, 'init', '--initial-branch=main')
@@ -49,7 +49,7 @@ const test = boardTest.extend<{ tracked: Served }>({
       stop = server.stop
       await use(new Served(server.url, schema))
     } finally {
-      stop?.()
+      await stop?.()
       dropSample(schema)
       rmSync(directory, { recursive: true, force: true })
     }

@@ -60,6 +60,6 @@ test('e2e_a_running_run_shows_its_progress', async ({ page }) => {
       timeout: TIMEOUT,
     })
   } finally {
-    stop()
+    await stop()
   }
 })

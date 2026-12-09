@@ -60,7 +60,7 @@ test('e2e_a_long_stop_reason_wraps_inside_its_row', async ({ page }) => {
     expect(main.scroll).toBe(main.client)
     expect(paragraph.scroll).toBeLessThanOrEqual(paragraph.client)
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -87,7 +87,7 @@ test('e2e_every_inbox_row_has_the_same_space_above_and_below', async ({ page }) 
     expect(rows.length).toBeGreaterThanOrEqual(8)
     expect(rows.filter((r) => Math.abs(r.above - r.below) > 1)).toStrictEqual([])
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -101,7 +101,7 @@ test('e2e_a_failing_check_s_age_lines_up_with_its_button', async ({ page }) => {
 
     expect(Math.abs(age - (button.y + button.height / 2))).toBeLessThanOrEqual(2)
   } finally {
-    stop()
+    await stop()
   }
 })
 

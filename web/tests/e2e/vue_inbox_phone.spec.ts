@@ -13,7 +13,7 @@ async function onPhone(
   page: Page,
   path: string,
   prepare: (served: Served) => void,
-): Promise<{ served: Served; stop: () => void }> {
+): Promise<{ served: Served; stop: () => Promise<void> }> {
   const { served, stop } = await serve('metrics', 'false', false)
   prepare(served)
   await page.setViewportSize(PHONE)
@@ -92,7 +92,7 @@ test('e2e_a_push_link_opens_the_inbox_at_its_item', async ({ page }) => {
     )
     expect(moved).toStrictEqual([])
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -157,7 +157,7 @@ test('e2e_the_inbox_row_actions_are_44px_tall_on_touch', async ({ browser }) => 
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(TOUCH_TARGET)
   } finally {
     await context.close()
-    stop()
+    await stop()
   }
 })
 
@@ -167,6 +167,6 @@ test('e2e_the_inbox_row_actions_keep_their_size_on_a_fine_pointer', async ({ pag
   try {
     expect(new Set(await actionHeights(page))).toStrictEqual(new Set([FINE_ACTION_HEIGHT]))
   } finally {
-    stop()
+    await stop()
   }
 })

@@ -49,6 +49,6 @@ test('e2e_a_pull_label_per_state_meets_the_contrast_minimum', async ({ browser }
       }
     }
   } finally {
-    stop()
+    await stop()
   }
 })

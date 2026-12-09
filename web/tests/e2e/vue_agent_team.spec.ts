@@ -19,7 +19,7 @@ const test = base.extend<{ team: { served: Served; page: Page } }>({
     await use({ served, page })
     await page.request.post(`${served.url}/api/agents/stop`)
     await context.close()
-    stop()
+    await stop()
   },
 })
 

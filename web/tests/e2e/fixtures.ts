@@ -239,7 +239,7 @@ process.once('exit', stopAll)
 export async function start(
   schema: string,
   options: { env?: NodeJS.ProcessEnv; holdLiveReconnect?: boolean } = {},
-): Promise<{ url: string; stop: () => void; server: ChildProcess }> {
+): Promise<{ url: string; stop: () => Promise<void>; server: ChildProcess }> {
   const [file, argv] = options.holdLiveReconnect
     ? command([resolve(ROOT, 'tests/support/browser_live_outage.py')], 'python')
     : command(['serve'])
@@ -253,6 +253,16 @@ export async function start(
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   running.add(server)
+  const closed = new Promise<void>((resolve) => {
+    server.once('close', () => {
+      running.delete(server)
+      resolve()
+    })
+  })
+  async function stop(): Promise<void> {
+    server.stdin.end()
+    await closed
+  }
   const lines = createInterface({ input: server.stdout })
   const first = await new Promise<string>((done, fail) => {
     lines.once('line', done)
@@ -261,20 +271,20 @@ export async function start(
     server.once('exit', (code, signal) => {
       fail(new Error(`the board ended (${String(code ?? signal)}) before it printed its address`))
     })
-  }).catch((error: unknown) => {
-    running.delete(server)
+  }).catch(async (error: unknown) => {
+    await stop()
     throw error
   })
   // The board names itself by the loopback address it prints; the cookie in playwright.config.ts
   // is held for it and for `localhost`.
   const found = /^serving on (http:\/\/127\.0\.0\.1:\d+)$/.exec(first)
-  if (!found?.[1]) throw new Error(`the board did not start: ${first}`)
+  if (!found?.[1]) {
+    await stop()
+    throw new Error(`the board did not start: ${first}`)
+  }
   return {
     url: found[1],
-    stop: () => {
-      running.delete(server)
-      server.kill()
-    },
+    stop,
     server,
   }
 }
@@ -322,7 +332,7 @@ export async function serve(
   sample = 'empty',
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
   ..._previous: [agent?: string, follow?: boolean, env?: NodeJS.ProcessEnv, inRoot?: boolean]
-): Promise<{ served: Served; stop: () => void }> {
+): Promise<{ served: Served; stop: () => Promise<void> }> {
   const schema = prepareSample(sample)
   const started = await start(schema).catch((error: unknown) => {
     dropSample(schema)
@@ -331,8 +341,8 @@ export async function serve(
   const { url, stop } = started
   return {
     served: new Served(url, schema),
-    stop: () => {
-      stop()
+    stop: async () => {
+      await stop()
       dropSample(schema)
     },
   }
@@ -347,7 +357,7 @@ export const test = base.extend<
     async ({}, use) => {
       const { served, stop } = await serve('board')
       await use(served)
-      stop()
+      await stop()
     },
     { scope: 'worker' },
   ],
@@ -358,7 +368,7 @@ export const test = base.extend<
   served: async ({}, use) => {
     const { served, stop } = await serve('board')
     await use(served)
-    stop()
+    await stop()
   },
   writesBoard: async ({ browser, held, served }, use) => {
     const context = await browser.newContext()

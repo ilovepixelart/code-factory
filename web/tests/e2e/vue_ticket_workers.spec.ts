@@ -11,7 +11,7 @@ const test = base.extend<{ served: Served }>({
   served: async ({}, use) => {
     const { served, stop } = await serve('writes', 'false', false)
     await use(served)
-    stop()
+    await stop()
   },
 })
 

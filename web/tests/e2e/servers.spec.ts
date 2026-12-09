@@ -47,3 +47,14 @@ test('a board a test starts stops when its standard input closes', async ({ requ
   stopAll()
   dropSample(schema)
 })
+
+test('stopping a board waits for its process before removing the schema', async () => {
+  const schema = prepareSample('empty')
+  try {
+    const board = await start(schema)
+    await board.stop()
+    expect(board.server.exitCode).toBe(0)
+  } finally {
+    dropSample(schema)
+  }
+})

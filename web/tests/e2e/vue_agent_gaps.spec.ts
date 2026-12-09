@@ -16,7 +16,7 @@ const test = base.extend<{ pair: Served }>({
       ]),
     )
     await use(served)
-    stop()
+    await stop()
   },
 })
 

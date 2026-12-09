@@ -92,7 +92,7 @@ test('e2e_the_inbox_text_meets_the_contrast_minimum_in_both_themes', async ({ pa
     expect(disabled).toBeGreaterThan(0)
     expect(read).toStrictEqual([])
   } finally {
-    stop()
+    await stop()
   }
 })
 

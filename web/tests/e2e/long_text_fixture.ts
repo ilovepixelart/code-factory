@@ -42,7 +42,7 @@ export const test = base.extend<{ served: Served }>({
     writeFileSync(join(served.home, 'runs.json'), '[]')
     longText(served)
     await use(served)
-    stop()
+    await stop()
   },
 })
 

@@ -125,7 +125,7 @@ for (const remote of [false, true]) {
     } finally {
       await cara.close()
       await bobContext.close()
-      peer?.stop()
+      await peer?.stop()
     }
   })
 }
@@ -217,7 +217,7 @@ test('Archive keeps its active search and sort across a remote archive and resto
     await expect(search).toHaveValue('Elsewhere')
     await expect(page).toHaveURL(address)
   } finally {
-    peer.stop()
+    await peer.stop()
   }
 })
 
@@ -363,7 +363,7 @@ test('comments and messages reach an idle ticket on another server', async ({ pa
     await expect(editor).toHaveValue('My unfinished comment')
     await expect(editor).toBeFocused()
   } finally {
-    peer.stop()
+    await peer.stop()
   }
 })
 
@@ -422,7 +422,7 @@ test.describe('Replacement for legacy database listener outage polling', () => {
         await expect(editor).toBeFocused()
         expect(socket.isClosed()).toBe(false)
       } finally {
-        peer.stop()
+        await peer.stop()
       }
     })
   })

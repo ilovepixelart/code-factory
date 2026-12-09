@@ -26,6 +26,6 @@ test('e2e_the_board_shows_loading_until_its_first_answer', async ({ page }) => {
     await expect(main.getByText('Loading the board', { exact: true })).toHaveCount(0)
   } finally {
     answer()
-    stop()
+    await stop()
   }
 })

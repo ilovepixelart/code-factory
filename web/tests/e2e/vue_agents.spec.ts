@@ -16,7 +16,7 @@ const test = base.extend<{ agentPage: { served: Served; page: Page } }>({
     await agent(page).waitFor({ timeout: TIMEOUT })
     await use({ served, page })
     await context.close()
-    stop()
+    await stop()
   },
 })
 

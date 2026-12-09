@@ -19,7 +19,7 @@ const test = base.extend<{ served: Served; child: () => ChildProcess }>({
     const { served, stop } = await serve('writes', 'false', false)
     write(served, 'runs.json', [])
     await use(served)
-    stop()
+    await stop()
   },
   // A process of the test's own, ended after it, for a run or a job that still runs.
   child: async ({}, use) => {

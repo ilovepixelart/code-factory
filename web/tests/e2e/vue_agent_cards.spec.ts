@@ -63,7 +63,7 @@ const test = base.extend<{ team: Served }>({
       }),
     )
     await use(served)
-    stop()
+    await stop()
   },
 })
 
@@ -212,7 +212,7 @@ test('e2e_a_working_agent_shows_its_usage', async ({ page }) => {
     expect(await drawnIn(bonsaiTime, 'destructive')).toBe(true)
     await expect(page.getByRole('listitem', { name: 'gemma' }).getByRole('meter')).toHaveCount(0)
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -247,7 +247,7 @@ test('e2e_claude_code_agents_are_shown_global_and_local', async ({ page }) => {
     ])
     await expect(section.getByRole('button')).toHaveCount(0)
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -341,7 +341,7 @@ test('e2e_a_card_says_whether_its_connection_answers', async ({ page }) => {
       timeout: TIMEOUT,
     })
   } finally {
-    stop()
+    await stop()
     await closed(studio.server)
   }
 })
@@ -409,7 +409,7 @@ test('e2e_a_card_says_its_model_is_loaded_short', async ({ page }) => {
     const runs = join(served.home, 'runs.json')
     expect(existsSync(runs) ? readFileSync(runs, 'utf8') : '').not.toContain('"CF-2"')
   } finally {
-    stop()
+    await stop()
     await closed(studio.server)
   }
 })
@@ -530,7 +530,7 @@ test('e2e_a_model_check_is_shown_and_holds_runs', async ({ page }) => {
     await gemma.getByRole('button', { name: 'Test model gemma' }).click()
     await expect(gemma).toContainText(/Model check: passes, .* ago/, { timeout: TIMEOUT })
   } finally {
-    stop()
+    await stop()
     await closed(studio.server)
   }
 })

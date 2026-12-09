@@ -323,7 +323,7 @@ test('e2e_attention_is_cleared_by_a_state_change_in_the_ledger_never_by_opening_
     ).toBeVisible()
     await expect(blocked).toHaveCount(0)
   } finally {
-    stop()
+    await stop()
   }
 })
 
@@ -533,7 +533,7 @@ test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ pa
     await expect(requests).toHaveCount(0)
     await expect(page.getByText('the agent stopped waiting for this answer')).toBeVisible()
   } finally {
-    stop()
+    await stop()
   }
 })
 

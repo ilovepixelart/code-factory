@@ -117,7 +117,7 @@ test('e2e_a_claude_runs_tokens_move_on_its_card', async ({ page }) => {
     await expect(writer).toContainText('over limit', { timeout: TIMEOUT })
   } finally {
     await page.request.post(`${served.url}/api/agents/stop`)
-    stop()
+    await stop()
     writeFileSync(go, '')
   }
 })

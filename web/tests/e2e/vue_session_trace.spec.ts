@@ -103,7 +103,7 @@ const test = base.extend<{ page: Page }, { seeded: Served }>({
       const { served, stop } = await serve('api', 'false', false)
       seed(served)
       await use(served)
-      stop()
+      await stop()
     },
     { scope: 'worker' },
   ],
