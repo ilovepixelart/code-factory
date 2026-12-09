@@ -18,9 +18,10 @@ Give a coding agent a ticket and you can watch it work. Code Factory lets you fo
 after it stops: which commit it produced, which checks ran, what the reviewer found, and whether
 the change merged.
 
-Code Factory is a single-owner board for your repositories. It runs Claude Code or Codex in
-isolated Git checkouts and uses your project's own checks. Open the board to see which tickets
-are moving and which decisions need you.
+Code Factory runs Claude Code or Codex in isolated Git checkouts and uses your project's own
+checks. Your local board shows which tickets are moving and which decisions need you. A team
+can share tickets and delivery history through PostgreSQL while each developer runs agents
+on their own machine.
 
 [Get started](#get-started) · [Explore the sample board](docs/quickstart.md#sample-boards) · [Project site](https://ilovepixelart.github.io/code-factory/)
 
@@ -89,7 +90,14 @@ Every module with its commands, MCP tools, tables and routes is in the generated
 
 ## Get started
 
-From a source checkout, choose the mode that matches where you want to run the agents.
+| I want to… | Start here |
+|---|---|
+| Explore a populated board before connecting an agent | [Run the sample board](docs/quickstart.md#sample-boards) |
+| Give my first ticket to a local coding agent | [Install and start Local mode](docs/quickstart.md#local-mode), then [run the first agent](docs/quickstart.md#run-the-first-agent) |
+| Share work across developer machines | [Connect two Factories to one database](docs/guides/shared-database.md) |
+| Connect an MCP client or inspect the HTTP API | [Connect a client](docs/quickstart.md#mcp-clients) or [try the HTTP API](docs/api.md#try-the-api) |
+
+The launch commands below run from the [source checkout](docs/quickstart.md#get-the-source).
 
 | Mode | Use it when | Start |
 |---|---|---|

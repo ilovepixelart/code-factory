@@ -7,6 +7,20 @@ On Windows, use a WSL 2 distribution or connect your browser to a Linux-hosted b
 The [Windows frontend pilot guide](guides/frontend-team-pilot.md) covers the checkout,
 credentials, sandbox and Windows-to-board connection.
 
+## Get the source
+
+With Git installed, run these commands in your terminal. On Windows, use the terminal inside
+your WSL distribution.
+
+```sh
+git clone https://github.com/ilovepixelart/code-factory.git
+cd code-factory
+```
+
+Run the launcher commands from this directory. The repository you want agents to work on can
+live in a separate checkout. For a shared team installation, follow the
+[shared database setup](guides/shared-database.md) before starting the boards.
+
 ## Server mode
 
 With the Docker Compose plugin available and the source checked out, run:
@@ -187,7 +201,12 @@ command = "npm test"
 Commit this configuration before filing the first ticket. Setup runs when a worktree is created.
 Use your repository's existing test command in place of `npm test` if it differs.
 
-File a small ticket. Set its test pattern before starting Spec if the repository puts tests
+Choose a small change you can verify yourself. For example, in a repository with a CSV export,
+a first ticket could say “Keep the header row when exporting zero records. Preserve the existing
+output for nonempty exports. Add tests for both cases.” The agent can work from the behavior,
+and the reviewer can check whether the change meets it.
+
+File the ticket. Set its test pattern before starting Spec if the repository puts tests
 outside `tests/`. Read the requirements and spec, and answer any questions in Inbox. When the
 ticket reaches Build and the Spec agent has finished, start the Build agent. Once checks pass, use
 **Review with an agent** in the ticket's Agent section. With shipping disabled, merge the branch
@@ -221,6 +240,11 @@ uv run code-factory db check      # "database is at head"
 
 To look at the web app and polish a page, use the demo board: a board in use, with data on every
 page, served on its own port.
+
+From a fresh macOS checkout, complete steps 1 through 3 of [Bring your own database](#set-up-once)
+first. The demo launcher expects PostgreSQL on loopback port 5432, the `code_factory` role,
+its Keychain password, and a database named `code_factory_test`. You can explore the sample
+without signing in to a coding agent. Each launch replaces the previous demo data.
 
 ```sh
 sh scripts/demo.sh                    # http://127.0.0.1:4321, opens the browser signed in

@@ -1,7 +1,21 @@
 # The HTTP API and how the app is served
 
-One process, one port: `code-factory serve` answers the Vue app, its API under `/api`, Swagger
-and the MCP server at `/mcp`. Layers and file roles are in [architecture.md](architecture.md).
+One process serves the board, the HTTP API, Swagger and MCP. The [architecture guide](architecture.md)
+describes how these parts fit together.
+
+## Try the API
+
+Start the board and use its printed address. On the default port, you can check readiness from
+a second terminal:
+
+```sh
+curl --fail --silent --show-error http://127.0.0.1:4000/api/ready
+```
+
+A ready board returns `{"status":"ready"}`. Open `/api/docs` at the same address in your signed-in
+browser. Try `GET /api/repositories` to list repository names known to the board. If a
+protected request returns 403, use a fresh board sign-in link in that browser. For an agent or
+other MCP client, follow the [MCP connection steps](quickstart.md#mcp-clients).
 
 ## Serving the app
 
