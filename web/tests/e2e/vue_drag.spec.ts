@@ -1,5 +1,5 @@
 // CF-222 acceptance flows: dragging cards on the Vue board, served by the server over the
-// writes sample state.
+// board sample.
 
 import type { Locator, Page } from '@playwright/test'
 import { TIMEOUT, card, cards, expect, present, settle, test, toasts } from './fixtures'
@@ -127,29 +127,34 @@ test('e2e_a_refused_drop_puts_the_card_back', async ({ served, writesBoard }) =>
   expect(await served.fields('CF-1')).toStrictEqual(before)
 })
 
-for (const [direction, sourceIndex, targetIndex, insert] of [
-  ['up', -1, 0, 'unshift'],
-  ['down', 0, -1, 'push'],
-] as const) {
-  test(`dragging a card ${direction} preserves its position after reload`, async ({
-    writesBoard,
-  }) => {
-    const before = await order(writesBoard, 'Spec')
-    const moved = present(before.at(sourceIndex), 'the moved card')
-    const target = present(before.at(targetIndex), 'the target card')
-    const expected = before.filter((key) => key !== moved)
-    expected[insert](moved)
-    const locate = (key: string) => {
-      const [repository, id] = key.split('/')
-      return card(writesBoard, present(id, 'the ticket id'), repository)
-    }
-    const response = writesBoard.waitForResponse((r) => r.url().endsWith('/move'))
-    await drag(writesBoard, locate(moved), locate(target), direction === 'down')
-    expect((await response).status()).toBe(200)
-    await writesBoard.reload()
-    await expect.poll(() => order(writesBoard, 'Spec')).toStrictEqual(expected)
-  })
+async function verifyReorder(page: Page, direction: 'up' | 'down'): Promise<void> {
+  const before = await order(page, 'Spec')
+  const up = direction === 'up'
+  const moved = present(before.at(up ? -1 : 0), 'the moved card')
+  const target = present(before.at(up ? 0 : -1), 'the target card')
+  const expected = before.filter((key) => key !== moved)
+  if (up) expected.unshift(moved)
+  else expected.push(moved)
+  const locate = (key: string) => {
+    const [repository, id] = key.split('/')
+    return card(page, present(id, 'the ticket id'), repository)
+  }
+  const response = page.waitForResponse((r) => r.url().endsWith('/move'))
+  await drag(page, locate(moved), locate(target), !up)
+  const answer = await response
+  expect(answer.status()).toBe(200)
+  expect(answer.request().postDataJSON()).toMatchObject({ stage: 'spec', order: expected })
+  await page.reload()
+  await expect.poll(() => order(page, 'Spec')).toStrictEqual(expected)
 }
+
+test('e2e_a_card_dragged_up_its_column_takes_that_place', async ({ writesBoard }) => {
+  await verifyReorder(writesBoard, 'up')
+})
+
+test('e2e_a_drop_within_a_column_ranks_it', async ({ writesBoard }) => {
+  await verifyReorder(writesBoard, 'down')
+})
 
 test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
   const connected = page
