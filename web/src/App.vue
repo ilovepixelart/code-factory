@@ -229,6 +229,10 @@ onMounted(measureGutter)
   <CommandMenu ref="commands" />
   <NewTicket ref="newTicket" />
   <ShortcutSheet ref="sheet" />
-  <Toaster position="bottom-center" :offset="toastLift === null ? '24px' : { bottom: toastLift }" />
+  <Toaster
+    position="bottom-center"
+    :offset="toastLift === null ? '24px' : { bottom: toastLift }"
+    :mobile-offset="toastLift === null ? undefined : { bottom: toastLift }"
+  />
   <ConfirmDialog />
 </template>
