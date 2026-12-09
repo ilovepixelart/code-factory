@@ -348,8 +348,9 @@ code-factory
 │       ├── GET /api/factory/scorers
 │       └── GET /api/factory/improvements
 └── sample: Named sample data for the browser tests, loaded through the services.
-    └── commands
-        ├── sample-prepare: create and migrate the schema of a sample
-        ├── sample-load: load a named sample into the prepared schema
-        └── sample-drop: drop the schema of a sample
+    ├── commands
+    │   ├── sample-prepare: create and migrate the schema of a sample
+    │   ├── sample-load: load a named sample into the prepared schema
+    │   └── sample-drop: drop the schema of a sample
+    └── background work, started with the served app
 ```

@@ -1,23 +1,27 @@
 """The `sample` module as the platform sees it."""
 
+from dataclasses import dataclass
+
 from code_factory.agents.service import AgentService
 from code_factory.auth.service import AuthService
 from code_factory.board.service import BoardService
 from code_factory.checks.service import CheckService
 from code_factory.delivery.service import DeliveryService
-from code_factory.evals.service import JudgeService
+from code_factory.evals.service import EvalService, JudgeService, LinkedImprovements
 from code_factory.factory.service import FactoryService
 from code_factory.memory.service import MemoryService
 from code_factory.metrics.service import MetricsService
+from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.releases.service import ReleaseService
 from code_factory.repositories.service import RepositoryService
-from code_factory.runs.service import RunService
+from code_factory.runs.service import PermissionService, RunService
 from code_factory.sample.cli import commands
 from code_factory.sample.models import OWNER_ENTROPY
-from code_factory.sample.service import SampleService
+from code_factory.sample.service import SampleService, on_sample
 from code_factory.sample.service.demo import DemoDeps
+from code_factory.sample.service.permissions import HOLD_TASK, hold_request
 from code_factory.screens.service import ScreensService
 from code_factory.sessions.service import SessionService
 from code_factory.stages.service import StageService
@@ -30,6 +34,13 @@ from code_factory.tickets.service import (
     ReviewService,
     TicketService,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class HoldsRequest:
+    """Whether this board is a sample's: only there does the demo's request wait for the owner."""
+
+    here: bool
 
 
 def _fixed_entropy(count: int) -> bytes:
@@ -59,12 +70,16 @@ def _demo(services: Services, resources: Resources) -> DemoDeps:
         screens=services.get(ScreensService),
         runs=services.get(RunService),
         judge=services.get(JudgeService),
+        evals=services.get(EvalService),
+        improvements=services.get(LinkedImprovements),
+        permissions=services.get(PermissionService),
         delivery=services.get(DeliveryService),
         factory=services.get(FactoryService),
     )
 
 
 def _provide(services: Services, resources: Resources) -> None:
+    services.add(HoldsRequest, HoldsRequest(on_sample(resources.settings)))
     services.add(
         SampleService,
         SampleService(
@@ -77,4 +92,10 @@ def _provide(services: Services, resources: Resources) -> None:
     )
 
 
-module = Module(name="sample", provide=_provide, commands=commands)
+def _background(services: Services, tasks: BackgroundTasks) -> None:
+    if services.get(HoldsRequest).here:
+        permissions = services.get(PermissionService)
+        tasks.start(HOLD_TASK, lambda: hold_request(permissions))
+
+
+module = Module(name="sample", provide=_provide, commands=commands, background=_background)

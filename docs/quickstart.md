@@ -247,13 +247,18 @@ sh scripts/demo.sh                    # http://127.0.0.1:4321, opens the browser
 
 It rebuilds the schema `demo` of `code_factory_test` on every start and loads the `demo` sample into
 it through each module's own service: three git repositories with a dated history under
-`~/.local/state/code-factory-demo` (`CODE_FACTORY_DEMO_STATE`), 25 tickets across the columns,
-documents, questions, a memory proposal, agents, claims, reviews, check runs, sessions recorded by
-the capture hook, releases and a capture. The board includes saved views and a Build limit. Inbox
-shows ready, failing and idle pull requests. Factory uses recorded run costs, pull request outcomes
+`~/.local/state/code-factory-demo` (`CODE_FACTORY_DEMO_STATE`), 26 tickets across the columns,
+documents, questions, memory entries and proposals, Claude Code and Codex agents, claims, reviews,
+check runs, a repair round, sessions timed as measured agent runs were, benchmarks, releases and a
+capture. The board includes saved views and a Build limit. Inbox
+shows ready, failing and idle pull requests, a rule to adopt from answered permission requests and,
+while the demo is served, one permission request waiting on the repair run (a request is withdrawn
+when its waiter ends, so `sample/service/permissions.py` holds it from the serving process, and only
+on a sample's schema of a `_test` database). Factory uses recorded run costs, pull request outcomes
 and review-role notes. Flow includes question waits and gate timing budgets. Agents are held, so the
 demo never starts a run. It never touches the `code_factory` database or a board on another port.
-Benchmarks and Self-improvement stay hidden until their data sources are available.
+Benchmarks compares two build setups and a review setup; Self-improvement lists the pull request
+linked to a scorer failure.
 `web/tests/e2e/demo_pages.spec.ts` visits each visible page over the sample.
 
 The browser tests load the smaller `board` sample (`sample-load board`) into a schema of their

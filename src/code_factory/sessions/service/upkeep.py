@@ -1,8 +1,10 @@
 """The small services: run requests, pruning, the capture hook and its redaction."""
 
+import asyncio
+import json
 import shlex
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -94,6 +96,14 @@ class Upkeep:
             ]
         )
         return HookSpec(command=command)
+
+    async def capture(self, payload: Mapping[str, object], at: float) -> None:
+        """Record a hook payload as the capture hook does, captured at `at` and not at the clock.
+
+        For history that is imported after it happened; a running agent records through the hook.
+        """
+        raw = json.dumps(payload).encode()
+        await asyncio.to_thread(capture.capture, raw, at, str(self._state_dir))
 
     async def recurring_failures(self, since: datetime) -> list[Recurrence]:
         """The check steps that failed the same way in several sessions since `since`."""

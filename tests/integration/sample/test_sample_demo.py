@@ -4,8 +4,11 @@ Expected values come from what the sample files (its titles, questions, sessions
 domain's own rules (a pass review moves nothing, a changes review sends the ticket to Build).
 """
 
+import asyncio
+import subprocess
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -16,6 +19,7 @@ from app_lifespan import IDLE_MODULES
 from code_factory.agents.service import AgentService
 from code_factory.app import build_services
 from code_factory.board.service import BoardService
+from code_factory.evals.service import EvalService, LinkedImprovements
 from code_factory.factory.service import FactoryService
 from code_factory.inbox.service import InboxService
 from code_factory.memory.models import MemoryFilter
@@ -27,8 +31,11 @@ from code_factory.platform.db import Base, UnitOfWork, create_engine
 from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
 from code_factory.releases.service import ReleaseService
+from code_factory.repositories.service import RepositoryService
+from code_factory.runs.service import PermissionService
 from code_factory.sample.service import SampleService
 from code_factory.sessions.service import SessionService
+from code_factory.stages.models import PullView
 from code_factory.stages.service import StageService
 from code_factory.talk.service import TalkService
 from code_factory.team.service import TeamService
@@ -42,10 +49,7 @@ from isolated_sessions import isolated_sessions
 LEFT_EMPTY = {
     "factory_installations": "only named factories register their local state folder",
     "run_previews": "a preview belongs to a run",
-    "permission_requests": "a permission request belongs to a run",
-    "permission_reviews": "a permission review belongs to a run",
-    "permission_decisions": "a permission decision belongs to a run",
-    "permission_rules": "a standing rule is adopted from answered permission requests",
+    "permission_reviews": "a review is the answer of a reviewer agent, and the demo starts none",
     "agent_context_versions": "written when an agent's context is replaced",
     "agent_model_checks": "written when a connection is probed over the network",
     "board_settings": "the board's own settings; defaults hold",
@@ -56,16 +60,11 @@ LEFT_EMPTY = {
     "check_offers": "remote check runners",
     "check_verify_runs": "verification runs follow a fix round",
     "check_main_records": "main checks run on the default branch by the follower",
-    "delivery_events": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_intake": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_issue_status": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_polls": "delivery reads GitHub, which the demo repositories are not on",
     "eval_judge_days": "the scheduled judge claims a day when it runs",
-    "eval_improvement_links": "an operator links real scorer failures to delivered PRs",
-    "eval_records": "benchmark records come from eval suites, not built yet",
-    "eval_task_runs": "benchmark task runs come from eval suites, not built yet",
     "fix_halts": "fix rounds follow failing checks on a run's head",
-    "fix_rounds": "fix rounds follow failing checks on a run's head",
     "fix_waits": "fix rounds follow failing checks on a run's head",
     "follower_queue_plan": "written by the follower's pass while agents run",
     "git_merge_checks": "written when the board lands a branch",
@@ -87,7 +86,9 @@ LEFT_EMPTY = {
 
 # Loading the demo takes seconds and every test here only reads it: one load serves the module, on
 # a connection of its own whose transaction is rolled back when the module ends.
-pytestmark = pytest.mark.asyncio(loop_scope="module")
+# The first test's time includes loading the whole demo once for the module: three git
+# repositories, eighteen check runs and every page's data. The suite's 30 s guards a single test.
+pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(90)]
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
@@ -140,7 +141,7 @@ async def test_the_board_holds_tickets_in_every_column_across_three_repositories
     by_title = {t.title: t for t in tickets}
 
     assert {t.repository for t in tickets} == {"shop-api", "web", "infra"}
-    assert len(tickets) == len(ids) == 25
+    assert len(tickets) == len(ids) == 26
     assert by_title["Gift cards"].column is Column.SPEC
     assert by_title["Pay part of an order with a gift card"].column is Column.BUILD
     assert by_title["Issue a gift card code on purchase"].column is Column.REVIEW
@@ -184,8 +185,10 @@ async def test_the_inbox_holds_the_open_questions_the_proposal_and_the_capture(
         "Which is spent first when an order has a gift card and a coupon?",
         "Which layout should the export use?",
     ]
-    assert [item["memory"]["statement"] for item in sections["memory"]] == [
-        "Read the shop's timezone from settings, never from the server"
+    assert sorted(item["memory"]["statement"] for item in sections["memory"]) == [
+        "Gift card codes leave out 0, O, 1 and I",
+        "Read the shop's timezone from settings, never from the server",
+        "Rotate a key by adding the new one before removing the old",
     ]
     assert [item["images"] for item in sections["screens"]] == [["home.png", "product.png"]]
     assert [item["ticket"]["title"] for item in sections["mergeable"]] == [
@@ -221,9 +224,11 @@ async def test_the_flow_counts_the_merges_of_the_last_week(
     services, _ = demo
     flow = await services.get(MetricsService).flow("7d")
 
-    # Merged 2 and 5 days before the load: the coupon fix and the lazy images.
+    # Merged 2 and 5 days and a few hours before the load: the coupon fix, the lazy images and
+    # the test-first build rule.
     assert sorted(row.title for row in flow.merged) == [
         "Coupons expire at the end of their day in the shop's timezone",
+        "Fail the build when a change has no failing test first",
         "Product images load lazily below the fold",
     ]
     assert all(row.from_ == "filed" for row in flow.merged)
@@ -245,7 +250,7 @@ async def test_demo_analytics_has_populated_run_cost_review_and_response_section
     assert factory.prs.merged > 0
     assert factory.prs.closed == 1
     assert factory.cost.priced > 0
-    assert factory.merged_cost.owner_recorded == factory.merged_cost.priced == 2
+    assert factory.merged_cost.owner_recorded == factory.merged_cost.priced == 3
     assert factory.merged_cost.median is not None
     assert factory.expensive
     assert {row.role for row in factory.role_notes} == {"qa", "security", "tests"}
@@ -269,12 +274,27 @@ async def test_memory_agents_team_and_releases_hold_what_the_demo_filed(
     claims = await services.get(TeamService).list_claims()
     releases = await services.get(ReleaseService).list("shop-api")
 
-    assert sorted(e.statement for e in entries) == [
-        "Migrations that add a column with a default run in two steps",
-        "Money is stored in integer cents, never floats",
-        "Payments go through the provider's hosted fields only",
+    assert sorted((e.repository, str(e.kind), e.statement) for e in entries) == [
+        ("infra", "decision", "Staging mirrors production's region and node size"),
+        ("shop-api", "decision", "Payments go through the provider's hosted fields only"),
+        ("shop-api", "lesson", "Migrations that add a column with a default run in two steps"),
+        ("shop-api", "lesson", "Webhook handlers answer before they work"),
+        ("shop-api", "rule", "Money is stored in integer cents, never floats"),
+        ("shop-api", "rule", "Public endpoints carry a rate limit from their first release"),
+        ("web", "lesson", "Count cart items from the server's answer, not the local list"),
+        ("web", "rule", "Every form field keeps its value across a failed submit"),
     ]
-    assert [a.name for a in agents.agents] == ["builder", "reviewer"]
+    assert [(a.name, a.runtime) for a in agents.agents] == [
+        ("builder", "claude"),
+        ("reviewer", "claude"),
+        ("repairer", "codex"),
+    ]
+    # The Claude agents sign in through the harness: no connection, so no key to be missing.
+    assert [(a.name, a.connection) for a in agents.agents] == [
+        ("builder", ""),
+        ("reviewer", ""),
+        ("repairer", "codex"),
+    ]
     assert {c.ticket_id for c in claims} == {
         ids["Pay part of an order with a gift card"],
         ids["Search ranks in-stock products first"],
@@ -287,3 +307,124 @@ async def test_memory_agents_team_and_releases_hold_what_the_demo_filed(
     assert sorted(published.tickets) == sorted(
         [ids["Checkout refunds partial orders"], ids["Rate limit the public search endpoint"]]
     )
+
+
+async def test_benchmarks_compare_two_build_setups_and_one_review_setup(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, _ = demo
+    now = datetime.now(UTC)
+    page = await services.get(EvalService).benchmarks(now - timedelta(days=30), now, 10, None)
+    spend = await services.get(EvalService).measurement_spend(now - timedelta(days=30), now)
+
+    # Four tasks, three runs each: the rates are the shares of tasks that passed the first run,
+    # every run and any run, counted by hand from the task runs the sample files.
+    assert sorted(
+        (r.setup.agent, r.kind.value, r.pass_at_1, r.pass_k, r.pass_at_k, r.caught)
+        for r in page.items
+    ) == [
+        ("builder", "build", 0.75, 0.5, 1.0, None),
+        ("repairer", "build", 0.5, 0.25, 0.75, None),
+        ("reviewer", "review", None, None, None, 0.75),
+    ]
+    assert spend == pytest.approx(4.8 + 6.1 + 2.4)
+
+
+async def test_the_failing_pull_request_has_a_repair_round_for_its_head_only(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, ids = demo
+    ticket = ids["Rotate the payment provider keys every 90 days"]
+    found = await services.get(TicketService).get(ticket)
+    root = await services.get(RepositoryService).get(found.repository)
+    head = await asyncio.to_thread(
+        subprocess.check_output, ["git", "rev-parse", found.branch], cwd=root, text=True
+    )
+    stages = services.get(StageService)
+
+    assert await stages.round_given(ticket, PullView(head=head.strip()), "ci") is True
+    assert await stages.round_given(ticket, PullView(head="0" * 40), "ci") is False
+    assert await stages.round_given(ids["Gift cards"], PullView(head=head.strip()), "ci") is False
+
+
+async def test_a_session_at_work_shows_each_call_with_its_measured_duration(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, _ = demo
+    answer: Any = await services.get(SessionService).timeline("demo-search-rank")
+
+    # Two reads, an edit and a test run: the first measured read (0.90 s) and the second (0.81 s),
+    # the first measured edit (0.33 s) and the first measured command (2.24 s).
+    calls = [e for e in answer["entries"] if e["duration_seconds"] is not None]
+    assert [e["duration_seconds"] for e in calls] == pytest.approx([0.90, 0.81, 0.33, 2.24])
+
+
+async def test_the_scorer_failure_on_the_search_session_is_linked_to_the_pull_that_answered_it(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, ids = demo
+    answered = ids["Fail the build when a change has no failing test first"]
+
+    improvements = await services.get(LinkedImprovements).newest(10)
+
+    number = answered.removeprefix("CF-")
+    assert [(item.url, item.failures) for item in improvements.items] == [
+        (f"https://github.com/acme/shop-api/pull/{number}", 1)
+    ]
+
+
+async def test_merges_are_checked_where_the_repository_checks_pass_and_unchecked_where_they_fail(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, _ = demo
+    flow = await services.get(MetricsService).flow("90d")
+
+    verdicts = {row.title: row.checks.value for row in flow.merged}
+    # shop-api's and web's checks command passes and infra's ends in `false`: its two merges
+    # (the nightly backups and the backlog alert) are the ones merged on failed checks.
+    assert sorted(title for title, verdict in verdicts.items() if verdict != "passed") == [
+        "Alert when the queue backlog passes ten minutes",
+        "Nightly database backups to object storage",
+    ]
+    assert verdicts["Alert when the queue backlog passes ten minutes"] == "failed"
+    assert verdicts["Coupons expire at the end of their day in the shop's timezone"] == "passed"
+
+
+async def test_the_team_page_has_each_step_of_this_cycle_from_filing_to_merge(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, _ = demo
+    now = await services.get(TeamService).now()
+    cycle = {stage.stage: (stage.cycle.count, stage.cycle.median) for stage in now.stages}
+
+    # No release tag, so the cycle is the last seven days. In it: seven branches at work and three
+    # merges (a few hours, 2 and 5 days ago) took a first commit; the three pull requests in
+    # Review and those three merges were opened after their filing; the three merges merged.
+    assert cycle["first_commit"][0] == 7 + 3
+    assert cycle["pull_request"][0] == 3 + 3
+    assert cycle["merged"][0] == 3
+    # A merged ticket is filed three days before its merge and opened one day before it: two
+    # days. The Review ones took longer, so the third of the six sorted values is two days.
+    assert cycle["pull_request"][1] == pytest.approx(2 * 86_400)
+
+
+async def test_the_owner_answered_requests_adopted_a_rule_and_has_one_to_adopt(
+    demo: tuple[Services, dict[str, str]],
+) -> None:
+    services, ids = demo
+    permissions = services.get(PermissionService)
+
+    # Five allowed `uv sync` became a rule; five allowed `pnpm install` wait to be adopted; the
+    # one forced push was refused, and a refusal never suggests a rule.
+    assert await permissions.rules() == ["Bash(uv sync *)"]
+    assert await permissions.suggested() == [("Bash(pnpm install *)", 5)]
+    assert await permissions.answered_counts() == {
+        "Bash(uv sync *)": (5, 5),
+        "Bash(pnpm install *)": (5, 5),
+        "Bash(git push *)": (0, 1),
+    }
+    rotated = ids["Rotate the payment provider keys every 90 days"]
+    refused = await permissions.decisions("infra", rotated)
+    assert [(d.tool, d.decision, d.by) for d in refused] == [("Bash", "deny", "owner")]
+    # A request waits only while a served board holds it.
+    assert await permissions.pending(datetime.now(UTC)) == []

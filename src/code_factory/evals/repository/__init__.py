@@ -193,23 +193,23 @@ class EvalRepository:
 
     async def add_answer(  # one row's columns
         self, repository: str, row: AnswerRow, *, log: str, cost: float | None, by: StartedBy
-    ) -> None:
-        """Store a scorer's answer about a session."""
-        self._session.add(
-            JudgementRow(
-                repository=repository,
-                session_id=row.session_id,
-                kind="answer",
-                at=row.at,
-                scorer=row.scorer,
-                answer=row.answer.value,
-                evidence=row.evidence,
-                log=log,
-                cost=cost,
-                started_by=by.value,
-            )
+    ) -> int:
+        """Store a scorer's answer about a session; the id it is stored under."""
+        stored = JudgementRow(
+            repository=repository,
+            session_id=row.session_id,
+            kind="answer",
+            at=row.at,
+            scorer=row.scorer,
+            answer=row.answer.value,
+            evidence=row.evidence,
+            log=log,
+            cost=cost,
+            started_by=by.value,
         )
+        self._session.add(stored)
         await self._session.flush()
+        return stored.id
 
     async def add_score(  # noqa: PLR0913  # one row's columns
         self,

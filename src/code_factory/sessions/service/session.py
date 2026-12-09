@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -181,6 +181,10 @@ class SessionService:
     def capture_hook(self) -> HookSpec:
         """The command that records a hook event."""
         return self._upkeep.capture_hook()
+
+    async def capture(self, payload: Mapping[str, object], at: float) -> None:
+        """Record a hook payload as captured at `at`: imported history, not a running agent."""
+        await self._upkeep.capture(payload, at)
 
     async def recurring_failures(self, since: datetime) -> list[Recurrence]:
         """The check steps that failed the same way in several sessions since `since`."""
