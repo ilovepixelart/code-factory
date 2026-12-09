@@ -224,11 +224,20 @@ def _provide(
         flow=FlowAdapter(services),
     )
     state_dir = resources.settings.state_dir
-    runs = RunService(resources.uow, ports, registry, state_dir=state_dir)
+    runs = RunService(
+        resources.uow,
+        ports,
+        registry,
+        state_dir=state_dir,
+        factory_id=resources.settings.factory_id,
+    )
     services.get(BrokerService).attach_run_control(BrokerRuns(runs))
     board = services.get(Served).base_url or "http://localhost"
     services.add(RunService, runs)
-    services.add(PermissionService, PermissionService(resources.uow, ports.config))
+    services.add(
+        PermissionService,
+        PermissionService(resources.uow, ports.config, factory_id=resources.settings.factory_id),
+    )
     services.add(
         PreviewService,
         PreviewService(
@@ -237,6 +246,7 @@ def _provide(
             PreviewSetupAdapter(services),
             registry,
             state_dir=state_dir,
+            factory_id=resources.settings.factory_id,
             board=board,
         ),
     )

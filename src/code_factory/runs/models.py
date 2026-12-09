@@ -33,6 +33,8 @@ class Run(_Frozen):
     is unknown. `commits` is `None` when none were recorded, which is not the same as none made.
     """
 
+    factory_id: str = ""
+    stop_requested: str | None = None
     id: str
     ticket_id: int | None = None
     ticket_key: str
@@ -139,6 +141,7 @@ class Ended(_Frozen):
 class PermissionRequest(_Frozen):
     """A tool call an agent waits on the owner for."""
 
+    factory_id: str = ""
     id: str
     run_id: str | None = None
     repository: str
@@ -217,6 +220,7 @@ class Halt(_Frozen):
 class PreviewRecord(_Frozen):
     """A running preview: its process group (and when it started), port and ticket."""
 
+    factory_id: str = ""
     ticket_id: int
     repository: str
     pgid: int

@@ -61,7 +61,7 @@ class PermissionService:
 
     kit = StartKit()
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- service dependencies and installation identity
         self,
         uow: UnitOfWork,
         config: Config,
@@ -69,7 +69,9 @@ class PermissionService:
         clock: Callable[[], datetime] = utc_now,
         reviewer: Reviewer = ask_reviewer,
         poll_s: float = POLL_S,
+        factory_id: str = "",
     ) -> None:
+        self._factory_id = factory_id
         self._uow = uow
         self._config = config
         self._clock = clock
@@ -211,6 +213,7 @@ class PermissionService:
 
     async def _by_owner(self, run: Run, tool: str, call: object, note: str, wait: float) -> Output:
         asked = PermissionRequest(
+            factory_id=self._factory_id,
             id=secrets.token_hex(6),
             run_id=run.id,
             repository=run.repository,
@@ -315,7 +318,9 @@ class PermissionService:
     async def withdraw_pending(self, before: datetime) -> int:
         """End the pending requests made before `before`: the waiters of a previous process."""
         async with self._uow() as session:
-            return await PermissionRepository(session).withdraw_pending_before(before)
+            return await PermissionRepository(session).withdraw_pending_before(
+                before, self._factory_id
+            )
 
     async def _history(self) -> str:
         async with self._uow() as session:

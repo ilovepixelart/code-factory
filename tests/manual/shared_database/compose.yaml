@@ -17,7 +17,8 @@ services:
       db:
         condition: service_healthy
     entrypoint: ["sleep", "infinity"]
-    environment:
+    environment: &env
+      CODE_FACTORY_FACTORY_ID: alice
       PYTHONPATH: /checkout/src
       CODE_FACTORY_DATABASE_URL: postgresql+asyncpg://postgres:fixture@db/postgres
       CODE_FACTORY_OPEN: "false"
@@ -25,7 +26,11 @@ services:
     volumes:
       - ../../../src:/checkout/src:ro
       - ./fixture.py:/fixture.py:ro
-  bob: *factory
+  bob:
+    <<: *factory
+    environment:
+      <<: *env
+      CODE_FACTORY_FACTORY_ID: bob
 networks:
   default:
     internal: true

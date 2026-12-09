@@ -253,6 +253,7 @@ class Starting(Reading):
         run_id = secrets.token_hex(6)
         now = self._clock()
         run = Run(
+            factory_id=self._factory_id,
             id=run_id,
             ticket_id=facts.number,
             ticket_key=facts.id,

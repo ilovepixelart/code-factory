@@ -39,8 +39,8 @@ async def insert_run(
     conn: asyncpg.Connection, run: str, ticket: int, pid: int, start: float
 ) -> None:
     await conn.execute(
-        """insert into runs(id,repository,ticket_key,ticket_id,stage,started_at,
-           pid,pid_started_at,log,worktree) values($1,'trial',$2,$3,'read',now(),
+        """insert into runs(factory_id,id,repository,ticket_key,ticket_id,stage,started_at,
+           pid,pid_started_at,log,worktree) values('alice',$1,'trial',$2,$3,'read',now(),
            $4,to_timestamp($5),$6,'/tmp/alice/trial')""",
         run,
         f"CF-{ticket}",
@@ -76,16 +76,18 @@ async def seed(conn: asyncpg.Connection) -> None:
     assert started is not None
     await conn.execute(
         """
-        insert into run_previews(ticket_id,repository,pgid,pgid_started_at,port,started_at)
-        values(1,'trial',$1,to_timestamp($2),$3,now())""",
+        insert into run_previews(factory_id,ticket_id,repository,pgid,
+            pgid_started_at,port,started_at)
+        values('alice',1,'trial',$1,to_timestamp($2),$3,now())""",
         preview,
         started,
         PORT,
     )
     await conn.execute(
         """
-        insert into permission_requests(id,run_id,repository,ticket_key,tool,summary,requested_at)
-        values('abcdef123456',$1,'trial','CF-1','Read','fixture',now())""",
+        insert into permission_requests(factory_id,id,run_id,repository,
+            ticket_key,tool,summary,requested_at)
+        values('alice','abcdef123456',$1,'trial','CF-1','Read','fixture',now())""",
         RUN,
     )
     await asyncio.to_thread(PIDS.write_text, f"{pid} {preview}")

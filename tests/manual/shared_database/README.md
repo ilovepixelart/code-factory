@@ -16,7 +16,8 @@ the shared records after Bob starts, opens the ticket, reads preview status, and
 runs housekeeping. It checks the underlying processes directly on Alice. A second
 live process exercises the authenticated Stop endpoint separately.
 
-The script exits nonzero if observation changes the records or if Stop records an
-exit while Alice's process is still alive. On the single-owner implementation this
-is an expected regression failure. It does not run a model, test provider delivery,
-or verify a permission-hook callback.
+Each board has a distinct `CODE_FACTORY_FACTORY_ID`. The probe suspends Alice's
+board before Bob requests a stop. It checks that the process stays alive and
+the run stays open until Alice resumes, then waits for her keeper to record
+the exit. It exercises shared database ownership with seeded runs. Provider
+delivery, agent scheduling, and permission-hook callbacks need separate probes.

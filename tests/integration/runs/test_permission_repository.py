@@ -168,3 +168,13 @@ async def test_reviews_are_tallied_per_session(perms: PermissionRepository) -> N
     assert await perms.record_review(review("s1", "deny", 1)) == 2
     assert await perms.record_review(review("s2", "owner", 2)) == 1
     assert await perms.review_count("s1") == 2
+
+
+async def test_other_factory_restart_leaves_the_waiter_answerable(
+    perms: PermissionRepository,
+) -> None:
+    asked = request(n=-5).model_copy(update={"factory_id": "alice"})
+    await perms.add_request(asked)
+    assert await perms.withdraw_pending_before(at(0), "bob") == 0
+    assert await perms.answer(asked.id, "allow", "owner", at(1))
+    assert await perms.withdraw_pending_before(at(2), "alice") == 0

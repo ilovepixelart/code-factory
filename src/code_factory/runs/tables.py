@@ -48,6 +48,8 @@ class RunRow(Base):
     """
 
     __tablename__ = "runs"
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    stop_requested: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
         CheckConstraint(f"stage IN {_STAGES}", name="known_stage"),
         CheckConstraint("permissions IN ('acceptEdits', 'bypassPermissions')", name="known_mode"),
@@ -141,6 +143,7 @@ class PermissionRequestRow(Base):
     """A tool call an agent waits on. Answered rows are kept: suggestions are a query over them."""
 
     __tablename__ = "permission_requests"
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     __table_args__ = (
         CheckConstraint("id ~ '^[0-9a-f]{12}$'", name="id_is_12_hex"),
         CheckConstraint("char_length(summary) <= 300", name="summary_at_most_300"),
@@ -231,6 +234,7 @@ class RunPreviewRow(Base):
     """A ticket's running preview: one per ticket, by its key."""
 
     __tablename__ = "run_previews"
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     __table_args__ = (
         CheckConstraint("pgid > 1", name="pgid_above_one"),
         CheckConstraint("port BETWEEN 1024 AND 65535", name="port_unprivileged"),
