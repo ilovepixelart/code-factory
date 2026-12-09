@@ -23,13 +23,13 @@ test('e2e_the_card_menu_changes_a_ticket', async ({ served, writesBoard }) => {
   await expect(items, 'closed by a click outside').toBeHidden()
   items = await menu(writesBoard, 'CF-3')
   let priority = await submenu(items, 'Priority')
-  await priority.getByRole('menuitemradio', { name: 'high', exact: true }).click()
+  await priority.getByRole('menuitemradio', { name: 'High', exact: true }).click()
   await expect.poll(() => served.ticket('CF-3')).toContain('priority: high')
 
   items = await menu(writesBoard, 'CF-3')
   priority = await submenu(items, 'Priority')
   // The board shows the new priority after its refresh: wait for it rather than read at once.
-  await expect(priority.getByRole('menuitemradio', { name: 'high', exact: true })).toBeChecked()
+  await expect(priority.getByRole('menuitemradio', { name: 'High', exact: true })).toBeChecked()
   const moving = await submenu(items, 'Move to')
   await expect(moving.getByRole('menuitem', { name: 'Spec', exact: true })).toBeVisible()
   await expect(moving.getByRole('menuitem', { name: 'Build', exact: true })).toHaveCount(0)
@@ -59,9 +59,9 @@ test('e2e_the_card_menu_changes_a_ticket', async ({ served, writesBoard }) => {
 const SOON_MS = 2000
 
 test('e2e_a_success_clears_the_refusal_an_earlier_change_left', async ({ writesBoard }) => {
-  const refusal = 'CF-2 needs a branch before Build'
+  const refusal = 'CF-1 needs a branch before Build'
   const notice = toasts(writesBoard)
-  const moving = await submenu(await menu(writesBoard, 'CF-2'), 'Move to')
+  const moving = await submenu(await menu(writesBoard, 'CF-1'), 'Move to')
   await moving.getByRole('menuitem', { name: 'Build', exact: true }).click()
   await expect(notice).toContainText(refusal, { timeout: TIMEOUT })
 
@@ -70,7 +70,7 @@ test('e2e_a_success_clears_the_refusal_an_earlier_change_left', async ({ writesB
     (r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/tickets/sample/CF-3'),
   )
   await expect(notice, 'the refusal is still up when the change is sent').toContainText(refusal)
-  await priority.getByRole('menuitemradio', { name: 'high', exact: true }).click()
+  await priority.getByRole('menuitemradio', { name: 'High', exact: true }).click()
   await changed
   const answered = Date.now()
 
