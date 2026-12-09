@@ -241,7 +241,7 @@ uv run code-factory db check      # "database is at head"
 To look at the web app and polish a page, use the demo board: a board in use, with data on every
 page, served on its own port.
 
-From a fresh macOS checkout, complete steps 1–3 of [Bring your own database](#set-up-once)
+From a fresh macOS checkout, complete steps 1 through 3 of [Bring your own database](#set-up-once)
 first. The demo launcher expects PostgreSQL on loopback port 5432, the `code_factory` role,
 its Keychain password, and a database named `code_factory_test`. You can explore the sample
 without signing in to a coding agent. Each launch replaces the previous demo data.
