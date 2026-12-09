@@ -149,8 +149,10 @@ except UnsafeDatabaseError as error:
   fi
   export CODE_FACTORY_DATABASE_URL
 
-  uv run --no-sync --quiet code-factory db check >/dev/null 2>&1 ||
-    uv run --no-sync --quiet code-factory db upgrade >/dev/null 2>&1 || {
+  # The gate names the database, so it names the schema too: a local .env.local written for the
+  # board's own database would otherwise point this check at a schema the test database lacks.
+  CODE_FACTORY_DB_SCHEMA=public uv run --no-sync --quiet code-factory db check >/dev/null 2>&1 ||
+    CODE_FACTORY_DB_SCHEMA=public uv run --no-sync --quiet code-factory db upgrade >/dev/null 2>&1 || {
     echo "gate: could not read or migrate the test database; check the runner's database settings" >&2
     return 1
   }
