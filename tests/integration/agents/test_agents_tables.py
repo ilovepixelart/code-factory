@@ -95,7 +95,7 @@ async def test_the_limits_of_the_model_are_accepted(db_session: AsyncSession) ->
     await db_session.flush()
 
 
-async def test_a_name_is_taken_once_per_factory(db_session: AsyncSession) -> None:
+async def test_a_name_is_taken_once(db_session: AsyncSession) -> None:
     db_session.add(agent())
     await db_session.flush()
     assert "uq_agents_factory_id" in await fails(db_session, agent(position=2))
