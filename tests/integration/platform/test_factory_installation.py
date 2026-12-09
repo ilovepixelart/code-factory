@@ -27,3 +27,14 @@ async def test_named_installation_requires_its_original_local_state(
         await check_installation(bob.model_copy(update={"factory_id": "alice"}), uow)
     with pytest.raises(SettingsError, match="another Factory name"):
         await check_installation(alice.model_copy(update={"factory_id": "renamed"}), uow)
+
+
+async def test_damaged_identity_prevents_registration(
+    settings: Settings, uow: UnitOfWork, tmp_path: Path
+) -> None:
+    factory = settings.model_copy(update={"factory_id": "alice", "state_dir": tmp_path})
+    identity = tmp_path / "installation-id"
+    identity.write_text("damaged", encoding="ascii")
+    with pytest.raises(SettingsError, match="invalid Factory identity"):
+        await check_installation(factory, uow)
+    assert identity.read_text(encoding="ascii") == "damaged"
