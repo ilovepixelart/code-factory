@@ -41,6 +41,7 @@ async def answer_from_peer(env: dict[str, str], port: int, request_id: str) -> N
     link = await asyncio.to_thread(
         subprocess.check_output, [COMMAND, "sign-in"], env=env, text=True
     )
+    assert isinstance(link, str)
     async with httpx.AsyncClient(base_url=base, headers={"Origin": base}) as client:
         assert (await client.get(link.splitlines()[0])).status_code == 303
         response = await client.post(f"/api/permissions/{request_id}/deny")
