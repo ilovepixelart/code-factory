@@ -23,10 +23,12 @@ async def test_named_installation_requires_its_original_local_state(
     await check_installation(bob, uow)
     with pytest.raises(SettingsError, match="set CODE_FACTORY_FACTORY_ID"):
         await check_installation(local, uow)
+    duplicate = bob.model_copy(update={"factory_id": "alice"})
+    renamed = alice.model_copy(update={"factory_id": "renamed"})
     with pytest.raises(SettingsError, match="different state folder"):
-        await check_installation(bob.model_copy(update={"factory_id": "alice"}), uow)
+        await check_installation(duplicate, uow)
     with pytest.raises(SettingsError, match="another Factory name"):
-        await check_installation(alice.model_copy(update={"factory_id": "renamed"}), uow)
+        await check_installation(renamed, uow)
 
 
 async def test_damaged_identity_prevents_registration(

@@ -3,16 +3,17 @@
 import asyncio
 import os
 import tempfile
-from contextlib import suppress
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, suppress
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.config import Settings
 from code_factory.platform.db.tables import FactoryInstallation
-from code_factory.platform.db.unit_of_work import UnitOfWork
 from code_factory.platform.errors import SettingsError
 
 
@@ -36,7 +37,9 @@ def _local_identity(folder: Path) -> UUID:
         raise SettingsError(f"invalid Factory identity in {path}") from error
 
 
-async def check_installation(settings: Settings, uow: UnitOfWork) -> None:
+async def check_installation(
+    settings: Settings, uow: Callable[[], AbstractAsyncContextManager[AsyncSession]]
+) -> None:
     """Require a unique stable name for each state folder on a shared database."""
     name = settings.factory_id
     async with uow() as session:
