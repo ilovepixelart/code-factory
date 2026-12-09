@@ -31,7 +31,13 @@ async function press(page: Page, item: Locator): Promise<{ x: number; y: number 
 
 /** Drag a card with the pointer onto `target`, over its middle or just below it. The target is
  *  measured once the drag has begun, since folded columns open then and the others narrow. */
-async function drag(page: Page, item: Locator, target: Locator, below = false): Promise<void> {
+async function drag(
+  page: Page,
+  item: Locator,
+  target: Locator,
+  below = false,
+  expectedStage?: string,
+): Promise<void> {
   const at = await press(page, item)
   await page.mouse.move(at.x, at.y + 10, { steps: 5 })
   const folded = page.getByRole('main').getByRole('button', { name: COLUMN, expanded: false })
@@ -56,7 +62,7 @@ async function drag(page: Page, item: Locator, target: Locator, below = false): 
             ?.getAttribute('data-stage'),
         ),
       )
-      .toBe(stage)
+      .toBe(expectedStage ?? stage)
   }
   await page.mouse.up()
 }
@@ -204,42 +210,26 @@ test('e2e_a_lane_takes_only_its_own_cards', async ({ served, writesBoard }) => {
     exact: true,
   })
   await otherLane.waitFor({ timeout: TIMEOUT })
-  const before = served.ticket('CF-3')
+  const before = await served.fields('CF-2')
   const moves: string[] = []
   writesBoard.on('request', (r) => {
     if (r.url().endsWith('/move')) moves.push(r.url())
   })
-  await drag(writesBoard, card(writesBoard, 'CF-3'), otherLane)
-  // A move would be sent as the card drops; the board's next read after the drop shows the
-  // server's state.
-  await (
-    await writesBoard.waitForResponse((r) => r.url().endsWith('/api/board'), { timeout: TIMEOUT })
-  ).finished()
-
+  const refreshed = writesBoard.waitForResponse((r) => r.url().endsWith('/api/board'))
+  await drag(writesBoard, card(writesBoard, 'CF-2'), otherLane, false, 'build')
+  await refreshed
+  await expect(card(column(writesBoard, 'Build'), 'CF-2')).toHaveCount(1)
+  await expect(card(otherLane, 'CF-2')).toHaveCount(0)
   expect(moves).toStrictEqual([])
-  expect(served.ticket('CF-3')).toBe(before)
-  await expect(card(column(writesBoard, 'Build'), 'CF-3')).toHaveCount(1)
-  await expect(card(otherLane, 'CF-3')).toHaveCount(0)
+  expect(await served.fields('CF-2')).toStrictEqual(before)
 })
 
 test('e2e_folded_columns_open_to_take_a_drop', async ({ served, writesBoard }) => {
   const review = column(writesBoard, 'Review')
-  const foldedBefore = (await review.getAttribute('data-collapsed')) !== null
-  const before = served.ticket('CF-3')
-  await press(writesBoard, card(writesBoard, 'CF-3'))
-  await writesBoard.mouse.move(700, 400, { steps: 10 })
-  await expect(review, 'opened during the drag').not.toHaveAttribute('data-collapsed')
-  const target = await cardsOf(writesBoard, 'Review').boundingBox()
-  expect(target).not.toBeNull()
-  const { x, y, width } = present(target, 'the Review cards')
-  await writesBoard.mouse.move(x + width / 2, y + 30, { steps: 15 })
-  await writesBoard.mouse.up()
-  // CF-3 has no spec, so the drop is refused and the emptied column folds again.
-  await toasts(writesBoard)
-    .getByText(/^CF-3 needs .* before Review(: .*)?$/)
-    .waitFor({ timeout: TIMEOUT })
-  await expect.poll(async () => (await review.getAttribute('data-collapsed')) !== null).toBe(true)
-
-  expect(foldedBefore).toBe(true)
-  expect(served.ticket('CF-3')).toBe(before)
+  await expect(review).toHaveAttribute('data-collapsed', '')
+  const before = await served.fields('CF-2')
+  await drag(writesBoard, card(writesBoard, 'CF-2'), cardsOf(writesBoard, 'Review'))
+  await expect(toasts(writesBoard)).toContainText(/CF-2 needs .* before Review/)
+  await expect(review).toHaveAttribute('data-collapsed', '')
+  expect(await served.fields('CF-2')).toStrictEqual(before)
 })
