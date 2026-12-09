@@ -148,6 +148,7 @@ def build_module(forge_of: Callable[[Services], ForgePort]) -> Module:
         )
         options = CheckOptions(
             state_dir=resources.settings.state_dir,
+            factory_id=resources.settings.factory_id,
             concurrency=concurrency(),
             shutdown_s=float(resources.settings.shutdown_timeout_s),
         )

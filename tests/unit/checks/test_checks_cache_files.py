@@ -211,3 +211,18 @@ def test_failed_copy_discards_staging_and_preserves_destination(tmp_path: Path) 
     cache._clone(tmp_path / "vanished", existing.parent)
     assert list(tmp_path.iterdir()) == [existing.parent]
     assert existing.read_text() == "x"
+
+
+async def test_factories_with_identical_state_paths_only_open_their_own_logs(
+    tmp_path: Path,
+) -> None:
+    alice = LogFiles(tmp_path, "alice")
+    bob = LogFiles(tmp_path, "bob")
+    first = alice.path_for("repo", "CF-1", 42)
+    second = bob.path_for("repo", "CF-1", 42)
+    await alice.write(first, "alice")
+    await bob.write(second, "bob")
+    assert first.name == second.name
+    assert await alice.text_of(first) == "alice"
+    assert await bob.within_any(str(first)) is None
+    assert await bob.within("repo", "CF-1", str(first)) is None

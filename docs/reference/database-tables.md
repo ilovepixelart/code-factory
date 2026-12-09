@@ -595,6 +595,7 @@ One run of the checks: the queue, the container turn and the heartbeat in one ro
 | `exit_code` | `INTEGER` | yes |  |  |
 | `verdict` | `TEXT` | yes |  |  |
 | `log_path` | `TEXT` | no | `''` |  |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `workspace` | `TEXT` | no | `''` |  |
 
 ### check_main_records

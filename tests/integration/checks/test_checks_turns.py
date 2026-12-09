@@ -82,3 +82,24 @@ async def test_a_running_row_unbeaten_for_a_minute_gives_its_slot_to_the_next(
         clock.after(seconds=2)
         assert await store.runs.beat([newer], "me", clock.now)
         assert await store.runs.take_turn(newer, 1, clock.now)
+
+
+async def test_factories_share_check_results_and_recover_only_local_work(
+    uow: UnitOfWork, clock: Clock
+) -> None:
+    async with uow() as session:
+        alice = CheckStore(session, "alice")
+        bob = CheckStore(session, "bob")
+        first = await queued(alice, "CF-1", clock)
+        second = await queued(bob, "CF-2", clock)
+        assert await bob.runs.take_turn(second, 1, clock.now)
+        clock.after(seconds=61)
+        assert await bob.runs.queued("replacement", set(), 5, clock.now) == []
+        assert not await bob.runs.adopt(first, "replacement", clock.now)
+        assert await alice.runs.reconcile(clock.now) == []
+        assert await alice.runs.queued("replacement", set(), 5, clock.now) == [first]
+        assert await alice.runs.adopt(first, "replacement", clock.now)
+        await alice.runs.finish(first, clock.now, Verdict.PASSED, {})
+        shared = await bob.runs.get(first)
+        assert shared is not None
+        assert (shared.factory_id, shared.verdict) == ("alice", Verdict.PASSED)

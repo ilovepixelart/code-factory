@@ -45,14 +45,16 @@ def to_run(row: CheckRunRow) -> CheckRun:
         verdict=None if row.verdict is None else Verdict(row.verdict),
         log_path=row.log_path,
         workspace=row.workspace,
+        factory_id=row.factory_id,
     )
 
 
 class RunStore:
     """Reads and writes of the runs."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def insert(self, values: dict[str, Any]) -> CheckRun | None:
         """A queued row, or None when the subject already has an active one."""
@@ -61,7 +63,7 @@ class RunStore:
         await lock_until_commit(self._session, f"checks:admission:{values['owner']}")
         statement = (
             insert(CheckRunRow)
-            .values(**values)
+            .values(factory_id=self._factory_id, **values)
             .on_conflict_do_nothing(
                 index_elements=["repository", "subject"],
                 index_where=text(ONE_ACTIVE_WHERE),
@@ -113,6 +115,7 @@ class RunStore:
             select(row.id)
             .where(
                 row.state == RunState.QUEUED.value,
+                row.factory_id == self._factory_id,
                 row.started_at.is_(None),
                 or_(row.owner == owner, row.beat_at < now - LAPSE),
                 row.id.not_in(admitted),
@@ -130,6 +133,7 @@ class RunStore:
             .where(
                 row.id == check_id,
                 row.state == RunState.QUEUED.value,
+                row.factory_id == self._factory_id,
                 row.started_at.is_(None),
                 or_(row.owner == owner, row.beat_at < now - LAPSE),
             )
@@ -211,6 +215,7 @@ class RunStore:
             update(CheckRunRow)
             .where(
                 CheckRunRow.state.in_(_ACTIVE),
+                CheckRunRow.factory_id == self._factory_id,
                 CheckRunRow.beat_at < now - LAPSE,
                 or_(
                     CheckRunRow.started_at.is_not(None), CheckRunRow.state == RunState.RUNNING.value
@@ -231,6 +236,7 @@ class RunStore:
         rows = (
             await self._session.execute(
                 select(CheckRunRow.id, CheckRunRow.state, CheckRunRow.beat_at).where(
+                    CheckRunRow.factory_id == self._factory_id,
                     CheckRunRow.contained == Containment.CONTAINER.value,
                     CheckRunRow.state.in_(_ACTIVE),
                 )

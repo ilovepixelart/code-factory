@@ -210,6 +210,8 @@ class QueryMixin(ConcludeMixin):
     async def log_chunk(self, check_id: int, offset: int, size: int = 65536) -> tuple[str, int]:
         """What a run's log holds from `offset`, and the next offset; empty before it exists."""
         row = await self._row(check_id)
+        if row.factory_id != self._opts.factory_id:
+            return "", offset
         path = await self._logs.within(row.repository, row.subject, row.log_path)
         if path is None:
             return "", offset

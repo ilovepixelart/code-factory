@@ -36,7 +36,11 @@ class UpkeepMixin(PipelineMixin):
         return len(lost)
 
     async def _sweep(self, live: list[CheckRun], cutoff: float) -> None:
-        named = [await anyio.Path(row.workspace).resolve() for row in live if row.workspace]
+        named = [
+            await anyio.Path(row.workspace).resolve()
+            for row in live
+            if row.workspace and row.factory_id == self._opts.factory_id
+        ]
         keep = frozenset(str(path) for path in (*named, *(path.parent for path in named)))
         for record in await self._deps.repositories.list():
             root = Path(record.path)
@@ -275,7 +279,7 @@ class UpkeepMixin(PipelineMixin):
                     started_at=(row.started_at or row.queued_at).timestamp(),
                     written_at=row.beat_at.timestamp(),
                     log=text,
-                    lock=lock,
+                    lock=lock if row.factory_id == self._opts.factory_id else None,
                 )
             )
         return gates

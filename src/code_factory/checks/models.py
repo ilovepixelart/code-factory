@@ -102,6 +102,7 @@ class CheckRun(_Value):
     exit_code: int | None
     verdict: Verdict | None
     log_path: str
+    factory_id: str = ""
     workspace: str = ""
 
 

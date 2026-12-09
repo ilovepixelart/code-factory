@@ -16,6 +16,8 @@ A stop requested on a peer board waits in PostgreSQL until the owner can act on 
 
 If a machine disconnects after claiming a ticket and before attaching a run, another Factory can claim it after the 60-second starting lease expires. A late start from the previous owner is refused. Dirty worktrees remain reserved to their owner. Publish or preserve pending changes before removing an owned worktree or moving work to another machine.
 
+Check verdicts and queue state are shared. A queued check resumes on its originating installation after restart. Each machine manages its own container slots and check logs.
+
 ## Convert an existing single-machine board
 
 Stop new dispatch and finish active work on the existing board before enabling named installations. Back up the database and state folder. Existing checkout and agent registrations belong to the unnamed installation. Record its agent configuration first, then register each named installation, track its local checkouts, and configure its agents. Historical tickets and runs stay in the shared database. Once a named Factory has registered, an unnamed board cannot start against that database.
