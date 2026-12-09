@@ -10,11 +10,13 @@ import {
   DESIGN_VIEWPORTS,
   TIMEOUT,
   captureDesign,
+  contrast,
   dropSample,
   expect,
   prepareSample,
   start,
   test,
+  useTheme,
 } from './fixtures'
 
 let url = ''
@@ -66,6 +68,22 @@ async function shows(page: Page, texts: string[]): Promise<void> {
     await expect(page.getByRole('main')).toContainText(text, { timeout: TIMEOUT })
   }
 }
+
+test('e2e_demo_session_rows_show_the_repository_once_and_a_readable_working_state', async ({
+  page,
+}) => {
+  await page.goto(url)
+  const group = page.getByRole('list', { name: 'Sessions in shop-api', exact: true })
+  const row = group.getByRole('listitem').filter({ hasText: 'Search ranks in-stock products first' })
+  await expect(row).toBeVisible()
+  await expect(row).not.toContainText('shop-api')
+  const chip = row.getByText('Working', { exact: true })
+  await expect(chip).toHaveAttribute('data-variant', 'info')
+  for (const theme of ['light', 'dark']) {
+    await useTheme(page, theme)
+    expect(await contrast(chip), theme).toBeGreaterThanOrEqual(4.5)
+  }
+})
 
 test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ page }) => {
   const errors = await visit(page, '/tickets')

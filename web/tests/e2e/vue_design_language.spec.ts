@@ -13,7 +13,6 @@ import {
   scroller,
   settle,
   test,
-  variant,
   useTheme,
 } from './fixtures'
 
@@ -50,15 +49,6 @@ test('e2e_an_archive_row_on_a_phone_is_a_card_with_no_sideways_scroll', async ({
   await expect(writesBoard.getByRole('button', { name: 'Restore CF-4' })).toBeVisible()
 })
 
-test('e2e_a_session_row_does_not_repeat_its_repository', async ({ api: served, page }) => {
-  await page.goto(`${served.url}/`)
-  const group = 'sample'
-  const rows = page.getByRole('list', { name: `Sessions in ${group}`, exact: true })
-
-  await expect(rows.getByRole('listitem')).not.toHaveCount(0)
-  await expect(rows).not.toContainText(group)
-})
-
 test('e2e_a_session_page_says_it_is_loading', async ({ api: served, page }) => {
   const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers()
   let asked = false
@@ -78,19 +68,16 @@ test('e2e_a_session_page_says_it_is_loading', async ({ api: served, page }) => {
 
 test('e2e_memory_starts_where_reading_pages_start', async ({ served, writesBoard }) => {
   await writesBoard.goto(`${served.url}/inbox`)
-  const inbox = writesBoard.getByRole('heading', { name: /^Questions/, level: 2 })
+  const inbox = writesBoard.getByRole('heading', { name: 'Needs you', level: 2 })
   await inbox.waitFor({ timeout: TIMEOUT })
-  const inboxTop = (await box(inbox)).y
+  // eslint-disable-next-line playwright/no-raw-locators -- measure the layout wrapper's first child on both pages
+  const firstBlock = writesBoard.getByRole('main').locator('.page-wide > :first-child')
+  const inboxTop = (await box(firstBlock)).y
   await writesBoard.goto(`${served.url}/memory`)
   const first = writesBoard.getByRole('meter', { name: 'Loaded into every agent session' })
   await first.waitFor({ timeout: TIMEOUT })
   // What needs the owner comes first on the page (CF-1171), so its first block is the one to align.
-  const memoryTop = await writesBoard.getByRole('main').evaluate((main) => {
-    const body = main.querySelector('.page-wide, .page-reading')
-    const top = body?.firstElementChild?.getBoundingClientRect().top
-    if (top === undefined) throw new Error('the memory page has no first block')
-    return top
-  })
+  const memoryTop = (await box(firstBlock)).y
 
   await expect(writesBoard.getByRole('region', { name: /^Search results/ })).toHaveCount(0)
   expect(Math.abs(memoryTop - inboxTop)).toBeLessThanOrEqual(1)
@@ -115,7 +102,7 @@ const DRAWN: Record<string, (page: Page) => Locator> = {
   '/tickets/list': (page) => page.getByRole('cell', { name: 'CF-2', exact: true }),
   '/archive': (page) => page.getByRole('row').filter({ hasText: 'CF-4' }),
   '/memory': (page) => page.getByRole('meter', { name: 'Loaded into every agent session' }),
-  '/inbox': (page) => page.getByRole('heading', { name: /^Questions/, level: 2 }),
+  '/inbox': (page) => page.getByRole('heading', { name: 'Needs you', level: 2 }),
   '/': (page) => page.getByRole('heading', { name: /^Sessions/, level: 2 }),
 }
 
@@ -240,23 +227,6 @@ test('e2e_every_design_page_button_reads_and_a_chosen_one_stands_out', async ({
 })
 
 // CF-1204: a card no longer lists the sessions on main, so the working chip is read where it lives.
-test('e2e_a_working_session_chip_meets_the_contrast_minimum', async ({ api: served, page }) => {
-  await page.goto(`${served.url}/`)
-  const chip = page
-    .getByRole('listitem')
-    .filter({ has: page.getByText('zz', { exact: true }) })
-    .getByText('Working', { exact: true })
-  await chip.waitFor({ timeout: TIMEOUT })
-  await hold(page)
-  for (const theme of ['light', 'dark']) {
-    await useTheme(page, theme)
-    // Success is the secondary Badge (docs/design.md, Theme).
-    await expect(chip).toHaveAttribute('data-slot', 'badge')
-    expect(await variant(chip)).toBe('secondary')
-    expect(await contrast(chip), theme).toBeGreaterThanOrEqual(4.5)
-  }
-})
-
 test('e2e_an_unknown_route_says_not_found', async ({ served, writesBoard }) => {
   await writesBoard.goto(`${served.url}/no-such-page`)
   await writesBoard.getByRole('heading', { name: 'Not found' }).waitFor({ timeout: TIMEOUT })
