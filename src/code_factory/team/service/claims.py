@@ -26,7 +26,7 @@ class Claims(ServiceBase):
     async def _exclusive(self) -> AsyncGenerator[LeaseRepository]:
         """A unit of work that holds the claims' locks: this process's, then the database's."""
         async with self._serial, self._uow() as session:
-            repo = LeaseRepository(session)
+            repo = LeaseRepository(session, self._factory_id)
             await repo.lock()
             yield repo
 
@@ -61,13 +61,15 @@ class Claims(ServiceBase):
             stage=stage,
             kind=ask_of.kind,
             labels=ask_of.labels,
-            runs=tuple(runs),
+            runs=tuple(run for run in runs if run.factory_id == self._factory_id),
             now=now,
             other_model=flags[0],
             escalate=flags[1],
         )
         try:
-            agent = rules.pick(agents, rules.busy(leases, runs, now), ask)
+            agent = rules.pick(
+                agents, rules.busy(leases, runs, now, factory_id=self._factory_id), ask
+            )
         except rules.NoAgent as refused:
             raise ConflictError(str(refused)) from refused
         return Claim(agent=agent, passed_over=tuple(rules.passed_over(agents, agent, ask)))
@@ -144,6 +146,8 @@ class Claims(ServiceBase):
             lease = (await repo.all([number])).get(ticket_id)
             if lease is None:
                 raise NotFoundError(f"{ticket_id} has no claim")
+            if lease.factory_id != self._factory_id:
+                raise StaleDispatchError("the ticket is claimed by another Factory")
             if run_id is not None and run_id not in lease.runs:
                 msg = f"{ticket_id} is claimed again and run {run_id} is not under that claim"
                 raise ConflictError(msg)
@@ -167,7 +171,7 @@ class Claims(ServiceBase):
         number = rules.claim_number(ticket_id)
         leases = await repo.all([number])
         lease = leases.get(ticket_id)
-        if lease is None or lease.agent != holder:
+        if lease is None or lease.factory_id != self._factory_id or lease.agent != holder:
             return False
         return rules.holds(lease, await self._lease_runs(leases), self._seconds(None))
 
@@ -193,7 +197,11 @@ class Claims(ServiceBase):
         """
         at = self._seconds(now)
         async with self._exclusive() as repo:
-            leases = await repo.all()
+            leases = {
+                key: lease
+                for key, lease in (await repo.all()).items()
+                if lease.factory_id == self._factory_id
+            }
             kept = rules.kept(leases, await self._lease_runs(leases), at)
             dropped = [rules.claim_number(key) for key in leases if key not in kept]
             beaten = [
@@ -240,7 +248,9 @@ class Claims(ServiceBase):
     async def busy(self) -> dict[str, str]:
         """The defined agents with a holding claim, each to its ticket's id."""
         leases = await self._claims(None)
-        return rules.busy(leases, await self._lease_runs(leases), self._seconds(None))
+        return rules.busy(
+            leases, await self._lease_runs(leases), self._seconds(None), factory_id=self._factory_id
+        )
 
     async def list_claims(self) -> list[ClaimView]:
         """Every claim by ticket and whether it holds, for the command line."""

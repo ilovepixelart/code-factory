@@ -47,6 +47,7 @@ async def test_no_column_can_hold_a_provider_key(connection: AsyncConnection) ->
         "management_key_name",
         "created_at",
         "updated_at",
+        "factory_id",
     ]
 
 
@@ -97,7 +98,7 @@ async def test_the_limits_of_the_model_are_accepted(db_session: AsyncSession) ->
 async def test_a_name_is_taken_once(db_session: AsyncSession) -> None:
     db_session.add(agent())
     await db_session.flush()
-    assert "uq_agents_name" in await fails(db_session, agent(position=2))
+    assert "uq_agents_factory_id" in await fails(db_session, agent(position=2))
 
 
 async def test_a_used_connection_cannot_be_deleted_and_its_agent_cannot_name_a_missing_one(

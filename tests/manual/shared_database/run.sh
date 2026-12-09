@@ -18,7 +18,10 @@ else: raise RuntimeError("server unavailable")' || { dc exec -T "$1" tail -30 /d
 fixture() { dc exec -T "$1" python /fixture.py "$2"; }
 dc up -d --build
 dc exec -T alice code-factory db upgrade
-for host in alice bob; do dc exec -T "$host" git init -q "/tmp/$host/trial"; done
+for host in alice bob; do
+  dc exec -T "$host" git init -q "/tmp/$host/trial"
+  dc exec -T "$host" code-factory track "/tmp/$host/trial"
+done
 board alice
 sleep 3
 fixture alice seed

@@ -16,6 +16,15 @@ The single row holding the data format version of the stored state.
 | `data_format_version` | `INTEGER` | no |  |  |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | no | `now()` |  |
 
+### factory_installations
+
+The local state identity registered under each shared Factory name.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `name` | `TEXT` | no |  | primary key |
+| `identity` | `UUID` | no |  |  |
+
 ## auth
 
 ### auth_tokens
@@ -69,6 +78,7 @@ A model connection: where a kind of model server answers and the name of its key
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `position` | `INTEGER` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `kind` | `TEXT` | no |  |  |
@@ -85,6 +95,7 @@ An agent: its runtime, connection, model, columns, takes, limits, prices and con
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `position` | `INTEGER` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `runtime` | `TEXT` | no |  |  |
@@ -139,6 +150,7 @@ A ticket's claim. The unique ticket is the guard against a double claim.
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
 | `ticket_number` | `BIGINT` | no |  | `tickets.number` |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `agent` | `TEXT` | no | `''` |  |
 | `claimed_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 | `beat_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
@@ -175,6 +187,7 @@ One tracked repository; the name is unique, so one folder name is one repository
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
+| `factory_id` | `TEXT` | no |  |  |
 | `name` | `TEXT` | no |  |  |
 | `path` | `TEXT` | no |  |  |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | no | `now()` |  |
@@ -363,6 +376,7 @@ The trust record of one board-made place (a clone or a linked worktree).
 |---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | primary key |
 | `repository` | `TEXT` | no |  |  |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `name` | `TEXT` | no |  |  |
 | `kind` | `TEXT` | no |  |  |
 | `ticket_id` | `TEXT` | no |  |  |
@@ -581,6 +595,7 @@ One run of the checks: the queue, the container turn and the heartbeat in one ro
 | `exit_code` | `INTEGER` | yes |  |  |
 | `verdict` | `TEXT` | yes |  |  |
 | `log_path` | `TEXT` | no | `''` |  |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `workspace` | `TEXT` | no | `''` |  |
 
 ### check_main_records
@@ -1129,6 +1144,7 @@ A queued ticket's note: the cap that holds it, empty when it starts next.
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `ticket_number` | `BIGINT` | no |  | primary key, `tickets.number` |
+| `factory_id` | `TEXT` | no | `''` | primary key |
 | `note` | `TEXT` | no | `''` |  |
 | `waiting_for_capacity` | `BOOLEAN` | no | `false` |  |
 | `requires_owner` | `BOOLEAN` | no | `false` |  |

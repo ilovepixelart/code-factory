@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.git.models import MergeCheck, TreeKind, TreeRecord
 from code_factory.git.tables import GitMergeCheckRow, GitTreeRow
+from code_factory.platform.errors import StaleDispatchError
 
 
 def _record(row: GitTreeRow) -> TreeRecord:
@@ -26,14 +27,15 @@ def _record(row: GitTreeRow) -> TreeRecord:
 class GitStore:
     """Tree records and merge checks."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
+        self._factory_id = factory_id
 
     async def add_tree(self, record: TreeRecord) -> bool:
         """Insert a record; `False` when the repository already has a tree of that name."""
         statement = (
             insert(GitTreeRow)
-            .values(**record.model_dump(mode="json"))
+            .values(factory_id=self._factory_id, **record.model_dump(mode="json"))
             .on_conflict_do_nothing(index_elements=["repository", "name"])
             .returning(GitTreeRow.id)
         )
@@ -44,19 +46,29 @@ class GitStore:
         row = await self._session.scalar(
             select(GitTreeRow).where(GitTreeRow.repository == repository, GitTreeRow.name == name)
         )
+        if row is not None and row.factory_id != self._factory_id:
+            raise StaleDispatchError(
+                f"tree {name} belongs to Factory {row.factory_id or '(default)'}"
+            )
         return None if row is None else _record(row)
 
     async def trees(self, repository: str) -> list[TreeRecord]:
         """Every record of a repository, ordered by name."""
         rows = await self._session.scalars(
-            select(GitTreeRow).where(GitTreeRow.repository == repository).order_by(GitTreeRow.name)
+            select(GitTreeRow)
+            .where(GitTreeRow.repository == repository, GitTreeRow.factory_id == self._factory_id)
+            .order_by(GitTreeRow.name)
         )
         return [_record(row) for row in rows]
 
     async def remove_tree(self, repository: str, name: str) -> None:
         """Delete a record."""
         await self._session.execute(
-            delete(GitTreeRow).where(GitTreeRow.repository == repository, GitTreeRow.name == name)
+            delete(GitTreeRow).where(
+                GitTreeRow.factory_id == self._factory_id,
+                GitTreeRow.repository == repository,
+                GitTreeRow.name == name,
+            )
         )
 
     async def merge_check(self, repository: str, tip_a: str, tip_b: str) -> MergeCheck | None:

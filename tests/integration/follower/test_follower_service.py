@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import override
 from unittest.mock import AsyncMock
 
 import httpx
@@ -19,7 +20,7 @@ from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.neighbours import BoardAdapter
 from code_factory.follower.tables import QueuePlanRow
 from code_factory.platform.config import Settings
-from code_factory.platform.db import UnitOfWork, create_engine
+from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import ConflictError, DatabaseBusyError, DatabaseUnavailableError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
@@ -470,3 +471,105 @@ async def test_leaders_of_two_schemas_both_lead(settings: Settings, migrated: No
         async with here.begin() as connection:
             await connection.execute(text(f'DROP SCHEMA "{other}"'))
         await here.dispose()
+
+
+async def test_each_installation_can_lead_on_the_same_database(
+    settings: Settings,
+    migrated: None,  # noqa: ARG001
+) -> None:
+    engine = create_engine(settings)
+    alice, duplicate, bob = (Leader(engine, name) for name in ("alice", "alice", "bob"))
+    try:
+        assert await alice.lead()
+        assert await bob.lead()
+        assert not await duplicate.lead()
+        await alice.let_go()
+        assert await duplicate.lead()
+        assert await bob.lead()
+    finally:
+        for leader in (duplicate, alice, bob):
+            await leader.let_go()
+        await engine.dispose()
+
+
+async def test_a_factory_with_an_empty_queue_preserves_peer_decisions(
+    uow: UnitOfWork, ids: list[str]
+) -> None:
+    alice, bob = QueueService(uow, "alice"), QueueService(uow, "bob")
+    for installation, queue, cards in (("alice", alice, ids), ("bob", bob, [])):
+        ports = Fakes(cards)
+        service = FollowerService(
+            uow,
+            FollowerPorts(board=ports, work=ports, filing=ports),
+            queue,
+            factory_id=installation,
+        )
+        await service.run_pass(("start_queued",))
+    assert await alice.plan() == {ids[0]: "", ids[1]: "sample 1 of 1"}
+    assert await bob.plan() == {}
+
+
+async def test_two_installs_dispatch_from_fresh_capacity_in_serial_order(
+    settings: Settings,
+    migrated: None,  # noqa: ARG001
+) -> None:
+    engine = create_engine(settings)
+    uow = UnitOfWork(create_session_factory(engine))
+    started: list[str] = []
+
+    class SharedCapacity(Fakes):
+        @override
+        async def active(self) -> list[ActiveRunFact]:
+            occupied = list(started)
+            await asyncio.sleep(0.05)
+            return [
+                ActiveRunFact(repository="sample", ticket_id=ticket, stage="build", active=True)
+                for ticket in occupied
+            ]
+
+        @override
+        async def start(
+            self,
+            ticket_id: str,
+            stage: str,
+            repair: Repair | None = None,
+            *,
+            expected_head: str = "",
+        ) -> None:
+            await super().start(ticket_id, stage, repair, expected_head=expected_head)
+            started.append(ticket_id)
+
+    numbers: list[int] = []
+    try:
+        async with uow() as session:
+            numbers = list(
+                (
+                    await session.execute(
+                        text(
+                            "insert into tickets(repository,title) "
+                            "values ('sample','A'),('sample','B') returning number"
+                        )
+                    )
+                ).scalars()
+            )
+        services = []
+        for name, number in zip(("alice", "bob"), numbers, strict=True):
+            ports = SharedCapacity([f"CF-{number}"])
+            services.append(
+                FollowerService(
+                    uow,
+                    FollowerPorts(work=ports, board=ports, filing=ports),
+                    QueueService(uow, name),
+                    factory_id=name,
+                )
+            )
+        await asyncio.gather(*(service.run_pass(("start_queued",)) for service in services))
+        assert len(started) == 1
+    finally:
+        if numbers:
+            async with uow() as session:
+                await session.execute(
+                    text("delete from tickets where number = any(:numbers)"),
+                    {"numbers": list(numbers)},
+                )
+        await engine.dispose()

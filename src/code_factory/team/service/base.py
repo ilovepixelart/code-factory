@@ -60,9 +60,11 @@ class ServiceBase:
         ports: Callable[[], TeamPorts],
         *,
         clock: Callable[[], datetime] = utc_now,
+        factory_id: str = "",
         git: GitFacts | None = None,
     ) -> None:
         self._uow = uow
+        self._factory_id = factory_id
         # One claim decision at a time in this process: waiters for the database lock would each
         # hold a pooled connection the lock holder's own reads need.
         self._serial = asyncio.Lock()

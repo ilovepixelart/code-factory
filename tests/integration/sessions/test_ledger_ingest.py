@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -6,6 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.sessions.service import SessionService
 from sample_world import World
 from sessions_values import golden
@@ -83,3 +85,40 @@ async def test_ingesting_again_takes_nothing(sessions: SessionService) -> None:
     await sessions.ingest_once()
     again = await sessions.ingest_once()
     assert (again.lines, again.rejects, again.sessions) == (0, 0, 0)
+
+
+async def test_factories_ingest_and_prune_identical_local_spool_names_independently(
+    uow: UnitOfWork, tmp_path: Path
+) -> None:
+    services = []
+    for name in ("alice", "bob"):
+        folder = tmp_path / name
+        spool = folder / "spool" / "shared.jsonl"
+        spool.parent.mkdir(parents=True)
+        spool.write_text(
+            json.dumps(
+                {
+                    "session_id": name,
+                    "hook_event_name": "SessionStart",
+                    "cwd": str(folder),
+                    "_captured_at": 1,
+                }
+            )
+            + "\ninvalid\n"
+        )
+        os.utime(spool, (1, 1))
+        service = SessionService(uow, state_dir=folder, factory_id=name)
+        services.append(service)
+        taken = await service.ingest_once()
+        assert (taken.lines, taken.rejects, taken.sessions) == (2, 1, 1)
+    alice, bob = services
+    assert (await alice.ingest_once()).lines == 0
+    assert (await bob.ingest_once()).lines == 0
+    assert await alice.rebuild_views() == 1
+    assert set(await alice.usage()) == {"alice"}
+    assert set(await bob.usage()) == {"bob"}
+    await alice.prune_spools(1, apply=True)
+    assert not (tmp_path / "alice/spool/shared.jsonl").exists()
+    assert (tmp_path / "bob/spool/shared.jsonl").exists()
+    assert await bob.rebuild_views() == 1
+    assert set(await bob.usage()) == {"bob"}

@@ -53,9 +53,16 @@ class GitBase:
     """The state of a `GitService`: unit of work, runner, ports and the facts in flight."""
 
     def __init__(
-        self, uow: UnitOfWork, runner: GitRunner, ports: GitPorts, clock: Clock = _now
+        self,
+        uow: UnitOfWork,
+        runner: GitRunner,
+        ports: GitPorts,
+        clock: Clock = _now,
+        *,
+        factory_id: str = "",
     ) -> None:
         self._uow = uow
+        self._factory_id = factory_id
         self._runner = runner
         self._ports = ports
         self._clock = clock
@@ -69,7 +76,7 @@ class GitBase:
 
     async def _record(self, repository: str, name: str) -> TreeRecord | None:
         async with self._uow() as session:
-            return await GitStore(session).tree(repository, name)
+            return await GitStore(session, self._factory_id).tree(repository, name)
 
     async def _folders(self, repository: str, name: str, at: Path | None = None) -> TreeFolders:
         """The validated folders of a recorded tree; raises when it does not validate.

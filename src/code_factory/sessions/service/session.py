@@ -69,10 +69,11 @@ class SessionService:
         batch_lines: int = BATCH_LINES,
         lock_wait_ms: int = LOCK_WAIT_MS,
         schema: str = "public",
+        factory_id: str = "",
     ) -> None:
         self._clock = clock
         self._listen_dsn = listen_dsn
-        self._spool = spool or SpoolReader(state_dir / "spool")
+        self._spool = spool or SpoolReader(state_dir / "spool", factory_id=factory_id)
         self._locator = locator or CheckoutLocator()
         self._transcripts = transcripts or TranscriptReader()
         self._channel = channel_for(schema)
@@ -82,9 +83,13 @@ class SessionService:
             self._locator,
             options=IngestOptions(batch_lines, lock_wait_ms, self._channel),
         )
-        self._rebuild = Rebuilder(uow, self._locator, self._ingest, lock_wait_ms)
+        self._rebuild = Rebuilder(
+            uow, self._locator, self._ingest, lock_wait_ms, spool_prefix=self._spool.prefix
+        )
         self._views = ViewReader(uow, clock)
-        self._usage = UsageReader(uow, self._transcripts, kept=kept_transcripts)
+        self._usage = UsageReader(
+            uow, self._transcripts, kept=kept_transcripts, spool_prefix=self._spool.prefix
+        )
         self._hub = StreamHub(uow, timing=timing)
         self._upkeep = Upkeep(uow, self._spool, RedactionFile(state_dir), state_dir, lock_wait_ms)
 

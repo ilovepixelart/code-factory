@@ -126,3 +126,13 @@ async def test_an_unreadable_transcript_reads_as_nothing(tmp_path: Path) -> None
     path = write(tmp_path / "t.jsonl", b"abc")
     path.chmod(0)
     assert await TranscriptReader().read_chunk(str(path), 0, 3) == b""
+
+
+async def test_named_reader_only_opens_keys_from_its_own_local_directory(tmp_path: Path) -> None:
+    write(tmp_path / "x.jsonl", b"one\n")
+    reader = SpoolReader(tmp_path, factory_id="team/bob")
+    [key] = await reader.names()
+    assert key == "team%2Fbob/x.jsonl"
+    assert (await reader.read_from(key, 0)).lines == [SpoolLine(0, b"one")]
+    with pytest.raises(ValueError, match="another installation"):
+        await reader.read_from("alice/x.jsonl", 0)

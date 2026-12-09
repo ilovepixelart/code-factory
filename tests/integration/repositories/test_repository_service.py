@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.repositories.models import RepositoryRecord
 from code_factory.repositories.service import RepositoryService
@@ -92,3 +93,21 @@ async def test_a_name_can_be_tracked_again_after_untracking(
     await repositories.untrack(SAMPLE)
     moved = await repositories.track(Path("/elsewhere/sample"))
     assert moved.path == "/elsewhere/sample"
+
+
+async def test_two_installations_track_the_same_repo_independently(uow: UnitOfWork) -> None:
+    alice = RepositoryService(uow, "alice")
+    bob = RepositoryService(uow, "bob")
+    other = Path("/home/bob/sample")
+    await alice.track(SAMPLE)
+    assert await bob.list() == []
+    with pytest.raises(NotFoundError):
+        await bob.get("sample")
+    await bob.track(other)
+    assert await alice.get("sample") == SAMPLE
+    assert await bob.get("sample") == other
+    with pytest.raises(NotFoundError):
+        await bob.name_for_path(SAMPLE / "src")
+    assert await bob.untrack(SAMPLE) is False
+    assert await bob.untrack(other)
+    assert await alice.name_for_path(SAMPLE / "src") == "sample"

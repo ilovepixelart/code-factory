@@ -149,7 +149,7 @@ class KitService(Shared):
     async def redaction(self, keys: list[str] | None = None) -> Redaction | None:
         """What keeps every agent's context, current and kept, and `keys` out of a log."""
         async with self._uow() as session:
-            agents = await AgentRepository(session).all()
+            agents = await AgentRepository(session, self._factory_id).all()
         return Redaction.of_contexts(_contexts(agents), keys)
 
     async def usage_of_log(self, path: Path) -> LogUsage:

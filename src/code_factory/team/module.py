@@ -60,7 +60,12 @@ def _provide(services: Services, resources: Resources) -> None:
         sessions=registered(SessionSource),
         jobs=registered(JobSource),
     )
-    services.add(TeamService, TeamService(resources.uow, lambda: ports, git=GitFacts()))
+    services.add(
+        TeamService,
+        TeamService(
+            resources.uow, lambda: ports, git=GitFacts(), factory_id=resources.settings.factory_id
+        ),
+    )
 
 
 def _background(services: Services, tasks: BackgroundTasks) -> None:

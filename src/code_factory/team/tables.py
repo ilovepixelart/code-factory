@@ -25,6 +25,7 @@ class TeamLeaseRow(Base):
     ticket_number: Mapped[int] = mapped_column(
         ForeignKey("tickets.number", ondelete="CASCADE"), unique=True
     )
+    factory_id: Mapped[str] = mapped_column(Text, server_default=text("''"))
     agent: Mapped[str] = mapped_column(Text, server_default=text("''"), index=True)
     claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     beat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

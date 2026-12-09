@@ -69,11 +69,13 @@ def kept(leases: Mapping[str, Lease], runs: Sequence[TeamRun], now: float) -> di
     return result
 
 
-def busy(leases: Mapping[str, Lease], runs: Sequence[TeamRun], now: float) -> dict[str, str]:
+def busy(
+    leases: Mapping[str, Lease], runs: Sequence[TeamRun], now: float, *, factory_id: str = ""
+) -> dict[str, str]:
     """The defined agents whose claim holds, each to the key of its ticket."""
     history = LeaseRuns(runs)
     return {
         lease.agent: key
         for key, lease in leases.items()
-        if lease.agent and history.holds(lease, now)
+        if lease.factory_id == factory_id and lease.agent and history.holds(lease, now)
     }

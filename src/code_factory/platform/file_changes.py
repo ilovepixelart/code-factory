@@ -56,7 +56,10 @@ class _Paths(FileSystemEventHandler):
             return
         paths = {Path(os.fsdecode(name)) for name in (event.src_path, event.dest_path) if name}
         if event.is_directory:
-            if event.event_type != "modified" and self.topology & paths:
+            if event.event_type == "modified" and sys.platform == "darwin" and self.targets & paths:
+                # kqueue can coalesce an atomic rename into a change to its parent.
+                self.wake(False)
+            elif event.event_type != "modified" and self.topology & paths:
                 self.wake(True)
         elif self.files & paths or any(
             p.parent in self.jsonl_dirs and p.suffix == ".jsonl" for p in paths

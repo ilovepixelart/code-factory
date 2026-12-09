@@ -240,11 +240,11 @@ class RunRepository:
             .order_by(RunRow.started_at)
         )
 
-    async def latest_by_agent(self, names: Sequence[str]) -> list[Run]:
+    async def latest_by_agent(self, names: Sequence[str], factory_id: str = "") -> list[Run]:
         """The latest run by start of each named agent."""
         latest = (
             select(RunRow)
-            .where(RunRow.agent.in_(names))
+            .where(RunRow.factory_id == factory_id, RunRow.agent.in_(names))
             .ext(distinct_on(RunRow.agent))
             .order_by(RunRow.agent, RunRow.started_at.desc())
         )

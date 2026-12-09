@@ -19,7 +19,11 @@ Setup = tuple[TeamService, TeamService, Fakes, Callable[[int], Awaitable[list[st
 
 
 @pytest.fixture
-async def committed(settings: Settings, migrated: None) -> AsyncGenerator[Setup]:  # noqa: ARG001
+async def committed(
+    settings: Settings,
+    migrated: None,  # noqa: ARG001
+    request: pytest.FixtureRequest,
+) -> AsyncGenerator[Setup]:
     """Two services over committed sessions, as two processes would be (each has its own in-process
     lock, so only the database lock orders them), and a factory of committed tickets."""
     engine = create_engine(settings)
@@ -39,10 +43,11 @@ async def committed(settings: Settings, migrated: None) -> AsyncGenerator[Setup]
                 made.append(row.scalar_one())
         return [f"CF-{number}" for number in made[-count:]]
 
+    first_factory, second_factory = getattr(request, "param", ("", ""))
     try:
         yield (
-            TeamService(uow, fakes.ports, clock=FakeClock()),
-            TeamService(uow, fakes.ports, clock=FakeClock()),
+            TeamService(uow, fakes.ports, clock=FakeClock(), factory_id=first_factory),
+            TeamService(uow, fakes.ports, clock=FakeClock(), factory_id=second_factory),
             fakes,
             tickets,
         )
@@ -57,6 +62,7 @@ async def committed(settings: Settings, migrated: None) -> AsyncGenerator[Setup]
         await engine.dispose()
 
 
+@pytest.mark.parametrize("committed", [("", ""), ("alice", "bob")], indirect=True)
 async def test_two_simultaneous_claims_on_one_ticket_give_one_claim_and_one_conflict(
     committed: Setup,
 ) -> None:
@@ -103,3 +109,17 @@ async def test_two_tickets_and_two_agents_give_each_its_own_agent(committed: Set
     )
     names = sorted(r.agent.name for r in results if r.agent is not None)
     assert names == ["scribe", "writer"]
+
+
+@pytest.mark.parametrize("committed", [("alice", "bob")], indirect=True)
+async def test_each_factory_can_dispatch_its_own_writer(committed: Setup) -> None:
+    alice, bob, fakes, tickets = committed
+    fakes.agents.agents = [agent("writer", "spec")]
+    first, second = await tickets(2)
+    claims = await asyncio.gather(
+        alice.claim_for_run(first, "spec"), bob.claim_for_run(second, "spec")
+    )
+    assert [claim.agent.name for claim in claims if claim.agent] == ["writer", "writer"]
+    assert await alice.busy() == {"writer": first}
+    assert await bob.busy() == {"writer": second}
+    assert not await bob.release(first, "writer")
