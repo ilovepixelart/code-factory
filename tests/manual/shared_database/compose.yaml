@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_PASSWORD: fixture
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  alice: &factory
+    build:
+      context: .
+      args:
+        BASE: ${CODE_FACTORY_IMAGE:-code-factory:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sleep", "infinity"]
+    environment:
+      PYTHONPATH: /checkout/src
+      CODE_FACTORY_DATABASE_URL: postgresql+asyncpg://postgres:fixture@db/postgres
+      CODE_FACTORY_OPEN: "false"
+      CODE_FACTORY_STATE_DIR: /data/state
+    volumes:
+      - ../../../src:/checkout/src:ro
+      - ./fixture.py:/fixture.py:ro
+  bob: *factory
+networks:
+  default:
+    internal: true
