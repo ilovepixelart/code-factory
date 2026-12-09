@@ -38,7 +38,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `commands` | Everyday commands: install the hooks, track repositories. | `install`<br>`uninstall`<br>`track`<br>`untrack` |  |  |  |
 | `board` | What the web app reads about the work as a whole: the board, a ticket's page, the archive. |  |  |  | `board_views` |
 | `factory` | The `factory` module: what a cohort of work cost and how it went, from other modules' facts. |  |  |  | `factory_owner_time` |
-| `sample` | Named sample data for the browser tests, loaded through the services. | `sample-prepare`<br>`sample-load`<br>`sample-drop` |  |  |  |
+| `sample` | Named sample data for the browser tests, loaded through the services. | `sample-prepare`<br>`sample-load`<br>`sample-drop` |  | yes |  |
 
 ## about
 

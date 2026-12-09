@@ -6,7 +6,14 @@ from pathlib import Path
 
 from code_factory.platform.errors import BadRequestError
 from code_factory.sample.models import SAMPLE_NAMES
-from code_factory.sample.models.demo import DEMO_PRICES, DemoSession
+from code_factory.sample.models.demo import (
+    DEMO_END_AFTER_S,
+    DEMO_PRICES,
+    DEMO_PROMPT_AFTER_S,
+    DEMO_STOP_AFTER_S,
+    DEMO_TIMINGS,
+    DemoSession,
+)
 
 DEFAULT_SCHEMA = "public"
 TEST_DATABASE = re.compile(r"[a-z0-9_]+_test")
@@ -45,6 +52,11 @@ def check_target(
         raise BadRequestError(msg)
 
 
+def run_id(ticket: str, stage: str) -> str:
+    """The id of the run the demo records for a ticket's stage."""
+    return f"demo-{ticket.lower()}-{stage}"
+
+
 def check_sample(name: str) -> str:
     """The sample's name, or a refusal naming the known ones."""
     if name not in SAMPLE_NAMES:
@@ -65,6 +77,46 @@ def tool_input(tool: str, target: str, cwd: Path) -> dict[str, str]:
     if tool == "Grep":
         return {"pattern": target}
     return {"file_path": str(cwd / target)}
+
+
+def _kind(tool: str) -> str:
+    if tool == "Bash":
+        return "bash"
+    return "write" if tool in {"Edit", "Write"} else "read"
+
+
+def session_events(
+    session: DemoSession, cwd: Path, end: float
+) -> list[tuple[dict[str, object], float]]:
+    """A session's hook payloads, each with when it was captured, the last of them at `end`.
+
+    The gaps between them are the measured ones (`DEMO_TIMINGS`). An ended session stops and
+    ends after its last result; a live one has that result as its last event.
+    """
+    at = 0.0
+    timed: list[tuple[dict[str, object], float]] = [
+        ({"hook_event_name": "SessionStart", "source": "startup"}, at)
+    ]
+    at += DEMO_PROMPT_AFTER_S
+    timed.append(({"hook_event_name": "UserPromptSubmit", "prompt": session.prompt}, at))
+    taken: dict[str, int] = {}
+    for index, (tool, target) in enumerate(session.tools):
+        pairs = DEMO_TIMINGS[_kind(tool)]
+        think, took = pairs[taken.get(_kind(tool), 0) % len(pairs)]
+        taken[_kind(tool)] = taken.get(_kind(tool), 0) + 1
+        call: dict[str, object] = {
+            "tool_name": tool,
+            "tool_input": tool_input(tool, target, cwd),
+            "tool_use_id": f"{session.session_id}-{index}",
+        }
+        timed.append(({"hook_event_name": "PreToolUse", **call}, at + think))
+        at += think + took
+        timed.append(({"hook_event_name": "PostToolUse", **call}, at))
+    if session.ended:
+        timed.append(({"hook_event_name": "Stop"}, at + DEMO_STOP_AFTER_S))
+        at += DEMO_STOP_AFTER_S + DEMO_END_AFTER_S
+        timed.append(({"hook_event_name": "SessionEnd"}, at))
+    return [(payload, end - at + offset) for payload, offset in timed]
 
 
 def session_transcript(session: DemoSession, now: float) -> list[dict[str, object]]:

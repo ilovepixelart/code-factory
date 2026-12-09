@@ -1,10 +1,8 @@
 """The `demo` sample's records about its tickets.
 
-Its documents, questions, memory, agents, reviews, releases, sessions, prices, checks, the
-scorer's answers and the owner's comments. Plain data, as `demo/__init__.py` says.
+Its documents, questions, memory, agents, reviews, releases, checks, the scorer's answers and the
+owner's comments. Plain data, as `demo/__init__.py` says.
 """
-
-from code_factory.sample.models.demo.tickets import DemoSession
 
 _ISSUE_PY = "src/gift_cards/issue.py"
 
@@ -152,6 +150,39 @@ DEMO_MEMORY: tuple[dict[str, str], ...] = (
         "why": "A single step locked the orders table for four minutes",
         "source": "CF-4",
     },
+    {
+        "kind": "rule",
+        "statement": "Public endpoints carry a rate limit from their first release",
+        "why": "The search endpoint was scraped for a week before anyone noticed",
+        "source": "CF-2",
+    },
+    {
+        "kind": "lesson",
+        "statement": "Webhook handlers answer before they work",
+        "why": "A slow handler made the provider retry and an order was fulfilled twice",
+        "source": "CF-7",
+    },
+    {
+        "repository": "web",
+        "kind": "rule",
+        "statement": "Every form field keeps its value across a failed submit",
+        "why": "Customers typed the whole checkout again after a declined card",
+        "source": "conversation",
+    },
+    {
+        "repository": "web",
+        "kind": "lesson",
+        "statement": "Count cart items from the server's answer, not the local list",
+        "why": "The badge kept counting items another tab had removed",
+        "source": "CF-3",
+    },
+    {
+        "repository": "infra",
+        "kind": "decision",
+        "statement": "Staging mirrors production's region and node size",
+        "why": "A change that passed on a smaller staging node ran out of memory in production",
+        "source": "conversation",
+    },
 )
 DEMO_PROPOSALS: tuple[dict[str, str], ...] = (
     {
@@ -160,17 +191,30 @@ DEMO_PROPOSALS: tuple[dict[str, str], ...] = (
         "why": "Coupons expired at midnight UTC instead of the shop's midnight",
         "source": "CF-10",
     },
+    {
+        "kind": "decision",
+        "statement": "Gift card codes leave out 0, O, 1 and I",
+        "why": "A code read over the phone must never be ambiguous",
+        "source": "CF-12",
+    },
+    {
+        "repository": "infra",
+        "kind": "lesson",
+        "statement": "Rotate a key by adding the new one before removing the old",
+        "why": "Removing the old key first left checkout without a provider for two minutes",
+        "source": "CF-18",
+    },
 )
 
 DEMO_CONNECTIONS: tuple[dict[str, str], ...] = (
     {"name": "anthropic", "kind": "anthropic", "key_env": "ANTHROPIC_DEMO_API_KEY"},
     {"name": "local", "kind": "ollama"},
+    {"name": "codex", "kind": "codex-login"},
 )
 DEMO_AGENTS: tuple[dict[str, object], ...] = (
     {
         "name": "builder",
         "runtime": "claude",
-        "connection": "anthropic",
         "model": "claude-sonnet-5-5",
         "roles": ["spec", "build"],
         "max_daily_usd": 20,
@@ -178,9 +222,17 @@ DEMO_AGENTS: tuple[dict[str, object], ...] = (
     {
         "name": "reviewer",
         "runtime": "claude",
-        "connection": "anthropic",
         "model": "claude-opus-5-5",
         "roles": ["review"],
+        "max_daily_usd": 10,
+    },
+    {
+        "name": "repairer",
+        "runtime": "codex",
+        "connection": "codex",
+        "model": "gpt-6.2-sol",
+        "roles": ["build"],
+        "labels": ["ops"],
         "max_daily_usd": 10,
     },
 )
@@ -210,65 +262,6 @@ DEMO_REVIEWS: tuple[tuple[str, str, str, tuple[tuple[str, str, str, int], ...]],
 
 # (version, published): the published one names the released tickets, the draft the merged ones.
 DEMO_RELEASES: tuple[tuple[str, bool], ...] = (("1.3.0", True), ("1.4.0", False))
-
-_CHECKOUT_SESSION = DemoSession(
-    session_id="demo-checkout-address",
-    ticket=_CHECKOUT_ADDRESS,
-    prompt="Keep the checkout address when a payment is declined",
-    tools=(
-        ("Read", _ADDRESS_TS),
-        ("Edit", _ADDRESS_TS),
-        ("Bash", "pnpm test checkout"),
-    ),
-    messages=((5200, 900, 42000, 3100), (2100, 1400, 51000, 900), (1800, 600, 53000, 0)),
-)
-
-DEMO_SESSIONS: tuple[DemoSession, ...] = (
-    _CHECKOUT_SESSION,
-    DemoSession(
-        session_id="demo-gift-card-issue",
-        ticket=_GIFT_CARD_CODE,
-        prompt="Issue a gift card code once the payment settles",
-        tools=(
-            ("Read", _ISSUE_PY),
-            ("Write", _ISSUE_PY),
-            ("Bash", "uv run pytest tests/gift_cards"),
-        ),
-        messages=((6100, 2300, 38000, 4200), (2400, 1900, 47000, 600)),
-    ),
-    DemoSession(
-        session_id="demo-gift-card-redeem",
-        ticket="Pay part of an order with a gift card",
-        prompt="Spend the gift card first, then the card on file",
-        tools=(("Read", "src/gift_cards/redeem.py"), ("Grep", "balance")),
-        messages=((4300, 800, 22000, 2900),),
-        ended=False,
-    ),
-    DemoSession(
-        session_id="demo-staging-move",
-        ticket=_STAGING_MOVE,
-        prompt=_STAGING_MOVE,
-        tools=(("Read", "deploy/staging.yml"), ("Bash", "kubectl get nodes")),
-        messages=((3900, 700, 18000, 2500), (1500, 500, 21000, 0)),
-        model="claude-haiku-5-5",
-    ),
-    DemoSession(
-        session_id="demo-search-rank",
-        ticket="Search ranks in-stock products first",
-        prompt="Rank in-stock products above the rest",
-        tools=(("Read", "src/search/rank.py"), ("Edit", "src/search/rank.py")),
-        messages=((5000, 1600, 30000, 3300),),
-        ended=False,
-    ),
-)
-
-# Dollars per million tokens: input, output, cache read, cache write. The runtime reports the cost
-# of a session from these, as its own `cost-state` record does.
-DEMO_PRICES: dict[str, tuple[float, float, float, float]] = {
-    "claude-sonnet-5-5": (3.0, 15.0, 0.3, 3.75),
-    "claude-opus-5-5": (15.0, 75.0, 1.5, 18.75),
-    "claude-haiku-5-5": (1.0, 5.0, 0.1, 1.25),
-}
 
 # The logs use the gate's grammar so the Flow page can show timing and budget examples.
 DEMO_CHECKS: dict[str, str] = {
@@ -313,3 +306,6 @@ DEMO_PULL_SIZES: dict[str, tuple[int, int, int]] = {
     _GIFT_CARD_CODE: (86, 12, 4),
     "Rotate the payment provider keys every 90 days": (1240, 380, 27),
 }
+
+# The pull request whose failed checks got a repair round, and the run that took it.
+DEMO_REPAIR = ("Rotate the payment provider keys every 90 days", "demo-repair-1")

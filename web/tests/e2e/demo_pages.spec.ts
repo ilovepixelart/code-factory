@@ -116,6 +116,10 @@ test('e2e_demo_inbox_shows_the_questions_the_proposal_and_the_capture', async ({
     'Ready to merge',
     'Failing checks',
     'Idle pull requests',
+    // The repair run's request, held by the serving process, and the rule five answers earned.
+    'sh ops/rotate_keys.sh --dry-run',
+    'Rules to adopt',
+    'Bash(pnpm install *)',
   ])
   const count = await page.getByRole('heading', { name: /^Questions/ }).evaluate((heading) => {
     const pill = heading.querySelector('[data-section-count]')
@@ -160,7 +164,7 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
   await shows(page, ['Over budget'])
   await page.goto(`${url}/analytics/scorers`)
   await shows(page, ['test-first'])
-  // The demo carries recorded runs and PRs. Hidden eval tabs redirect to Flow.
+  // The demo carries recorded runs, PRs, benchmarks and one PR linked to a scorer failure.
   await page.goto(`${url}/analytics/factory`)
   await shows(page, [
     'Pull request outcomes',
@@ -168,13 +172,19 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
     'Merge outcomes by repair round',
     'closed unmerged',
     'Review role notes',
-    '17 finished, 1 failed, 0 stopped',
+    '21 finished, 1 failed, 0 stopped',
   ])
   await expect(page.getByRole('table', { name: 'Most expensive pull requests' })).toBeVisible()
   await page.goto(`${url}/analytics/benchmarks`)
-  await expect(page.getByText('No completed benchmarks in this range.')).toBeVisible()
+  await shows(page, [
+    'shop-api / checkout-regressions',
+    'Pass@1 75% · Pass@3 100%',
+    'Pass@1 50% · Pass@3 75%',
+    'shop-api / review-escapes',
+    'Caught 75% · False findings 0.5 · Failed 0',
+  ])
   await page.goto(`${url}/analytics/self-improvement`)
-  await expect(page.getByText('No self-improvement pull requests yet')).toBeVisible()
+  await shows(page, ['Fail the build when a change has no failing test first'])
   expect(errors).toStrictEqual([])
 })
 
@@ -187,7 +197,8 @@ test('e2e_demo_archive_memory_agents_and_team_show_what_the_demo_filed', async (
   await shows(page, ['Money is stored in integer cents, never floats'])
   const core = page.getByRole('region', { name: /^Core/ })
   const entries = core.getByRole('listitem')
-  await expect(entries).toHaveCount(3)
+  // Five for shop-api, two for web and one for infra.
+  await expect(entries).toHaveCount(8)
   const dividers = await core.evaluate(
     (node) => node.querySelectorAll('[data-slot="item-separator"]').length,
   )
@@ -204,7 +215,7 @@ test('e2e_demo_archive_memory_agents_and_team_show_what_the_demo_filed', async (
   await entry.getByText(statement, { exact: true }).click()
   await expect(entry.getByRole('button', { name: 'Edit' })).toBeVisible()
   await page.goto(`${url}/agents`)
-  await shows(page, ['builder', 'reviewer'])
+  await shows(page, ['builder', 'reviewer', 'repairer', 'gpt-6.2-sol'])
   await expect(page.getByRole('table', { name: 'Spec run order' })).toBeVisible()
   const claude = page.getByRole('region', { name: /^Claude Code agents/ })
   const reviewer = claude.getByRole('listitem').filter({ hasText: 'code-reviewer' })
