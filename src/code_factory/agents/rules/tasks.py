@@ -125,7 +125,11 @@ REVIEW_ROLES = {
         "For behaviour the spec preserves, passing on both revisions is expected. Verify the "
         "assertion would catch a regression, using a temporary copy if needed. If an acceptance "
         "check cannot run, state what remains unverified. Raise a missing test or an assertion "
-        "that misses a concrete regression as a finding ending [rule: tests-hollow]."
+        "that misses a concrete regression as a finding ending [rule: tests-hollow]. "
+        "When the requirement specifies the expected result, tell Build which implementation "
+        "or assertion needs correcting. The owner has already decided that behaviour. "
+        "Reserve owner questions for conflicting or missing requirements that change the fix. "
+        "Report findings only for actionable defects."
     ),
 }
 
