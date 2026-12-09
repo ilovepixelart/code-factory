@@ -182,6 +182,13 @@ class RunRepository:
             query = query.where(RunRow.factory_id == factory_id)
         return await self._many(query.order_by(RunRow.started_at))
 
+    async def has_active_ticket(self, repository: str, ticket_key: str) -> bool:
+        """Whether any factory owns an unfinished run for this ticket."""
+        matching = select(RunRow.id).where(
+            _ACTIVE, RunRow.repository == repository, RunRow.ticket_key == ticket_key
+        )
+        return bool(await self._session.scalar(select(matching.exists())))
+
     async def active_ticket_keys(self) -> set[str]:
         """Ticket keys with at least one unfinished attempt, regardless of start time."""
         keys = await self._session.scalars(
