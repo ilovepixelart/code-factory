@@ -140,7 +140,7 @@ const { panStart } = useBoardGestures({
       <DropdownMenuTrigger as-child>
         <Button variant="ghost" class="gap-1.5">
           <HugeiconsIcon :icon="UnfoldMoreIcon" data-icon="inline-start" aria-hidden="true" /><span
-            class="max-sm:sr-only"
+            class="max-[72rem]:sr-only"
             >Lanes<template v-if="lanes">: {{ lanes }}</template></span
           >
         </Button>
@@ -165,7 +165,7 @@ const { panStart } = useBoardGestures({
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-    <InputGroup class="w-44 max-sm:order-last max-sm:w-full xl:w-72">
+    <InputGroup class="w-32 min-[72rem]:w-44 max-sm:order-last max-sm:w-full xl:w-72">
       <InputGroupInput
         id="card-search"
         ref="search"
@@ -178,7 +178,7 @@ const { panStart } = useBoardGestures({
       <InputGroupAddon>
         <HugeiconsIcon :icon="Search01Icon" aria-hidden="true" />
       </InputGroupAddon>
-      <InputGroupAddon align="inline-end" class="max-sm:hidden">
+      <InputGroupAddon align="inline-end" class="max-[72rem]:hidden">
         <Kbd>/</Kbd>
       </InputGroupAddon>
     </InputGroup>
@@ -190,10 +190,10 @@ const { panStart } = useBoardGestures({
     />
     <Button v-if="!firstRun" type="button" class="gap-1.5" @click="openNew()">
       <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" /><span
-        class="max-sm:sr-only"
+        class="max-[72rem]:sr-only"
         >New ticket</span
       >
-      <Kbd class="max-sm:hidden">n</Kbd>
+      <Kbd class="max-[72rem]:hidden">n</Kbd>
     </Button>
   </Teleport>
   <div class="flex h-full flex-col">

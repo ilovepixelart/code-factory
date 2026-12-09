@@ -119,7 +119,7 @@ test('e2e_every_screen_fits_1024', async ({ served, browser }) => {
   await page.goto(`${served.url}/tickets`)
   await card(page, 'CF-2').waitFor({ timeout: TIMEOUT })
   const filter = await box(page.getByPlaceholder('Filter cards'))
-  const create = await box(page.getByRole('button', { name: /New ticket/ }))
+  const create = await box(page.getByRole('main').getByRole('button', { name: /New ticket/ }))
   expect(
     Math.abs(create.y + create.height / 2 - (filter.y + filter.height / 2)),
   ).toBeLessThanOrEqual(4)
