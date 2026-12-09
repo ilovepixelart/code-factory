@@ -267,3 +267,38 @@ async def test_a_free_port_can_be_bound_and_is_unprivileged() -> None:
     assert 1024 <= port <= 65535
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", port))
+
+
+async def test_remote_preview_survives_stop_and_idle_sweep(
+    previews: PreviewService, facts: TicketFacts, db_session: AsyncSession
+) -> None:
+    remote = PreviewRecord(
+        factory_id="alice",
+        ticket_id=facts.number,
+        repository=facts.repository,
+        pgid=1234,
+        pgid_started_at=NOW,
+        port=5001,
+        started_at=NOW,
+    )
+    await PreviewRepository(db_session).put(remote)
+    with pytest.raises(ConflictError, match="another Factory"):
+        await previews.stop(facts.id)
+    assert await previews.sweep(set(), at(3600)) == []
+    assert await PreviewRepository(db_session).get(facts.number) == remote
+
+
+async def test_losing_a_preview_registration_race_reaps_the_local_process(
+    previews: PreviewService,
+    facts: TicketFacts,
+    registry: ProcessRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def lost(_store: PreviewRepository, _record: PreviewRecord) -> None:
+        raise ConflictError("another Factory registered a preview")
+
+    monkeypatch.setattr(PreviewRepository, "put", lost)
+    with pytest.raises(ConflictError, match="registered a preview"):
+        await previews.start(facts.id)
+    assert registry.pids()
+    assert all(registry.returncode(pid) is not None for pid in registry.pids())

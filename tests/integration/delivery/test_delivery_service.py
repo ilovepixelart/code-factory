@@ -1,5 +1,6 @@
 """The delivery service over a real database, with a scripted gh and fake neighbours."""
 
+import asyncio
 import json
 from collections.abc import Sequence
 from datetime import timedelta
@@ -12,6 +13,7 @@ import pytest
 from pydantic import SecretStr
 
 from code_factory.checks.models import PullHead
+from code_factory.delivery.adapters.gh import GhResult
 from code_factory.delivery.adapters.trackers import TrackerPage
 from code_factory.delivery.models import (
     DeliveryEvent,
@@ -25,7 +27,8 @@ from code_factory.delivery.module import ChecksForge, GitForge
 from code_factory.delivery.ports import Candidate, DeliveryPorts, Switches
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.service import DeliveryForge, DeliveryService
-from code_factory.platform.db import UnitOfWork
+from code_factory.platform.config import Settings
+from code_factory.platform.db import UnitOfWork, create_engine
 from code_factory.platform.errors import ConflictError, UnavailableError
 from code_factory.platform.services import Services
 from code_factory.stages.models import Hold
@@ -1048,3 +1051,55 @@ async def test_gitlab_repair_evidence_requires_the_same_failed_pipeline_after_re
         assert "Failed job: unit (script_failure)" in evidence
         assert "advisory" not in evidence
     assert len(paths) == 3
+
+
+async def test_two_factories_submit_one_create_and_one_merge(  # noqa: PLR0913
+    *,
+    uow: UnitOfWork,
+    ports: DeliveryPorts,
+    gh: ScriptedGh,
+    fakes: Fakes,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = create_engine(settings)
+    alice = DeliveryService(uow, ports, gh, engine=engine)
+    bob = DeliveryService(uow, ports, gh, engine=engine)
+    forge = DeliveryForge(uow, ports, gh, engine=engine)
+    ticket = fakes.ticket
+    _ready_to_ship(gh)
+    gh.answer(("pr", "merge"), "")
+    run = gh.run
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def pause(root: Path, argv: Sequence[str], stdin: bytes | None = None) -> GhResult:
+        if list(argv[:2]) in (["pr", "create"], ["pr", "merge"]):
+            entered.set()
+            await resume.wait()
+        return await run(root, argv, stdin)
+
+    monkeypatch.setattr(gh, "run", pause)
+    try:
+        async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+            group.create_task(alice.ship(ticket.id))
+            await entered.wait()
+            with pytest.raises(UnavailableError, match="another Factory"):
+                await bob.ship(ticket.id)
+            with pytest.raises(UnavailableError, match="another Factory"):
+                await forge.open_pull(
+                    ticket.repository, branch=ticket.branch, head=TIP, base="main", title="Land"
+                )
+            resume.set()
+        assert not (await bob.ship(ticket.id)).shipped
+        entered.clear()
+        resume.clear()
+        async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+            group.create_task(alice.merge(ticket.id, by="owner"))
+            await entered.wait()
+            with pytest.raises(UnavailableError, match="another Factory"):
+                await bob.merge(ticket.id, by="owner")
+            resume.set()
+        for action in ("create", "merge"):
+            assert sum(call[:2] == ["pr", action] for call in gh.calls) == 1
+    finally:
+        await engine.dispose()

@@ -3,8 +3,11 @@ from typing import Literal
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.runs.models import Decision, PermissionRequest, Review
 from code_factory.runs.repository import PermissionRepository
+from code_factory.runs.service.permissions import PermissionService
+from runs_fakes import Fakes
 from runs_values import at
 
 
@@ -172,9 +175,12 @@ async def test_reviews_are_tallied_per_session(perms: PermissionRepository) -> N
 
 async def test_other_factory_restart_leaves_the_waiter_answerable(
     perms: PermissionRepository,
+    uow: UnitOfWork,
+    fakes: Fakes,
 ) -> None:
     asked = request(n=-5).model_copy(update={"factory_id": "alice"})
     await perms.add_request(asked)
-    assert await perms.withdraw_pending_before(at(0), "bob") == 0
+    bob = PermissionService(uow, fakes.config, factory_id="bob")
+    assert await bob.withdraw_pending(at(0)) == 0
     assert await perms.answer(asked.id, "allow", "owner", at(1))
     assert await perms.withdraw_pending_before(at(2), "alice") == 0
