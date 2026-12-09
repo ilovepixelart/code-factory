@@ -462,23 +462,6 @@ export function card(scope: Page | Locator, id: string, repository = 'sample'): 
     .filter({ has: page.getByText(repository, { exact: true }) })
 }
 
-/**
- * Hold the board's next poll read unanswered; resolves once it is held. The poll schedules its
- * next read only after the current one is answered (web/src/lib/poll.ts), so from then on only a
- * change's own refresh reads the board, whatever the machine's speed.
- */
-export async function holdPoll(page: Page): Promise<void> {
-  let held = false
-  await page.route('**/api/board', async (route) => {
-    if (held) {
-      await route.fallback()
-      return
-    }
-    held = true
-  })
-  await expect.poll(() => held, { timeout: TIMEOUT }).toBe(true)
-}
-
 /** Wait until the board shows its cards. */
 export async function boardLoaded(page: Page): Promise<void> {
   await expect(cards(page)).not.toHaveCount(0, { timeout: TIMEOUT })

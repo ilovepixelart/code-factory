@@ -8,9 +8,9 @@ import {
   cards,
   expect,
   present,
+  settle,
   test,
   toasts,
-  holdPoll,
   type Served,
 } from './fixtures'
 import { OWNER_COOKIE } from './owner'
@@ -47,11 +47,28 @@ async function drag(page: Page, item: Locator, target: Locator, below = false): 
   await page.mouse.move(at.x, at.y + 10, { steps: 5 })
   const folded = page.getByRole('main').getByRole('button', { name: COLUMN, expanded: false })
   await expect(folded).toHaveCount(0)
+  await settle(page)
+  await target.scrollIntoViewIfNeeded()
   const box = await target.boundingBox()
   expect(box).not.toBeNull()
   const drawn = present(box, 'the target')
   const y = drawn.y + (below ? drawn.height + 30 : drawn.height / 2)
   await page.mouse.move(drawn.x + drawn.width / 2, y, { steps: 20 })
+  const stage = await target.evaluate((node) =>
+    node.closest('[data-stage]')?.getAttribute('data-stage'),
+  )
+  if (stage) {
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document
+            .querySelector('.sortable-ghost')
+            ?.closest('[data-stage]')
+            ?.getAttribute('data-stage'),
+        ),
+      )
+      .toBe(stage)
+  }
   await page.mouse.up()
 }
 
@@ -66,11 +83,13 @@ async function order(page: Page, label: string): Promise<string[]> {
 }
 
 test('e2e_a_card_dragged_to_another_column_moves', async ({ served, writesBoard }) => {
-  await drag(writesBoard, card(writesBoard, 'CF-3'), cardsOf(writesBoard, 'Spec'))
+  await drag(writesBoard, card(writesBoard, 'CF-2'), card(column(writesBoard, 'Spec'), 'CF-1'))
   const notice = toasts(writesBoard)
-  await notice.getByText('Moved CF-3 to Spec').waitFor({ timeout: TIMEOUT })
-  await expect.poll(() => served.ticket('CF-3').includes('stage: spec')).toBe(true)
-  const moved = card(column(writesBoard, 'Spec'), 'CF-3')
+  await notice.getByText('Moved CF-2 to Spec').waitFor({ timeout: TIMEOUT })
+  await expect
+    .poll(async () => (await served.api('GET', '/api/tickets/sample/CF-2')).json)
+    .toMatchObject({ current_stage: 'spec' })
+  const moved = card(column(writesBoard, 'Spec'), 'CF-2')
   await moved.waitFor({ timeout: TIMEOUT })
 
   await expect(notice.getByRole('button', { name: 'Undo' })).toBeVisible()
@@ -85,7 +104,7 @@ test('e2e_a_click_opens_the_ticket_and_leaves_the_card', async ({ writesBoard })
   writesBoard.on('request', (r) => {
     if (r.url().endsWith('/move')) moves.push(r.url())
   })
-  const title = card(writesBoard, 'CF-3').getByRole('link', { name: 'Declared' })
+  const title = card(writesBoard, 'CF-2').getByRole('link', { name: 'A bug in flight' })
   const box = present(await title.boundingBox(), 'the title')
   await writesBoard.mouse.move(box.x + 5, box.y + box.height / 2)
   await writesBoard.mouse.down()
@@ -93,24 +112,24 @@ test('e2e_a_click_opens_the_ticket_and_leaves_the_card', async ({ writesBoard })
   await writesBoard.mouse.up()
 
   // A click on the board opens the ticket in its panel.
-  await writesBoard.getByRole('form', { name: 'Edit ticket CF-3' }).waitFor({ timeout: TIMEOUT })
-  await expect(card(column(writesBoard, 'Build'), 'CF-3')).toHaveCount(1)
+  await writesBoard.getByRole('form', { name: 'Edit ticket CF-2' }).waitFor({ timeout: TIMEOUT })
+  await writesBoard.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(card(column(writesBoard, 'Build'), 'CF-2')).toHaveCount(1)
   expect(moves).toStrictEqual([])
 })
 
 test('e2e_a_refused_drop_puts_the_card_back', async ({ served, writesBoard }) => {
-  const before = served.ticket('CF-2')
-  await holdPoll(writesBoard)
-  await drag(writesBoard, card(writesBoard, 'CF-2'), cardsOf(writesBoard, 'Build'))
+  const before = await served.fields('CF-1')
+  await drag(writesBoard, card(writesBoard, 'CF-1'), card(column(writesBoard, 'Build'), 'CF-2'))
   await toasts(writesBoard)
     .getByText(
-      'CF-2 needs a branch before Build: start an agent on it, or run code-factory start CF-2',
+      'CF-1 needs a branch before Build: start an agent on it, or run code-factory start CF-1',
     )
     .waitFor({ timeout: TIMEOUT })
-  await card(column(writesBoard, 'Spec'), 'CF-2').waitFor({ timeout: TIMEOUT })
+  await card(column(writesBoard, 'Spec'), 'CF-1').waitFor({ timeout: TIMEOUT })
 
-  await expect(card(column(writesBoard, 'Build'), 'CF-2')).toHaveCount(0)
-  expect(served.ticket('CF-2')).toBe(before)
+  await expect(card(column(writesBoard, 'Build'), 'CF-1')).toHaveCount(0)
+  expect(await served.fields('CF-1')).toStrictEqual(before)
 })
 
 test('e2e_a_drop_within_a_column_ranks_it', async ({ served, writesBoard }) => {

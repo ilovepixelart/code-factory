@@ -249,4 +249,9 @@
   .sortable-fallback {
     @apply rotate-1 shadow-xl;
   }
+  /* A cloned context-menu trigger can enable pointer events on its children. The
+     entire drag preview must let the destination column receive pointer hits. */
+  .sortable-fallback * {
+    pointer-events: none !important;
+  }
 }
