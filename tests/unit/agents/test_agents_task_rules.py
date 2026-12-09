@@ -66,6 +66,15 @@ def test_default_review_tasks_name_the_local_git_base_fallback(stage: str) -> No
     assert "Compare from its merge base with the ticket branch." in task
 
 
+def test_test_reviewer_distinguishes_changed_and_preserved_behaviour() -> None:
+    task = stage_instructions("", "tests")
+    assert (
+        "For new or changed behaviour, check that the test fails on the old implementation." in task
+    )
+    assert "For behaviour the spec preserves, passing on both revisions is expected." in task
+    assert "Verify the assertion would catch a regression" in task
+
+
 def test_the_spec_task_writes_four_documents_with_write_document() -> None:
     task = built_in_task("spec")
     assert "`write_document`" in task

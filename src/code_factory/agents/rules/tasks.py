@@ -120,10 +120,12 @@ REVIEW_ROLES = {
         "ending [rule: security-<kind>], with the line and how it is reached."
     ),
     "tests": (
-        "As a test reviewer, check every requirement's named test exists, asserts the "
-        "behaviour rather than that code ran, and would fail without the change: name a "
-        "requirement whose test is missing, hollow or passes on the old code as a finding "
-        "ending [rule: tests-hollow]."
+        "For each requirement, find its named test and check what observable behaviour it asserts. "
+        "For new or changed behaviour, check that the test fails on the old implementation. "
+        "For behaviour the spec preserves, passing on both revisions is expected. Verify the "
+        "assertion would catch a regression, using a temporary copy if needed. If an acceptance "
+        "check cannot run, state what remains unverified. Raise a missing test or an assertion "
+        "that misses a concrete regression as a finding ending [rule: tests-hollow]."
     ),
 }
 
