@@ -127,7 +127,7 @@ test('e2e_a_refused_drop_puts_the_card_back', async ({ served, writesBoard }) =>
   expect(await served.fields('CF-1')).toStrictEqual(before)
 })
 
-async function verifyReorder(page: Page, direction: 'up' | 'down'): Promise<void> {
+async function reorderAndReload(page: Page, direction: 'up' | 'down'): Promise<string[]> {
   const before = await order(page, 'Spec')
   const up = direction === 'up'
   const moved = present(before.at(up ? -1 : 0), 'the moved card')
@@ -145,15 +145,17 @@ async function verifyReorder(page: Page, direction: 'up' | 'down'): Promise<void
   expect(answer.status()).toBe(200)
   expect(answer.request().postDataJSON()).toMatchObject({ stage: 'spec', order: expected })
   await page.reload()
-  await expect.poll(() => order(page, 'Spec')).toStrictEqual(expected)
+  return expected
 }
 
 test('e2e_a_card_dragged_up_its_column_takes_that_place', async ({ writesBoard }) => {
-  await verifyReorder(writesBoard, 'up')
+  const expected = await reorderAndReload(writesBoard, 'up')
+  await expect.poll(() => order(writesBoard, 'Spec')).toStrictEqual(expected)
 })
 
 test('e2e_a_drop_within_a_column_ranks_it', async ({ writesBoard }) => {
-  await verifyReorder(writesBoard, 'down')
+  const expected = await reorderAndReload(writesBoard, 'down')
+  await expect.poll(() => order(writesBoard, 'Spec')).toStrictEqual(expected)
 })
 
 test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
