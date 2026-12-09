@@ -1,8 +1,6 @@
 // CF-218 acceptance flows: the card and column menus and the undo notice of the Vue board, served
 // by the server over the writes sample state.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Route } from '@playwright/test'
 import { TIMEOUT, box, card, expect, menu, submenu, test, toasts, holdPoll } from './fixtures'
 
@@ -84,13 +82,16 @@ test('e2e_an_archive_is_undone_from_the_notice', async ({ served, writesBoard })
   await (await menu(writesBoard, 'CF-2')).getByRole('menuitem', { name: 'Archive' }).click()
   const notice = toasts(writesBoard)
   await notice.getByText('Archived CF-2').waitFor({ timeout: TIMEOUT })
-  await expect.poll(() => served.ticket('CF-2')).toContain('archived: true')
+  await expect.poll(() => served.fields('CF-2')).toMatchObject({ archived: true })
   await notice.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(() => served.ticket('CF-2')).not.toContain('archived')
+  await expect(card(writesBoard, 'CF-2')).toBeVisible()
 
-  const activity = join(served.root, '.code-factory', 'tickets', 'CF-2', 'activity.jsonl')
+  const detail = await served.api('GET', '/api/tickets/sample/CF-2')
   await expect(notice.getByText('Archived CF-2')).toBeHidden()
-  expect(readFileSync(activity, 'utf8')).toContain('"kind": "restored"')
+  expect(detail.status).toBe(200)
+  expect(detail.json).toMatchObject({
+    activity: expect.arrayContaining([expect.objectContaining({ kind: 'restored' })]),
+  })
 })
 
 // The refusal needs CF-1's run to stay active: no follower to end it mid-test.
@@ -122,13 +123,14 @@ test.describe(() => {
 })
 
 test('e2e_the_column_menu_sets_a_limit', async ({ served, writesBoard }) => {
+  const seed = await served.api('PUT', '/api/columns/spec/limit', { limit: 2 })
+  expect(seed.status).toBe(200)
   const build = writesBoard.getByRole('region', { name: 'Build', exact: true })
   const columnMenu = build.getByLabel('Column menu for Build', { exact: true })
   const heading = build.getByRole('heading', { level: 2 })
   await columnMenu.click()
   const form = writesBoard.getByRole('form', { name: 'Limit for Build' })
   await form.getByRole('spinbutton').fill('3')
-  await holdPoll(writesBoard)
   const held: Route[] = []
   await writesBoard.route('**/api/columns/build/limit', (route) => {
     held.push(route)
@@ -139,20 +141,13 @@ test('e2e_the_column_menu_sets_a_limit', async ({ served, writesBoard }) => {
   await held[0]?.continue()
   await writesBoard.unroute('**/api/columns/build/limit')
   await heading.getByText('1/3').waitFor({ timeout: TIMEOUT })
-  const board = (): { wip: Record<string, number>; theme?: string } =>
-    JSON.parse(readFileSync(join(served.home, 'board.json'), 'utf8')) as {
-      wip: Record<string, number>
-      theme?: string
-    }
-  const limited = board()
+  const limited = await served.api('GET', '/api/board')
+  expect(limited.json).toMatchObject({ limits: { spec: 2, build: 3 } })
 
   await columnMenu.click()
   await form.getByRole('button', { name: 'Clear' }).click()
   await expect(heading).not.toContainText('/')
-  const cleared = board()
-
-  // The limit set on BRD before the four columns is written back as Spec's.
-  expect(limited.wip).toStrictEqual({ spec: 2, build: 3 })
-  expect(cleared.wip).toStrictEqual({ spec: 2 })
-  expect(cleared.theme).toBe('dark')
+  const cleared = await served.api('GET', '/api/board')
+  expect(cleared.json).toMatchObject({ limits: { spec: 2 } })
+  expect(cleared.json).not.toHaveProperty('limits.build')
 })

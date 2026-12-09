@@ -5,6 +5,8 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { isAbsolute, join, resolve } from 'node:path'
 import { present } from '../support/present'
@@ -26,6 +28,8 @@ export async function captureDesign(page: Page, name: string): Promise<void> {
     await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' })
 }
 
+const sampleFolders = new Map<string, string>()
+
 /** The environment every `code-factory` process of a test gets: the test database, in a schema. */
 function environment(schema: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const url = process.env.CODE_FACTORY_DATABASE_URL
@@ -36,6 +40,7 @@ function environment(schema: string, extra: NodeJS.ProcessEnv = {}): NodeJS.Proc
   }
   return {
     ...process.env,
+    ...(sampleFolders.has(schema) ? { CODE_FACTORY_STATE_DIR: sampleFolders.get(schema) } : {}),
     CODE_FACTORY_DATABASE_URL: url,
     CODE_FACTORY_DB_SCHEMA: schema,
     ...extra,
@@ -270,6 +275,9 @@ export async function start(
 /** Make a schema of its own for a sample and load it, `extra` in its environment; its name. */
 export function prepareSample(sample: string, extra: NodeJS.ProcessEnv = {}): string {
   const schema = `e2e_${randomBytes(6).toString('hex')}`
+  if (!extra.CODE_FACTORY_STATE_DIR) {
+    sampleFolders.set(schema, mkdtempSync(join(tmpdir(), 'cf-board-')))
+  }
   const env = environment(schema, extra)
   try {
     codeFactory(['sample-prepare'], env)
@@ -283,7 +291,15 @@ export function prepareSample(sample: string, extra: NodeJS.ProcessEnv = {}): st
 
 /** Drop a sample's schema. */
 export function dropSample(schema: string): void {
-  spawnSync(...command(['sample-drop']), { env: environment(schema), stdio: 'ignore' })
+  try {
+    codeFactory(['sample-drop'], environment(schema))
+  } finally {
+    const folder = sampleFolders.get(schema)
+    if (folder) {
+      rmSync(folder, { recursive: true, force: true })
+      sampleFolders.delete(schema)
+    }
+  }
 }
 
 // The previous implementation's executable: the specs that run its hook commands (`capture`,
