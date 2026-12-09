@@ -1,19 +1,8 @@
 // CF-222 acceptance flows: dragging cards on the Vue board, served by the server over the
 // writes sample state.
 
-import type { Locator, Page, Route } from '@playwright/test'
-import {
-  TIMEOUT,
-  card,
-  cards,
-  expect,
-  present,
-  settle,
-  test,
-  toasts,
-  type Served,
-} from './fixtures'
-import { OWNER_COOKIE } from './owner'
+import type { Locator, Page } from '@playwright/test'
+import { TIMEOUT, card, cards, expect, present, settle, test, toasts } from './fixtures'
 import { STAGE_LABELS } from '../../src/lib/board'
 
 const COLUMN = new RegExp(`^(${Object.values(STAGE_LABELS).join('|')})$`)
@@ -157,75 +146,42 @@ async function boardAfterMove(page: Page): Promise<void> {
   await read.finished()
 }
 
-async function create(served: Served, title: string): Promise<void> {
-  const answer = await fetch(`${served.url}/api/tickets`, {
-    method: 'POST',
-    headers: { Cookie: OWNER_COOKIE, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repository: 'sample', title }),
-  })
-  expect(answer.status).toBe(201)
-}
-
-/** The board's poll interval (web/src/lib/live.ts POLL_MS), the only timer of that length on the
- *  tickets page. */
-const POLL_MS = 3000
-
-/** Count, from now on, the board's poll ticks the page runs, held or not: a held tick sends no
- *  request, so only its timer shows that it came. */
-async function countTicks(page: Page): Promise<void> {
-  await page.evaluate((poll) => {
-    const spy = window as unknown as { ticks: number }
-    const real = window.setTimeout.bind(window)
-    spy.ticks = 0
-    const counted = (handler: TimerHandler, ms?: number, ...rest: unknown[]): number => {
-      if (ms !== poll || typeof handler !== 'function') return real(handler, ms, ...rest)
-      return real(
-        (...args: unknown[]) => {
-          spy.ticks += 1
-          ;(handler as (...a: unknown[]) => void)(...args)
-        },
-        ms,
-        ...rest,
+test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
+  const connected = page
+    .waitForEvent('websocket', (socket) => socket.url().endsWith('/api/live'))
+    .then(async (socket) => {
+      await socket.waitForEvent(
+        'framereceived',
+        (frame) => JSON.parse(String(frame.payload)).type === 'ready',
       )
-    }
-    window.setTimeout = counted as typeof window.setTimeout
-  }, POLL_MS)
-}
+      return socket
+    })
+  await page.goto(served.url + '/tickets')
+  const socket = await connected
+  const source = card(column(page, 'Build'), 'CF-2')
+  const at = await press(page, source)
+  await page.mouse.move(at.x, at.y + 10, { steps: 5 })
+  await expect(source).toHaveClass(/sortable-ghost/)
 
-function ticks(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { ticks: number }).ticks)
-}
-
-test('e2e_the_board_holds_still_during_a_drag', async ({ served, writesBoard }) => {
-  const held: Route[] = []
-  const polls: string[] = []
-
-  await writesBoard.route('**/api/board', (route) => {
-    held.push(route)
+  const reads: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/board') reads.push(request.url())
   })
-  // A poll is on its way when the drag begins.
-  await expect.poll(() => held.length).toBeGreaterThan(0)
-  await countTicks(writesBoard)
-  await press(writesBoard, card(writesBoard, 'CF-3'))
-  const box = await column(writesBoard, 'Spec').boundingBox()
-  expect(box).not.toBeNull()
-  const { x, y } = present(box, 'the Spec column')
-  await writesBoard.mouse.move(x + 40, y + 40, { steps: 10 })
-  await create(served, 'Made meanwhile')
-  await held[0]?.continue()
-  await writesBoard.unroute('**/api/board')
-  writesBoard.on('request', (r) => {
-    if (r.url().includes('/api/board')) polls.push(r.url())
+  const changed = socket.waitForEvent('framereceived', (frame) => {
+    const event = JSON.parse(String(frame.payload))
+    return event.type === 'views' && event.group === 'tickets'
   })
-  // The board's next poll comes due while the card is still held.
-  await expect.poll(() => ticks(writesBoard), { timeout: TIMEOUT }).toBeGreaterThan(0)
-  await expect(writesBoard.getByText('Made meanwhile')).toHaveCount(0)
-  const sent = [...polls]
-  await writesBoard.mouse.move(x + 5, y - 30, { steps: 5 })
-  await writesBoard.mouse.up()
-  await writesBoard.getByText('Made meanwhile').waitFor({ timeout: TIMEOUT })
-
-  expect(sent).toStrictEqual([])
+  const created = await served.api('POST', '/api/tickets', {
+    repository: 'sample',
+    title: 'Made meanwhile',
+  })
+  expect(created.status).toBe(201)
+  await changed
+  const added = page.getByText('Made meanwhile', { exact: true })
+  await expect(added).toHaveCount(0)
+  expect(reads).toStrictEqual([])
+  await page.mouse.up()
+  await expect(added).toBeVisible()
 })
 
 test('e2e_a_card_dragged_up_its_column_takes_that_place', async ({ served, writesBoard }) => {
