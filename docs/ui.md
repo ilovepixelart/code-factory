@@ -152,7 +152,9 @@ colour, red tinted for a failure: `success` for finished, done, approved and mer
 working, running, an open pull request and checks running, `warning` for waiting, waiting on you,
 stale, uncommitted and a conflict, `destructive` for denied, failed and checks failing, `outline`
 for idle, stopped, closed, ended, draft and interrupted. A card's delivery chip reads the same map
-by its words: `Ship failed`, `Merge failed` and `Checks failed` destructive, `Waiting for an answer`
+by its words: `Ship failed`, `Merge failed` and `Checks failed` destructive (on a card the chip
+leaves the board's own failed check to the card's check line and says `Checks failed` only for the
+host's CI, `cardDeliveryStatus` in `web/src/lib/delivery.ts`), `Waiting for an answer`
 and `Merge conflict` warning, `Waiting for checks`, `Shipping branch`, `Opening pull request` and a
 run info. A page where only what needs the owner carries a colour (Team) draws the rest on
 `outline`. Each stage's glyph has a hue of its own and fills as the work moves, and each label has
