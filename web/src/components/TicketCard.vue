@@ -127,7 +127,7 @@ const actions = useCardActions(() => card)
             </code>
             <TicketCardMeta :card="card" :stage="stage" :today="today" :age="age" />
             <!-- An open question is the badge below; its status line would say it twice. -->
-            <DeliveryStatus v-if="!card.open_questions" :card="card" />
+            <DeliveryStatus v-if="!card.open_questions" :card="card" beside-check />
             <RouterLink
               v-if="
                 stage === 'build' &&

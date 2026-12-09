@@ -67,3 +67,10 @@ export function deliveryStatus(card: Card): DeliveryStatus | null {
   if (card.runs.length || card.holder) return runStatus(card)
   return shippingStatus(card)
 }
+
+// A board card states its own failed check on its line of facts, so its chip leaves those words
+// to that line and speaks only for a failure nothing else on the card names: the host's CI.
+export function cardDeliveryStatus(card: Card): DeliveryStatus | null {
+  const status = deliveryStatus(card)
+  return status?.label === 'Checks failed' && card.check?.passed === false ? null : status
+}
