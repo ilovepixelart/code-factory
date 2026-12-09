@@ -1,15 +1,17 @@
 # A package version newer than 14 days is refused, the repository's rule for new dependencies
 #: new packages are how supply-chain attacks arrive.
 minimumReleaseAge: 20160
-# Approved Windows command-injection fix (GHSA-ghv9-86vm-4v8m).
+# Approved Windows command-injection fixes (GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f) and
+# matcher-cache fix (GHSA-3924-r96c-gp9w).
 minimumReleaseAgeExclude:
-  - cross-spawn@7.1.0
+  - cross-spawn@7.1.2
+  - minimatch@11.0.10
 # Vite can pick up Stylus as an optional peer. The board uses CSS and Tailwind.
 overrides:
-  'cross-spawn@>=7 <7.1.0': 7.1.0
+  'cross-spawn@>=7 <7.1.2': 7.1.2
   stylus: '-'
   js-beautify>glob: 14.0.6
-  'minimatch@>=7 <11.0.8': 11.0.8
+  'minimatch@>=7 <11.0.10': 11.0.10
   'ws@>=8 <8.23.0': 8.23.0
 # No dependency runs an install script. vue-demi's (through @tanstack/vue-query) only switches its
 # files between Vue 2 and 3, and the files it ships already target Vue 3.
