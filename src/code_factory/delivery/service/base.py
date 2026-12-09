@@ -183,6 +183,15 @@ class Collaborators:
         await self._ports.tickets.record_pull(ticket_id, url, reading.state)
         return await self._pull_of(ticket_id)
 
+    async def import_opened(self, ticket_id: str, url: str, head: str, at: datetime) -> bool:
+        """Record that the pull request was opened with `head` at `at`, and not at the clock.
+
+        For a pull request opened before the board held it; shipping records its own. False when
+        the opening is already recorded.
+        """
+        event = DeliveryEvent(ticket_id=ticket_id, kind="pull_request", url=url, head=head, at=at)
+        return await self._record(event)
+
     async def _open_pulls(self) -> list[PullView]:
         async with self._uow() as session:
             return await DeliveryRepository(session).open_pulls()

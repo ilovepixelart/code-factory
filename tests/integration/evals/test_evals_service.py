@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 
 from code_factory.evals.models import (
     Answer,
@@ -18,6 +19,7 @@ from code_factory.evals.models import (
     TaskRun,
 )
 from code_factory.evals.service import EvalService, JudgeService
+from code_factory.evals.tables import JudgementRow
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import BadRequestError, ConflictError
@@ -245,3 +247,17 @@ async def test_concurrent_receipt_retries_store_one_run_and_one_cost(
         assert await evals.measurement_spend(NOW, NOW + timedelta(seconds=1)) == 1.25
     finally:
         await engine.dispose()
+
+
+async def test_recording_an_answer_returns_the_id_its_row_is_stored_under(
+    judge: JudgeService, uow: UnitOfWork
+) -> None:
+    first = await judge.record_answer("sample", _answer("a", Answer.NO, 2))
+    second = await judge.record_answer("sample", _answer("b", Answer.YES, 1))
+
+    async with uow() as session:
+        stored = {
+            row.id: (row.session_id, row.answer)
+            for row in (await session.scalars(select(JudgementRow))).all()
+        }
+    assert stored == {first: ("a", "no"), second: ("b", "yes")}
