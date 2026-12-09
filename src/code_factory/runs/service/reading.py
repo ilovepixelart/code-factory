@@ -135,7 +135,7 @@ class Reading(ServiceBase):
     async def latest_runs(self, agent_names: Sequence[str]) -> list[Run]:
         """The latest run by start of each named agent."""
         async with self._uow() as session:
-            return await RunRepository(session).latest_by_agent(agent_names)
+            return await RunRepository(session).latest_by_agent(agent_names, self._factory_id)
 
     async def runs_since(self, moment: datetime) -> list[Run]:
         """Every run started at or after `moment`."""

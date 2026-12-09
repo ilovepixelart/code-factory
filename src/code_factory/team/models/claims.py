@@ -61,6 +61,7 @@ class TeamRun(_Frozen):
     stage: str
     agent: str = ""
     started_at: float
+    factory_id: str = ""
     ended_at: float | None = None
     exit_code: int | None = None
     tokens: int | None = None
@@ -85,6 +86,7 @@ class Lease:
     runs: tuple[str, ...]
     claimed_at: float
     beat_at: float
+    factory_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)

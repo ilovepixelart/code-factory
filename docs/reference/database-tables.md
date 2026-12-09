@@ -141,6 +141,7 @@ A ticket's claim. The unique ticket is the guard against a double claim.
 |---|---|---|---|---|
 | `id` | `BIGINT` | no | identity | primary key |
 | `ticket_number` | `BIGINT` | no |  | `tickets.number` |
+| `factory_id` | `TEXT` | no | `''` |  |
 | `agent` | `TEXT` | no | `''` |  |
 | `claimed_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 | `beat_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
