@@ -19,6 +19,12 @@ class DeliveryForge(ShippingMixin):
         self, repository: str, *, branch: str, head: str, base: str, title: str
     ) -> PullRef:
         """The open pull request of `branch` into `base` at `head`, created when there is none."""
+        async with self._exclusive(f"branch/{repository}/{branch}"):
+            return await self._open_pull(repository, branch, head, base, title)
+
+    async def _open_pull(
+        self, repository: str, branch: str, head: str, base: str, title: str
+    ) -> PullRef:
         draft = (await self._ports.places.switches(repository)).draft
         if remote := await self._cloud_repo(repository):
             async with cloud_reviews(remote) as reviews:
