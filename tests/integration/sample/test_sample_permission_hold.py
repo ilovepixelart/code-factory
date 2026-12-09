@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_lifespan import IDLE_MODULES
@@ -75,16 +76,18 @@ async def test_a_board_without_the_repair_run_is_asked_nothing(
 @pytest.mark.parametrize(
     ("database", "schema", "started"),
     [
-        ("code_factory_test", "demo", ["demo-permission-request"]),
+        (None, "demo", ["demo-permission-request"]),
         ("board", "demo", []),
-        ("code_factory_test", "public", []),
+        (None, "public", []),
     ],
 )
 async def test_the_request_is_held_only_on_a_sample_schema_of_a_test_database(
-    settings: Settings, uow: UnitOfWork, database: str, schema: str, started: list[str]
+    settings: Settings, uow: UnitOfWork, database: str | None, schema: str, started: list[str]
 ) -> None:
-    url = SecretStr(f"postgresql+asyncpg://code_factory@127.0.0.1:5432/{database}")
-    served = settings.model_copy(update={"database_url": url, "db_schema": schema})
+    """`database` None keeps the suite's own `_test` database; a name replaces it in its URL."""
+    url = make_url(settings.database_url.get_secret_value())
+    named = url.set(database=database or url.database).render_as_string(hide_password=False)
+    served = settings.model_copy(update={"database_url": SecretStr(named), "db_schema": schema})
     engine = create_engine(settings)
     tasks = BackgroundTasks()
     try:
