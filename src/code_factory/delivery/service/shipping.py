@@ -40,10 +40,13 @@ class ShippingMixin(Collaborators):
         `retry` is the owner asking again: a recorded failure of the head no longer holds it.
         """
         ticket = await self._ports.tickets.get(ticket_id)
-        pull = await self._pull_of(ticket_id)
-        if pull is not None and pull.url and pull.head:
-            return ShipOutcome(ticket_id=ticket_id, shipped=False, url=pull.url, reason="shipped")
-        return await self._first_ship(ticket, retry=retry, automatic=automatic)
+        async with self._exclusive(f"branch/{ticket.repository}/{ticket.branch}"):
+            pull = await self._pull_of(ticket_id)
+            if pull is not None and pull.url and pull.head:
+                return ShipOutcome(
+                    ticket_id=ticket_id, shipped=False, url=pull.url, reason="shipped"
+                )
+            return await self._first_ship(ticket, retry=retry, automatic=automatic)
 
     async def _first_ship(  # noqa: PLR0911
         self, ticket: Candidate, *, retry: bool = False, automatic: bool = False
@@ -201,6 +204,13 @@ class ShippingMixin(Collaborators):
 
     async def ship_added(self, pull: PullView, ticket: Candidate) -> bool:
         """Ship new repair commits, including a push recovered from an earlier attempt."""
+        async with self._exclusive(f"branch/{ticket.repository}/{ticket.branch}"):
+            current = await self._pull_of(ticket.id)
+            if current is None or current.url != pull.url:
+                return False
+            return await self._ship_added(current, ticket)
+
+    async def _ship_added(self, pull: PullView, ticket: Candidate) -> bool:
         git, repository = self._ports.git, pull.repository
         tip, origin = await git.tip(repository, ticket.branch)
         if pull.state != "open" or not pull.shipped_head or not tip:

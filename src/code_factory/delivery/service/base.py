@@ -3,10 +3,11 @@
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, Callable, Generator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
 from typing import Any
+from weakref import WeakValueDictionary
 
 from code_factory.delivery.adapters.cloud_reviews import cloud_reviews
 from code_factory.delivery.adapters.gh import GhResult, GhRunner
@@ -14,7 +15,7 @@ from code_factory.delivery.models import DeliveryEvent, PullReading, PullView
 from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.rules import reduce_pull
-from code_factory.platform.db import UnitOfWork
+from code_factory.platform.db import AsyncEngine, UnitOfWork, try_session_lock
 from code_factory.platform.errors import (
     DatabaseBusyError,
     DatabaseUnavailableError,
@@ -63,14 +64,27 @@ class Collaborators:
         ports: DeliveryPorts,
         gh: GhRunner | None = None,
         *,
+        engine: AsyncEngine | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._uow = uow
         self._ports = ports
         self._gh = gh or GhRunner()
         self._clock = clock
-        self._merging: dict[str, asyncio.Lock] = {}
+        self._engine = engine
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._owner_holds: dict[str, tuple[str, str]] = {}
+
+    @asynccontextmanager
+    async def _exclusive(self, key: str) -> AsyncGenerator[None]:
+        async with self._locks.setdefault(key, asyncio.Lock()):
+            if self._engine is None:
+                yield
+                return
+            async with try_session_lock(self._engine, f"delivery/{key}") as acquired:
+                if not acquired:
+                    raise UnavailableError("another Factory is already handling this delivery")
+                yield
 
     async def _cloud_repo(self, repository: str) -> HostedRepository | None:
         origin = (await self._ports.git.remote_url(repository) or "").strip()

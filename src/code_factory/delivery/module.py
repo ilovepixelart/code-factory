@@ -173,9 +173,9 @@ def _provide(services: Services, resources: Resources) -> None:
         places=PlacesAdapter(services),
         policy=MergePolicyAdapter(services),
     )
-    delivery = DeliveryService(resources.uow, ports)
+    delivery = DeliveryService(resources.uow, ports, engine=resources.engine)
     services.add(DeliveryService, delivery)
-    services.add(DeliveryForge, DeliveryForge(resources.uow, ports))
+    services.add(DeliveryForge, DeliveryForge(resources.uow, ports, engine=resources.engine))
     services.add(CardDelivery, CardDeliveryAdapter(delivery))
 
 
