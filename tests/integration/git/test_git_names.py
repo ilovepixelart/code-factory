@@ -120,3 +120,17 @@ def test_names_derived_from_a_ticket_id() -> None:
 def test_the_digests_match_sha256_vectors() -> None:
     assert short_digest("abc") == "ba7816bf8f01cfea"  # FIPS 180-2 test vector
     assert tree_name("a", "b", "c") == "8badde10c760e9b7"  # printf 'a\0b\0c' | shasum -a 256
+
+
+def test_tracker_keys_come_only_from_the_last_matching_http_path_segment() -> None:
+    for source in (
+        "https://tracker/?next=/browse/FE-12",
+        "https://tracker/#/issue/FE-12",
+        "https:///browse/FE-12",
+        "file://tracker/issue/FE-12",
+        "https://tracker/browse/FE-\uff11\uff12",
+        "https://tracker/" + "issue/" * 10000 + "invalid",
+    ):
+        assert branch_for("CF-9", "factory", source=source) == "factory/CF-9"
+    nested = "https://tracker/browse/OLD-1/issue/FE-12?redirect=/issue/NEW-3"
+    assert branch_for("CF-9", "factory", source=nested) == "factory/FE-12"

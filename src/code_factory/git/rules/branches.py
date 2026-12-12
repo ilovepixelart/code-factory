@@ -4,9 +4,7 @@ import re
 
 from code_factory.git.models import TicketRef
 
-_TRACKER_URL = re.compile(
-    r"https?://[^/?#]+/(?:[^?#]*/)?(?:browse|issue)/([A-Z][A-Z0-9_]*-[0-9]+)(?:[/?#].*)?"
-)
+_TRACKER_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+", re.ASCII)
 _HEX = re.compile(r"[0-9a-f]+", re.IGNORECASE)
 _PREFIXES = ("origin/", "remotes/", "refs/", "heads/", "tags/")
 _HELD = " ~^:?*[\\"
@@ -93,12 +91,24 @@ def wip_ref(ticket_id: str) -> str:
     return f"refs/wip/{ticket_id}"
 
 
+def _tracker_key(source: str) -> str | None:
+    scheme, _, location = source.partition("://")
+    if scheme not in {"http", "https"}:
+        return None
+    path = location.partition("?")[0].partition("#")[0].split("/")
+    if not path[0]:
+        return None
+    for index in range(len(path) - 2, 0, -1):
+        if path[index] in {"issue", "browse"} and _TRACKER_KEY.fullmatch(path[index + 1]):
+            return path[index + 1]
+    return None
+
+
 def branch_for(ticket_id: str, prefix: str = "", title: str = "", source: str = "") -> str:
     """The branch a ticket gets: `CF-12` works on `ticket/cf-12`."""
     if prefix:
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:64].rstrip("-")
-        issue = _TRACKER_URL.fullmatch(source)
-        key = issue.group(1) if issue else ticket_id
+        key = _tracker_key(source) or ticket_id
         return f"{prefix.rstrip('/')}/{key}" + (f"-{slug}" if slug else "")
     return f"ticket/{ticket_id.lower()}"
 
