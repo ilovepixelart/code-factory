@@ -265,8 +265,8 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
     </div>
     <footer
       data-testid="ticket-footer"
-      class="flex items-center gap-2 border-t border-border bg-background px-4 py-3"
-      :class="{ 'sticky bottom-0': page }"
+      class="flex items-center gap-2 border-t border-border bg-background py-3"
+      :class="page ? 'page-wide sticky bottom-0' : 'px-4 md:px-6'"
     >
       <Button
         type="button"

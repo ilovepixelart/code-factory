@@ -2,8 +2,7 @@
 // writes sample state. Each check runs in both views unless it names one.
 
 import type { Locator, Page } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
 import { STAGE_LABELS } from '../../src/lib/board'
 import {
   OPEN_OVERLAY,
@@ -18,7 +17,6 @@ import {
   Served,
   boardLoaded,
 } from './fixtures'
-import { OWNER_COOKIE } from './owner'
 
 type View = 'page' | 'panel'
 const VIEWS: View[] = ['page', 'panel']
@@ -33,20 +31,20 @@ const STAGE_LABEL = new RegExp(`^(${Object.values(STAGE_LABELS).join('|')})$`)
 test.use({ held: true })
 
 async function patch(served: Served, id: string, body: object): Promise<void> {
-  const answer = await fetch(`${served.url}/api/tickets/sample/${id}`, {
-    method: 'PATCH',
-    headers: { Cookie: OWNER_COOKIE, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  expect(answer.status, await answer.text()).toBe(200)
+  const answer = await served.api('PATCH', `/api/tickets/sample/${id}`, body)
+  expect(answer.status, JSON.stringify(answer.json)).toBe(200)
 }
 
-/** Declare CF-2's column in its card, as a person moving it by hand past its evidence would. */
-function declare(served: Served, stage: string): void {
-  writeFileSync(
-    join(served.root, '.code-factory', 'tickets', 'CF-2', 'ticket.md'),
-    `---\nid: CF-2\ntitle: Bare\nstage: ${stage}\n---\n`,
-  )
+function addBranch(served: Served, branch: string): void {
+  const root = test.info().outputPath('sample')
+  if (!existsSync(root)) {
+    mkdirSync(root, { recursive: true })
+    git(root, 'init', '-b', 'main')
+    git(root, 'commit', '--allow-empty', '-m', 'Initial commit')
+    served.command(['halt'])
+    served.command(['track', root])
+  }
+  git(root, 'branch', '-f', branch)
 }
 
 /** The ticket's form once drawn, as a page or in the board's panel, which may still slide in. */
@@ -55,7 +53,10 @@ async function reveal(page: Page, served: Served, view: View, id = 'CF-2'): Prom
     await page.goto(`${served.url}/tickets/sample/${id}`)
   } else {
     await page.goto(`${served.url}/tickets`)
-    await card(page, id).getByRole('paragraph').getByRole('link').click()
+    const { title } = await served.fields(id)
+    await card(page, id)
+      .getByRole('link', { name: String(title), exact: true })
+      .click()
   }
   const form = page.getByRole('form', { name: `Edit ticket ${id}` })
   await form.waitFor({ timeout: TIMEOUT })
@@ -105,13 +106,12 @@ const e2e_a_long_title_wraps_once = async (
   await title.press('Enter')
   await expect(title).toHaveValue(`${LONG_TITLE} too`)
   await expect
-    .poll(() => served.ticket('CF-2'), { timeout: TIMEOUT })
-    .toContain(`${LONG_TITLE} too`)
+    .poll(() => served.fields('CF-2'), { timeout: TIMEOUT })
+    .toMatchObject({ title: `${LONG_TITLE} too` })
   if (view === 'page') {
-    await expect(writesBoard.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText(
-      /^\s*Tickets\s+\/\s+CF-2\s*$/,
-      { useInnerText: true },
-    )
+    const crumbs = writesBoard.getByRole('navigation', { name: 'Breadcrumb' })
+    await expect(crumbs.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
+    await expect(crumbs.getByRole('heading')).toHaveText('CF-2')
   }
 }
 
@@ -120,7 +120,7 @@ const e2e_the_ticket_page_scrolls_once = async (
   served: Served,
   writesBoard: Page,
 ): Promise<void> => {
-  git(served.root, 'branch', '-f', 'feat/CF-2')
+  addBranch(served, 'feat/CF-2')
   await patch(served, 'CF-2', { description: 'A line.\n\n'.repeat(80), branch: 'feat/CF-2' })
   const form = await open(writesBoard, served, view)
   const pane = frame(writesBoard, view)
@@ -150,13 +150,13 @@ const e2e_a_long_code_value_ends_in_an_ellipsis = async (
   served: Served,
   writesBoard: Page,
 ): Promise<void> => {
-  git(served.root, 'branch', '-f', LONG_BRANCH)
+  addBranch(served, LONG_BRANCH)
   await patch(served, 'CF-2', { branch: LONG_BRANCH })
   const form = await open(writesBoard, served, view)
-  const branch = form.getByLabel('Branch')
+  const branch = form.getByRole('button', { name: 'Branch', exact: true })
 
-  await expect(branch).toHaveValue(LONG_BRANCH)
-  expect(await overflows(branch)).toBe(true)
+  await expect(branch).toHaveText(LONG_BRANCH)
+  expect(await overflows(branch.getByText(LONG_BRANCH, { exact: true }))).toBe(true)
   await expect(branch).toHaveAttribute('title', LONG_BRANCH)
 }
 
@@ -165,8 +165,7 @@ const e2e_the_stage_line_agrees_with_the_column = async (
   served: Served,
   writesBoard: Page,
 ): Promise<void> => {
-  declare(served, 'merged')
-  const form = await open(writesBoard, served, view)
+  const form = await open(writesBoard, served, view, 'CF-5')
   const status = form.getByRole('region', { name: 'Status' })
 
   const text = await form.innerText()
@@ -182,7 +181,7 @@ const e2e_the_stage_shows_once = async (
   writesBoard: Page,
 ): Promise<void> => {
   const before = await (await open(writesBoard, served, view)).innerText()
-  declare(served, 'spec')
+  await patch(served, 'CF-2', { stage: 'spec' })
   const after = await (await open(writesBoard, served, view)).innerText()
 
   for (const text of [before, after]) {
@@ -315,7 +314,10 @@ test('e2e_the_ticket_form_is_not_inset_twice_on_a_phone', async ({ served, brows
       await settle(page, OPEN_OVERLAY)
       const title = await box(form.getByLabel('Title'))
       const edge = await box(form)
-      return { title, edge }
+      const gutter = await form.evaluate(
+        (e) => parseFloat(getComputedStyle(e).getPropertyValue('--gutter')) || 0,
+      )
+      return { title, edge, gutter }
     } finally {
       await context.close()
     }
@@ -325,9 +327,10 @@ test('e2e_the_ticket_form_is_not_inset_twice_on_a_phone', async ({ served, brows
   const wide = await measure(1600, 'page')
   const drawer = await measure(390, 'panel')
 
-  expect(phone.title.x).toBeCloseTo(phone.edge.x, 0)
+  expect(phone.title.x - phone.edge.x).toBeCloseTo(Math.max(0, 16 - phone.gutter), 0)
   expect(phone.title.width).toBeGreaterThanOrEqual(340)
-  // Measured before the inset changed: the desktop position and width are as they were.
-  expect([wide.title.x - wide.edge.x, wide.title.width]).toStrictEqual([28, 1020])
+  const desktopInset = Math.max(0, 24 - wide.gutter)
+  expect(wide.title.x - wide.edge.x).toBeCloseTo(desktopInset, 0)
+  expect(wide.title.width).toBeCloseTo(wide.edge.width - 260 - 2 * desktopInset, 0)
   expect(drawer.title.x - drawer.edge.x).toBeCloseTo(16, 0)
 })

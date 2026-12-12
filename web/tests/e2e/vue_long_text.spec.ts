@@ -216,7 +216,7 @@ test('e2e_a_ticket_title_keeps_a_readable_width_in_the_list_on_a_phone', async (
   await page.goto(`${served.url}/tickets/list`)
   const row = page.getByRole('row').filter({ hasText: 'CF-8' })
   await row.waitFor({ timeout: TIMEOUT })
-  const title = await row.getByRole('cell', { name: /Main fails web-unused/ }).boundingBox()
+  const title = await row.getByRole('cell', { name: /^Main fails web-unused/ }).boundingBox()
 
   expect(title?.width).toBeGreaterThanOrEqual(180)
 })
