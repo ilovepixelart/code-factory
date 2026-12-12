@@ -2,25 +2,11 @@
 // section), served unfollowed so the sample stays as written.
 
 import type { Locator, Page } from '@playwright/test'
-import { TIMEOUT, expect, scroller, seedInbox, serve, test, type Served } from './fixtures'
+import { TIMEOUT, expect, scroller, seedInbox, serve, test } from './fixtures'
 
 const PHONE = { width: 390, height: 844 }
 /** A command with no space to break at, wider than a phone. */
 const LONG_COMMAND = `cat ${'src/very/deeply/nested/module/path/'.repeat(4)}file.rs`
-
-/** Serve the metrics sample, changed by `prepare`, with `path` open at a phone's size. */
-async function onPhone(
-  page: Page,
-  path: string,
-  prepare: (served: Served) => void,
-): Promise<{ served: Served; stop: () => Promise<void> }> {
-  const { served, stop } = await serve('metrics', 'false', false)
-  prepare(served)
-  await page.setViewportSize(PHONE)
-  await page.goto(`${served.url}${path}`)
-  await page.getByRole('region', { name: 'Ready for review' }).waitFor({ timeout: TIMEOUT })
-  return { served, stop }
-}
 
 /** Whether `control` lies whole between the viewport's left and right edges. */
 async function across(control: Locator): Promise<boolean> {
@@ -69,31 +55,29 @@ test('e2e_the_inbox_answers_from_a_phone', async ({ page, served }) => {
 })
 
 // CF-627-R2 (CF-627-A2): a push link names its item after `#`, and the page opens scrolled to it.
-test('e2e_a_push_link_opens_the_inbox_at_its_item', async ({ page }) => {
+test('e2e_a_push_link_opens_the_inbox_at_its_item', async ({ page, served }) => {
   const ids = Array.from({ length: 8 }, (_, n) => `e2e00000000${String(n)}`)
   const last = ids.at(-1) ?? ''
-  const { stop } = await onPhone(page, `/inbox#perm-${last}`, (s) => {
-    for (const id of ids) s.writeRequest('CF-7', `ls ${id}`, id)
-  })
-  try {
-    const item = page
-      .getByRole('region', { name: 'Permission requests' })
-      .getByRole('listitem')
-      .filter({ hasText: `ls ${last}` })
-
-    await expect(item).toHaveAttribute('id', `perm-${last}`)
-    await expect(item).toBeInViewport()
-    expect(await scroller(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
-    // Only the page's scroll area moved: the top bar stays on screen.
-    const moved = await page.evaluate(() =>
-      [document.documentElement, ...document.querySelectorAll('body *')]
-        .filter((e) => !e.hasAttribute('data-scroller') && e.scrollTop > 0)
-        .map((e) => e.tagName),
-    )
-    expect(moved).toStrictEqual([])
-  } finally {
-    await stop()
+  for (const id of ids) {
+    seedInbox(served, { ticket: 'CF-2', permission: { id, summary: `ls ${id}` } })
   }
+  await page.setViewportSize(PHONE)
+  await page.goto(`${served.url}/inbox#perm-${last}`)
+  const item = page
+    .getByRole('region', { name: 'Permission requests' })
+    .getByRole('listitem')
+    .filter({ hasText: `ls ${last}` })
+
+  await expect(item).toHaveAttribute('id', `perm-${last}`)
+  await expect(item).toBeInViewport()
+  expect(await scroller(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  // Only the page's scroll area moved: the top bar stays on screen.
+  const moved = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('body *')]
+      .filter((e) => !e.hasAttribute('data-scroller') && e.scrollTop > 0)
+      .map((e) => e.tagName),
+  )
+  expect(moved).toStrictEqual([])
 })
 
 const LONG_CHOICE =
@@ -145,12 +129,12 @@ async function actionHeights(page: Page): Promise<number[]> {
 
 // docs/design.md Touch targets: on a coarse pointer a row action is 44 px tall.
 test('e2e_the_inbox_row_actions_are_44px_tall_on_touch', async ({ browser }) => {
-  const { served, stop } = await serve('metrics', 'false', false)
+  const { served, stop } = await serve('demo')
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: PHONE })
   try {
     const page = await context.newPage()
     await page.goto(`${served.url}/inbox`)
-    await page.getByRole('region', { name: 'Ready for review' }).waitFor({ timeout: TIMEOUT })
+    await page.getByRole('region', { name: 'Questions' }).waitFor({ timeout: TIMEOUT })
     const heights = await actionHeights(page)
 
     expect(heights.length).toBeGreaterThan(1)
@@ -163,8 +147,11 @@ test('e2e_the_inbox_row_actions_are_44px_tall_on_touch', async ({ browser }) => 
 
 // A fine pointer keeps the compact desktop size.
 test('e2e_the_inbox_row_actions_keep_their_size_on_a_fine_pointer', async ({ page }) => {
-  const { stop } = await onPhone(page, '/inbox', () => undefined)
+  const { served, stop } = await serve('demo')
   try {
+    await page.setViewportSize(PHONE)
+    await page.goto(`${served.url}/inbox`)
+    await expect(page.getByRole('region', { name: 'Questions' })).toBeVisible()
     expect(new Set(await actionHeights(page))).toStrictEqual(new Set([FINE_ACTION_HEIGHT]))
   } finally {
     await stop()

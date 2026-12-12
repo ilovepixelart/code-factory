@@ -16,11 +16,14 @@ from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import HALTED, PermissionService, RunService
 from code_factory.screens.service import ScreensService
+from code_factory.sessions.models import SessionState
+from code_factory.sessions.service import SessionService
 from code_factory.settings.models import ConfigUnjudgedError
 from code_factory.settings.service import SettingsService
+from code_factory.stages.service import StageService
 from code_factory.talk.models import QuestionFilter
 from code_factory.talk.service import TalkService
-from code_factory.tickets.service import TicketService
+from code_factory.tickets.service import ActivityService, TicketService
 
 STOPPED_WINDOW = timedelta(days=30)
 PULL_IDLE_AFTER = timedelta(days=2)
@@ -64,6 +67,7 @@ class _InboxRead:
             "questions": await self._questions(compact=compact),
             "permissions": await self._permissions(now, compact=compact),
             "stopped": await self._stopped(now),
+            "sessions": await self._sessions(now),
             "screens": await self._screens(compact=compact),
             **await self._pulls(now),
         }
@@ -72,10 +76,50 @@ class _InboxRead:
         return counted | {
             "rules": await self._rules(),
             "memory": await self._memory(),
-            "sessions": [],
-            "reviews": [],
+            "reviews": await self._reviews(counted),
             "diagnoses": await self._diagnoses(),
         }
+
+    async def _sessions(self, now: datetime) -> list[Item]:
+        views = await self._services.get(SessionService).board_views(now.timestamp())
+        return [
+            Item(
+                since=view.last_event_at,
+                session={
+                    "session_id": view.session_id,
+                    "cwd": view.cwd,
+                    "action": view.current_action.model_dump() if view.current_action else None,
+                },
+            )
+            for view in views
+            if view.state == SessionState.BLOCKED
+        ]
+
+    async def _reviews(self, counted: Sections) -> list[Item]:
+        """Review-stage tickets without a more specific PR action, with their recorded wait."""
+        covered = {
+            item.ticket.id
+            for section in ("failing", "idle", "mergeable")
+            for item in counted[section]
+            if item.ticket is not None
+        }
+        tickets = await self._services.get(TicketService).list()
+        placements = await self._services.get(StageService).assess_tickets(tickets)
+        waiting = [t for t in tickets if t.id not in covered and placements[t.id].stage == "review"]
+        marks = await self._services.get(ActivityService).latest_marks([t.id for t in waiting])
+        items = []
+        for ticket in waiting:
+            mark = marks.get(ticket.id)
+            entered = mark.moved_at if mark and mark.moved_to == "review" else None
+            items.append(
+                Item(
+                    since=entered.timestamp() if entered else None,
+                    ticket=TicketRef(
+                        repository=ticket.repository, id=ticket.id, title=ticket.title
+                    ),
+                )
+            )
+        return items
 
     async def _main(self) -> list[Item]:
         failing = await self._services.get(CheckService).failing_default_branches()

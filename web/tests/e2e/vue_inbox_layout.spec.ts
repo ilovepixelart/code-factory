@@ -1,8 +1,6 @@
 // CF-435: the Inbox's layout measured in the browser, over the metrics sample (an item in every
 // section), served unfollowed so the sample stays as written.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import {
   TIMEOUT,
@@ -15,18 +13,17 @@ import {
   serve,
   test,
   useTheme,
-  type Served,
+  seedRuns,
 } from './fixtures'
 
 /** 280 characters with no space, wider than any row at 1600 px. */
 const LONG_PATH = 'src/very/deeply/nested/module/path/'.repeat(8)
 
 /** Serve the metrics sample, changed by `prepare`, with `/inbox` open and every section drawn. */
-async function openInbox(page: Page, prepare: (served: Served) => void = () => undefined) {
-  const { served, stop } = await serve('metrics', 'false', false)
-  prepare(served)
+async function openInbox(page: Page) {
+  const { served, stop } = await serve('demo')
   await page.goto(`${served.url}/inbox`)
-  await page.getByRole('region', { name: 'Ready for review' }).waitFor({ timeout: TIMEOUT })
+  await page.getByRole('region', { name: 'Questions' }).waitFor({ timeout: TIMEOUT })
   return stop
 }
 
@@ -40,28 +37,34 @@ function textCentre(text: Locator): Promise<number> {
   })
 }
 
-test('e2e_a_long_stop_reason_wraps_inside_its_row', async ({ page }) => {
-  const stop = await openInbox(page, (served) => {
-    const path = join(served.home, 'runs.json')
-    const runs = JSON.parse(readFileSync(path, 'utf8')) as { halted: string }[]
-    for (const run of runs) if (run.halted) run.halted = `the agent stopped because ${LONG_PATH}`
-    writeFileSync(path, JSON.stringify(runs))
-  })
-  try {
-    const reason = page
-      .getByRole('region', { name: 'Stopped agents' })
-      .getByText(`Stopped: the agent stopped because ${LONG_PATH}`)
-    await expect(reason).toBeVisible()
-    const measure = (e: Element) => ({ scroll: e.scrollWidth, client: e.clientWidth })
+test('e2e_a_long_stop_reason_wraps_inside_its_row', async ({ page, served }) => {
+  const now = new Date().toISOString()
+  seedRuns(served, [
+    {
+      id: 'long-stop',
+      ticket_id: 2,
+      repository: 'sample',
+      ticket_key: 'CF-2',
+      stage: 'build',
+      started_at: now,
+      ended_at: now,
+      settled_at: now,
+      exit_code: 1,
+      halted: `the agent stopped because ${LONG_PATH}`,
+    },
+  ])
+  await page.goto(`${served.url}/inbox`)
+  const reason = page
+    .getByRole('region', { name: 'Stopped agents' })
+    .getByText(`Stopped: the agent stopped because ${LONG_PATH}`)
+  await expect(reason).toBeVisible()
+  const measure = (e: Element) => ({ scroll: e.scrollWidth, client: e.clientWidth })
 
-    const main = await scroller(page).evaluate(measure)
-    const paragraph = await reason.evaluate(measure)
+  const main = await scroller(page).evaluate(measure)
+  const paragraph = await reason.evaluate(measure)
 
-    expect(main.scroll).toBe(main.client)
-    expect(paragraph.scroll).toBeLessThanOrEqual(paragraph.client)
-  } finally {
-    await stop()
-  }
+  expect(main.scroll).toBe(main.client)
+  expect(paragraph.scroll).toBeLessThanOrEqual(paragraph.client)
 })
 
 test('e2e_every_inbox_row_has_the_same_space_above_and_below', async ({ page }) => {

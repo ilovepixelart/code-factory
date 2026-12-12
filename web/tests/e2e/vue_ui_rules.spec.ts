@@ -1,13 +1,11 @@
 // CF-338: the rules of docs/ui.md a person meets on the served board, each named for its rule;
 // reading over the api sample state, changing over the writes sample state.
 
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { STAGE_LABELS } from '../../src/lib/board'
 import {
-  BINARY,
   PRIMARY,
   TIMEOUT,
   box,
@@ -17,7 +15,7 @@ import {
   seedInbox,
   seedMemory,
   present,
-  serve,
+  seedSession,
   settle,
   sidebar,
   test,
@@ -276,8 +274,29 @@ test('e2e_the_logo_is_the_mark_in_the_open_and_the_folded_sidebar', async ({ api
   ).toBe('/favicon.svg')
 })
 
-test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ api, page }) => {
-  await page.goto(`${api.url}/sessions/s-sub`)
+test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ served, page }) => {
+  seedSession(served, 's-sub', Date.now() / 1000 - 10, [
+    { hook_event_name: 'SessionStart', cwd: '/work/sample' },
+    { hook_event_name: 'UserPromptSubmit', at: 1, prompt: 'Find the files' },
+    { hook_event_name: 'PreToolUse', at: 2, tool_name: 'Task', tool_use_id: 'task' },
+    { hook_event_name: 'SubagentStart', at: 3, agent_id: 'a1', agent_type: 'Explore' },
+    {
+      hook_event_name: 'PreToolUse',
+      at: 4,
+      agent_id: 'a1',
+      tool_name: 'Glob',
+      tool_use_id: 'glob',
+      tool_input: { pattern: '*.py' },
+    },
+    {
+      hook_event_name: 'PostToolUse',
+      at: 5,
+      agent_id: 'a1',
+      tool_name: 'Glob',
+      tool_use_id: 'glob',
+    },
+  ])
+  await page.goto(`${served.url}/sessions/s-sub`)
   const entries = page.getByRole('list', { name: 'Entries of turn 1', exact: true })
   const group = entries.getByRole('group', { name: 'Subagent Explore a1' })
   await expect(group).toBeVisible()
@@ -294,76 +313,73 @@ test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ api
 
 test('e2e_attention_is_cleared_by_a_state_change_in_the_ledger_never_by_opening_the_page', async ({
   page,
+  served,
 }) => {
-  const { served, stop } = await serve('api', 'false', false)
-  try {
-    await page.goto(served.url)
-    const waiting = page.getByRole('list', { name: 'Waiting on you' })
-    const blocked = waiting
-      .getByRole('listitem')
-      .filter({ has: page.getByText('s-block', { exact: true }) })
-    await expect(blocked).toBeVisible()
-    await blocked.getByRole('link', { name: 'Open session s-block' }).click()
-    await page.getByRole('list', { name: 'Timeline' }).waitFor({ timeout: TIMEOUT })
-    await page.goto(`${served.url}/inbox`)
-    await page.getByRole('region', { name: 'Waiting sessions' }).waitFor({ timeout: TIMEOUT })
-    await page.goto(served.url)
-    await expect(blocked).toBeVisible()
-
-    const event = {
-      session_id: 's-block',
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      tool_use_id: 't3',
-      cwd: served.root,
-    }
-    execFileSync(BINARY, ['capture'], {
-      input: JSON.stringify(event),
-      env: { ...process.env, CODE_FACTORY_HOME: served.home },
-    })
-
-    await expect(
-      page
-        .getByRole('list', { name: 'Sessions in sample' })
-        .getByRole('listitem')
-        .filter({ has: page.getByRole('link', { name: 'Session s-block' }) }),
-    ).toBeVisible()
-    await expect(blocked).toHaveCount(0)
-  } finally {
-    await stop()
-  }
+  const begin = Date.now() / 1000 - 5
+  const cwd = test.info().outputPath('sample')
+  const tool = { cwd, tool_name: 'Edit', tool_use_id: 't3', tool_input: { file_path: 'app.py' } }
+  seedSession(served, 's-block', begin, [
+    { hook_event_name: 'SessionStart', cwd },
+    { hook_event_name: 'PreToolUse', at: 1, ...tool },
+    { hook_event_name: 'PermissionRequest', at: 2, ...tool },
+  ])
+  await page.goto(served.url)
+  const blocked = page
+    .getByRole('list', { name: 'Blocked sessions' })
+    .getByRole('link', { name: 'Open session s-block' })
+  await blocked.click()
+  await expect(page.getByRole('list', { name: 'Timeline' })).toBeVisible()
+  await page.goto(`${served.url}/inbox`)
+  await expect(page.getByRole('region', { name: 'Waiting sessions' })).toContainText('s-block')
+  await page.goto(served.url)
+  await expect(blocked).toBeVisible()
+  seedSession(served, 's-block', begin, [{ hook_event_name: 'PostToolUse', at: 3, ...tool }])
+  await expect(page.getByRole('link', { name: 'Session s-block', exact: true })).toBeVisible()
+  await expect(blocked).toHaveCount(0)
 })
 
 test('e2e_a_manual_fold_is_dropped_once_the_card_count_crosses_zero', async ({
   served,
   writesBoard,
 }) => {
-  const build = column(writesBoard, 'Build')
-  await expect(card(build, 'CF-3')).toBeVisible()
-  await build.getByRole('button', { name: 'Build' }).click()
-  await expect(build).toHaveAttribute('data-collapsed')
-
-  served.editTicket('CF-3', 'stage: build\n', '')
-  await expect(build).toHaveAttribute('data-count', '0')
-  served.editTicket('CF-3', 'id: CF-3\n', 'id: CF-3\nstage: build\n')
-
-  await expect(build).toHaveAttribute('data-count', '1')
-  await expect(build).not.toHaveAttribute('data-collapsed')
+  const merged = column(writesBoard, 'Merged')
+  const archived = async (value: string) => {
+    const result = await served.api('PATCH', '/api/tickets/sample/CF-5', { archived: value })
+    expect(result.status, JSON.stringify(result.json)).toBe(200)
+  }
+  await expect(card(merged, 'CF-5')).toBeVisible()
+  await merged.getByRole('button', { name: 'Merged', exact: true }).click()
+  await expect(merged).toHaveAttribute('data-collapsed')
+  await archived('true')
+  await expect(merged).toHaveAttribute('data-count', '0')
+  await archived('')
+  await expect(merged).toHaveAttribute('data-count', '1')
+  await expect(merged).not.toHaveAttribute('data-collapsed')
 })
 
 test('e2e_the_changes_show_at_most_400_lines', async ({ served, writesBoard }) => {
-  const root = served.root
+  const root = test.info().outputPath('sample')
+  mkdirSync(root, { recursive: true })
+  git(root, 'init', '-b', 'main')
+  git(root, 'commit', '--allow-empty', '-m', 'Initial commit')
+  served.command(['halt'])
+  served.command(['track', root])
   git(root, 'checkout', '-q', '-b', 'feat/CF-2')
   const lines = Array.from({ length: 450 }, (_, n) => `line ${String(n + 1)}`)
   writeFileSync(join(root, 'long.txt'), `${lines.join('\n')}\n`)
   git(root, 'add', 'long.txt')
   git(root, 'commit', '-q', '-m', 'Long')
   git(root, 'checkout', '-q', 'main')
-  served.editTicket('CF-2', 'rank: 2\n', 'rank: 2\nbranch: feat/CF-2\n')
+  expect(
+    (await served.api('PATCH', '/api/tickets/sample/CF-2', { branch: 'feat/CF-2' })).status,
+  ).toBe(200)
 
   await writesBoard.goto(`${served.url}/tickets/sample/CF-2`)
   const changes = writesBoard.getByRole('region', { name: /^Changes/ })
-  const rows = changes.getByRole('table', { name: 'long.txt' }).getByRole('row')
+  const rows = changes
+    .getByRole('table', { name: 'long.txt' })
+    .getByRole('row')
+    .filter({ has: writesBoard.getByRole('cell') })
 
   await expect(rows).toHaveCount(400)
   const texts = await rows.allTextContents()
@@ -397,12 +413,10 @@ test('e2e_a_released_ticket_is_dated_by_its_release_notes_and_has_no_restore', a
   served,
   writesBoard,
 }) => {
-  const releases = join(served.root, '.code-factory', 'releases')
-  mkdirSync(releases, { recursive: true })
-  const notes = join(releases, '1.0.0.md')
-  writeFileSync(notes, '# 1.0.0\n\n- CF-2: Bare\n')
-  const released = new Date('2025-03-15T12:00:00Z')
-  utimesSync(notes, released, released)
+  seedInbox(served, {
+    ticket: 'CF-2',
+    release: { version: '1.0.0', at: '2025-03-15T12:00:00Z' },
+  })
 
   await writesBoard.goto(`${served.url}/archive`)
   const table = writesBoard.getByRole('table')
@@ -518,35 +532,34 @@ test('e2e_the_inbox_lists_the_longest_wait_first_with_the_one_primary_button', a
 })
 
 test('e2e_a_review_with_no_known_start_shows_no_age', async ({ served, writesBoard }) => {
-  served.editTicket('CF-2', 'rank: 2\n', 'rank: 2\nstage: review\n')
-  served.editTicket('CF-3', 'stage: build\n', 'stage: review\n')
-
+  seedInbox(served, { ticket: 'CF-2', review: 'imported' })
+  seedInbox(served, { ticket: 'CF-3', review: 'declared' })
   await writesBoard.goto(`${served.url}/inbox`)
 
   const reviews = writesBoard.getByRole('region', { name: 'Ready for review' })
-  await expect(reviews.getByRole('listitem')).toHaveText([
-    /^CF-2 Bare$/,
-    /^CF-3 Declared\s*\d+(\.\d)?d$/,
-  ])
+  const imported = reviews.getByRole('listitem').filter({ hasText: 'A bug in flight' })
+  const recorded = reviews.getByRole('listitem').filter({ hasText: 'Worked on main' })
+  await expect(imported).toBeVisible()
+  await expect(imported.locator('[title^="Waiting since"]')).toHaveCount(0)
+  await expect(recorded.locator('[title^="Waiting since"]')).toBeVisible()
 })
 
-test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ page }) => {
-  const { served, stop } = await serve('metrics', 'false', false)
-  try {
-    const id = served.writeRequest('CF-5', 'cargo test --workspace')
-    await page.goto(`${served.url}/inbox`)
-    const requests = page.getByRole('region', { name: 'Permission requests' })
-    const request = requests.getByRole('listitem').filter({ hasText: 'cargo test --workspace' })
-    await expect(request).toBeVisible({ timeout: TIMEOUT })
+test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ page, served }) => {
+  const id = 'aaaaaaaaaaaa'
+  seedInbox(served, { ticket: 'CF-2', permission: { id, summary: 'cargo test --workspace' } })
+  await page.goto(`${served.url}/inbox`)
+  const requests = page.getByRole('region', { name: 'Permission requests' })
+  const request = requests.getByRole('listitem').filter({ hasText: 'cargo test --workspace' })
+  await expect(request).toBeVisible({ timeout: TIMEOUT })
 
-    rmSync(join(served.home, 'permissions', `${id}.json`))
-    await request.getByRole('button', { name: 'Allow' }).click()
-
-    await expect(requests).toHaveCount(0)
-    await expect(page.getByText('the agent stopped waiting for this answer')).toBeVisible()
-  } finally {
-    await stop()
-  }
+  // Withdraw after the click so a live refresh cannot erase the race this exercises.
+  await page.route(`**/api/permissions/${id}/allow`, async (route) => {
+    seedInbox(served, { ticket: 'CF-2', withdrawPermission: id })
+    await route.continue()
+  })
+  await request.getByRole('button', { name: 'Allow' }).click()
+  await expect(requests).toHaveCount(0)
+  await expect(page.getByText('the agent stopped waiting for this answer')).toBeVisible()
 })
 
 // CF-438: a question answered after the Inbox listed it keeps its first answer.
@@ -576,30 +589,33 @@ test('e2e_a_second_answer_from_the_inbox_shows_why_and_keeps_the_first', async (
 })
 
 test('e2e_a_repository_name_in_a_url_path_is_percent_encoded', async ({ served, writesBoard }) => {
-  const other = join(served.root, '..', 'r#x')
-  mkdirSync(join(other, '.code-factory', 'tickets', 'RX-1'), { recursive: true })
-  writeFileSync(
-    join(other, '.code-factory', 'tickets', 'RX-1', 'ticket.md'),
-    '---\nid: RX-1\ntitle: Hash folder\n---\n',
-  )
-  git(other, 'init', '-q', '-b', 'main')
-  git(other, 'add', '.')
-  git(other, 'commit', '-q', '-m', 'Start')
-  execFileSync(BINARY, ['track', other], {
-    env: { ...process.env, CODE_FACTORY_HOME: served.home },
+  const other = test.info().outputPath('r#x')
+  mkdirSync(other, { recursive: true })
+  git(other, 'init', '-b', 'main')
+  git(other, 'commit', '--allow-empty', '-m', 'Start')
+  served.command(['halt'])
+  served.command(['track', other])
+  const created = await served.api('POST', '/api/tickets', {
+    repository: 'r#x',
+    title: 'Hash folder',
   })
-  const hashed = card(writesBoard, 'RX-1', 'r#x')
+  expect(created.status, JSON.stringify(created.json)).toBe(201)
+  const { id } = created.json as { id: string }
+  const path = `/tickets/r%23x/${id}`
+  const hashed = card(writesBoard, id, 'r#x')
   await writesBoard.reload()
   const title = hashed.getByRole('link', { name: 'Hash folder' })
-  await expect(title).toHaveAttribute('href', '/tickets/r%23x/RX-1')
+  await expect(title).toHaveAttribute('href', path)
 
-  await writesBoard.goto(`${served.url}/tickets/r%23x/RX-1`)
+  await writesBoard.goto(served.url + path)
   const field = writesBoard.getByRole('main').getByRole('textbox', { name: 'Title' })
   await expect(field).toHaveValue('Hash folder')
   await field.fill('Hash folder renamed')
   await field.press('Tab')
 
   await expect
-    .poll(() => readFileSync(join(other, '.code-factory', 'tickets', 'RX-1', 'ticket.md'), 'utf8'))
-    .toContain('title: Hash folder renamed')
+    .poll(async () => (await served.api('GET', `/api${path}`)).json)
+    .toMatchObject({
+      ticket: { title: 'Hash folder renamed' },
+    })
 })

@@ -80,11 +80,11 @@ test('e2e_every_text_of_the_shared_components_meets_the_contrast_minimum_in_both
 })
 
 test('e2e_the_inbox_text_meets_the_contrast_minimum_in_both_themes', async ({ page }) => {
-  // The metrics sample has an item in every section of the Inbox, questions included.
-  const { served, stop } = await serve('metrics', 'false', false)
+  // The demo includes questions, merge decisions, and proposed memory.
+  const { served, stop } = await serve('demo')
   try {
     await page.goto(`${served.url}/inbox`)
-    await page.getByRole('region', { name: 'Ready for review' }).waitFor({ timeout: TIMEOUT })
+    await page.getByRole('region', { name: 'Questions' }).waitFor({ timeout: TIMEOUT })
     await hold(page)
     const { read, marked, disabled } = await faintTexts(page)
 

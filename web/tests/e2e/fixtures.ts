@@ -115,6 +115,10 @@ export function liveProbe(
 
 interface InboxSeed {
   ticket: string
+  review?: 'imported' | 'declared'
+  withdrawPermission?: string
+  release?: { version: string; at: string }
+  captureTree?: string
   webhook?: string
   pull?: { url: string; reading: Record<string, unknown> }
   question?: {
@@ -123,7 +127,7 @@ interface InboxSeed {
     several?: boolean
   }
   rewrite?: { before: string; after: string }
-  permission?: { id: string; summary: string }
+  permission?: { id: string; summary: string; note?: string }
   memoryProposal?: { statement: string; why: string; scope: string }
 }
 

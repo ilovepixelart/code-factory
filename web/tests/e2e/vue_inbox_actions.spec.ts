@@ -1,7 +1,7 @@
 // CF-441: every action the Inbox offers, used in a browser on the metrics sample (an item waiting
 // in every section), served unfollowed so the sample stays as written.
 
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -28,10 +28,9 @@ async function expectAnnounced(page: Page, text: string): Promise<void> {
     .not.toBe('BODY')
 }
 
-/** A ticket's activity in the sample's main checkout. */
-function activity(served: Served, id: string): string {
-  const path = join(served.root, '.code-factory', 'tickets', id, 'activity.jsonl')
-  return existsSync(path) ? readFileSync(path, 'utf8') : ''
+async function openScreens(page: Page, served: Served): Promise<void> {
+  seedInbox(served, { ticket: 'CF-2', captureTree: 'abc1234' })
+  await page.goto(`${served.url}/inbox`)
 }
 
 async function answerPermission(
@@ -55,68 +54,73 @@ async function answerPermission(
   await expectAnnounced(page, `${outcome} Bash on CF-2`)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
-  await expect(requests).toHaveCount(0)
 }
 
 test('e2e_a_permission_request_is_allowed_from_the_inbox', async ({ served, page }) => {
   await answerPermission(served, page, 'Allow', 'Allowed')
+  await expect(page.getByRole('region', { name: 'Permission requests' })).toHaveCount(0)
 })
 
 test('e2e_a_permission_request_is_denied_from_the_inbox', async ({ served, page }) => {
   await answerPermission(served, page, 'Deny', 'Denied')
+  await expect(page.getByRole('region', { name: 'Permission requests' })).toHaveCount(0)
 })
 
 test('e2e_a_rule_is_adopted_from_the_inbox', async ({ page }) => {
-  const { served, stop } = await openInbox(page)
-  const rules = page.getByRole('region', { name: 'Rules to adopt' })
-  await rules.getByRole('button', { name: 'Always allow' }).click()
-
-  await expect(rules).toBeHidden({ timeout: TIMEOUT })
-  await expectAnnounced(page, 'Always allowing Bash uv run pytest')
-  const adopted = readFileSync(join(served.home, 'permissions', 'rules.json'), 'utf8')
-  expect(JSON.parse(adopted)).toContain('Bash uv run pytest')
-  await stop()
+  const { served, stop } = await serve('demo')
+  try {
+    await page.goto(`${served.url}/inbox`)
+    const rules = page.getByRole('region', { name: 'Rules to adopt' })
+    await expect(rules).toContainText('Bash(pnpm install *)')
+    await rules.getByRole('button', { name: 'Always allow' }).click()
+    await expect(rules).toBeHidden({ timeout: TIMEOUT })
+    await expectAnnounced(page, 'Always allowing Bash(pnpm install *)')
+    await page.reload()
+    await expect(page.getByRole('region', { name: 'Questions' })).toBeVisible()
+    await expect(rules).toHaveCount(0)
+  } finally {
+    await stop()
+  }
 })
 
-test('e2e_screens_are_approved_from_the_inbox', async ({ page }) => {
-  const { served, stop } = await openInbox(page)
+test('e2e_screens_are_approved_from_the_inbox', async ({ page, served }) => {
+  await openScreens(page, served)
   const screens = page.getByRole('region', { name: 'Screens to approve' })
   await screens.getByRole('button', { name: 'Approve' }).click()
 
   await expect(screens).toBeHidden({ timeout: TIMEOUT })
-  await expectAnnounced(page, 'Approved the screens of CF-9')
-  expect(activity(served, 'CF-9')).toContain('"kind": "capture_approved"')
-  await stop()
+  await expectAnnounced(page, 'Approved the screens of CF-2')
+  await page.goto(`${served.url}/tickets/sample/CF-2`)
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Approved the screens')
 })
 
-test('e2e_screens_are_sent_back_from_the_inbox', async ({ page }) => {
-  const { served, stop } = await openInbox(page)
+test('e2e_screens_are_sent_back_from_the_inbox', async ({ page, served }) => {
+  await openScreens(page, served)
   const screens = page.getByRole('region', { name: 'Screens to approve' })
   await screens.getByRole('button', { name: 'Request changes' }).click()
-  const form = page.getByRole('form', { name: 'Request changes to CF-9' })
+  const form = page.getByRole('form', { name: 'Request changes to CF-2' })
   await form.getByRole('textbox').fill('Too dark')
   await form.getByRole('button', { name: 'Send back' }).click()
 
   await expect(screens).toBeHidden({ timeout: TIMEOUT })
-  const sent = activity(served, 'CF-9')
-  expect(sent).toContain('"kind": "capture_changes"')
-  expect(sent).toContain('Too dark')
-  await stop()
+  await page.goto(`${served.url}/tickets/sample/CF-2`)
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText(
+    'Sent the screens back: Too dark',
+  )
 })
 
-test('e2e_request_changes_takes_focus_and_cancel_gives_it_back', async ({ page }) => {
-  const { stop } = await openInbox(page)
+test('e2e_request_changes_takes_focus_and_cancel_gives_it_back', async ({ page, served }) => {
+  await openScreens(page, served)
   const screens = page.getByRole('region', { name: 'Screens to approve' })
   const opener = screens.getByRole('button', { name: 'Request changes' })
   await opener.click()
-  const form = page.getByRole('form', { name: 'Request changes to CF-9' })
+  const form = page.getByRole('form', { name: 'Request changes to CF-2' })
 
   await expect(form.getByRole('textbox')).toBeFocused()
   await form.getByRole('button', { name: 'Cancel' }).click()
 
   await expect(form).toHaveCount(0)
   await expect(opener).toBeFocused()
-  await stop()
 })
 
 test('e2e_a_stopped_agent_is_restarted_from_the_inbox', async ({ page }) => {
@@ -206,16 +210,13 @@ test('e2e_a_question_s_choice_is_answered_from_the_inbox', async ({ page, served
 })
 
 // CF-1158-R3, R6: a request the board's policy escalated says why beside its ticket.
-test('e2e_an_escalated_request_shows_why_in_the_inbox', async ({ page }) => {
+test('e2e_an_escalated_request_shows_why_in_the_inbox', async ({ page, served }) => {
   const why = "the board's policy refused 3 requests in a row: /etc/hosts is outside your worktree"
-  const { stop } = await openInbox(page, (s) => {
-    const id = s.writeRequest('CF-7', 'cat /etc/hosts')
-    const path = join(s.home, 'permissions', `${id}.json`)
-    const request = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
-    writeFileSync(path, JSON.stringify({ ...request, note: why }))
+  seedInbox(served, {
+    ticket: 'CF-2',
+    permission: { id: 'aaaaaaaaaaaa', summary: 'cat /etc/hosts', note: why },
   })
+  await page.goto(`${served.url}/inbox`)
   const requests = page.getByRole('region', { name: 'Permission requests' })
-
-  await expect(requests.getByText(`· ${why}`)).toBeVisible({ timeout: TIMEOUT })
-  await stop()
+  await expect(requests).toContainText(why)
 })
