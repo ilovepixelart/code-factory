@@ -1,6 +1,7 @@
 """Queries over a ticket's documents and mock images."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from itertools import batched
 
 from sqlalchemy import func, select
@@ -36,6 +37,19 @@ class DocumentRepository:
             )
         )
         return dict(rows.all())
+
+    async def latest_edits(self, numbers: Sequence[int]) -> dict[int, datetime]:
+        """Newest document timestamp per ticket, without loading any bodies."""
+        doc = TicketDocumentRow
+        result: dict[int, datetime] = {}
+        for batch in batched(numbers, 1000, strict=False):
+            rows = await self._session.execute(
+                select(doc.ticket_number, func.max(doc.updated_at))
+                .where(doc.ticket_number.in_(batch))
+                .group_by(doc.ticket_number)
+            )
+            result.update(dict(rows.all()))
+        return result
 
     async def bodies_for(
         self, numbers: Sequence[int], names: Sequence[str]

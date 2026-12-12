@@ -163,3 +163,54 @@ async def test_shared_dispatch_recovers_and_runs_the_next_batch(
         await _exercise(conn, tmp_path, serve_env, batches)
     finally:
         await conn.close()
+
+
+@pytest.mark.timeout(120)
+async def test_empty_spec_attempts_pause_across_boards_until_new_input(
+    settings: Settings, tmp_path: Path, serve_env: dict[str, str]
+) -> None:
+    url = connection_url(settings).set(drivername="postgresql")
+    conn = await asyncpg.connect(
+        url.render_as_string(hide_password=False),
+        server_settings={"search_path": serve_env["CODE_FACTORY_DB_SCHEMA"]},
+    )
+    try:
+        with ExitStack() as stack:
+            _start_boards(stack, tmp_path, serve_env)
+            (tmp_path / "release").touch()
+            await conn.execute(
+                """insert into tickets(repository,title) values('trial','Empty Spec');
+                   insert into stage_declarations(ticket_number,stage,at) values(1,'spec',now())"""
+            )
+            async with asyncio.timeout(60):
+                while True:
+                    launches = _launches(tmp_path)
+                    assert len(launches) <= 2
+                    paused = await conn.fetchval(
+                        """select count(*) from follower_queue_plan where ticket_number=1
+                           and requires_owner and note like '%Spec%'"""
+                    )
+                    if paused == len(NAMES):
+                        break
+                    await asyncio.sleep(0.2)
+            assert len(launches) == 2
+            await conn.execute(
+                "update tickets set title='Clarified Spec',updated_at=now() where number=1"
+            )
+            async with asyncio.timeout(30):
+                while len(_launches(tmp_path)) == 2:  # noqa: ASYNC110
+                    await asyncio.sleep(0.2)
+            await conn.execute("update tickets set blocked='Test complete' where number=1")
+            await _wait_for_resumed_run(conn)
+            assert len(_launches(tmp_path)) == 3
+    finally:
+        await conn.close()
+
+
+async def _wait_for_resumed_run(conn: asyncpg.Connection) -> None:
+    async with asyncio.timeout(30):
+        while True:
+            settled = await conn.fetchval("select count(*) from runs where settled_at is not null")
+            if settled >= 3:
+                return
+            await asyncio.sleep(0.2)

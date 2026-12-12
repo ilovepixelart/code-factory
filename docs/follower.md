@@ -49,7 +49,8 @@ the board cards and in the Inbox. Only notes that changed are written.
   its budget is not spent.
 - **Order** is priority, then reviews before other work, then rank, then the ticket number.
 - **Holds are read in a fixed order** and the first one wins: an intake hold, a repair hold, a
-  spec that is not ready, a usage limit or a wait after failed runs, then the caps (the
+  spec that is not ready, repeated empty Spec runs, a usage limit or a wait after failed runs,
+  then the caps (the
   repository's `[agents] slots`, the board's cap over all repositories, the column limit), then
   the team's rule on which agent takes the card.
 - **A start counts.** A ticket started in this pass uses a slot for the tickets sorted after it.
@@ -57,6 +58,13 @@ the board cards and in the Inbox. Only notes that changed are written.
   decision directly. A capacity wait stays on the board.
 
 ## Rules worth knowing
+
+- The follower allows one retry after an empty Spec run. If the last two runs were consecutive,
+  non-overlapping Spec successes with no commits or uncommitted changes, it pauses automatic
+  starts for that ticket. Missing Git evidence does not count as an empty run.
+  An edit to the ticket or a document, a comment, a message or an answer since the first run
+  started clears the pause. You can also start a run manually. The decision uses shared history
+  across installations and appears in the Inbox without reserving an agent slot.
 
 - A ticket whose newest runs failed in a row waits `retry_wait` after the last end: 10 s,
   doubling, at most 300 s. After `FAILURES_CAP` (5) failures in a row it waits for the owner.

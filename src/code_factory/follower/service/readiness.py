@@ -1,11 +1,17 @@
 """Read document prerequisites for one queue pass in batches."""
 
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import datetime
 
 from code_factory.follower.models import Card
+from code_factory.follower.rules import ready
+from code_factory.platform.services import Services
 from code_factory.runs.models import RunView
+from code_factory.talk.service import TalkService
 from code_factory.tickets.models import Ticket
 from code_factory.tickets.service import DocumentService
+
+EMPTY_SPEC_LIMIT = 2
 
 type Readers = dict[str, tuple[bool, bool]]
 type ReaderDue = Callable[[Ticket, list[RunView], Readers], Awaitable[str]]
@@ -31,3 +37,44 @@ async def prepare_documents(
         elif card.stage == "build" and not card.fix_due:
             reader = "" if gaps else await reader_due(ticket, history.get(ticket.id, []), readers)
             cards[index] = card.model_copy(update={"build_gaps": tuple(gaps), "run_stage": reader})
+
+
+def empty_spec_since(views: list[RunView]) -> datetime | None:
+    """Start of two consecutive empty Spec runs, newest first. Unknown Git evidence is not empty."""
+    pair = views[:EMPTY_SPEC_LIMIT]
+    if len(pair) < EMPTY_SPEC_LIMIT or not all(
+        run.stage == "spec"
+        and run.state == "finished"
+        and run.commits == []
+        and not run.uncommitted
+        for run in pair
+    ):
+        return None
+    latest, previous = pair
+    if previous.ended_at is None or previous.ended_at > latest.started_at:
+        return None
+    return previous.started_at
+
+
+async def check_spec_progress(
+    cards: list[Card],
+    tickets: list[Ticket],
+    history: Mapping[str, list[RunView]],
+    services: Services,
+) -> list[Card]:
+    """Check non-Git evidence in batches only for tickets at risk of an empty retry loop."""
+    candidates = {}
+    for index, (card, ticket) in enumerate(zip(cards, tickets, strict=True)):
+        if card.stage != "spec" or card.spec_pin_hold or not ready(card):
+            continue
+        since = empty_spec_since(history.get(card.id, []))
+        if since is not None and ticket.updated_at < since:
+            candidates[card.id] = (index, since)
+    if candidates:
+        ids = list(candidates)
+        edits = await services.get(DocumentService).latest_edits(ids)
+        inputs = await services.get(TalkService).latest_inputs(ids)
+        for key, (index, since) in candidates.items():
+            if not any(at >= since for at in (edits.get(key), inputs.get(key)) if at is not None):
+                cards[index] = cards[index].model_copy(update={"spec_stalled": True})
+    return cards

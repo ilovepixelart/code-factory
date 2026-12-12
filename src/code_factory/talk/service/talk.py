@@ -36,6 +36,7 @@ from code_factory.talk.rules import (
     document_name,
     message_text,
     news_page,
+    ticket_id,
     ticket_number,
 )
 from code_factory.talk.service.common import (
@@ -51,7 +52,7 @@ from code_factory.talk.service.common import (
     to_question,
     utc_now,
 )
-from code_factory.talk.service.timeline import entries_of, entry_cursor, entry_cursor_text
+from code_factory.talk.service.timeline import entries_of, entry_cursor, entry_page
 from code_factory.talk.tables import PostRow, QuestionRow
 
 
@@ -177,6 +178,13 @@ class TalkService:
             rows = await repo.questions(question_conditions(where), limit=5, newest=True)
             answers = await repo.latest_answers([row.id for row, _ in rows])
         return [to_question(row, index, answers.get(row.id)) for row, index in reversed(rows)]
+
+    async def latest_inputs(self, tickets: builtins.list[str]) -> dict[str, datetime]:
+        """Latest post or answer on each ticket with input."""
+        numbers = [ticket_number(ticket) for ticket in tickets]
+        async with self._uow() as session:
+            inputs = await TalkRepository(session).latest_inputs(numbers)
+        return {ticket_id(number): at for number, at in inputs.items()}
 
     async def open_counts(self, tickets: builtins.list[str]) -> dict[str, int]:
         """Open questions per ticket, every ticket asked for present, in one query."""
@@ -374,9 +382,7 @@ class TalkService:
         number = ticket_number(ticket)
         size = min(max(limit or PAGE_DEFAULT, 1), PAGE_MAX)
         after = entry_cursor(cursor)
-        wanted: builtins.list[EntryKind] = [
-            k for k in get_args(EntryKind) if kinds is None or k in kinds
-        ]
+        wanted = [k for k in get_args(EntryKind) if kinds is None or k in kinds]
         entries: builtins.list[tuple[tuple[datetime, int, int], TalkEntry]] = []
         async with self._uow() as session:
             repository = TalkRepository(session)
@@ -390,11 +396,4 @@ class TalkService:
                     stable_ties=stable_ties,
                 )
                 entries += entries_of(ticket, kind, rows)
-        if newest_first and stable_ties:
-            entries.sort(key=lambda item: item[0][1:])
-            entries.sort(key=lambda item: item[0][0], reverse=True)
-        else:
-            entries.sort(key=lambda item: item[0], reverse=newest_first)
-        page = [entry for _, entry in entries[:size]]
-        last = entries[size - 1][0] if len(entries) > size else None
-        return TalkEntryPage(items=page, next_cursor=entry_cursor_text(last))
+        return entry_page(entries, size, newest_first=newest_first, stable_ties=stable_ties)

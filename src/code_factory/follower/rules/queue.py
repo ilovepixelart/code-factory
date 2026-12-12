@@ -199,6 +199,13 @@ def _prior_hold(card: Card, now: datetime | None) -> Planned | None:
     reason = card.intake_hold or card.repair_hold or spec_hold(card)
     if reason:
         return Planned(id=card.id, reason=reason)
+    if card.spec_stalled:
+        return Planned(
+            id=card.id,
+            requires_owner=True,
+            reason="Two Spec runs finished without changes. Update the ticket or its documents, "
+            "send guidance, or start a run manually.",
+        )
     if now is not None:
         wait = _wait_decision(card, now)
         if wait.reason:

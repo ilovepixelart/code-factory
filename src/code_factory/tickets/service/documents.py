@@ -172,6 +172,13 @@ class DocumentService:
         """What the ticket's requirements and spec lack before Build may start; empty when ready."""
         return (await self.build_gaps_for([ticket]))[ticket]
 
+    async def latest_edits(self, tickets: Sequence[str]) -> dict[str, datetime]:
+        """Last document edit for each requested ticket with a document."""
+        numbers = [ticket_number(ticket) for ticket in tickets]
+        async with self._uow() as session:
+            edits = await DocumentRepository(session).latest_edits(numbers)
+        return {ticket_id(number): at for number, at in edits.items()}
+
     async def build_gaps_for(self, tickets: Sequence[str]) -> dict[str, list[str]]:
         """Assess the requested tickets together, treating absent documents as empty."""
         numbers = {ticket: ticket_number(ticket) for ticket in tickets}

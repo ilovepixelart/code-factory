@@ -48,6 +48,8 @@ from code_factory.talk.models import Choice, Reply
 from code_factory.talk.service import TalkService
 from code_factory.team.service import TeamService
 from code_factory.tickets.models import (
+    DocumentName,
+    DocumentWrite,
     Finding,
     NewActivity,
     NewTicket,
@@ -857,3 +859,43 @@ async def test_live_conflict_refresh_requires_the_recorded_shipment(
     pull = await delivery.pull(in_review.id)
     assert pull is not None
     assert pull.conflict
+
+
+@pytest.mark.parametrize("change", ["answer", "comment", "document"])
+async def test_spec_pause_clears_on_fresh_input(
+    board: BoardAdapter, uow: UnitOfWork, ticket: Ticket, stages: StageService, change: str
+) -> None:
+    await stages.declare(ticket.id, "spec", by=OWNER)
+    start = datetime.now(UTC)
+    await _ended(uow, ticket, "a00000000001", stage="spec", started_at=start, commits=[])
+    assert not (await _card(board, ticket)).spec_stalled
+    await _ended(
+        uow, ticket, "a00000000002", stage="spec", started_at=datetime.now(UTC), commits=[]
+    )
+    held = await _card(board, ticket)
+    assert held.spec_stalled
+    [decision] = plan_queue([held], [], slots={ticket.repository: 1}, overall=None, limits={})
+    assert decision.requires_owner
+    assert "Two Spec runs" in decision.reason
+
+    talk = TalkService(uow)
+    if change == "answer":
+        asked = await talk.ask(ticket.id, "Which format?", [], by="run:writer")
+        await talk.answer(asked.question_id, Reply(text="Markdown"), by=OWNER, channel="http")
+    elif change == "comment":
+        await talk.add_comment(ticket.id, "Use the new outline.", by=OWNER)
+    else:
+        await DocumentService(uow).write_document(
+            ticket.id, DocumentName.SPEC, DocumentWrite(content="Draft"), by="run:writer"
+        )
+    assert not (await _card(board, ticket)).spec_stalled
+
+    # A new pair of empty runs after the input should pause again.
+    await _ended(
+        uow, ticket, "a00000000003", stage="spec", started_at=datetime.now(UTC), commits=[]
+    )
+    assert not (await _card(board, ticket)).spec_stalled
+    await _ended(
+        uow, ticket, "a00000000004", stage="spec", started_at=datetime.now(UTC), commits=[]
+    )
+    assert (await _card(board, ticket)).spec_stalled

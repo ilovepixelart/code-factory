@@ -7,6 +7,7 @@ from typing import Any
 from code_factory.talk.models import (
     EntryKind,
     TalkEntry,
+    TalkEntryPage,
 )
 from code_factory.talk.repository import ENTRY_RANK
 from code_factory.talk.service.common import MAX_ID, bad_cursor
@@ -80,3 +81,21 @@ def entries_of(
     if kind == "answer":
         return [_answer_entry(ticket, answer, words) for answer, words in rows]
     return [_post_entry(ticket, kind, row) for row in rows]
+
+
+def entry_page(
+    entries: list[tuple[tuple[datetime, int, int], TalkEntry]],
+    size: int,
+    *,
+    newest_first: bool,
+    stable_ties: bool,
+) -> TalkEntryPage:
+    """Sort the combined entries and return a page with its continuation cursor."""
+    if newest_first and stable_ties:
+        entries.sort(key=lambda item: item[0][1:])
+        entries.sort(key=lambda item: item[0][0], reverse=True)
+    else:
+        entries.sort(key=lambda item: item[0], reverse=newest_first)
+    page = [entry for _, entry in entries[:size]]
+    last = entries[size - 1][0] if len(entries) > size else None
+    return TalkEntryPage(items=page, next_cursor=entry_cursor_text(last))
