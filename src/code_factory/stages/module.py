@@ -58,7 +58,8 @@ def _provide(services: Services, resources: Resources) -> None:
         settings=services.get(SettingsService),
         facts=GitServiceFacts(services.get(GitService)),
     )
-    services.add(StageService, StageService(resources.uow, ports))
+    stages = StageService(resources.uow, ports, shared_database=bool(resources.settings.factory_id))
+    services.add(StageService, stages)
 
 
 def _background(services: Services, tasks: BackgroundTasks) -> None:

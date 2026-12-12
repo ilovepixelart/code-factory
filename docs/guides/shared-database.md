@@ -19,6 +19,11 @@ database and schema configured on the two machines. If the ticket is visible but
 queued, open its queue reason and check the eligible agents and tracked checkout on the machine
 that should run it.
 
+Each named Factory refreshes Git evidence only for repositories it tracks. If a teammate tracks
+a different set of repositories, refreshing their board leaves your evidence intact. If a tracked
+checkout moves or becomes unreadable, its Factory marks that evidence as unverified until it can
+read the checkout again.
+
 While a ticket has a primary worktree, the Factory that owns it updates the shared Git evidence
 for that branch. A second checkout can lack the branch and still display the same stage. If the
 owner is offline, the last recorded evidence remains visible. Reconnect the owner to refresh it.

@@ -75,12 +75,14 @@ class StageBase:
         *,
         clock: Callable[[], datetime] = utc_now,
         git: GitRunner | None = None,
+        shared_database: bool = False,
     ) -> None:
         self._uow = uow
         self._ports = ports
         self._clock = clock
         self._git = git or GitRunner()
         self._facts = ports.facts
+        self._shared_database = shared_database
 
     async def _number(self, ticket: str) -> int:
         """The number of the ticket `CF-<n>`; `NotFoundError` when there is none."""
