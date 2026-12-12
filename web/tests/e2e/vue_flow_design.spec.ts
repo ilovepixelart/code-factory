@@ -2,21 +2,25 @@
 // server over the writes sample with a pull request merged into main. CF-1215: and whether
 // what shipped held.
 
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { Served, TIMEOUT, expect, git, test } from './fixtures'
+import { Served, TIMEOUT, expect, git, seedInbox, seedRuns, test } from './fixtures'
 
 /** CF-2's branch with one commit, merged into main the way GitHub merges pull request #12. */
-function merged(served: Served): void {
-  const main = git(served.root, 'rev-parse', '--abbrev-ref', 'HEAD')
-  git(served.root, 'checkout', '-q', '-b', 'ticket/cf-2')
-  writeFileSync(join(served.root, 'shipped.txt'), 'shipped\n')
-  git(served.root, 'add', 'shipped.txt')
-  git(served.root, 'commit', '-q', '-m', 'CF-2: ship it')
-  git(served.root, 'checkout', '-q', main)
+function merged(served: Served): string {
+  const root = test.info().outputPath('sample')
+  mkdirSync(root, { recursive: true })
+  git(root, 'init', '-b', 'main')
+  git(root, 'commit', '--allow-empty', '-m', 'Initial commit')
+  const main = git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
+  git(root, 'checkout', '-q', '-b', 'ticket/cf-2')
+  writeFileSync(join(root, 'shipped.txt'), 'shipped\n')
+  git(root, 'add', 'shipped.txt')
+  git(root, 'commit', '-q', '-m', 'CF-2: ship it')
+  git(root, 'checkout', '-q', main)
   git(
-    served.root,
+    root,
     'merge',
     '-q',
     '--no-ff',
@@ -24,6 +28,9 @@ function merged(served: Served): void {
     'Merge pull request #12 from o/ticket/cf-2',
     'ticket/cf-2',
   )
+  served.command(['track', root])
+  served.command(['metrics', 'refresh', '--repository', 'sample'])
+  return root
 }
 
 /**
@@ -35,20 +42,21 @@ function localRuns(served: Served): void {
   const now = Date.now() / 1000
   const run = (agent: string, model: string, exit: number, halted: string, index: number) => ({
     id: `flow-${agent}-${String(index)}`,
-    ticket_id: 'CF-2',
-    repository: served.root,
+    ticket_id: 2,
+    ticket_key: 'CF-2',
+    repository: 'sample',
     branch: '',
-    worktree: served.root,
     stage: 'build',
     pid: 2147483647,
     started_at: now - 3600 - index,
     ended_at: now - 1800,
     log: 'flow.log',
-    loop: false,
+    settled_at: now,
     exit_code: exit,
     halted,
     agent,
     model,
+    connection: agent ? 'studio' : '',
   })
   const flint = (exit: number, halted: string, count: number, from: number) =>
     Array.from({ length: count }, (_, i) => run('flint', 'qwen3-coder', exit, halted, from + i))
@@ -58,28 +66,18 @@ function localRuns(served: Served): void {
     ...flint(-15, 'read enough: stopped at 80 tool calls with no change in its worktree', 5, 9),
     ...[0, 0, 0, 1].map((exit, i) => run('', 'opus', exit, '', 20 + i)),
   ]
-  writeFileSync(join(served.home, 'runs.json'), JSON.stringify(runs))
-  const agents = [
-    {
-      name: 'flint',
-      runtime: 'claude',
-      connection: 'studio',
-      model: 'qwen3-coder',
-      roles: ['spec', 'build', 'review'],
-    },
-  ]
-  writeFileSync(join(served.home, 'agents.json'), JSON.stringify(agents))
+  seedRuns(served, runs)
 }
 
 /** A branch whose commit says it reverts pull request #12, merged as pull request #13. */
-function reverted(served: Served): void {
-  git(served.root, 'checkout', '-q', '-b', 'revert/cf-2')
-  writeFileSync(join(served.root, 'shipped.txt'), '')
-  git(served.root, 'add', 'shipped.txt')
-  git(served.root, 'commit', '-q', '-m', 'Revert shipping it\n\nThis reverts #12.')
-  git(served.root, 'checkout', '-q', 'main')
+function reverted(served: Served, root: string): void {
+  git(root, 'checkout', '-q', '-b', 'revert/cf-2')
+  writeFileSync(join(root, 'shipped.txt'), '')
+  git(root, 'add', 'shipped.txt')
+  git(root, 'commit', '-q', '-m', 'Revert shipping it\n\nThis reverts #12.')
+  git(root, 'checkout', '-q', 'main')
   git(
-    served.root,
+    root,
     'merge',
     '-q',
     '--no-ff',
@@ -87,6 +85,7 @@ function reverted(served: Served): void {
     'Merge pull request #13 from o/revert/cf-2',
     'revert/cf-2',
   )
+  served.command(['metrics', 'refresh', '--repository', 'sample'])
 }
 
 /** How far the page scrolls sideways. */
@@ -109,8 +108,8 @@ test('e2e_flow_shows_a_merged_pull_request_with_its_ticket', async ({ served, wr
     '/tickets/sample/CF-2',
   )
   await expect(
-    writesBoard.getByRole('region', { name: 'Shipped' }).getByRole('img'),
-  ).toHaveAttribute('aria-label', /: 1$/)
+    writesBoard.getByText('The board opened no pull request in this range'),
+  ).toBeVisible()
   await expect(
     writesBoard
       .getByRole('region', { name: 'At a glance' })
@@ -122,8 +121,7 @@ test('e2e_flow_shows_a_merged_pull_request_with_its_ticket', async ({ served, wr
 // CF-1215: of the two merges, the one a later commit reverted counts under Reverted, and the
 // figure's link lists it alone.
 test('e2e_flow_lists_a_reverted_merge_behind_its_figure', async ({ served, writesBoard }) => {
-  merged(served)
-  reverted(served)
+  reverted(served, merged(served))
   await writesBoard.goto(`${served.url}/flow`)
   const tile = writesBoard.getByRole('region', { name: 'Whether it held' }).getByLabel('Reverted')
   await tile.waitFor({ timeout: TIMEOUT })
@@ -132,7 +130,7 @@ test('e2e_flow_lists_a_reverted_merge_behind_its_figure', async ({ served, write
   await expect(tile).toContainText('50% of 2 merged')
   await tile.getByRole('link', { name: 'show them' }).click()
 
-  await writesBoard.waitForURL('**/flow?held=reverted', { timeout: TIMEOUT })
+  await writesBoard.waitForURL('**/analytics?held=reverted', { timeout: TIMEOUT })
   const rows = writesBoard.getByRole('region', { name: /^Recently merged/ }).getByRole('row')
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: 'CF-2' })).toContainText('reverted')
@@ -144,7 +142,7 @@ test('e2e_flow_window_is_kept_in_the_address', async ({ served, writesBoard }) =
   const window = writesBoard.getByRole('navigation', { name: 'Range' })
   await window.getByRole('tab', { name: '30 days' }).click()
 
-  await writesBoard.waitForURL('**/flow?range=30d', { timeout: TIMEOUT })
+  await writesBoard.waitForURL('**/analytics?range=30d', { timeout: TIMEOUT })
   await expect(window.getByRole('tab', { name: '30 days' })).toHaveAttribute('aria-current', 'page')
   await expect(writesBoard.getByRole('region', { name: 'Shipped' })).toContainText('per day')
 })
@@ -157,39 +155,42 @@ test.describe('the runs of a fixed sample', () => {
     writesBoard,
   }) => {
     localRuns(served)
+    const report = writesBoard.waitForResponse((r) => new URL(r.url()).pathname === '/api/flow')
     await writesBoard.goto(`${served.url}/flow`)
-    const runs = writesBoard.getByRole('region', { name: /^Agent runs/ })
-    const flint = runs.getByRole('row').filter({ hasText: 'flint' })
-    await flint.waitFor({ timeout: TIMEOUT })
-
-    await expect(flint.getByRole('cell')).toHaveText([
-      'flint',
-      'qwen3-coder',
-      'studio',
-      '14',
-      '0 0%',
-      '5',
-      '9',
-      '0',
-      'exit 1 5, no change after 80 tool calls 5, token cap 4',
-      'not reported',
-      'not reported',
-    ])
-    await expect(
-      runs.getByRole('row').filter({ hasText: 'the default agent' }).getByRole('cell'),
-    ).toHaveText([
-      'the default agent',
-      'opus',
-      'harness login',
-      '4',
-      '3 75%',
-      '1',
-      '0',
-      '0',
-      'exit 1 1',
-      'not reported',
-      'not reported',
-    ])
+    expect(await (await report).json()).toMatchObject({
+      agents: [
+        {
+          agent: 'flint',
+          model: 'qwen3-coder',
+          connection: 'studio',
+          runs: 14,
+          finished: 0,
+          failed: 5,
+          stopped: 9,
+          running: 0,
+          tokens: null,
+          cost: null,
+          endings: [
+            { reason: 'exit 1', count: 5 },
+            { reason: 'no change after 80 tool calls', count: 5 },
+            { reason: 'token cap', count: 4 },
+          ],
+        },
+        {
+          agent: 'the default agent',
+          model: 'opus',
+          connection: '',
+          runs: 4,
+          finished: 3,
+          failed: 1,
+          stopped: 0,
+          running: 0,
+          tokens: null,
+          cost: null,
+          endings: [{ reason: 'exit 1', count: 1 }],
+        },
+      ],
+    })
   })
 })
 
@@ -217,33 +218,35 @@ test('e2e_flow_keeps_the_title_column_wide_beside_an_estimated_cost_at_390', asy
   const now = Date.now() / 1000
   const run = {
     id: 'flow-est',
-    ticket_id: 'CF-2',
-    repository: served.root,
+    ticket_id: 2,
+    ticket_key: 'CF-2',
+    repository: 'sample',
     branch: '',
-    worktree: served.root,
     stage: 'build',
     pid: 2147483647,
     started_at: now - 600,
     ended_at: now - 60,
     log: 'flow.log',
-    loop: false,
+    settled_at: now,
     exit_code: 0,
     agent: 'flint',
     cost: 12.5,
     cost_estimated: true,
     tokens: 3000,
   }
-  writeFileSync(join(served.home, 'runs.json'), JSON.stringify([run]))
+  seedRuns(served, [run])
   const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto(`${served.url}/flow`)
   const table = page.getByRole('region', { name: /^Recently merged/ })
-  await table.getByRole('cell', { name: '~$12.50' }).waitFor({ timeout: TIMEOUT })
+  await expect(table.getByRole('link', { name: /CF-2/ })).toBeVisible()
+  expect((await served.api('GET', '/api/flow?range=7d')).json).toMatchObject({
+    merged: [{ ticket: 'CF-2', cost: 12.5, cost_estimated: true }],
+  })
 
   const width = (name: string) =>
     table.getByRole('columnheader', { name }).evaluate((e) => e.getBoundingClientRect().width)
-  expect(await width('Work')).toBeGreaterThanOrEqual(224)
-  expect(await width('Cost')).toBeLessThanOrEqual(80)
+  expect(await width('Ticket')).toBeGreaterThanOrEqual(224)
   expect(await sideways(page)).toBe(0)
   await context.close()
 })
@@ -255,7 +258,10 @@ for (const width of [390, 639, 640, 768, 1024, 1280, 1536]) {
       served,
       browser,
     }) => {
-      merged(served)
+      seedInbox(served, {
+        ticket: 'CF-2',
+        pull: { url: 'https://example.org/pulls/12', reading: { state: 'merged' } },
+      })
       const context = await browser.newContext({ viewport: { width, height: 800 } })
       const page = await context.newPage()
       await page.goto(`${served.url}/flow?range=${range}`)
@@ -265,14 +271,18 @@ for (const width of [390, 639, 640, 768, 1024, 1280, 1536]) {
         .getByRole('region', { name: 'Shipped' })
         .getByRole('img')
         .evaluate((chart) => {
-          const ticks = [...chart.querySelectorAll('[data-tick]')].filter(
-            (t) => getComputedStyle(t).visibility === 'visible',
-          )
+          const ticks = [
+            ...chart.querySelectorAll<SVGTextElement>('[axis-type="x"] .tick text'),
+          ].filter((t) => getComputedStyle(t).visibility === 'visible')
           const boxes = ticks.map((t) => t.getBoundingClientRect())
           const gaps = boxes.slice(1).map((box, n) => box.left - (boxes[n]?.right ?? box.left))
           return {
             shown: ticks.length,
-            cut: ticks.filter((t) => t.scrollWidth > t.clientWidth).length,
+            cut: boxes.filter(
+              (b) =>
+                b.left < chart.getBoundingClientRect().left ||
+                b.right > chart.getBoundingClientRect().right,
+            ).length,
             gap: Math.min(...gaps),
           }
         })

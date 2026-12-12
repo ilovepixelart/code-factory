@@ -61,7 +61,7 @@ const COLOR = [chartConfig.opened.color, chartConfig.merged.color]
 </script>
 
 <template>
-  <Card class="gap-4">
+  <Card class="gap-4" role="region" aria-labelledby="shipped-heading">
     <CardHeader class="flex items-center gap-2 sm:flex-row">
       <div class="grid flex-1 gap-1">
         <CardTitle><h2 id="shipped-heading">Shipped</h2></CardTitle>
@@ -90,7 +90,7 @@ const COLOR = [chartConfig.opened.color, chartConfig.merged.color]
         role="img"
         :aria-label="spoken"
       >
-        <VisXYContainer :data="points" :svg-defs="svgDefs" :margin="{ left: -40 }">
+        <VisXYContainer :data="points" :svg-defs="svgDefs" :margin="{ left: 8, right: 24 }">
           <VisArea :x="at" :y="(d: Data) => d.opened" color="url(#fill-opened)" :opacity="0.6" />
           <VisArea :x="at" :y="(d: Data) => d.merged" color="url(#fill-merged)" :opacity="0.6" />
           <VisLine :x="at" :y="(d: Data) => d.opened" :color="COLOR[0]" :line-width="1" />
