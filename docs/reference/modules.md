@@ -114,6 +114,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 ## metrics
 
 - `GET /api/gate-timings`
+- `GET /api/recoveries`
 - `GET /api/question-wait`
 - `GET /api/flow`
 

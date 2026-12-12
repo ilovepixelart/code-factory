@@ -5,8 +5,10 @@ the port this module reads. The runs module is listed after this one, so its ser
 when a port is read.
 """
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from datetime import datetime
+from itertools import batched
 from pathlib import Path
 
 from code_factory.board.service import MergeLedger
@@ -23,6 +25,7 @@ from code_factory.metrics.models import (
     TicketFlow,
     TrackedRepo,
 )
+from code_factory.metrics.models.recovery import Cohort, RecoveryFact
 from code_factory.metrics.ports import MetricsPorts
 from code_factory.metrics.routes import router
 from code_factory.metrics.service import MetricsService
@@ -30,9 +33,11 @@ from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.models import Run
 from code_factory.runs.service import RunService
-from code_factory.tickets.models import Column
-from code_factory.tickets.service import TicketService
+from code_factory.talk.service import TalkService
+from code_factory.tickets.models import ActivityEntry, Column
+from code_factory.tickets.service import ActivityService, TicketService
 
 
 class RepositoriesAdapter:
@@ -92,6 +97,85 @@ class TicketsAdapter:
         ]
 
 
+def _cohort(previous: Run, retry: Run) -> Cohort:
+    if previous.factory_id != retry.factory_id:
+        return "remote"
+    return "same" if previous.agent == retry.agent else "switched"
+
+
+def _outcome(run: Run, evidence: set[tuple[str, str]]) -> bool | None:
+    if run.settled_at is None:
+        return None
+    if run.exit_code != 0 or run.halted or run.limited_until is not None:
+        return False
+    if run.stage == "review":
+        return ("review_submitted", f"run:{run.id}") in evidence
+    if run.stage == "spec" and ("document", f"run:{run.id}") in evidence:
+        return True
+    return bool(run.commits) and not run.uncommitted
+
+
+def _retries(
+    entries: dict[str, list[ActivityEntry]],
+) -> dict[str, tuple[str, str]]:
+    links: dict[str, tuple[str, str]] = {}
+    for ticket, events in entries.items():
+        for event in events:
+            if event.kind != "run.started" or event.by != "board":
+                continue
+            run, prior = event.data.get("run"), event.data.get("retry_of")
+            if isinstance(run, str) and isinstance(prior, str) and run != prior:
+                links[run] = (ticket, prior)
+    return links
+
+
+def _valid_link(ticket: str, previous: Run, retry: Run) -> bool:
+    return (
+        previous.ticket_key == retry.ticket_key == ticket
+        and previous.repository == retry.repository
+        and previous.stage == retry.stage
+        and retry.stage in {"spec", "build", "review"}
+        and previous.ended_at is not None
+        and previous.ended_at <= retry.started_at
+    )
+
+
+def _observations(
+    runs: dict[str, Run],
+    links: dict[str, tuple[str, str]],
+    entries: dict[str, list[ActivityEntry]],
+    inputs: dict[str, list[datetime]],
+    until: datetime,
+) -> list[RecoveryFact]:
+    facts = []
+    evidence = {}
+    for ticket, events in entries.items():
+        evidence[ticket] = {(event.kind, event.by) for event in events}
+        times = inputs.setdefault(ticket, [])
+        times.extend(
+            event.at for event in events if event.by == "owner" or event.by.startswith("owner:")
+        )
+        times.sort()
+    for run_id, (ticket, prior) in links.items():
+        retry, previous = runs.get(run_id), runs.get(prior)
+        if retry is None or previous is None or not _valid_link(ticket, previous, retry):
+            continue
+        times = inputs[ticket]
+        index = bisect_left(times, retry.started_at)
+        facts.append(
+            RecoveryFact(
+                stage=retry.stage,
+                cohort=_cohort(previous, retry),
+                recovered=_outcome(retry, evidence[ticket]),
+                owner_input=index < len(times) and times[index] <= (retry.ended_at or until),
+                tokens=retry.tokens,
+                cost=retry.cost,
+                estimated=retry.cost_estimated,
+            )
+        )
+    return facts
+
+
 class RunsAdapter:
     """The runs of the run service, renamed into this module's values."""
 
@@ -118,6 +202,20 @@ class RunsAdapter:
             )
             for run in await self._services.get(RunService).runs_since(since)
         ]
+
+    async def recoveries(self, since: datetime, until: datetime) -> list[RecoveryFact]:
+        """Fetch only linked runs, including predecessors outside the selected range."""
+        entries = await self._services.get(ActivityService).recovery_entries(since, until)
+        links = _retries(entries)
+        if not links:
+            return []
+        ids = set(links) | {prior for _, prior in links.values()}
+        runs = {}
+        for batch in batched(ids, 1000, strict=False):
+            found = await self._services.get(RunService).runs_by_ids(batch)
+            runs.update((run.id, run) for run in found)
+        inputs = await self._services.get(TalkService).owner_inputs(list(entries), since, until)
+        return _observations(runs, links, entries, inputs, until)
 
     async def build_starts(
         self, repository: str, since: datetime, until: datetime

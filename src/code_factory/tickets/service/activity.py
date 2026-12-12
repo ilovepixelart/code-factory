@@ -215,6 +215,17 @@ class ActivityService:
             rows = await TicketRepository(session).feed_of(number, limit)
         return [_entry(row) for row in rows]
 
+    async def recovery_entries(
+        self, since: datetime, until: datetime
+    ) -> dict[str, list[ActivityEntry]]:
+        """Board-linked retry starts and evidence by ticket in chronological order."""
+        async with self._uow() as session:
+            rows = await TicketRepository(session).recovery_activity(since, until)
+        found: dict[str, list[ActivityEntry]] = {}
+        for row in rows:
+            found.setdefault(ticket_id(row.ticket_number), []).append(_entry(row))
+        return found
+
     async def selected_entries(
         self, tickets: Sequence[str], *, kinds: frozenset[str], newest: int
     ) -> dict[str, list[ActivityEntry]]:

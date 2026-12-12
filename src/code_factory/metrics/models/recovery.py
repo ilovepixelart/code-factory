@@ -1,0 +1,42 @@
+"""Retry observations and aggregated recovery metrics."""
+
+from typing import Literal
+
+from code_factory.metrics.models.base import Dto
+
+type Cohort = Literal["same", "switched", "remote"]
+
+
+class RecoveryFact(Dto):
+    """One retry with a validated predecessor and attributable evidence."""
+
+    cohort: Cohort
+    stage: str
+    recovered: bool | None
+    owner_input: bool
+    tokens: int | None
+    cost: float | None
+    estimated: bool
+
+
+class RecoveryCounts(Dto):
+    """Counts of attempts. Pending attempts are excluded from the outcome denominator."""
+
+    attempts: int
+    pending: int
+    recovered: int
+    owner_input: int
+    recovered_without_input: int
+    tokens: int
+    tokens_missing: int
+    cost: float
+    cost_missing: int
+    estimated: bool
+
+
+class RecoveryReport(Dto):
+    """Retries in a rolling window by stage and by the location and identity of the agent."""
+
+    total: RecoveryCounts
+    by_agent: dict[str, RecoveryCounts]
+    by_stage: dict[str, RecoveryCounts]

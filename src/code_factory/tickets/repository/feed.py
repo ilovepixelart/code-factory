@@ -39,6 +39,23 @@ class FeedQueries:
         order = row.at.desc() if newest_first else row.at
         return list(await self._session.scalars(query.order_by(order, row.id).limit(limit)))
 
+    async def recovery_activity(self, since: datetime, until: datetime) -> list[TicketActivityRow]:
+        """Read only linked starts and potential evidence for those tickets in this window."""
+        row = TicketActivityRow
+        window = and_(row.at >= since, row.at < until)
+        linked = and_(
+            row.kind == "run.started", row.by == "board", row.data["retry_of"].astext.is_not(None)
+        )
+        tickets = select(row.ticket_number).where(window, linked)
+        evidence = and_(
+            row.kind.in_(("edited", "document", "review_submitted")), row.ticket_number.in_(tickets)
+        )
+        return list(
+            await self._session.scalars(
+                select(row).where(window, or_(linked, evidence)).order_by(row.at, row.id)
+            )
+        )
+
     async def selected_activity(
         self, numbers: list[int], kinds: frozenset[str], newest: int
     ) -> list[TicketActivityRow]:

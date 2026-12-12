@@ -12,6 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import DataTable from '../components/data-table/DataTable.vue'
 import type { DataTableColumn } from '../components/data-table/features'
 import FlowTiles from '../components/flow/FlowTiles.vue'
+import RecoveryPanel from '../components/flow/RecoveryPanel.vue'
 import GateTimings from '../components/flow/GateTimings.vue'
 import QuestionWait from '../components/flow/QuestionWait.vue'
 import OutcomeTiles from '../components/flow/OutcomeTiles.vue'
@@ -145,6 +146,8 @@ const counted = (shown: number | null, all: number): number | string =>
       <HeldTiles :merged="merged" />
 
       <FlowTiles :flow="flow" />
+
+      <RecoveryPanel :range="range" />
 
       <QuestionWait :range="range" />
 

@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from code_factory.metrics.adapters import GitReader
 from code_factory.metrics.models import (
@@ -17,9 +17,12 @@ from code_factory.metrics.models import (
     TrackedRepo,
     Yield,
 )
+from code_factory.metrics.models.recovery import RecoveryReport
 from code_factory.metrics.ports import MetricsPorts
 from code_factory.metrics.repository import MetricsRepository
 from code_factory.metrics.rules.merges import parse_merges
+from code_factory.metrics.rules.recovery import recovery_report
+from code_factory.metrics.rules.stages import range_of
 from code_factory.metrics.service import reports
 from code_factory.metrics.service.deps import Deps, utc_now
 from code_factory.metrics.service.flow import WebAddresses, flow_page
@@ -48,6 +51,13 @@ class MetricsService:
         self._web = WebAddresses()
         self._pass_timeout_s = pass_timeout_s
         self._loop_interval_s = loop_interval_s
+
+    async def recoveries(self, range_name: str | None = None) -> RecoveryReport:
+        """Measure linked retry starts in the requested Flow window."""
+        _, seconds = range_of(range_name or "")
+        until = self._deps.now()
+        rows = await self._deps.ports.runs.recoveries(until - timedelta(seconds=seconds), until)
+        return recovery_report(rows)
 
     async def flow(self, range_name: str | None = None) -> FlowPage:
         """The Flow page for `24h`, `7d` or `30d`; any other text, or none, reads as `7d`."""

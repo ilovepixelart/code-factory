@@ -6,7 +6,7 @@ from datetime import datetime
 from itertools import batched
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, ScalarSelect, extract, func, select, text, update
+from sqlalchemy import ColumnElement, ScalarSelect, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +14,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError
-from code_factory.talk.models import QuestionWait
+from code_factory.talk.reports import TalkReports
 from code_factory.talk.rules import ticket_id
 from code_factory.talk.tables import AnswerRow, NewsMarkRow, PostRow, QuestionRow
 
@@ -63,24 +63,11 @@ def _after_cursor(
     return later
 
 
-class TalkRepository:
+class TalkRepository(TalkReports):
     """Questions, answers, posts and news marks."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    async def question_wait(self, since: datetime, until: datetime) -> QuestionWait:
-        """Count first answers and report the median time since the question was asked."""
-        duration = extract("epoch", QuestionRow.answered_at - QuestionRow.created_at)
-        result = await self._session.execute(
-            select(func.count(), func.percentile_cont(0.5).within_group(duration)).where(
-                QuestionRow.answered_at >= since,
-                QuestionRow.answered_at < until,
-                QuestionRow.answered_at >= QuestionRow.created_at,
-            )
-        )
-        total, median = result.one()
-        return QuestionWait(answered=total, median_seconds=median)
 
     @asynccontextmanager
     async def _lock_wait(self) -> AsyncGenerator[None]:

@@ -575,3 +575,68 @@ test('the pull chart reports its own failed range and hides the stale series', a
   expect(page.get('[role="alert"]').text()).toContain('delivery unavailable')
   expect(tile('Shipped')).toBe('1')
 })
+
+test.each(['data', 'empty', 'error'] as const)(
+  'recovery results show %s on demand',
+  async (state) => {
+    const empty = {
+      attempts: 0,
+      pending: 0,
+      recovered: 0,
+      owner_input: 0,
+      recovered_without_input: 0,
+      tokens: 0,
+      tokens_missing: 0,
+      cost: 0,
+      cost_missing: 0,
+      estimated: false,
+    }
+    const total = {
+      ...empty,
+      attempts: 3,
+      pending: 1,
+      recovered: 1,
+      owner_input: 1,
+      recovered_without_input: 1,
+      tokens: 1250,
+      tokens_missing: 1,
+      cost_missing: 3,
+    }
+    const url = '/api/recoveries?range=30d'
+    const { page, sent } = await pageAt('/analytics?range=30d', undefined, (path) => {
+      if (path !== url) return undefined
+      if (state === 'error') return answer({ detail: 'Retries unavailable' }, 503)
+      return answer({
+        total: state === 'empty' ? empty : total,
+        by_agent: { same: empty, switched: total, remote: empty },
+        by_stage: { spec: empty, build: total, review: empty },
+      })
+    })
+    const panel = page.get('[aria-labelledby="recovery-heading"]')
+    expect(sent.some((request) => request.url === url)).toBe(false)
+    await panel.get('button').trigger('click')
+    const expected = {
+      data: '1 of 2 settled retries recovered',
+      empty: 'No linked retries in this range',
+      error: 'Retries unavailable',
+    }[state]
+    await vi.waitFor(() => {
+      expect(panel.text()).toContain(expected)
+    })
+    if (state !== 'data') return
+    expect(rows('recovery-heading')[1]).toEqual([
+      'Different agent',
+      '1 of 2',
+      '1',
+      '1',
+      '1.2k (partial)',
+      '-',
+    ])
+    await panel
+      .findAll('button')
+      .find((b) => b.text() === 'Compare stages')
+      ?.trigger('click')
+    expect(rows('recovery-heading')[1]?.[0]).toBe('Build')
+    expect(sent.filter((request) => request.url === url)).toHaveLength(1)
+  },
+)

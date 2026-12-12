@@ -88,6 +88,31 @@ The queue shows the reason for a hold and leaves the slot available to other tic
 Manual starts use the same limits. Check missing usage or raise the relevant limit before
 resuming. Existing dollar budgets and agent caps still apply.
 
+## Measure recovery
+
+Open **Analytics → Flow → Automatic retries** and select **Show recovery results**.
+Use **Compare stages** to see where retries helped. The default comparison groups attempts
+by the same agent, a different agent on that factory, or another factory. Different groups
+can receive different kinds of tickets, so differences in outcomes do not establish causation.
+
+The report counts each automatic retry with a recorded predecessor once. It uses the start
+event in the selected range, even when the original run started earlier. Older runs without
+a link and ordinary manual restarts are excluded. Pending attempts contribute recorded usage
+but stay out of the settled denominator.
+
+A successful exit needs supporting evidence. Spec needs a document write by that run or a
+clean commit. Build needs verified committed work. Review needs a submitted verdict, including
+a request for changes. These are stage outcomes. A recovered ticket may still need work
+before merge.
+
+Owner input counts retries with an owner edit, document write, review, comment, message
+or answer during that retry. Help outside the factory is invisible. Costs and tokens count
+the retry itself. A dash means no readings, and partial totals omit missing readings.
+
+For the aggregate JSON, use `GET /api/recoveries?range=7d`. The supported windows are
+`24h`, `7d` (default), `30d` and `90d`. The response includes `total`, `by_stage` and
+`by_agent` with counts of missing cost and token readings. It includes no message text.
+
 ## Rules worth knowing
 
 - The follower allows one retry after an empty Spec run. The retry prompt asks the agent
