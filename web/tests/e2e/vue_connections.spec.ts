@@ -2,10 +2,8 @@
 // for an agent, served by the server over the writes sample state with a stand-in agent. The
 // model server is a fake on a free port of 127.0.0.1.
 
-import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
 import { PRIMARY, TIMEOUT, expect, test, toasts } from './fixtures'
 
 const servers: Server[] = []
@@ -75,10 +73,9 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
   await agent.getByRole('textbox', { name: 'Name' }).fill('writer')
   await agent.getByRole('checkbox', { name: 'Spec' }).check()
   await agent.getByRole('combobox', { name: 'Connection' }).selectOption('local')
-  await expect(agent.getByRole('option', { name: 'qwen3-coder', includeHidden: true })).toHaveCount(
-    1,
-  )
-  await agent.getByRole('combobox', { name: 'Model' }).fill('qwen3-coder')
+  await agent.getByRole('button', { name: 'Models of local' }).click()
+  await writesBoard.getByRole('menuitemradio', { name: 'qwen3-coder' }).click()
+  await expect(agent.getByRole('textbox', { name: 'Model' })).toHaveValue('qwen3-coder')
   await agent.getByRole('button', { name: 'Add' }).click()
   const writer = writesBoard
     .getByRole('region', { name: /^Agents/ })
@@ -86,9 +83,9 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
   await writer.waitFor({ timeout: TIMEOUT })
 
   await expect(writer.getByText('claude harness · local')).toBeVisible()
-  expect(JSON.parse(readFileSync(join(served.home, 'agents.json'), 'utf8'))).toMatchObject([
-    { name: 'writer', connection: 'local', model: 'qwen3-coder' },
-  ])
+  expect((await served.api('GET', '/api/agent-definitions')).json).toMatchObject({
+    agents: [{ name: 'writer', connection: 'local', model: 'qwen3-coder' }],
+  })
 })
 
 test('e2e_new_connection_is_the_headers_primary_and_its_form_takes_and_returns_focus', async ({
