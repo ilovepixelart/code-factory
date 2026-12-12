@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Protocol
 
-from code_factory.stages.models import BranchFacts
+from code_factory.stages.models import BranchFacts, BranchOwnership
 
 
 class LogReader(Protocol):
@@ -15,14 +15,6 @@ class LogReader(Protocol):
 
     async def read(self, log: str) -> str | None:
         """The log's text, or `None` when it is missing, outside the logs' folder or unreadable."""
-        ...
-
-
-class BranchOwnership(Protocol):
-    """Identify the checkout responsible for each shared ticket branch."""
-
-    async def peer_branches(self, repository: str) -> dict[str, str]:
-        """Ticket ids and branches observed by a different Factory."""
         ...
 
 

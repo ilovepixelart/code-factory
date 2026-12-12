@@ -5,8 +5,7 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from code_factory.git.models import GitFacts, TreeInfo
-from code_factory.stages.models import BranchFacts
-from code_factory.stages.ports import BranchOwnership
+from code_factory.stages.models import BranchFacts, BranchOwnership
 from code_factory.stages.rules import branch_facts
 
 logger = logging.getLogger(__name__)
