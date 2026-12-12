@@ -95,7 +95,7 @@ test('e2e_a_card_gives_12_px_more_of_its_column_to_its_text', async ({ api, page
 test('e2e_the_priority_sits_against_the_cards_right_edge', async ({ api, page }) => {
   await board(page, api)
   const high = card(page, 'CF-2')
-  const priority = high.getByText('high', { exact: true })
+  const priority = high.getByText('High', { exact: true })
   const [outer, mark] = [await cardBoxes(high), await box(priority)]
 
   // The card's 1 px border, then its body padding.
@@ -106,32 +106,25 @@ test('e2e_a_column_scrollbar_is_thin_against_its_cards_and_shows_only_on_hover',
   api,
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
   await board(page, api)
-  const frd = column(page, 'Spec')
-  const scroll = frd.getByRole('list', { name: 'Spec tickets', exact: true })
-  const style = () =>
-    scroll.evaluate((e) => {
-      const s = getComputedStyle(e)
-      return {
-        width: s.scrollbarWidth,
-        gutter: s.scrollbarGutter,
-        padding: s.paddingRight,
-        colour: s.scrollbarColor,
-      }
-    })
+  const spec = column(page, 'Spec')
+  const tickets = spec.getByRole('list', { name: 'Spec tickets', exact: true })
+  // eslint-disable-next-line playwright/no-raw-locators -- the overlay scrollbar is presentational
+  const scrollbar = spec.locator('[data-slot="scroll-area-scrollbar"]')
   await page.mouse.move(1, 1)
-  const rest = await style()
-  await frd.hover()
-  await expect.poll(async () => (await style()).colour).not.toBe(rest.colour)
-  const hovered = await style()
-
-  expect(rest).toStrictEqual({
-    width: 'thin',
-    gutter: 'stable',
-    padding: '0px',
-    colour: 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)',
-  })
-  expect(hovered.colour).not.toContain('rgba(0, 0, 0, 0) rgba')
+  await expect(scrollbar).toBeHidden()
+  const before = await box(tickets)
+  await tickets.hover({ position: { x: 10, y: 10 } })
+  await expect(scrollbar).toBeVisible()
+  const bar = await box(scrollbar)
+  expect(bar.width).toBeGreaterThan(0)
+  expect(bar.width).toBeLessThanOrEqual(10)
+  expect((await box(tickets)).width).toBe(before.width)
+  await page.mouse.wheel(0, 160)
+  await expect.poll(async () => (await box(tickets)).y).toBeLessThan(before.y)
+  await page.mouse.move(1, 1)
+  await expect(scrollbar).toBeHidden()
 })
 
 test('e2e_enter_on_a_card_title_opens_its_panel', async ({ api, page }) => {
@@ -202,8 +195,20 @@ test('e2e_on_a_phone_the_sidebar_opens_as_a_sheet_with_every_page_link', async (
   const sheet = page.getByRole('dialog', { name: 'Sidebar' })
 
   await expect(sheet.getByRole('navigation', { name: 'Pages' })).toBeVisible()
-  await expect(sheet.getByRole('link', { name: 'Tickets' })).toBeInViewport({ ratio: 1 })
-  await expect(sheet.getByRole('link', { name: 'code-factory' })).toBeVisible()
+  const navigation = sheet.getByRole('navigation', { name: 'Pages' })
+  for (const name of [
+    'Tickets',
+    'Inbox',
+    'Sessions',
+    'Agents',
+    'Team',
+    'Analytics',
+    'Archive',
+    'Memory',
+  ]) {
+    await expect(navigation.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  await expect(sheet.getByRole('button', { name: 'Choose a repository' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /^(Dark|Light) theme$/ })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
@@ -255,9 +260,9 @@ test('e2e_n_opens_exactly_one_new_ticket_dialog_on_the_team_page_and_the_board',
 // favicon is the file the page links.
 test('e2e_the_logo_is_the_mark_in_the_open_and_the_folded_sidebar', async ({ api, page }) => {
   await board(page, api)
-  const logo = page.getByRole('link', { name: 'code-factory', exact: true })
+  const logo = page.getByRole('button', { name: 'Choose a repository' })
   const mark = logo.getByTestId('app-mark')
-  await expect(logo).toHaveText('code-factory')
+  await expect(logo.getByText('Code Factory', { exact: true })).toBeVisible()
   const open = await box(mark)
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   await expect(sidebar(page)).toHaveAttribute('data-state', 'collapsed')

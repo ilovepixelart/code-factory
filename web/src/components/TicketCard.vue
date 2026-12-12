@@ -68,7 +68,10 @@ const actions = useCardActions(() => card)
             )
           "
         >
-          <CardContent class="grid grid-cols-1 gap-2.5" data-js-card-body>
+          <CardContent
+            class="grid grid-cols-1 gap-2.5 group-data-[size=sm]/card:px-3"
+            data-js-card-body
+          >
             <div class="flex items-center gap-2 text-sm text-muted-foreground">
               <span class="font-mono text-sm shrink-0 whitespace-nowrap">{{ card.id }}</span
               ><span
