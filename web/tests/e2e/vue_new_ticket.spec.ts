@@ -1,17 +1,29 @@
 // CF-224 acceptance flows: the new ticket dialog of the Vue board, served by the server over
 // the writes sample state.
 
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { TIMEOUT, card, expect, test, toasts, addLabels } from './fixtures'
+import { TIMEOUT, card, expect, test, toasts, addLabels, git, type Served } from './fixtures'
 
 const FEATURE = '## Goal\n\nWhat it lets someone do.\n'
 const BUG = '## Steps\n\n1. \n\n## Expected\n\n## Actual\n'
+
+function trackTemplates(served: Served, root: string): void {
+  const templates = join(root, '.code-factory', 'templates')
+  mkdirSync(templates, { recursive: true })
+  git(root, 'init', '-b', 'main')
+  writeFileSync(join(templates, 'ticket-feature.md'), FEATURE)
+  writeFileSync(join(templates, 'ticket-bug.md'), BUG)
+  served.command(['track', root])
+}
 
 function dialog(page: Page): Locator {
   return page.getByRole('dialog', { name: 'New ticket' })
 }
 
-test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }) => {
+test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   await form.waitFor({ timeout: TIMEOUT })
@@ -21,21 +33,25 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }) 
   await expect(form.getByLabel('Repository').getByRole('option')).toHaveText(['sample', 'second'])
   await form.getByLabel('Type').selectOption('bug')
   await expect.poll(() => description.inputValue()).toBe(BUG)
-  await writesBoard.keyboard.type('Crash on save')
+  await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Crash on save')
   await addLabels(form, 'ui', 'data')
   await form.getByRole('button', { name: 'Create ticket' }).click()
   await form.waitFor({ state: 'hidden', timeout: TIMEOUT })
-  await card(writesBoard, 'CF-5').waitFor({ timeout: TIMEOUT })
-  await expect(toasts(writesBoard)).toContainText(/Created CF-5/)
-  const text = served.ticket('CF-5')
-
-  expect(text).toContain('title: Crash on save')
-  expect(text).toContain('type: bug')
-  expect(text).toContain('labels: ui, data')
-  expect(text.endsWith('## Steps\n\n1. \n\n## Expected\n\n## Actual\n')).toBe(true)
+  await card(writesBoard, 'CF-8').waitFor({ timeout: TIMEOUT })
+  await expect(toasts(writesBoard)).toContainText(/Created CF-8/)
+  expect(await served.fields('CF-8')).toMatchObject({
+    title: 'Crash on save',
+    type: 'bug',
+    labels: 'ui, data',
+    description: BUG.trimEnd(),
+  })
 })
 
-test('e2e_a_dismissed_draft_is_kept_and_a_created_one_is_not', async ({ writesBoard }) => {
+test('e2e_a_dismissed_draft_is_kept_and_a_created_one_is_not', async ({
+  served,
+  writesBoard,
+}, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   const title = form.getByRole('textbox', { name: 'Title', exact: true })
@@ -60,8 +76,9 @@ test('e2e_a_dismissed_draft_is_kept_and_a_created_one_is_not', async ({ writesBo
   await expect.poll(() => description.inputValue()).toBe(FEATURE)
 })
 
-test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }) => {
-  await writesBoard.getByRole('button', { name: 'New ticket' }).click()
+test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
+  await writesBoard.getByRole('button', { name: 'New ticket', exact: true }).click()
   const form = dialog(writesBoard)
   const description = form.getByRole('textbox', { name: 'Description' })
   await expect.poll(() => description.inputValue()).toBe(FEATURE)
@@ -74,14 +91,15 @@ test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }) => {
   await (await template).finished()
 
   await expect(description).toHaveValue('My own words.')
-  expect(served.ticket('CF-5')).toBe('')
+  expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
 })
 
 test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }) => {
-  await writesBoard.getByRole('button', { name: 'New ticket' }).click()
+  await writesBoard.getByRole('button', { name: 'New ticket', exact: true }).click()
   const form = dialog(writesBoard)
   await form.getByRole('textbox', { name: 'Title' }).fill('Too far')
   await form.getByLabel('Type').selectOption('bug')
+  await form.getByRole('button', { name: 'More properties' }).click()
   await form.getByLabel('Caused by').fill('CF-9999')
   await form.getByRole('button', { name: 'Create ticket' }).click()
   await form.getByRole('alert').getByText('no ticket CF-9999').waitFor({ timeout: TIMEOUT })
@@ -93,13 +111,13 @@ test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }) =>
   await form.getByRole('button', { name: 'Cancel' }).click()
   await form.waitFor({ state: 'hidden', timeout: TIMEOUT })
 
-  expect(served.ticket('CF-5')).toBe('')
+  expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
 })
 
 // CF-817-R3: with a ticket's panel open on the board, the board's sheet and the panel's child
 // sheet are both in the page, and no id is used twice.
 test('e2e_no_id_is_used_twice_with_a_panel_open', async ({ writesBoard }) => {
-  await card(writesBoard, 'CF-2').getByRole('link', { name: 'Bare' }).click()
+  await card(writesBoard, 'CF-2').getByRole('link', { name: 'A bug in flight' }).click()
   await writesBoard.getByRole('button', { name: 'New child ticket' }).waitFor({ timeout: TIMEOUT })
 
   const repeated = await writesBoard.evaluate(() => {
@@ -121,5 +139,5 @@ test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }
   await expect(title).toHaveAttribute('aria-invalid', 'true')
   await expect(title).toBeFocused()
   await expect(form).toBeVisible()
-  expect(served.ticket('CF-5')).toBe('')
+  expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
 })
