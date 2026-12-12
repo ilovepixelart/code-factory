@@ -127,6 +127,14 @@ class Claims(ServiceBase):
         """Record a run under the ticket's claim; `NotFoundError` when it has no claim."""
         number = rules.claim_number(ticket_id)
         async with self._exclusive() as repo:
+            leases = await repo.all([number])
+            lease = leases.get(ticket_id)
+            if (
+                lease is not None
+                and lease.factory_id == self._factory_id
+                and not rules.holds(lease, await self._lease_runs(leases), self._seconds(None))
+            ):
+                raise StaleDispatchError("the ticket's starting claim expired")
             if not await repo.attach(number, run_id, expected=lease_id):
                 msg = f"{ticket_id} has no claim to record run {run_id} under; claim it first"
                 raise NotFoundError(msg)

@@ -2,6 +2,8 @@
 fixture of the other tests runs everything on one connection and cannot show a race."""
 
 import asyncio
+import multiprocessing
+import os
 from collections.abc import AsyncGenerator, Awaitable, Callable
 
 import pytest
@@ -11,9 +13,10 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import ConflictError
 from code_factory.team.models import Claim
+from code_factory.team.repository import LeaseRepository
 from code_factory.team.service import TeamService
 from team_fakes import FakeClock, Fakes
-from team_values import agent
+from team_values import NOW, agent
 
 Setup = tuple[TeamService, TeamService, Fakes, Callable[[int], Awaitable[list[str]]]]
 
@@ -21,6 +24,7 @@ Setup = tuple[TeamService, TeamService, Fakes, Callable[[int], Awaitable[list[st
 @pytest.fixture
 async def committed(
     settings: Settings,
+    clock: FakeClock,
     migrated: None,  # noqa: ARG001
     request: pytest.FixtureRequest,
 ) -> AsyncGenerator[Setup]:
@@ -46,8 +50,8 @@ async def committed(
     first_factory, second_factory = getattr(request, "param", ("", ""))
     try:
         yield (
-            TeamService(uow, fakes.ports, clock=FakeClock(), factory_id=first_factory),
-            TeamService(uow, fakes.ports, clock=FakeClock(), factory_id=second_factory),
+            TeamService(uow, fakes.ports, clock=clock, factory_id=first_factory),
+            TeamService(uow, fakes.ports, clock=clock, factory_id=second_factory),
             fakes,
             tickets,
         )
@@ -123,3 +127,56 @@ async def test_each_factory_can_dispatch_its_own_writer(committed: Setup) -> Non
     assert await alice.busy() == {"writer": first}
     assert await bob.busy() == {"writer": second}
     assert not await bob.release(first, "writer")
+
+
+def _crash_during_heartbeat(settings: Settings, number: int) -> None:
+    """Exit after the update is sent, bypassing transaction and engine cleanup."""
+
+    async def crash() -> None:
+        engine = create_engine(settings)
+        async with UnitOfWork(create_session_factory(engine))() as session:
+            repo = LeaseRepository(session, "alice")
+            await repo.lock()
+            await repo.beat([number], NOW + 55)
+            os._exit(73)
+
+    asyncio.run(crash())
+
+
+@pytest.mark.parametrize("committed", [("alice", "bob"), ("alice", "alice")], indirect=True)
+async def test_crashed_heartbeat_rolls_back_and_late_starter_cannot_change_replacement(
+    committed: Setup, settings: Settings, clock: FakeClock
+) -> None:
+    first, successor, _, tickets = committed
+    [ticket] = await tickets(1)
+    original = await first.claim_for_run(ticket, "spec")
+    assert original.lease_id is not None
+    worker = multiprocessing.get_context("spawn").Process(
+        target=_crash_during_heartbeat, args=(settings, int(ticket.removeprefix("CF-")))
+    )
+    worker.start()
+    try:
+        await asyncio.to_thread(worker.join, 20)
+        assert worker.exitcode == 73
+    finally:
+        if worker.is_alive():
+            worker.kill()
+            await asyncio.to_thread(worker.join)
+        worker.close()
+
+    async with asyncio.timeout(10):
+        clock.now = NOW + 59
+        with pytest.raises(ConflictError, match="holds this ticket"):
+            await successor.claim_for_run(ticket, "spec")
+        clock.now = NOW + 60
+        replacement = await successor.claim_for_run(ticket, "spec")
+        assert replacement.lease_id != original.lease_id
+        assert not await first.beat_start(ticket, original.lease_id)
+        with pytest.raises(ConflictError, match="claim changed"):
+            await first.attach_run(ticket, "late", lease_id=original.lease_id)
+        with pytest.raises(ConflictError, match="claim changed"):
+            await first.end_claim(ticket, lease_id=original.lease_id)
+        await successor.attach_run(ticket, "new", lease_id=replacement.lease_id)
+        assert [v.runs for v in await successor.list_claims() if v.ticket_id == ticket] == [
+            ("new",)
+        ]

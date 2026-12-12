@@ -33,6 +33,13 @@ alone reports live tokens.
 - `claim_for_run` reads agents and runs, claims and picks in that one transaction. A run that ends
   after its claim was taken again calls `end_claim(ticket, run_id=...)`, which refuses to delete a
   claim the run is not recorded under.
+- Before spawning a process, the starter attaches its run under the claims lock. An expired
+  starting claim cannot accept a run, even before the keeper removes it. If a worker crashes
+  during a heartbeat, PostgreSQL rolls back the heartbeat and releases the lock. The last
+  committed beat determines when another Factory may take over.
+- A failed start checks its lease before removing a worktree it created and again before
+  clearing the ticket branch. If it loses the lease or cannot verify ownership, it leaves
+  those resources for review. It still stops its own process and attempts token revocation.
 - A ticket id is written `CF-<n>` without leading zeros: claims are keyed by the written id.
 - The table names the ticket by number (`ticket_number`, as the other modules do); the service and
   the rules use the id `CF-<n>`.
