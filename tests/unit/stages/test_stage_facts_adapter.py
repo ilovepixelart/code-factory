@@ -14,6 +14,10 @@ class FakeGit:
         self.failing_trees = False
         self.asked: list[str] = []
 
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        del repository
+        return {}
+
     async def facts(self, repository: str) -> GitFacts:
         self.asked.append(repository)
         return self.facts_read[0]

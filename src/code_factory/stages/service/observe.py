@@ -37,8 +37,12 @@ class Observing(StageBase):
         for ticket in chosen:
             by_repository.setdefault(ticket.repository, []).append(ticket)
         named = await self._ports.releases.naming([(t.repository, t.id) for t in chosen])
-        for repository, tickets in by_repository.items():
+        for repository, candidates in by_repository.items():
             snapshot = self._clock()
+            peers = await self._facts.peer_branches(repository)
+            tickets = [t for t in candidates if peers.get(t.id) != t.branch]
+            if not tickets:
+                continue
             facts = await self._read(repository, tickets)
             tips = {key: row.head for key, row in facts.items() if row.has_commits and row.head}
             for key in await self._ports.activity.incomplete_heads(tips):

@@ -19,6 +19,10 @@ database and schema configured on the two machines. If the ticket is visible but
 queued, open its queue reason and check the eligible agents and tracked checkout on the machine
 that should run it.
 
+While a ticket has a primary worktree, the Factory that owns it updates the shared Git evidence
+for that branch. A second checkout can lack the branch and still display the same stage. If the
+owner is offline, the last recorded evidence remains visible. Reconnect the owner to refresh it.
+
 ## Stop, reconnect, and hand off
 
 A stop requested on a peer board waits in PostgreSQL until the owner can act on its local process. Logs and live preview addresses belong to that owner. A ticket with an active run remains claimed when its machine disconnects. Restart the owning installation with its original state and checkout to reconcile the process.

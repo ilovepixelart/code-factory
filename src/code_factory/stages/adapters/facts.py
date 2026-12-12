@@ -14,6 +14,10 @@ logger = logging.getLogger(__name__)
 class GitReads(Protocol):
     """The two reads of `GitService` the facts need."""
 
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """Ticket ids and branches observed by a different Factory."""
+        ...
+
     async def facts(self, repository: str) -> GitFacts:
         """The branches, tips, merges and log of the repository."""
         ...
@@ -28,6 +32,10 @@ class GitServiceFacts:
 
     def __init__(self, git: GitReads) -> None:
         self._git = git
+
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """The shared ownership records are independent of this checkout's git refs."""
+        return await self._git.peer_branches(repository)
 
     async def _worktrees(self, repository: str) -> frozenset[str]:
         """The branches a valid board tree works on; none when the trees cannot be listed."""
