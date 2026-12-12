@@ -1,24 +1,17 @@
-// CF-441: every action the Inbox offers, used in a browser on the metrics sample (an item waiting
-// in every section), served unfollowed so the sample stays as written.
-
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { TIMEOUT, expect, seedInbox, serve, test, toasts, type Served } from './fixtures'
-
-/** Serve the metrics sample, changed by `prepare`, with `/inbox` open; its board. */
-async function openInbox(
-  page: Page,
-  prepare: (served: Served) => void = () => undefined,
-  env: NodeJS.ProcessEnv = {},
-): Promise<{ served: Served; stop: () => Promise<void> }> {
-  const { served, stop } = await serve('metrics', 'false', false, env)
-  prepare(served)
-  await page.goto(`${served.url}/inbox`)
-  await page.getByRole('region', { name: 'Ready for review' }).waitFor({ timeout: TIMEOUT })
-  return { served, stop }
-}
+import {
+  TIMEOUT,
+  expect,
+  seedInbox,
+  seedRuns,
+  ticketRuns,
+  serve,
+  toasts,
+  type Served,
+} from './fixtures'
+import { test } from './tracked_board_fixture'
 
 /** The page's status notice says `text`, and focus is on the page, not left on the body. */
 async function expectAnnounced(page: Page, text: string): Promise<void> {
@@ -123,43 +116,63 @@ test('e2e_request_changes_takes_focus_and_cancel_gives_it_back', async ({ page, 
   await expect(opener).toBeFocused()
 })
 
-test('e2e_a_stopped_agent_is_restarted_from_the_inbox', async ({ page }) => {
-  const { served, stop } = await openInbox(page)
-  const runsOf = (id: string): number =>
-    (
-      JSON.parse(readFileSync(join(served.home, 'runs.json'), 'utf8')) as { ticket_id: string }[]
-    ).filter((run) => run.ticket_id === id).length
-  const before = runsOf('CF-7')
-  await page
-    .getByRole('region', { name: 'Stopped agents' })
-    .getByRole('button', { name: 'Restart agent' })
-    .click()
-
-  await expect.poll(() => runsOf('CF-7'), { timeout: TIMEOUT }).toBe(before + 1)
-  await stop()
+test('e2e_a_stopped_agent_is_restarted_from_the_inbox', async ({ page, tracked }) => {
+  const now = new Date().toISOString()
+  seedRuns(tracked, [
+    {
+      id: 'stopped',
+      ticket_id: 2,
+      ticket_key: 'CF-2',
+      repository: 'sample',
+      stage: 'build',
+      started_at: now,
+      ended_at: now,
+      settled_at: now,
+      exit_code: 1,
+      halted: 'agent failed',
+    },
+  ])
+  await page.goto(`${tracked.url}/inbox`)
+  try {
+    await page
+      .getByRole('region', { name: /^Stopped agents/ })
+      .getByRole('button', { name: 'Restart agent' })
+      .click()
+    await expect.poll(() => ticketRuns(tracked, 'CF-2'), { timeout: TIMEOUT }).toHaveLength(2)
+  } finally {
+    await tracked.api('POST', '/api/agents/stop')
+  }
 })
 
-test('e2e_a_refused_merge_shows_its_reason_from_the_inbox', async ({ page }) => {
-  // No test reaches GitHub: the board's gh is a stand-in that refuses.
-  const bin = mkdtempSync(join(tmpdir(), 'code-factory-gh-'))
+test('e2e_a_refused_merge_shows_its_reason_from_the_inbox', async ({ page, tracked }) => {
+  const head = 'a'.repeat(40)
   writeFileSync(
-    join(bin, 'gh'),
-    '#!/bin/sh\ncase "$*" in *" --json baseRefName") echo \'{"baseRefName":"main"}\'; exit 0;; esac\necho "the stand-in gh refused" >&2\nexit 1\n',
+    join(dirname(tracked.repo), 'gh'),
+    `#!/bin/sh
+case "$*" in
+  *"pr view"*) echo '{"state":"OPEN","headRefOid":"${head}","baseRefName":"main","mergeStateStatus":"CLEAN","reviewDecision":"APPROVED","statusCheckRollup":[]}'; exit 0;;
+esac
+echo "the stand-in gh refused" >&2
+exit 1
+`,
+    { mode: 0o700 },
   )
-  chmodSync(join(bin, 'gh'), 0o755)
-  const { stop } = await openInbox(page, () => undefined, {
-    PATH: `${bin}:/usr/bin:/bin:/opt/homebrew/bin`,
+  seedInbox(tracked, {
+    ticket: 'CF-2',
+    pull: {
+      url: 'https://github.com/o/r/pull/12',
+      shippedHead: head,
+      reading: { head, state: 'open', ci: 'passed', review: 'approved', base: 'main' },
+    },
   })
-  const ready = page.getByRole('region', { name: 'Ready to merge' })
+  await page.goto(`${tracked.url}/inbox`)
+  const ready = page.getByRole('region', { name: /^Ready to merge/ })
   await ready.getByRole('button', { name: 'Merge' }).click()
-
-  // A refused merge leaves Ready to merge, so its reason shows in the page's notice (CF-539).
-  await expect(toasts(page)).toContainText(
-    'CF-12 pull request: GitHub refused the merge: the stand-in gh refused',
+  await expect(ready.getByRole('alert')).toHaveText(
+    'GitHub refused the merge: the stand-in gh refused',
     { timeout: TIMEOUT },
   )
-  await expect(ready).toBeHidden()
-  await stop()
+  await expect(ready.getByRole('button', { name: 'Merge' })).toBeEnabled()
 })
 
 test('e2e_a_failing_check_links_to_its_pull_request', async ({ served, page }) => {

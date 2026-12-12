@@ -82,7 +82,11 @@ async def main() -> None:
             await services.get(PushService).set_target("webhook", target)
         if pull := seed.get("pull"):
             await services.get(DeliveryService).record_reading(
-                seed["ticket"], "sample", pull["url"], PullReading.model_validate(pull["reading"])
+                seed["ticket"],
+                "sample",
+                pull["url"],
+                PullReading.model_validate(pull["reading"]),
+                shipped_head=pull.get("shippedHead", ""),
             )
         if question := seed.get("question"):
             choices = [Choice.model_validate(choice) for choice in question.pop("choices", [])]

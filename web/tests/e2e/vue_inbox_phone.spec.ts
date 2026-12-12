@@ -113,7 +113,7 @@ for (const [name, choice, several] of [
 }
 
 const TOUCH_TARGET = 44
-const FINE_ACTION_HEIGHT = 32
+const FINE_ACTION_HEIGHT = 36
 
 const ACTIONS = /^(Answer|Always allow|Open ticket|Restart agent)$/
 

@@ -100,7 +100,7 @@ test('e2e_a_failing_check_s_age_lines_up_with_its_button', async ({ page }) => {
     const row = page.getByRole('region', { name: 'Failing checks' }).getByRole('listitem')
     const button = await box(row.getByRole('link', { name: 'Open pull request' }))
 
-    const age = await textCentre(row.getByText(/^\d+(\.\d)?[mhd]$/))
+    const age = await textCentre(row.getByRole('time'))
 
     expect(Math.abs(age - (button.y + button.height / 2))).toBeLessThanOrEqual(2)
   } finally {

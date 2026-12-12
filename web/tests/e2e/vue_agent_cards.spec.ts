@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { test as trackedTest } from './tracked_board_fixture'
+import { test as base } from './tracked_board_fixture'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import {
@@ -19,7 +19,6 @@ import {
   card,
   expect,
   serve,
-  test as base,
   toasts,
   Served,
   drawnIn,
@@ -201,7 +200,7 @@ test('e2e_a_working_agent_shows_its_usage', async ({ page }) => {
   }
 })
 
-trackedTest('e2e_claude_code_agents_are_shown_global_and_local', async ({ tracked, page }) => {
+test('e2e_claude_code_agents_are_shown_global_and_local', async ({ tracked, page }) => {
   const served = tracked
   const { repo, claude } = tracked
   mkdirSync(join(claude, 'agents'))
@@ -344,7 +343,7 @@ async function expectStartRefused(page: Page, served: Served, reason: string) {
   expect(ticketRuns(served, id)).toHaveLength(0)
 }
 
-trackedTest('e2e_a_card_says_its_model_is_loaded_short', async ({ tracked: served, page }) => {
+test('e2e_a_card_says_its_model_is_loaded_short', async ({ tracked: served, page }) => {
   const studio = await listening((request, response) => {
     if (request.url !== '/api/v0/models') {
       response.writeHead(404)
@@ -455,7 +454,7 @@ function messages(body: { tools?: unknown[] }, calls: boolean): object {
   return { type: 'message', role: 'assistant', model: 'm-1', content, stop_reason: 'end_turn' }
 }
 
-trackedTest('e2e_a_model_check_is_shown_and_holds_runs', async ({ tracked: served, page }) => {
+test('e2e_a_model_check_is_shown_and_holds_runs', async ({ tracked: served, page }) => {
   let calls = false
   const studio = await listening((request, response) => {
     let text = ''

@@ -147,7 +147,7 @@ interface InboxSeed {
   release?: { version: string; at: string }
   captureTree?: string
   webhook?: string
-  pull?: { url: string; reading: Record<string, unknown> }
+  pull?: { shippedHead?: string; url: string; reading: Record<string, unknown> }
   question?: {
     text: string
     choices?: { text: string; recommended?: boolean; description?: string }[]
