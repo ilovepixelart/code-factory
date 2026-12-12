@@ -26,6 +26,7 @@ class Mutation:
     start: int
     end: int
     replacement: bytes
+    description: str = "negation"
 
     def apply(self, original: bytes) -> bytes:
         """Replace only this expression and preserve every other source line."""
@@ -35,8 +36,31 @@ class Mutation:
         return b"".join(lines)
 
 
+_BOUNDARIES = {
+    ast.Lt: (b"<", b"<="),
+    ast.LtE: (b"<=", b"<"),
+    ast.Gt: (b">", b">="),
+    ast.GtE: (b">=", b">"),
+}
+
+
+def _boundaries(node: ast.Compare, line: bytes) -> list[Mutation]:
+    """Change inclusivity at one operator, even in a chained comparison."""
+    result = []
+    left = node.left
+    for op, right in zip(node.ops, node.comparators, strict=True):
+        pair = _BOUNDARIES.get(type(op))
+        if pair is not None and left.end_col_offset is not None:
+            old, new = pair
+            start = line.index(old, left.end_col_offset, right.col_offset)
+            label = f"boundary {old.decode()} to {new.decode()}"
+            result.append(Mutation(node.lineno, start, start + len(old), new, label))
+        left = right
+    return result
+
+
 def mutations(data: bytes, changed: set[int]) -> list[Mutation]:
-    """Flip boolean literals and complement comparisons on changed single lines."""
+    """Flip booleans and probe comparison outcomes and boundaries on changed single lines."""
     result = []
     lines = data.splitlines()
     for node in ast.walk(ast.parse(data.decode("utf-8"))):
@@ -46,10 +70,12 @@ def mutations(data: bytes, changed: set[int]) -> list[Mutation]:
             continue
         if isinstance(node, ast.Constant) and not isinstance(node.value, bool):
             continue
+        if isinstance(node, ast.Compare):
+            result.extend(_boundaries(node, lines[node.lineno - 1]))
         original = lines[node.lineno - 1][node.col_offset : node.end_col_offset]
         replacement = b"(not (" + original + b"))"
         result.append(Mutation(node.lineno, node.col_offset, node.end_col_offset, replacement))
-    return sorted(result, key=lambda mutation: (mutation.line, mutation.start))
+    return sorted(result, key=lambda mutation: mutation.line)
 
 
 def run_tests(snapshot: Path, suite: tuple[str, ...], deadline: float) -> int | None:
@@ -60,7 +86,7 @@ def run_tests(snapshot: Path, suite: tuple[str, ...], deadline: float) -> int | 
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTEST_ADDOPTS", None)
     entries = [str(snapshot / "src")]
-    if env.get("PYTHONPATH"):
+    if bool(env.get("PYTHONPATH")):
         entries.append(env["PYTHONPATH"])
     env["PYTHONPATH"] = os.pathsep.join(entries)
     try:
@@ -77,7 +103,7 @@ def run_tests(snapshot: Path, suite: tuple[str, ...], deadline: float) -> int | 
         return None
 
 
-def candidates(base: str) -> list[tuple[str, str, Mutation]]:
+def candidates(base: str) -> list[tuple[str, tuple[str, ...], Mutation]]:
     """Find changes with a matching package test suite."""
     result = []
     for path in paths(base):
@@ -121,7 +147,7 @@ def assess(base: str) -> None:
         if not (snapshot / "src/code_factory/__init__.py").is_file():
             print("Mutation warning: the disposable checkout has no importable source package.")
             return
-        baseline: dict[str, int | None] = {}
+        baseline: dict[tuple[str, ...], int | None] = {}
         for path, suite, mutation in selected[:MAX_MUTATIONS]:
             if suite not in baseline:
                 baseline[suite] = run_tests(snapshot, suite, deadline)
@@ -138,13 +164,14 @@ def assess(base: str) -> None:
                 outcome = run_tests(snapshot, suite, deadline)
             finally:
                 target.write_bytes(original)
+            detail = f"{path}:{mutation.line} {mutation.description} at byte {mutation.start + 1}"
             match outcome:
                 case 0:
-                    print(f"Mutation warning: {path}:{mutation.line} survived.")
+                    print(f"Mutation warning: {detail} survived.")
                 case 1:
-                    print(f"Mutation: {path}:{mutation.line} was caught by {suite}.")
+                    print(f"Mutation: {detail} was caught by {suite}.")
                 case _:
-                    print(f"Mutation warning: {path}:{mutation.line} inconclusive.")
+                    print(f"Mutation warning: {detail} inconclusive.")
     if len(selected) > MAX_MUTATIONS:
         print(f"Mutation: sampled {MAX_MUTATIONS} of {len(selected)} changed expressions.")
 

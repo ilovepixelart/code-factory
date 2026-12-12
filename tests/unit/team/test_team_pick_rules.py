@@ -230,6 +230,13 @@ def test_a_latest_failure_is_named_with_its_column_and_exit() -> None:
     assert failed_here(first, ask(failed, stage="released")) is None  # no run at that stage
 
 
+def test_a_parallel_success_does_not_clear_a_failure_at_the_same_start_time() -> None:
+    first = agent("first", "build")
+    failed = ended("r1", agent="first", exit_code=1, started=NOW - 100)
+    parallel = ended("r2", agent="second", started=NOW - 100)
+    assert failed_here(first, ask(failed, parallel)) == "first failed this ticket at Build (exit 1)"
+
+
 def test_a_stopped_run_a_limit_and_a_later_pass_are_not_failures() -> None:
     first = agent("first", "build")
     stopped = ended("r1", agent="first", exit_code=-15)
