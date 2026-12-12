@@ -197,14 +197,15 @@ async def test_push_worker_resumes_after_transient_pass_failure(
             raise UnavailableError("database unavailable")
         return await original(repository, message, url, now)
 
+    passes = iter((BOARD, BOARD))
+
     def board_url() -> str:
-        if board.recorder.sent:
-            raise asyncio.CancelledError
-        return BOARD
+        if url := next(passes, None):
+            return url
+        raise asyncio.CancelledError("completed two passes")
 
     monkeypatch.setattr(board.push, "_mint", mint)
-    async with asyncio.timeout(5):
-        with pytest.raises(asyncio.CancelledError):
-            await board.push.run(0, board_url)
+    with pytest.raises(asyncio.CancelledError, match="completed two passes"):
+        await board.push.run(0, board_url)
     assert len(board.recorder.sent) == 2
     assert attempts == 3
