@@ -233,19 +233,19 @@ async def test_a_matching_process_that_does_not_lead_its_group_is_not_signalled(
 async def test_a_process_that_could_not_be_looked_up_when_cancelled_is_not_left_running(
     tmp_path: Path,
 ) -> None:
+    seen: list[int] = []
+
     class CancelledPs(Ps):
         @override
         async def start_time(self, pid: int) -> float | None:
+            seen.append(pid)
             raise asyncio.CancelledError
 
     held = ProcessRegistry(CancelledPs(), term_grace_s=TERM_GRACE_S)
     with pytest.raises(asyncio.CancelledError):
         await spawn(held, tmp_path, "sleep 30; :")
-    (pid,) = held.pids()
-    for _ in range(100):
-        if held.returncode(pid) is not None:
-            break
-        await asyncio.sleep(0.05)
+    (pid,) = seen
+    assert not held.pids()
     assert held.returncode(pid) == -signal.SIGKILL
 
 
@@ -261,6 +261,10 @@ async def test_leftovers_are_killed_once_and_the_pid_is_never_signalled_again(
     assert await registry.send_signal(target, signal.SIGKILL) is False
     assert signals == [(target.pid, signal.SIGKILL)]
     os.killpg(target.pid, signal.SIGKILL)
+    async with asyncio.timeout(5):
+        await asyncio.gather(*registry._watchers)
+    assert not registry.pids()
+    assert registry.returncode(target.pid) == -signal.SIGKILL
 
 
 async def test_a_held_process_that_was_reaped_is_not_signalled_again(
@@ -284,3 +288,19 @@ async def test_the_leftovers_of_a_leader_that_exited_are_still_killed(
     assert await gone(registry, target)
     registry.end_leftovers(target)
     assert signals == [(target.pid, signal.SIGKILL)]
+
+
+async def test_settled_runs_release_handles_and_bound_exit_history(
+    registry: ProcessRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(processes, "RECENT_EXITS", 2)
+    live = await spawn(registry, tmp_path / "live", "sleep 30")
+    ended = []
+    for index in range(3):
+        target = await spawn(registry, tmp_path / str(index), f"exit {index}")
+        assert await gone(registry, target)
+        registry.end_leftovers(target)
+        ended.append(target.pid)
+    assert registry.pids() == [live.pid]
+    assert await registry.alive(live)
+    assert [registry.returncode(pid) for pid in ended] == [None, 1, 2]

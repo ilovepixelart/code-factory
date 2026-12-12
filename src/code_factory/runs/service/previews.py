@@ -96,6 +96,7 @@ class PreviewService:
                 return None
             if record.factory_id != self._factory_id or await self._registry.alive(_target(record)):
                 return record
+            self._registry.retire(record.pgid)
             await repo.delete(number, record.pgid, factory_id=self._factory_id)
         return None
 
@@ -163,6 +164,7 @@ class PreviewService:
                 await self._registry.kill(
                     Target(spawned.pid, spawned.started_at, Path(marker(port)))
                 )
+                self._registry.retire(spawned.pid)
             raise
 
     async def stop(self, ticket_id: str) -> bool:
@@ -178,6 +180,7 @@ class PreviewService:
         if record.factory_id != self._factory_id:
             raise ConflictError("the preview runs on another Factory")
         await self._registry.kill(_target(record))
+        self._registry.retire(record.pgid)
         async with self._uow() as session:
             await PreviewRepository(session).delete(
                 number, record.pgid, factory_id=self._factory_id

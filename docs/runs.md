@@ -66,6 +66,10 @@ drops the rows of dead previews. It never signals a run.
 - **What an end sets off** depends on the stage (`service/flow.py`): a Spec end publishes the
   branch once the documents are ready, a Build end queues the head's checks, a Review end
   applies the submitted verdict.
+- **Process handles are temporary.** The board keeps a child until it has exited and cleanup
+  has retired it. This preserves the exit code for collection even if the wrapper left no exit
+  file. The registry retains only the last 64 retired exit codes for diagnostics. The database
+  remains the source of run history.
 - **A run that never recorded a process** is ended by the board after 60 seconds.
 - **A stopped run keeps its work.** `stop` sends SIGTERM to the group, SIGKILL after the grace,
   and the unfinished work is saved in a ref.

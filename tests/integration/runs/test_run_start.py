@@ -1,7 +1,7 @@
 import asyncio
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -519,11 +519,16 @@ async def test_a_start_that_a_halt_ended_before_its_process_was_recorded_leaves_
         (row,) = await run_repo.active()
         await run_repo.end(row.id, RunEnd(exit_code=-15, ended_at=NOW))
 
+    stop = AsyncMock(wraps=registry.stop)
     fakes.agents.during_launch = halt_ends_the_row
-    with pytest.raises(ConflictError, match="agents are stopped"):
+    with (
+        patch.object(registry, "stop", stop),
+        pytest.raises(ConflictError, match="agents are stopped"),
+    ):
         await runs.start(facts.id)
-    (spawned,) = registry.pids()
-    assert registry.returncode(spawned) is not None
+    stop.assert_awaited_once()
+    assert registry.returncode(stop.await_args_list[0].args[0].pid) is not None
+    assert not registry.pids()
 
 
 async def test_a_process_whose_start_time_ps_cannot_read_still_has_its_pid_recorded(
@@ -757,11 +762,14 @@ async def test_lost_ownership_after_spawn_still_stops_and_revokes_the_failed_run
     fakes.teams.lease_id = 23
     fakes.trees.made = True
     fakes.tickets.record_event = _fail_after_spawn
+    stop = AsyncMock(wraps=registry.stop)
+    monkeypatch.setattr(registry, "stop", stop)
     monkeypatch.setattr(fakes.teams, "beat_start", AsyncMock(return_value=False))
     with pytest.raises(ConflictError, match="could not record start"):
         await runs.start(facts.id)
-    [pid] = registry.pids()
-    assert registry.returncode(pid) is not None
+    stop.assert_awaited_once()
+    assert registry.returncode(stop.await_args_list[0].args[0].pid) is not None
+    assert not registry.pids()
     assert "remove_tree" not in fakes.calls.log
     assert f"clear_branch:{facts.id}" not in fakes.calls.log
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
