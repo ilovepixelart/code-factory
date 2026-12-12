@@ -102,10 +102,11 @@ class FakeUsage:
     def __init__(self) -> None:
         self.recorded: list[tuple[str, object]] = []
 
-    async def record_run_requests(self, run_id: str, export: object) -> None:
+    async def record_run_requests(self, run_id: str, export: object) -> int | None:
         if not isinstance(export, dict):
             raise BadRequestError("the telemetry export must be a JSON object")
         self.recorded.append((run_id, export))
+        return None
 
 
 class FakeControl:
@@ -114,6 +115,9 @@ class FakeControl:
     def __init__(self, active: set[str] | None = None) -> None:
         self.active = active or set()
         self.halted: list[tuple[str, str]] = []
+
+    async def reported_usage(self, run_id: str, tokens: int) -> None:
+        raise AssertionError((run_id, tokens))
 
     async def active_run_ids(self, ids: Sequence[str]) -> set[str]:
         return {i for i in ids if i in self.active}

@@ -245,7 +245,9 @@ class BrokerService:
             export: object = json.loads(body)
         except ValueError:
             raise BadRequestError(NOT_JSON_SENTENCE) from None
-        await self._usage.record_run_requests(grant.run_id, export)
+        total = await self._usage.record_run_requests(grant.run_id, export)
+        if total is not None and self._control is not None:
+            await self._control.reported_usage(grant.run_id, total)
 
     async def sweep(self) -> SweepReport:
         """One housekeeping pass."""

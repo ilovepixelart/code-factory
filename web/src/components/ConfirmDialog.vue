@@ -48,7 +48,7 @@ watch(open, (now) => {
 
 <template>
   <AlertDialog v-model:open="open">
-    <AlertDialogContent @close-auto-focus="giveBack($event)">
+    <AlertDialogContent @backdrop="answer(false)" @close-auto-focus="giveBack($event)">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ question.title }}</AlertDialogTitle>
         <AlertDialogDescription>

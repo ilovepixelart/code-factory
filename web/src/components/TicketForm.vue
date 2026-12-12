@@ -211,9 +211,9 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
     @submit.prevent
   >
     <div class="@container flex-1" :class="{ 'min-h-0 overflow-y-auto': !page }">
-      <div class="grid min-h-full @3xl:grid-cols-[minmax(0,1fr)_260px]">
+      <div class="grid grid-cols-1 min-h-full @3xl:grid-cols-[minmax(0,1fr)_260px]">
         <div class="grid min-w-0 grid-cols-1 content-start gap-6" :class="inset">
-          <div class="grid gap-3 border-b pb-5">
+          <div class="grid grid-cols-1 gap-3 border-b pb-5">
             <TicketTitle :id="id" />
             <TicketStatus :view="view" />
           </div>

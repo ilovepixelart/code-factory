@@ -4,7 +4,7 @@ import hashlib
 import re
 from typing import override
 
-from pydantic import SecretBytes
+from pydantic import SecretBytes, SecretStr
 
 DEFAULT_ITERATIONS = 12
 LOGS_PATH = "/v1/logs"
@@ -47,6 +47,7 @@ def telemetry_env(  # noqa: PLR0913  # the facts of one run, named
     stage: str,
     repository: str,
     receiver: Receiver | None,
+    grant: tuple[str, SecretStr] | None = None,
 ) -> dict[str, str]:
     r"""The variables that turn a run's telemetry on, in order; none with neither destination.
 
@@ -55,7 +56,7 @@ def telemetry_env(  # noqa: PLR0913  # the facts of one run, named
     alone. Attribute values lose every byte outside `0x21..0x7e` and `",;\\`.
     """
     endpoint = endpoint or None
-    if endpoint is None and receiver is None:
+    if endpoint is None and receiver is None and grant is None:
         return {}
     tags = {"ticket": ticket_id, "run": run_id, "stage": stage, "repository": repository}
     attributes = ",".join(
@@ -68,9 +69,15 @@ def telemetry_env(  # noqa: PLR0913  # the facts of one run, named
     if endpoint is not None:
         env["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint
         env["OTEL_EXPORTER_OTLP_PROTOCOL"] = protocol or "grpc"
-    if receiver is not None:
+    if grant is not None or receiver is not None:
+        if grant is not None:
+            address, secret = grant
+            token = secret.get_secret_value()
+        else:
+            assert receiver is not None  # noqa: S101  # the legacy receiver supplies the token
+            address, token = receiver.address, receiver.token(run_id)
         env["OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"] = "http/json"
-        env["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] = f"{receiver.address}{LOGS_PATH}"
-        env["OTEL_EXPORTER_OTLP_LOGS_HEADERS"] = f"{TOKEN_HEADER}={receiver.token(run_id)}"
+        env["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] = f"{address}{LOGS_PATH}"
+        env["OTEL_EXPORTER_OTLP_LOGS_HEADERS"] = f"{TOKEN_HEADER}={token}"
     env["OTEL_RESOURCE_ATTRIBUTES"] = attributes
     return env

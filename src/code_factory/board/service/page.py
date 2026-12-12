@@ -168,7 +168,9 @@ class PageReader:
     async def _spent(
         self, runs: TicketRuns, repository: RepositoryFacts | None, budget: float | None
     ) -> dict[str, Any]:
-        records = await self._sources.runs.run_records([r.id for r in runs.runs])
+        records = await self._sources.runs.run_records(
+            [r.id for r in runs.runs], include_progress=True
+        )
         shown = {
             "runs": [
                 {

@@ -28,10 +28,11 @@ function offenders(scope: Locator, narrow: boolean): Promise<string[]> {
       )
     }
     const problem = (e: HTMLElement): string => {
-      // Checkbox hit targets extend past their icon; neither the control nor its empty cell contains text.
+      // Checkbox and switch hit targets extend past their icon; neither the control nor its empty cell contains text.
       if (
         !e.textContent.trim() &&
-        (e.matches('[data-slot="checkbox"]') || e.querySelector('[data-slot="checkbox"]'))
+        (e.matches('[data-slot="checkbox"], [role="switch"]') ||
+          e.querySelector('[data-slot="checkbox"]'))
       )
         return ''
       const s = getComputedStyle(e)

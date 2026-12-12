@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import SecretBytes
+from pydantic import SecretBytes, SecretStr
 
 from code_factory.agents.models.constants import SECRET_FILES, SECRET_VARIABLES
 from code_factory.agents.rules.hooks import (
@@ -278,3 +278,22 @@ def test_the_owners_standing_rules_stay_beside_the_boards_own_tools() -> None:
     )
 
     assert settings["permissions"]["allow"] == ["Bash(npm test)", "mcp__code-factory"]
+
+
+def test_a_broker_grant_only_authorizes_the_local_log_export() -> None:
+    grant = ("http://127.0.0.1:4242/telemetry", SecretStr("test-grant"))
+    settings = telemetry_env(
+        endpoint=None,
+        protocol=None,
+        ticket_id="CF-3",
+        run_id="abc123",
+        stage="spec",
+        repository="sample",
+        receiver=None,
+        grant=grant,
+    )
+    assert settings["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] == f"{grant[0]}/v1/logs"
+    assert settings["OTEL_EXPORTER_OTLP_LOGS_HEADERS"] == "x-code-factory-token=test-grant"
+    assert "OTEL_EXPORTER_OTLP_ENDPOINT" not in settings
+    assert "OTEL_METRICS_EXPORTER" not in settings
+    assert "test-grant" not in settings["OTEL_RESOURCE_ATTRIBUTES"]

@@ -217,3 +217,28 @@ async def test_usage_bounds_preserve_the_exit_and_each_valid_measurement(
     assert saved is not None
     assert (saved.exit_code, saved.cost, saved.tokens) == (0, stored_cost, stored_tokens)
     assert saved.cost_estimated is (stored_cost is not None)
+
+
+async def test_live_token_totals_only_advance_for_the_active_owning_factory(
+    run_repo: RunRepository, ticket: Ticket
+) -> None:
+    run = await run_repo.insert(a_run(ticket.number, factory_id="local"))
+    assert await run_repo.reported_usage(run.id, "peer", 200) is None
+    update = await run_repo.reported_usage(run.id, "local", 105)
+    assert update is not None
+    assert update.tokens == 105
+    assert await run_repo.reported_usage(run.id, "local", 100) is None
+    assert await run_repo.reported_usage(run.id, "local", 105) is None
+    ended = await run_repo.end(run.id, RunEnd(exit_code=-15, ended_at=NOW))
+    assert ended is not None
+    assert ended.tokens == 105
+    assert await run_repo.reported_usage(run.id, "local", 210) is None
+
+
+async def test_final_log_usage_replaces_partial_live_usage(
+    run_repo: RunRepository, ticket: Ticket
+) -> None:
+    run = await run_repo.insert(a_run(ticket.number, tokens=105))
+    ended = await run_repo.end(run.id, RunEnd(exit_code=0, ended_at=NOW, tokens=210))
+    assert ended is not None
+    assert ended.tokens == 210

@@ -37,8 +37,13 @@ class FakeRuns:
         """The runs that produced the checked commit."""
         return []
 
-    async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
-        return {i: self.records[i] for i in run_ids if i in self.records}
+    async def run_records(
+        self, run_ids: Sequence[str], *, include_progress: bool = False
+    ) -> dict[str, RunRecord]:
+        found = {i: self.records[i] for i in run_ids if i in self.records}
+        if include_progress:
+            return found
+        return {i: record.model_copy(update={"progress": None}) for i, record in found.items()}
 
     async def cost_between(self, repository: str, start: datetime, end: datetime) -> float:
         self.windows.append((repository, start, end))

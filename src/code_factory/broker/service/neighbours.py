@@ -59,6 +59,10 @@ class SessionUsage:
     def __init__(self, sessions: SessionService) -> None:
         self._sessions = sessions
 
-    async def record_run_requests(self, run_id: str, export: object) -> None:
+    async def record_run_requests(self, run_id: str, export: object) -> int | None:
         """Keep the requests a run's telemetry export reported."""
-        await self._sessions.record_run_requests(run_id, export)
+        if not await self._sessions.record_run_requests(run_id, export):
+            return None
+        totals = await self._sessions.run_reported_tokens([run_id])
+        found = totals.get(run_id)
+        return None if found is None else found.input + found.output

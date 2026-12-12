@@ -187,17 +187,6 @@ export function seedMemory(served: Served, entries: MemorySeed[]): string[] {
 export class Served {
   readonly url: string
   readonly schema: string
-  // The previous implementation's folders, kept so the specs that still read its files compile.
-  // An empty path would make `git -C` and every relative write act on the checkout the tests run
-  // in, so each access throws until its spec is ported to the API.
-  get home(): string {
-    return notPorted('served.home')
-  }
-
-  get root(): string {
-    return notPorted('served.root')
-  }
-
   constructor(url: string, schema: string) {
     this.url = url
     this.schema = schema
@@ -235,31 +224,6 @@ export class Served {
     }
     return page.ticket
   }
-
-  // Each takes the arguments of the previous implementation's helper, which wrote files.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  ticket(..._args: [id: string, repository?: string]): string {
-    return notPorted('served.ticket')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  editTicket(..._args: [id: string, from: string, to: string, repository?: string]): void {
-    notPorted('served.editTicket')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  writeMemory(..._args: [entries: Record<string, string>]): string {
-    return notPorted('served.writeMemory')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  writeRequest(..._args: [ticket: string, summary: string, id?: string]): string {
-    return notPorted('served.writeRequest')
-  }
-}
-
-function notPorted(what: string): never {
-  throw new Error(`${what} read files of the previous implementation: port this spec to the API`)
 }
 
 /**
@@ -389,19 +353,9 @@ export function dropSample(schema: string): void {
   }
 }
 
-// The previous implementation's executable: the specs that run its hook commands (`capture`,
-// `track`) have no command to call yet and fail at that call, by name.
-export const BINARY = 'code-factory-command-not-ported'
-
-/**
- * Serve a sample until `stop` is called, then drop its schema. The arguments after `sample` are
- * the previous implementation's (agent stand-in, follower, environment, working folder); they
- * change nothing here and go when the specs that pass them are ported.
- */
+/** Serve a disposable sample until stop drops its schema. */
 export async function serve(
   sample = 'empty',
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  ..._previous: [agent?: string, follow?: boolean, env?: NodeJS.ProcessEnv, inRoot?: boolean]
 ): Promise<{ served: Served; stop: () => Promise<void> }> {
   const recordedRuns = sample === 'recorded-runs'
   const schema = prepareSample(recordedRuns ? 'board' : sample)
@@ -423,7 +377,7 @@ export const test = base.extend<
   { follow: boolean; held: boolean; served: Served; writesBoard: Page },
   { api: Served }
 >({
-  // The api sample, unfollowed, shared by a worker's tests that only read it.
+  // The board sample, shared by a worker's tests that only read it.
   api: [
     async ({}, use) => {
       const { served, stop } = await serve('board')
@@ -436,8 +390,8 @@ export const test = base.extend<
   follow: [true, { option: true }],
   // The board page's animations held at their start, as a machine too loaded to draw leaves them.
   held: [false, { option: true }],
-  served: async ({}, use) => {
-    const { served, stop } = await serve('board')
+  served: async ({ follow }, use) => {
+    const { served, stop } = await serve(follow ? 'board' : 'recorded-runs')
     await use(served)
     await stop()
   },

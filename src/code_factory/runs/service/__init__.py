@@ -17,6 +17,11 @@ from code_factory.runs.service.starting import HALTED, Starting
 class RunService(Starting, Ending):
     """Starting, stopping and reading agent runs."""
 
+    async def reported_usage(self, run_id: str, tokens: int) -> Run | None:
+        """Apply the broker's cumulative token reading on the owning factory."""
+        async with self._uow() as session:
+            return await RunRepository(session).reported_usage(run_id, self._factory_id, tokens)
+
     async def import_completed(self, runs: Sequence[Run]) -> None:
         """Import settled history without starting processes or replaying exit effects."""
         if any(

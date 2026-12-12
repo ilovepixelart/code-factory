@@ -12,11 +12,13 @@ import os
 import re
 import secrets
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from code_factory.agents.models import PromptParts
 from code_factory.agents.service import AgentService, CommandParts
+from code_factory.broker.service import BrokerService
 from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
 from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
@@ -294,6 +296,22 @@ class RunLauncher:
                     env.pop(name, None)
                 else:
                     env[name] = value.get_secret_value()
+        if plan.given.runtime == "claude" and plan.given.max_tokens is not None:
+            issued = await self._services.get(BrokerService).issue_run_token(
+                plan.run_id, None, None, datetime.now(UTC) + timedelta(seconds=plan.lifetime_s)
+            )
+            env.update(
+                kit.telemetry_env(
+                    endpoint=None,
+                    protocol=None,
+                    ticket_id=plan.ticket.id,
+                    run_id=plan.run_id,
+                    stage=plan.stage,
+                    repository=plan.ticket.repository,
+                    receiver=None,
+                    grant=(issued.telemetry_url, issued.token),
+                )
+            )
         env[MCP_TOKEN_VARIABLE] = plan.token
         env[URL_VARIABLE] = self._services.get(Served).base_url
         env[RUNS_VARIABLE] = str(plan.exit_file.parent)

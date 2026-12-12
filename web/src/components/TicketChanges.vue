@@ -188,7 +188,7 @@ async function send(path: string, line: number): Promise<void> {
     <EmptyLine v-if="!count">
       <Empty>
         <EmptyHeader>
-          <EmptyDescription>{{
+          <EmptyDescription class="wrap-anywhere">{{
             merged
               ? `${changes.branch} is merged into ${changes.default_branch}.`
               : `No changes on ${changes.branch} yet.`

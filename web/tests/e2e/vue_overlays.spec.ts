@@ -123,7 +123,7 @@ test('e2e_a_drawer_and_a_dialog_fit_a_phone', async ({ writesBoard: page }) => {
 
 test('e2e_a_drawer_fills_a_phone', async ({ writesBoard: page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
-  await page.keyboard.press('n')
-  const box = await resting(page.getByRole('dialog', { name: 'New ticket', exact: true }))
+  await card(page, 'CF-2').click()
+  const box = await resting(page.getByRole('dialog', { name: /CF-2$/ }))
   expect([box.left, box.width]).toStrictEqual([0, 390])
 })
