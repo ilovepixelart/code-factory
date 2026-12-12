@@ -5,8 +5,11 @@ from datetime import datetime
 
 from code_factory.follower.models import Card
 from code_factory.follower.rules import ready
+from code_factory.platform.errors import NotFoundError
 from code_factory.platform.services import Services
-from code_factory.runs.models import RunView
+from code_factory.runs.models import RunView, TicketLimits
+from code_factory.runs.service import RunService
+from code_factory.settings.models import ConfigUnjudgedError
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import Ticket
 from code_factory.tickets.service import DocumentService
@@ -89,3 +92,31 @@ async def check_spec_progress(
             update={"spec_stalled": stalled, "retry_spec": "" if stalled else views[0].id}
         )
     return cards
+
+
+async def check_ticket_limits(
+    cards: list[Card],
+    tickets: list[Ticket],
+    history: Mapping[str, list[RunView]],
+    runs: RunService,
+) -> None:
+    """Reuse the queue's shared history and read settings once per eligible repository."""
+    policies: dict[str, TicketLimits] = {}
+    for index, (card, ticket) in enumerate(zip(cards, tickets, strict=True)):
+        if not ready(card) or card.intake_hold or card.spec_stalled:
+            continue
+        repo = ticket.repository
+        if repo not in policies:
+            try:
+                policies[repo] = await runs.ticket_limits(repo)
+            except NotFoundError, ConfigUnjudgedError:
+                policies[repo] = TicketLimits()
+        limits = policies[repo]
+        if not limits.enabled:
+            continue
+        parallel = "1" if card.repair else ticket.parallel
+        reason = runs.ticket_refusal(
+            history.get(card.id, []), limits, card.run_stage or card.stage, parallel
+        )
+        if reason:
+            cards[index] = card.model_copy(update={"budget_hold": reason})

@@ -57,6 +57,37 @@ the board cards and in the Inbox. Only notes that changed are written.
 - **A refused start** records an owner action alongside its display note. The Inbox reads that
   decision directly. A capacity wait stays on the board.
 
+## Limit the work spent on one ticket
+
+Set any of these optional keys in the existing `[agents]` section of
+`.code-factory/config.toml`. These example values apply to each ticket in the repository.
+
+```toml
+[agents]
+ticket_tokens = 200000
+ticket_seconds = 3600
+ticket_retries = 3
+```
+
+All three limits use the ticket's full run history in PostgreSQL, including manual runs,
+failed attempts and runs on other factories. Keep the same configuration in each checkout.
+Each factory reads its own checkout when deciding whether to start work.
+
+- **Tokens** count recorded input and output. A run or parallel batch already in progress
+  can exceed the limit. The next start waits if usage reached the limit or an earlier run
+  has no token count. Check that your runtime reports usage before enabling this option.
+- **Seconds** add up the duration of each run, including overlapping attempts. The factory
+  divides remaining whole seconds equally across a parallel batch and shortens each process
+  timeout as needed. Missing or reversed timestamps block new starts.
+- **Retries** count every run after the first in each stage against a single ticket allowance.
+  For example, the first Spec and first Build use no retries. A second Spec and two more
+  parallel Build attempts use three. Set this to zero to allow one attempt per stage.
+  A fresh comment clears an empty Spec pause but does not reset these counters.
+
+The queue shows the reason for a hold and leaves the slot available to other tickets.
+Manual starts use the same limits. Check missing usage or raise the relevant limit before
+resuming. Existing dollar budgets and agent caps still apply.
+
 ## Rules worth knowing
 
 - The follower allows one retry after an empty Spec run. The retry prompt asks the agent

@@ -47,6 +47,7 @@ class Card(Frozen):
     limited_until: datetime | None = None
     run_stage: str = ""
     """The stage its next run takes when it is not `stage`: a review role due before the review."""
+    budget_hold: str = ""
     spec_stalled: bool = False
     retry_spec: str = ""
     spec_pin_hold: str = ""

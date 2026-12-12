@@ -12,7 +12,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from code_factory.runs.models import Repair, RunHooks
+from code_factory.runs.models import Repair, RunHooks, TicketLimits
 
 
 class _Frozen(BaseModel):
@@ -99,6 +99,9 @@ class Given(_Frozen):
 class Settings(_Frozen):
     """The repository's `config.toml` as a run reads it, with its defaults."""
 
+    ticket_tokens: int | None = None
+    ticket_seconds: int | None = None
+    ticket_retries: int | None = None
     run_timeout_s: int = 3600
     limit_wait_s: int = 3600
     budget_usd: float | None = None
@@ -111,6 +114,16 @@ class Settings(_Frozen):
     permission_reviewer_limit: int = 20
     permission_approval: bool = True
     attempts: int | None = None
+
+    @property
+    def ticket_limits(self) -> TicketLimits:
+        """The optional cumulative budgets for starts in this checkout."""
+        return TicketLimits(
+            tokens=self.ticket_tokens,
+            seconds=self.ticket_seconds,
+            retries=self.ticket_retries,
+            attempts=self.attempts,
+        )
 
 
 @dataclass(frozen=True)

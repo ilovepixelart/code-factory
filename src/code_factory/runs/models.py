@@ -181,6 +181,20 @@ class DayUsage(_Frozen):
     cost: float = 0.0
 
 
+class TicketLimits(_Frozen):
+    """Opt-in limits for one ticket across agents, installations and stages."""
+
+    tokens: int | None = None
+    seconds: int | None = None
+    retries: int | None = None
+    attempts: int | None = None
+
+    @property
+    def enabled(self) -> bool:
+        """A zero retry limit is an explicit ban on repeat attempts."""
+        return any(value is not None for value in (self.tokens, self.seconds, self.retries))
+
+
 class BudgetScope(_Frozen):
     """A budget a start is checked against: its name, the limit and what is spent."""
 

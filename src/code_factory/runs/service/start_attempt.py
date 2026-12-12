@@ -23,6 +23,7 @@ class StartAttempt:
     tree: Tree | None = None
     nudge: str | None = None
     remaining: float | None = None
+    ticket_timeout: int | None = None
     run: Run | None = None
     spawned: Spawned | None = None
     attached: bool = False
