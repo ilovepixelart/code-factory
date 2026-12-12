@@ -425,3 +425,28 @@ async def test_disconnected_starter_loses_its_claim_after_the_lease_expires(
         await alice.end_claim(ticket.id)
     await bob.attach_run(ticket.id, "new-run", lease_id=replacement.lease_id)
     assert (await bob.list_claims())[0].runs == ("new-run",)
+
+
+async def test_an_expired_starter_cannot_attach_before_anyone_reclaims_the_ticket(
+    team: TeamService, clock: FakeClock, ticket: Ticket
+) -> None:
+    held = await team.claim_for_run(ticket.id, "build")
+    assert held.lease_id is not None
+    clock.now = NOW + 60
+    with pytest.raises(ConflictError, match="expired"):
+        await team.attach_run(ticket.id, "late", lease_id=held.lease_id)
+    [view] = await team.list_claims()
+    assert not view.holds
+    assert view.runs == ()
+
+
+async def test_active_attempt_allows_a_parallel_start_after_the_heartbeat_window(
+    team: TeamService, clock: FakeClock, ticket: Ticket, fakes: Fakes
+) -> None:
+    held = await team.claim_for_run(ticket.id, "build")
+    await team.attach_run(ticket.id, "first", lease_id=held.lease_id)
+    fakes.runs.runs = [run("first", ticket.id)]
+    clock.now = NOW + 61
+    await team.attach_run(ticket.id, "second", lease_id=held.lease_id)
+    [view] = await team.list_claims()
+    assert view.runs == ("first", "second")

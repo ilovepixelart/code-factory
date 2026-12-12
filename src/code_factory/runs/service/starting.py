@@ -4,7 +4,6 @@ import asyncio
 import logging
 import secrets
 from copy import copy
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import anyio
@@ -16,7 +15,7 @@ from code_factory.platform.errors import (
     StaleDispatchError,
     UnavailableError,
 )
-from code_factory.runs.adapters.processes import Spawned, Target
+from code_factory.runs.adapters.processes import Target
 from code_factory.runs.models import (
     PERMISSION_MODES,
     Repair,
@@ -24,11 +23,12 @@ from code_factory.runs.models import (
     Started,
     StartOptions,
 )
-from code_factory.runs.ports import Given, LaunchPlan, Settings, TicketFacts, Tree
+from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
+from code_factory.runs.service.start_attempt import StartAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -50,33 +50,6 @@ def blocked_refusal(waiting: tuple[str, ...]) -> str | None:
         return None
     verb = "which is" if len(waiting) == 1 else "which are"
     return f"blocked by {', '.join(waiting)}, {verb} not done"
-
-
-@dataclass
-class _Start:
-    """One start's inputs and what its steps made, so a failure can undo each."""
-
-    facts: TicketFacts
-    stage: str
-    options: StartOptions
-    settings: Settings = field(default_factory=Settings)
-    given: Given | None = None
-    tree: Tree | None = None
-    nudge: str | None = None
-    remaining: float | None = None
-    run: Run | None = None
-    spawned: Spawned | None = None
-    attached: bool = False
-    reserving_repair: bool = False
-    lease_id: int | None = None
-    count: int = 1
-
-    def made(self) -> tuple[Run, Tree, Given]:
-        """The run, its tree and its setup, once `_begin` made them."""
-        assert self.run is not None  # noqa: S101  # `_begin` returned without raising
-        assert self.tree is not None  # noqa: S101
-        assert self.given is not None  # noqa: S101
-        return self.run, self.tree, self.given
 
 
 class Starting(Reading):
@@ -131,7 +104,7 @@ class Starting(Reading):
             return str(error)
         return ""
 
-    async def _prepare_build(self, begin: _Start, ticket_id: str, stage: str | None) -> None:
+    async def _prepare_build(self, begin: StartAttempt, ticket_id: str, stage: str | None) -> None:
         facts = begin.facts
         if begin.stage == "build" and await self._ports.flow.prepare_build(facts.id):
             if await self._halted():
@@ -157,7 +130,7 @@ class Starting(Reading):
         exists ends the row (-1) with the reason, revokes its token and leaves no process.
         """
         facts = await self._ports.tickets.facts(ticket_id)
-        begin = _Start(facts, stage or facts.column, options or StartOptions())
+        begin = StartAttempt(facts, stage or facts.column, options or StartOptions())
         if await self._halted():
             raise ConflictError(HALTED)
         self._check_ask(facts, begin.stage, begin.options)
@@ -197,7 +170,7 @@ class Starting(Reading):
             logger.exception("could not refresh the starting claim of %s", ticket_id)
         preparing.cancel()
 
-    async def _start_attempts(self, first: _Start, agent: str) -> list[Run]:
+    async def _start_attempts(self, first: StartAttempt, agent: str) -> list[Run]:
         """One run, or a build's parallel attempts one after the other under the one claim.
 
         A failure ends that run and its process; the claim goes back only when no run holds it.
@@ -219,7 +192,7 @@ class Starting(Reading):
             first.given = begin.given  # one probe for every attempt
         return runs
 
-    async def _begin(self, begin: _Start, agent: str) -> None:
+    async def _begin(self, begin: StartAttempt, agent: str) -> None:
         facts, options = begin.facts, begin.options
         given = begin.given = begin.given or await self._settled_given(agent, begin.stage)
         remaining = budget_rules.remaining_budget(
@@ -277,7 +250,7 @@ class Starting(Reading):
             await RunRepository(session).insert(run)
         begin.run = run
 
-    async def _launch_nudge(self, begin: _Start, tree: Tree) -> str | None:
+    async def _launch_nudge(self, begin: StartAttempt, tree: Tree) -> str | None:
         repair = begin.options.repair
         if repair is None:
             return begin.options.nudge
@@ -288,7 +261,7 @@ class Starting(Reading):
             return f"{repair.task} Merge the prepared target commit {base} into this branch."
         return repair.task
 
-    async def _launch(self, begin: _Start) -> Run:
+    async def _launch(self, begin: StartAttempt) -> Run:
         run, tree, given = begin.made()
         facts = begin.facts
         digest = await self._ports.memory.deliver(run.id, facts, run.stage)
@@ -350,7 +323,7 @@ class Starting(Reading):
         return started
 
     async def _abandon(
-        self, begin: _Start, failure: BaseException, *, release_claim: bool = True
+        self, begin: StartAttempt, failure: BaseException, *, release_claim: bool = True
     ) -> None:
         """Undo what a failed start made: the process, the row, the token, the tree and the claim.
 
@@ -363,6 +336,9 @@ class Starting(Reading):
                 await self._registry.stop(target)
             elif begin.reserving_repair:
                 await self._ports.flow.release_repair(run.ticket_key, run.id)
+            # An attached run holds its claim only until we mark it ended.
+            if begin.attached:
+                await begin.remove_made(self._ports)
             async with self._uow() as session:
                 await RunRepository(session).end(
                     run.id,
@@ -372,25 +348,11 @@ class Starting(Reading):
                 await self._ports.tokens.revoke(run.id)
             except CodeFactoryError, OSError:
                 logger.exception("token revocation for %s will retry during settlement", run.id)
-        if begin.tree is not None and begin.tree.made:
-            await self._remove_made(begin)
+        if not begin.attached:
+            await begin.remove_made(self._ports)
         if release_claim:
             under = run.id if run is not None and begin.attached else None
             await self._ports.teams.end_claim(begin.facts.id, under, lease_id=begin.lease_id)
-
-    async def _remove_made(self, begin: _Start) -> None:
-        """Remove the tree the start made, and the branch it gave the ticket on its first attempt.
-
-        A removal that fails is logged: it must not hide why the start failed.
-        """
-        facts, tree = begin.facts, begin.tree
-        assert tree is not None  # noqa: S101  # the caller checked
-        try:
-            await self._ports.trees.remove(facts.repository, tree)
-            if begin.stage != "spec" and begin.options.attempt == 0 and not facts.branch:
-                await self._ports.tickets.clear_branch(facts.id)
-        except CodeFactoryError, OSError:
-            logger.warning("the tree of a failed start of %s stays", facts.id, exc_info=True)
 
 
 def _reason(failure: BaseException) -> str:

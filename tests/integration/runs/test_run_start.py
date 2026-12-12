@@ -723,3 +723,45 @@ async def test_abandoned_run_retries_failed_token_revocation_during_settlement(
     await runs.collect()
     assert "revoke" in fakes.calls.log
     assert await run_repo.unsettled() == []
+
+
+@pytest.mark.parametrize("ownership", [(False, False), (True, False), (True, True)])
+async def test_failed_start_only_cleans_up_a_tree_while_it_still_holds_the_claim(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    monkeypatch: pytest.MonkeyPatch,
+    ownership: tuple[bool, bool],
+) -> None:
+    owns_tree, owns_branch = ownership
+    fakes.teams.lease_id = 23
+    fakes.trees.made = True
+    fakes.agents.launch_error = UnavailableError("no command")
+    beat = AsyncMock(side_effect=[owns_tree, owns_branch])
+    monkeypatch.setattr(fakes.teams, "beat_start", beat)
+    with pytest.raises(UnavailableError, match="no command"):
+        await runs.start(facts.id)
+    beat.assert_awaited_with(facts.id, 23)
+    assert ("remove_tree" in fakes.calls.log) == owns_tree
+    assert (f"clear_branch:{facts.id}" in fakes.calls.log) == owns_branch
+    assert fakes.calls.log[-1] == "end_claim"
+
+
+async def test_lost_ownership_after_spawn_still_stops_and_revokes_the_failed_run(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    registry: ProcessRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fakes.teams.lease_id = 23
+    fakes.trees.made = True
+    fakes.tickets.record_event = _fail_after_spawn
+    monkeypatch.setattr(fakes.teams, "beat_start", AsyncMock(return_value=False))
+    with pytest.raises(ConflictError, match="could not record start"):
+        await runs.start(facts.id)
+    [pid] = registry.pids()
+    assert registry.returncode(pid) is not None
+    assert "remove_tree" not in fakes.calls.log
+    assert f"clear_branch:{facts.id}" not in fakes.calls.log
+    assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
