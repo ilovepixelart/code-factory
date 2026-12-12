@@ -25,11 +25,7 @@ class Observing(StageBase):
         A ticket whose git read failed keeps its old placement and loses its trust. Each ticket is
         one transaction under its lock, so two observers of one ticket append a change once.
         """
-        live = await self._ports.tickets.list(TicketFilter(archived=False if ids is None else None))
-        wanted = None if ids is None else set(ids)
-        chosen = [t for t in live if wanted is None or t.id in wanted]
-        if ids is None:
-            chosen = await self._due(chosen)
+        chosen = await self._candidates(ids)
         observed = 0
         unknown = 0
         changes: list[PresenceChange] = []
@@ -39,8 +35,7 @@ class Observing(StageBase):
         named = await self._ports.releases.naming([(t.repository, t.id) for t in chosen])
         for repository, candidates in by_repository.items():
             snapshot = self._clock()
-            peers = await self._facts.peer_branches(repository)
-            tickets = [t for t in candidates if peers.get(t.id) != t.branch]
+            tickets = await self._local_tickets(repository, candidates)
             if not tickets:
                 continue
             facts = await self._read(repository, tickets)
@@ -59,6 +54,19 @@ class Observing(StageBase):
                 unknown += delta.unknown
                 changes.extend(delta.changes)
         return ObserveReport(observed=observed, unknown=unknown, changes=changes)
+
+    async def _candidates(self, ids: Sequence[str] | None) -> list[Ticket]:
+        """An explicit request can refresh archived tickets and bypass the landing cache."""
+        if ids is None:
+            return await self._due(await self._ports.tickets.list(TicketFilter(archived=False)))
+        wanted = set(ids)
+        tickets = await self._ports.tickets.list(TicketFilter(archived=None))
+        return [ticket for ticket in tickets if ticket.id in wanted]
+
+    async def _local_tickets(self, repository: str, candidates: Sequence[Ticket]) -> list[Ticket]:
+        """A peer's primary branch can be absent here without losing its shared evidence."""
+        peers = await self._facts.peer_branches(repository)
+        return [ticket for ticket in candidates if peers.get(ticket.id) != ticket.branch]
 
     async def _due(self, tickets: list[Ticket]) -> list[Ticket]:
         """The tickets not landed, and the landed ones whose facts are an hour old."""
