@@ -12,7 +12,12 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    StaleDispatchError,
+)
 from code_factory.platform.services import Services
 from code_factory.runs.ports import Settings
 from code_factory.runs.service.neighbours import TeamsAdapter
@@ -450,3 +455,26 @@ async def test_active_attempt_allows_a_parallel_start_after_the_heartbeat_window
     await team.attach_run(ticket.id, "second", lease_id=held.lease_id)
     [view] = await team.list_claims()
     assert view.runs == ("first", "second")
+
+
+@pytest.mark.parametrize(("factory", "expected"), [("", "second"), ("remote", "first")])
+async def test_spec_recovery_only_switches_local_agents(
+    team: TeamService, fakes: Fakes, ticket: Ticket, factory: str, expected: str
+) -> None:
+    fakes.agents.agents = [agent("first", "spec"), agent("second", "spec")]
+    fakes.runs.runs = [ended("r1", ticket.id, "first", stage="spec", factory_id=factory)]
+    claim = await team.claim_for_run(ticket.id, "spec", escalate=True, retry_spec="r1")
+    assert claim.agent is not None
+    assert claim.agent.name == expected
+
+
+async def test_stale_recovery_cannot_claim_after_another_board_ran(
+    team: TeamService, fakes: Fakes, ticket: Ticket
+) -> None:
+    fakes.runs.runs = [
+        ended("r1", ticket.id, stage="spec"),
+        ended("r2", ticket.id, stage="spec", factory_id="remote", started=NOW - 50),
+    ]
+    with pytest.raises(StaleDispatchError, match="Spec run changed"):
+        await team.claim_for_run(ticket.id, "spec", retry_spec="r1")
+    assert await team.start_refusal(ticket.id, "spec") is None

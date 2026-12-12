@@ -351,3 +351,23 @@ def test_queue_preserves_the_later_usage_limit_record_at_equal_start_times() -> 
         "coder waits out a usage limit"
     )
     assert QueueRule(Team((CODER,), (limited, reset), {}, NOW))("CF-1", "build", "", "") == ""
+
+
+def test_spec_recovery_prefers_another_model_then_another_agent_then_the_original() -> None:
+    other = agent("other", "spec", model="different")
+    agents = [WRITER, SCRIBE, other]
+    retry = ask(stage="spec", retry_agent="writer", escalate=True)
+    assert pick(agents, {}, retry) is other
+    assert pick(agents, {"other": "CF-8"}, retry) is SCRIBE
+    assert pick(agents, {"other": "CF-8", "scribe": "CF-9"}, retry) is WRITER
+    assert pick(agents, {}, ask(stage="spec", retry_agent="writer")) is WRITER
+
+
+def test_spec_recovery_preserves_agent_eligibility() -> None:
+    agents = [
+        WRITER,
+        agent("paused", "spec", paused_at=NOW),
+        agent("filtered", "spec", labels=("urgent",)),
+        agent("refused", "spec", refusal="model unavailable"),
+    ]
+    assert pick(agents, {}, ask(stage="spec", retry_agent="writer", escalate=True)) is WRITER

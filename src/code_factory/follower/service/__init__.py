@@ -171,7 +171,9 @@ class FollowerService:
             return planned
         stage = card.run_stage or card.stage
         try:
-            if card.review_head:
+            if card.retry_spec and stage == "spec":
+                await self._ports.work.start(planned.id, stage, retry_spec=card.retry_spec)
+            elif card.review_head:
                 await self._ports.work.start(planned.id, stage, expected_head=card.review_head)
             else:
                 await self._ports.work.start(planned.id, stage, card.repair)

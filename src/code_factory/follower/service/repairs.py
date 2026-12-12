@@ -6,9 +6,11 @@ from collections.abc import Set as AbstractSet
 from code_factory.checks.service import CheckService
 from code_factory.delivery.models import PullView
 from code_factory.delivery.service import DeliveryService
+from code_factory.platform.errors import ConflictError
 from code_factory.platform.services import Services
 from code_factory.runs.models import Repair
 from code_factory.stages.models import StageAssessment
+from code_factory.stages.service import StageService
 
 
 def repair_for(head: str, pull: PullView | None, *, check_failed: bool) -> Repair | None:
@@ -56,3 +58,21 @@ async def repairs_for(
         is not None
         and (assessed[ticket].head or repair.reason == "conflict")
     }
+
+
+async def current_repair(services: Services, ticket_id: str, planned: Repair) -> Repair:
+    """Recheck evidence that could have changed while the ticket waited for its slot."""
+    stages = services.get(StageService)
+    facts = await stages.assess(ticket_id)
+    current = (await repairs_for(services, {ticket_id: facts}, set())).get(ticket_id)
+    if current is None or current.head != planned.head or current.reason != planned.reason:
+        msg = "the repair evidence changed before the Build run could start"
+        raise ConflictError(msg)
+    delivery = services.get(DeliveryService)
+    if current.reason == "conflict":
+        base = await delivery.conflict_base(ticket_id, current.head)
+        return current.model_copy(update={"base_branch": base})
+    local = await stages.checks_task(ticket_id, current.head)
+    hosted = await delivery.failed_job_evidence(ticket_id, current.head)
+    task = "\n\n".join(part for part in (local or current.task, hosted) if part is not None)
+    return current.model_copy(update={"task": task})

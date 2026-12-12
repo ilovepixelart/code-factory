@@ -39,16 +39,20 @@ async def prepare_documents(
             cards[index] = card.model_copy(update={"build_gaps": tuple(gaps), "run_stage": reader})
 
 
+def _empty(run: RunView) -> bool:
+    return (
+        run.stage == "spec"
+        and run.state == "finished"
+        and run.ended_at is not None
+        and run.commits == []
+        and not run.uncommitted
+    )
+
+
 def empty_spec_since(views: list[RunView]) -> datetime | None:
     """Start of two consecutive empty Spec runs, newest first. Unknown Git evidence is not empty."""
     pair = views[:EMPTY_SPEC_LIMIT]
-    if len(pair) < EMPTY_SPEC_LIMIT or not all(
-        run.stage == "spec"
-        and run.state == "finished"
-        and run.commits == []
-        and not run.uncommitted
-        for run in pair
-    ):
+    if len(pair) < EMPTY_SPEC_LIMIT or not all(map(_empty, pair)):
         return None
     latest, previous = pair
     if previous.ended_at is None or previous.ended_at > latest.started_at:
@@ -67,14 +71,21 @@ async def check_spec_progress(
     for index, (card, ticket) in enumerate(zip(cards, tickets, strict=True)):
         if card.stage != "spec" or card.spec_pin_hold or not ready(card):
             continue
-        since = empty_spec_since(history.get(card.id, []))
-        if since is not None and ticket.updated_at < since:
-            candidates[card.id] = (index, since)
-    if candidates:
-        ids = list(candidates)
-        edits = await services.get(DocumentService).latest_edits(ids)
-        inputs = await services.get(TalkService).latest_inputs(ids)
-        for key, (index, since) in candidates.items():
-            if not any(at >= since for at in (edits.get(key), inputs.get(key)) if at is not None):
-                cards[index] = cards[index].model_copy(update={"spec_stalled": True})
+        views = history.get(card.id, [])
+        if views and _empty(views[0]) and ticket.updated_at < views[0].started_at:
+            candidates[card.id] = (index, ticket.updated_at, views)
+    if not candidates:
+        return cards
+    ids = list(candidates)
+    edits = await services.get(DocumentService).latest_edits(ids)
+    inputs = await services.get(TalkService).latest_inputs(ids)
+    for key, (index, updated, views) in candidates.items():
+        changed = max(at for at in (updated, edits.get(key), inputs.get(key)) if at is not None)
+        if changed >= views[0].started_at:
+            continue
+        since = empty_spec_since(views)
+        stalled = since is not None and changed < since
+        cards[index] = cards[index].model_copy(
+            update={"spec_stalled": stalled, "retry_spec": "" if stalled else views[0].id}
+        )
     return cards

@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 from code_factory.platform.errors import ConflictError, NotFoundError, StaleDispatchError
 from code_factory.team import rules
@@ -17,6 +18,29 @@ logger = logging.getLogger(__name__)
 
 def _run_ids(leases: dict[str, Lease]) -> list[str]:
     return sorted({run for lease in leases.values() for run in lease.runs})
+
+
+@dataclass(frozen=True, slots=True)
+class _Selection:
+    other_model: bool
+    escalate: bool
+    retry_spec: str = ""
+
+
+def _retry_agent(
+    runs: list[TeamRun], ticket_id: str, stage: str, retry_spec: str, factory_id: str
+) -> str:
+    """Validate the shared evidence under the claim lock. Only local names identify agents."""
+    if not retry_spec:
+        return ""
+    latest = max(
+        (run for run in runs if run.ticket_id == ticket_id),
+        key=lambda run: run.started_at,
+        default=None,
+    )
+    if latest is None or latest.id != retry_spec or latest.stage != "spec" or stage != "spec":
+        raise StaleDispatchError("the Spec run changed before recovery could start")
+    return latest.agent if latest.factory_id == factory_id else ""
 
 
 class Claims(ServiceBase):
@@ -43,7 +67,7 @@ class Claims(ServiceBase):
         stage: str,
         now: float,
         *,
-        flags: tuple[bool, bool],
+        flags: _Selection,
     ) -> Claim:
         """The agent a run at `stage` takes on the ticket, or why it cannot start."""
         ports = self._ports()
@@ -63,8 +87,9 @@ class Claims(ServiceBase):
             labels=ask_of.labels,
             runs=tuple(run for run in runs if run.factory_id == self._factory_id),
             now=now,
-            other_model=flags[0],
-            escalate=flags[1],
+            other_model=flags.other_model,
+            escalate=flags.escalate,
+            retry_agent=_retry_agent(runs, ticket_id, stage, flags.retry_spec, self._factory_id),
         )
         try:
             agent = rules.pick(
@@ -81,6 +106,7 @@ class Claims(ServiceBase):
         *,
         other_model: bool = False,
         escalate: bool = False,
+        retry_spec: str = "",
     ) -> Claim:
         """Claim the ticket for a run at `stage` and pick its agent, in one transaction.
 
@@ -91,7 +117,11 @@ class Claims(ServiceBase):
         async with self._exclusive() as repo:
             now = self._seconds(None)
             decided = await self._decide(
-                await repo.all(), ticket_id, stage, now, flags=(other_model, escalate)
+                await repo.all(),
+                ticket_id,
+                stage,
+                now,
+                flags=_Selection(other_model, escalate, retry_spec),
             )
             lease_id = await repo.replace(number, decided.agent.name if decided.agent else "", now)
             return decided.model_copy(update={"lease_id": lease_id})
@@ -104,7 +134,11 @@ class Claims(ServiceBase):
         leases = await self._claims(None)
         try:
             await self._decide(
-                leases, ticket_id, stage, self._seconds(None), flags=(other_model, escalate)
+                leases,
+                ticket_id,
+                stage,
+                self._seconds(None),
+                flags=_Selection(other_model, escalate),
             )
         except ConflictError as refused:
             return str(refused)

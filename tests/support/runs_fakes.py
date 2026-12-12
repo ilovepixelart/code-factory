@@ -71,7 +71,14 @@ class FakeTeams:
         self.lease_id: int | None = None
         self.ended_with: list[str | None] = []
 
-    async def claim_for_run(self, ticket_id: str, stage: str, settings: Settings) -> Claimed:  # noqa: ARG002
+    async def claim_for_run(
+        self,
+        ticket_id: str,
+        stage: str,
+        settings: Settings,  # noqa: ARG002
+        *,
+        retry_spec: str = "",  # noqa: ARG002
+    ) -> Claimed:
         self.calls.add(f"claim:{ticket_id}:{stage}")
         if self.refusal is not None:
             raise ConflictError(self.refusal)

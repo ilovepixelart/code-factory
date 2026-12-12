@@ -59,7 +59,15 @@ the board cards and in the Inbox. Only notes that changed are written.
 
 ## Rules worth knowing
 
-- The follower allows one retry after an empty Spec run. If the last two runs were consecutive,
+- The follower allows one retry after an empty Spec run. The retry prompt asks the agent
+  to check existing documents and decisions, try a different approach and save the smallest
+  missing part of the spec. If blocked, it should explain the evidence and avoid duplicating
+  an open question. The handoff uses recorded outcomes and never copies private agent logs.
+- With `escalate = true` under `[agents]`, a retry on the same installation prefers a free
+  eligible agent with a different runtime, connection or model, then another agent with the
+  same setup. The original agent can retry if no alternative is available. Another installation
+  uses its own agents, even when their names match. A newer run invalidates a queued retry.
+- If the last two runs were consecutive,
   non-overlapping Spec successes with no commits or uncommitted changes, it pauses automatic
   starts for that ticket. Missing Git evidence does not count as an empty run.
   An edit to the ticket or a document, a comment, a message or an answer since the first run

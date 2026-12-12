@@ -113,6 +113,7 @@ class Ask:
     now: float = 0.0
     other_model: bool = False
     escalate: bool = False
+    retry_agent: str = ""
     agent_limits: Mapping[str, AgentLimits] | None = None
 
 

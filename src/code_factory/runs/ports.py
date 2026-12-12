@@ -170,7 +170,9 @@ class Tickets(Protocol):
 class Teams(Protocol):
     """The team module's claims."""
 
-    async def claim_for_run(self, ticket_id: str, stage: str, settings: Settings) -> Claimed:
+    async def claim_for_run(
+        self, ticket_id: str, stage: str, settings: Settings, *, retry_spec: str = ""
+    ) -> Claimed:
         """Claim the ticket and pick its agent; `ConflictError` with the sentence on refusal."""
         ...
 
