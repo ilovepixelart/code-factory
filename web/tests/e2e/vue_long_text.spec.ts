@@ -19,12 +19,15 @@ test('e2e_a_long_token_stays_inside_the_board_card', async ({ served, page }) =>
     page,
     async () => {
       await page.goto(`${served.url}/tickets`)
-      await card(page, 'CF-90').waitFor({ timeout: TIMEOUT })
+      await card(page, 'CF-8').waitFor({ timeout: TIMEOUT })
     },
-    () => card(page, 'CF-90'),
+    () => card(page, 'CF-8'),
   )
 
   expect(found).toStrictEqual([])
+  const branch = card(page, 'CF-8').getByText(/^ticket\/b+$/)
+  await branch.hover()
+  await expect(page.getByRole('tooltip')).toHaveText(await branch.innerText())
 })
 
 test('e2e_a_long_token_stays_inside_the_ticket_list', async ({ served, page }) => {
@@ -32,7 +35,7 @@ test('e2e_a_long_token_stays_inside_the_ticket_list', async ({ served, page }) =
     page,
     async () => {
       await page.goto(`${served.url}/tickets/list`)
-      await page.getByRole('row').filter({ hasText: 'CF-90' }).waitFor({ timeout: TIMEOUT })
+      await page.getByRole('row').filter({ hasText: 'CF-8' }).waitFor({ timeout: TIMEOUT })
     },
     () => page.getByRole('table'),
   )
@@ -72,13 +75,16 @@ for (const [view, size] of [
       await useTheme(page, theme)
       expect(await stackedProperties(page, view), theme).toStrictEqual([])
     }
-    await expect(page.getByTestId('source')).toHaveAttribute('title', /^automation:main-failed@/)
+    await expect(page.getByText(/^automation:main-failed@/)).toHaveAttribute(
+      'title',
+      /^automation:main-failed@/,
+    )
   })
 }
 
 test('e2e_a_pull_request_address_in_activity_is_a_short_link', async ({ served, page }) => {
   await page.setViewportSize(WIDE)
-  await page.goto(`${served.url}/tickets/sample/CF-90`)
+  await page.goto(`${served.url}/tickets/sample/CF-8`)
   const log = page.getByRole('list', { name: 'Activity' })
   await log.waitFor({ timeout: TIMEOUT })
 
@@ -99,7 +105,7 @@ test('e2e_a_long_token_stays_inside_the_flow_table', async ({ served, page }) =>
     page,
     async () => {
       await page.goto(`${served.url}/flow`)
-      await recent.getByRole('row').filter({ hasText: 'CF-91' }).waitFor({ timeout: TIMEOUT })
+      await recent.getByRole('row').filter({ hasText: 'CF-9' }).waitFor({ timeout: TIMEOUT })
     },
     () => recent,
   )
@@ -114,8 +120,8 @@ test('e2e_a_long_token_stays_inside_the_team_rows', async ({ served, page }) => 
       await page.goto(`${served.url}/team`)
       await page
         .getByRole('region', { name: /^Done today/ })
-        .getByRole('listitem')
-        .filter({ hasText: 'CF-91' })
+        .getByRole('row')
+        .filter({ hasText: 'CF-9' })
         .waitFor({ timeout: TIMEOUT })
     },
     () => page.getByRole('main'),
@@ -129,8 +135,8 @@ test('e2e_the_team_title_takes_the_free_width_before_it_is_cut', async ({ served
   await page.goto(`${served.url}/team`)
   const row = page
     .getByRole('region', { name: /^Done today/ })
-    .getByRole('listitem')
-    .filter({ hasText: 'CF-91' })
+    .getByRole('row')
+    .filter({ hasText: 'CF-9' })
   await row.waitFor({ timeout: TIMEOUT })
 
   const widths = await row.evaluate((e) =>
@@ -163,8 +169,8 @@ test('e2e_a_long_refusal_wraps_inside_the_error_toast', async ({ served, page })
   await page.route('**/api/agents/stop', (route) =>
     route.fulfill({
       status: 409,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: reason }),
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ detail: reason }),
     }),
   )
   await page.goto(`${served.url}/team`)
@@ -174,7 +180,7 @@ test('e2e_a_long_refusal_wraps_inside_the_error_toast', async ({ served, page })
 
   const toast = toasts(page).getByText('cannot stop:')
   await expect(toast).toBeVisible({ timeout: TIMEOUT })
-  const alert = toasts(page).getByRole('listitem').filter({ has: toast })
+  const alert = toasts(page).getByRole('listitem').filter({ hasText: reason })
   const [scroll, client] = await alert.evaluate((e) => [e.scrollWidth, e.clientWidth])
 
   expect(scroll).toBeLessThanOrEqual(client)
@@ -185,7 +191,7 @@ for (const [tab, region] of [
   ['?tab=connections', 'connections'],
 ] as const) {
   test(`e2e_long_names_stay_inside_the_${region}_tab`, async ({ served, page }) => {
-    longAgents(served)
+    await longAgents(served)
     const found = await problems(
       page,
       async () => {
@@ -208,7 +214,7 @@ test('e2e_a_ticket_title_keeps_a_readable_width_in_the_list_on_a_phone', async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${served.url}/tickets/list`)
-  const row = page.getByRole('row').filter({ hasText: 'CF-90' })
+  const row = page.getByRole('row').filter({ hasText: 'CF-8' })
   await row.waitFor({ timeout: TIMEOUT })
   const title = await row.getByRole('cell', { name: /Main fails web-unused/ }).boundingBox()
 

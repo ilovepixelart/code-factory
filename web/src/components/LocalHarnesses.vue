@@ -114,15 +114,15 @@ const draft = computed(() => {
           {{ configured[runtime]?.length ? 'Add another' : 'Set up' }}
           {{ harnessLabels[runtime] ?? runtime }} agent
         </Button>
-        <ul v-if="configured[runtime]?.length" class="grid w-full gap-2">
+        <ul v-if="configured[runtime]?.length" class="grid min-w-0 w-full grid-cols-1 gap-2">
           <li
             v-for="agent in configured[runtime]"
             :key="agent.name"
-            class="flex items-center justify-between gap-3"
+            class="flex min-w-0 items-center justify-between gap-3"
           >
             <div class="min-w-0">
-              <p class="break-words text-sm font-medium">{{ agent.name }}</p>
-              <p class="text-muted-foreground break-words text-sm">
+              <p class="wrap-anywhere text-sm font-medium">{{ agent.name }}</p>
+              <p class="text-muted-foreground wrap-anywhere text-sm">
                 {{ agent.model || 'Harness default' }} · {{ agent.connection || 'Harness login' }}
               </p>
             </div>
