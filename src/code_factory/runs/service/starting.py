@@ -94,7 +94,16 @@ class Starting(Reading):
         if any(run.exit_code is None for run in held):
             return ALREADY_RUNNING
         settings = await self._ports.config.settings(facts.repository)
-        return await self._ports.teams.start_refusal(ticket_id, stage or facts.column, settings)
+        target = stage or facts.column
+        count = (
+            budget_rules.attempt_count(facts.parallel, settings.attempts)
+            if target == "build"
+            else 1
+        )
+        allowance = budget_rules.ticket_allowance(held, settings.ticket_limits, target, count)
+        return allowance.refusal or await self._ports.teams.start_refusal(
+            ticket_id, target, settings
+        )
 
     async def repair_refusal(self, ticket_id: str, repair: Repair) -> str:
         """Why a scheduler repair waits, recording a halt at the cap."""
@@ -185,6 +194,9 @@ class Starting(Reading):
             begin = copy(first)
             begin.options = options.model_copy(update={"attempt": attempt})
             try:
+                if not runs and first.settings.ticket_limits.enabled:
+                    first.ticket_timeout = await self._ticket_timeout(first, len(attempts))
+                    begin.ticket_timeout = first.ticket_timeout
                 await self._begin(begin, agent)
                 runs.append(await self._launch(begin))
             except BaseException as failure:
@@ -193,6 +205,17 @@ class Starting(Reading):
                 raise
             first.given = begin.given  # one probe for every attempt
         return runs
+
+    async def _ticket_timeout(self, first: StartAttempt, count: int) -> int | None:
+        """Read shared history once after claiming, before any attempt makes a tree."""
+        async with self._uow() as session:
+            history = await RunRepository(session).for_ticket(first.facts.number)
+        allowance = budget_rules.ticket_allowance(
+            history, first.settings.ticket_limits, first.stage, count
+        )
+        if allowance.refusal:
+            raise ConflictError(allowance.refusal)
+        return allowance.timeout
 
     async def _begin(self, begin: StartAttempt, agent: str) -> None:
         facts, options = begin.facts, begin.options
@@ -277,6 +300,8 @@ class Starting(Reading):
         facts = begin.facts
         digest = await self._ports.memory.deliver(run.id, facts, run.stage)
         limit = given.max_seconds or begin.settings.run_timeout_s
+        if begin.ticket_timeout is not None:
+            limit = min(limit, begin.ticket_timeout)
         token = await self._ports.tokens.issue(
             run.id, facts.id, run.stage, run.repository, limit + TOKEN_GRACE_S
         )

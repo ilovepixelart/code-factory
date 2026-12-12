@@ -40,7 +40,7 @@ class Installation:
 
 
 def _start_boards(
-    stack: ExitStack, base: Path, serve_env: dict[str, str]
+    stack: ExitStack, base: Path, serve_env: dict[str, str], *, config: str = CONFIG
 ) -> dict[str, Installation]:
     boards = {}
     origin = base / NAMES[0] / "trial-origin.git"
@@ -49,7 +49,7 @@ def _start_boards(
         root.mkdir()
         if name == NAMES[0]:
             repo = make_repo(root, "trial")
-            commit(repo, "Set concurrency", **{".code-factory/config.toml": CONFIG})
+            commit(repo, "Set concurrency", **{".code-factory/config.toml": config})
             git(repo, "push", "origin", "main")
         else:
             git(root, "clone", "-q", str(origin), "trial")
@@ -219,3 +219,36 @@ async def _wait_for_resumed_run(conn: asyncpg.Connection) -> None:
             if settled >= 3:
                 return
             await asyncio.sleep(0.2)
+
+
+@pytest.mark.timeout(120)
+async def test_zero_retries_holds_the_ticket_across_all_boards(
+    settings: Settings, tmp_path: Path, serve_env: dict[str, str]
+) -> None:
+    url = connection_url(settings).set(drivername="postgresql")
+    conn = await asyncpg.connect(
+        url.render_as_string(hide_password=False),
+        server_settings={"search_path": serve_env["CODE_FACTORY_DB_SCHEMA"]},
+    )
+    try:
+        with ExitStack() as stack:
+            _start_boards(stack, tmp_path, serve_env, config=CONFIG + "ticket_retries=0\n")
+            (tmp_path / "release").touch()
+            await conn.execute(
+                """insert into tickets(repository,title) values('trial','Budget');
+                   insert into stage_declarations(ticket_number,stage,at) values(1,'spec',now())"""
+            )
+            async with asyncio.timeout(60):
+                while True:
+                    assert len(_launches(tmp_path)) <= 1
+                    held = await conn.fetchval(
+                        """select count(*) from follower_queue_plan where ticket_number=1
+                           and requires_owner and note like 'ticket retry budget exceeded%'"""
+                    )
+                    if held == len(NAMES):
+                        break
+                    await asyncio.sleep(0.2)
+            assert len(_launches(tmp_path)) == 1
+            assert not await conn.fetchval("select count(*) from team_leases")
+    finally:
+        await conn.close()

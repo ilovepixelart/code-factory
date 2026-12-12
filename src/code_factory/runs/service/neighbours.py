@@ -56,6 +56,9 @@ class ConfigAdapter:
             found = {
                 "run_timeout_s": agents.run_timeout,
                 "limit_wait_s": agents.limit_wait,
+                "ticket_tokens": agents.ticket_tokens,
+                "ticket_seconds": agents.ticket_seconds,
+                "ticket_retries": agents.ticket_retries,
                 "budget_usd": agents.budget_usd,
                 "monthly_budget_usd": agents.monthly_budget_usd,
                 "review_other_model": agents.review_other_model,
@@ -152,19 +155,16 @@ class TeamsAdapter:
     ) -> None:
         """End the claim a run is under; a claim already gone or taken again stays."""
         try:
-            await self._services.get(TeamService).end_claim(
-                ticket_id, run_id=run_id, lease_id=lease_id
-            )
+            teams = self._services.get(TeamService)
+            await teams.end_claim(ticket_id, run_id=run_id, lease_id=lease_id)
         except NotFoundError, ConflictError:
             return
 
     async def start_refusal(self, ticket_id: str, stage: str, settings: Settings) -> str | None:
         """What claims and agents would answer a start."""
-        return await self._services.get(TeamService).start_refusal(
-            ticket_id,
-            stage,
-            other_model=settings.review_other_model,
-            escalate=settings.escalate,
+        teams = self._services.get(TeamService)
+        return await teams.start_refusal(
+            ticket_id, stage, other_model=settings.review_other_model, escalate=settings.escalate
         )
 
 

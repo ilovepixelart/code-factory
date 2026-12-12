@@ -1,14 +1,14 @@
 """When a run may start and how long a limited ticket waits: budgets, the usage-limit floor."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from typing import Literal
+from datetime import UTC, datetime, timedelta
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 
 from code_factory.agents.service import StartKit
 from code_factory.platform.text.numbers import ticket_attempts
-from code_factory.runs.models import BudgetScope, RunCost
+from code_factory.runs.models import BudgetScope, Run, RunCost, RunView, TicketLimits
 
 LIMIT_FLOOR_S = 300.0  # the least a ticket waits after a run ended on a usage limit
 CONFIGURED_ATTEMPTS = range(2, 6)  # what `[agents] attempts` may ask for
@@ -107,3 +107,49 @@ def review_unpaid(scopes: Sequence[BudgetScope], runs: Sequence[RunCost]) -> Spe
         if (unknown := _unknown(scope, runs)) is not None:
             return unknown
     return None
+
+
+class Allowance(NamedTuple):
+    """Admission for the entire batch and the timeout for each process."""
+
+    refusal: str = ""
+    timeout: int | None = None
+
+
+def _time_share(runs: Sequence[Run | RunView], seconds: int, count: int) -> Allowance:
+    elapsed = timedelta()
+    for run in runs:
+        if run.ended_at is None or run.ended_at < run.started_at:
+            return Allowance(f"ticket time unknown for run {run.id}")
+        elapsed += run.ended_at - run.started_at
+    spent = -(-elapsed // timedelta(seconds=1))
+    share = (seconds - spent) // count
+    if share < 1:
+        return Allowance(
+            f"ticket time budget too low ({spent}s used of {seconds}s, {count}s needed)"
+        )
+    return Allowance(timeout=share)
+
+
+def ticket_allowance(
+    runs: Sequence[Run | RunView], limits: TicketLimits, stage: str, count: int
+) -> Allowance:
+    """Each stage gets one initial attempt. Admit parallel starts together under one claim."""
+    if limits.retries is not None:
+        stages = {run.stage for run in runs}
+        retries = len(runs) + count - len(stages | {stage})
+        if retries > limits.retries:
+            return Allowance(
+                f"ticket retry budget exceeded ({retries} needed, {limits.retries} allowed)"
+            )
+    if limits.tokens is not None:
+        tokens = 0
+        for run in runs:
+            if run.tokens is None:
+                return Allowance(f"ticket token usage unknown for run {run.id}")
+            tokens += run.tokens
+        if tokens >= limits.tokens:
+            return Allowance(f"ticket token budget reached ({tokens:,} of {limits.tokens:,})")
+    if limits.seconds is not None:
+        return _time_share(runs, limits.seconds, count)
+    return Allowance()

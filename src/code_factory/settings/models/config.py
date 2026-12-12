@@ -76,6 +76,9 @@ class AgentsTable(Table):
     max_iterations: Count | None = None
     budget_usd: Number | None = None
     monthly_budget_usd: Number | None = None
+    ticket_tokens: Count | None = None
+    ticket_seconds: Count | None = None
+    ticket_retries: Whole | None = None
     judge_sample: Annotated[int, Between(1, 50)] | None = None
     judge_share: Annotated[int | float, Share(0.2)] | None = None
     model: Text | None = None

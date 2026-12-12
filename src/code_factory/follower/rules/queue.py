@@ -199,6 +199,8 @@ def _prior_hold(card: Card, now: datetime | None) -> Planned | None:
     reason = card.intake_hold or card.repair_hold or spec_hold(card)
     if reason:
         return Planned(id=card.id, reason=reason)
+    if card.budget_hold:
+        return Planned(id=card.id, requires_owner=True, reason=card.budget_hold)
     if card.spec_stalled:
         return Planned(
             id=card.id,
