@@ -7,7 +7,7 @@ A stage is named by its lower-case word (`spec`, `build`, `review`, `merged`, an
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +38,14 @@ class EvidenceItem(_Value):
     required: bool
     present: bool
     detail: str
+
+
+class BranchOwnership(Protocol):
+    """Identify the checkout responsible for each shared ticket branch."""
+
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """Ticket ids and branches observed by a different Factory."""
+        ...
 
 
 class BranchFacts(_Value):

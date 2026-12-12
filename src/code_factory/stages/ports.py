@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Protocol
 
-from code_factory.stages.models import BranchFacts
+from code_factory.stages.models import BranchFacts, BranchOwnership
 
 
 class LogReader(Protocol):
@@ -18,7 +18,7 @@ class LogReader(Protocol):
         ...
 
 
-class FactsSource(Protocol):
+class FactsSource(BranchOwnership, Protocol):
     """Reads the branch facts of a repository's tickets; the git module's service answers it."""
 
     async def read(self, repository: str, tickets: Mapping[str, str]) -> dict[str, BranchFacts]:

@@ -29,12 +29,17 @@ class FakeFacts:
     """
 
     def __init__(self) -> None:
+        self.peers: dict[str, str] = {}
         self.answers: dict[str, BranchFacts] = {}
         self.calls: list[str] = []
         self.seen: asyncio.Queue[str] = asyncio.Queue()
         self.failing = False
         self.hold: asyncio.Event | None = None
         self.reading: asyncio.Queue[str] = asyncio.Queue()
+
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        del repository
+        return self.peers
 
     def give(self, ticket: str, **facts: object) -> None:
         self.answers[ticket] = BranchFacts.model_validate({"known": True, **facts})

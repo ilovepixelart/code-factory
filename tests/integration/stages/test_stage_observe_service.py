@@ -279,3 +279,27 @@ async def test_an_archived_ticket_named_by_id_is_still_observed(
     facts.give(gone.id, local=True)
 
     assert (await stages.observe([gone.id])).observed == 1
+
+
+async def test_peer_checkout_cannot_reverse_the_owners_evidence(
+    stages: StageService, started: Ticket, facts: FakeFacts
+) -> None:
+    facts.give(started.id, local=True, pushed=True, has_commits=True)
+    assert names(await stages.observe()) == [("spec", True), ("build", True)]
+    facts.peers[started.id] = started.branch
+    facts.give(started.id, local=False, pushed=False, has_commits=False)
+    for ids in (None, [started.id]):
+        report = await stages.observe(ids)
+        assert (report.observed, report.unknown, report.changes) == (0, 0, [])
+    facts.peers.clear()
+    assert names(await stages.observe()) == [("spec", False), ("build", False)]
+
+
+async def test_peer_tree_on_an_old_branch_does_not_hide_the_current_branch(
+    stages: StageService, started: Ticket, facts: FakeFacts
+) -> None:
+    facts.peers[started.id] = "feat/previous"
+    facts.give(started.id, local=True)
+    report = await stages.observe([started.id])
+    assert report.observed == 1
+    assert names(report) == [("spec", True)]

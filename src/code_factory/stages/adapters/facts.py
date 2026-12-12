@@ -5,14 +5,14 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from code_factory.git.models import GitFacts, TreeInfo
-from code_factory.stages.models import BranchFacts
+from code_factory.stages.models import BranchFacts, BranchOwnership
 from code_factory.stages.rules import branch_facts
 
 logger = logging.getLogger(__name__)
 
 
-class GitReads(Protocol):
-    """The two reads of `GitService` the facts need."""
+class GitReads(BranchOwnership, Protocol):
+    """The repository and worktree reads needed to observe ticket stages."""
 
     async def facts(self, repository: str) -> GitFacts:
         """The branches, tips, merges and log of the repository."""
@@ -28,6 +28,10 @@ class GitServiceFacts:
 
     def __init__(self, git: GitReads) -> None:
         self._git = git
+
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """The shared ownership records are independent of this checkout's git refs."""
+        return await self._git.peer_branches(repository)
 
     async def _worktrees(self, repository: str) -> frozenset[str]:
         """The branches a valid board tree works on; none when the trees cannot be listed."""

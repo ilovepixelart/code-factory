@@ -482,6 +482,11 @@ async def test_peer_reconciliation_and_restart_preserve_an_owned_dirty_tree(
     alice = make_service(uow, owners, factory_id="alice")
     bob = make_service(uow, peers, factory_id="bob")
     await alice.start_worktree("sample", "CF-1")
+    assert await alice.peer_branches("sample") == {}
+    assert await bob.peer_branches("sample") == {
+        "CF-1": (await alice.list_trees("sample"))[0].branch
+    }
+    assert await bob.peer_branches("other") == {}
     local = tree_of(alice_root)
     write(local, "draft.txt", "unfinished work")
     assert await bob.reconcile_trees("sample") == []

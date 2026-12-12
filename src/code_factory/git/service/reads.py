@@ -40,6 +40,13 @@ def _over(command: list[str], branches: list[str]) -> list[str]:
 class ReadsMixin(GitBase):
     """Reads of one repository's history."""
 
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """Which ticket branches must be observed from another Factory's checkout."""
+        if not self._factory_id:
+            return {}
+        async with self._uow() as session:
+            return await GitStore(session, self._factory_id).peer_branches(repository)
+
     async def facts(self, repository: str) -> GitFacts:
         """Five git calls whatever the number of branches; concurrent callers share one read."""
         task = self._flights.get(repository)

@@ -52,6 +52,17 @@ class GitStore:
             )
         return None if row is None else _record(row)
 
+    async def peer_branches(self, repository: str) -> dict[str, str]:
+        """Primary ticket branches whose checkout belongs to a different installation."""
+        rows = await self._session.execute(
+            select(GitTreeRow.ticket_id, GitTreeRow.branch).where(
+                GitTreeRow.repository == repository,
+                GitTreeRow.factory_id != self._factory_id,
+                GitTreeRow.name == GitTreeRow.ticket_id,
+            )
+        )
+        return dict(rows.all())
+
     async def trees(self, repository: str) -> list[TreeRecord]:
         """Every record of a repository, ordered by name."""
         rows = await self._session.scalars(
