@@ -9,6 +9,7 @@ const { since, now } = defineProps<{ since: number | null; now: number }>()
   <span
     v-if="since !== null"
     class="text-muted-foreground ml-auto shrink-0 text-sm tabular-nums"
+    role="time"
     :title="`Waiting since ${clock(since)}`"
     >{{ span(now - since) }}</span
   >

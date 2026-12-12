@@ -17,7 +17,9 @@ from code_factory.delivery.service import DeliveryService
 from code_factory.memory.models import NewMemory
 from code_factory.memory.service import MemoryService
 from code_factory.platform.config import Settings
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.runtime import running
+from code_factory.platform.services import Services
 from code_factory.push.service import PushService
 from code_factory.releases.service import ReleaseService
 from code_factory.runs.models import PermissionRequest
@@ -32,6 +34,19 @@ from code_factory.tickets.service import TicketService
 from database_guard import assert_test_database
 
 
+async def seed_review(
+    services: Services, uow: UnitOfWork, ticket_id: str, mode: str | None
+) -> None:
+    if mode == "declared":
+        await services.get(StageService).declare(ticket_id, "review", by="owner")
+    if mode == "imported":
+        ticket = await services.get(TicketService).get(ticket_id)
+        async with uow() as session:
+            await StageRepository(session).set_declared(
+                ticket.number, "review", "import", datetime.now(UTC)
+            )
+
+
 async def main() -> None:
     assert_test_database(os.environ["CODE_FACTORY_DATABASE_URL"])
     schema = os.environ["CODE_FACTORY_DB_SCHEMA"]
@@ -42,14 +57,7 @@ async def main() -> None:
     async with running(resources):
         services = build_services(resources, IDLE_MODULES)
         uow = resources.uow
-        if seed.get("review") == "declared":
-            await services.get(StageService).declare(seed["ticket"], "review", by="owner")
-        if seed.get("review") == "imported":
-            ticket = await services.get(TicketService).get(seed["ticket"])
-            async with uow() as session:
-                await StageRepository(session).set_declared(
-                    ticket.number, "review", "import", datetime.now(UTC)
-                )
+        await seed_review(services, uow, seed["ticket"], seed.get("review"))
         if release := seed.get("release"):
             at = datetime.fromisoformat(release["at"])
             releases = ReleaseService(uow, services.get(TicketService), clock=lambda: at)

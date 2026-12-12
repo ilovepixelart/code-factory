@@ -72,6 +72,26 @@ export function seedTickets(served: Served, records: Record<string, unknown>[]):
     .split('\n')
 }
 
+export function ticketRuns(
+  served: Served,
+  id: string,
+): {
+  agent: string
+  exit_code: number | null
+  halted: string
+  tokens: number | null
+  looping: boolean
+  id: string
+}[] {
+  const args = [resolve(ROOT, 'tests/support/browser_run_seed.py'), id.replace(/^CF-/, '')]
+  return JSON.parse(
+    execFileSync(...command(args, 'python'), {
+      env: environment(served.schema),
+      encoding: 'utf8',
+    }),
+  ) as ReturnType<typeof ticketRuns>
+}
+
 export function seedRuns(served: Served, records: Record<string, unknown>[]): void {
   const args = [resolve(ROOT, 'tests/support/browser_run_seed.py')]
   execFileSync(...command(args, 'python'), {

@@ -1,17 +1,53 @@
 // CF-209 acceptance flows: the sessions board and a session's page in the Vue app, served by the
 // server over the api sample state.
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { TIMEOUT, expect, header, test as base } from './fixtures'
+import { TIMEOUT, expect, header, seedSession, serve, test as base } from './fixtures'
 
-const test = base.extend<{ page: Page; sessionsUrl: string }>({
-  sessionsUrl: async ({ api }, use) => use(api.url),
-  page: async ({ browser }, use) => {
-    const context = await browser.newContext()
-    const opened = await context.newPage()
-    await use(opened)
-    await context.close()
-  },
+const test = base.extend<object, { sessionsUrl: string }>({
+  sessionsUrl: [
+    async ({}, use) => {
+      const { served, stop } = await serve('empty')
+      const cwd = mkdtempSync(join(tmpdir(), 'factory-browser-sessions-'))
+      try {
+        const begin = Date.now() / 1000 - 30
+        const start = { hook_event_name: 'SessionStart', cwd }
+        const prompt = { hook_event_name: 'UserPromptSubmit', prompt: 'Review the spec', at: 1 }
+        const transcript = join(cwd, 's-work.jsonl')
+        writeFileSync(
+          transcript,
+          [
+            { type: 'assistant', message: { id: 'm1', usage: { output_tokens: 1500 } } },
+            {
+              type: 'cost-state',
+              totalCostUSD: 1.5,
+              hasUnknownModelCost: true,
+              startTime: begin * 1000,
+              totalDuration: 1000,
+            },
+          ]
+            .map((line) => JSON.stringify(line))
+            .join('\n') + '\n',
+        )
+        seedSession(served, 's-work', begin, [{ ...start, transcript_path: transcript }, prompt])
+        seedSession(served, 's-block', begin, [
+          start,
+          prompt,
+          { hook_event_name: 'PermissionRequest', tool_name: 'Edit', at: 2 },
+        ])
+        seedSession(served, 's-idle', begin, [start, prompt, { hook_event_name: 'Stop', at: 2 }])
+        seedSession(served, 's-end', begin, [start, { hook_event_name: 'SessionEnd', at: 2 }])
+        await use(served.url)
+      } finally {
+        await stop()
+        rmSync(cwd, { recursive: true, force: true })
+      }
+    },
+    { scope: 'worker' },
+  ],
 })
 
 /** The session row a person knows by its short id. */
@@ -22,7 +58,7 @@ function session(scope: Page | Locator, id: string): Locator {
 
 test('e2e_the_sessions_board_lists_sessions', async ({ sessionsUrl, page }) => {
   await page.goto(sessionsUrl)
-  const waiting = page.getByRole('list', { name: 'Waiting on you' })
+  const waiting = page.getByRole('list', { name: 'Blocked sessions' })
   await session(waiting, 's-block').waitFor({ timeout: TIMEOUT })
   await expect(session(waiting, 's-work')).toHaveCount(0)
   await expect(session(page, 's-work')).toContainText('$1.50 incomplete · 1.5k out')
@@ -45,7 +81,7 @@ test('e2e_a_session_page_shows_its_turns', async ({ sessionsUrl, page }) => {
   expect(page.url().endsWith('/sessions/s-idle')).toBe(true)
   expect(facts).toContain('s-idle')
   await expect(latest.getByRole('button', { expanded: true })).toHaveCount(1)
-  await expect(header(page).getByRole('link', { name: 'Sessions' })).toBeVisible()
+  await expect(header(page).getByRole('link', { name: 'Sessions', exact: true })).toBeVisible()
 })
 
 test('e2e_the_state_tabs_fit_their_labels_on_a_phone', async ({ sessionsUrl, page }) => {

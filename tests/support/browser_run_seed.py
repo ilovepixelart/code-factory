@@ -22,6 +22,11 @@ async def main() -> None:
     resources = build_resources(settings)
     async with running(resources), resources.uow() as session:
         runs = RunRepository(session)
+        if len(sys.argv) == 2:
+            records = await runs.for_ticket(int(sys.argv[1]))
+            fields = {"agent", "exit_code", "halted", "tokens", "looping", "id"}
+            sys.stdout.write(json.dumps([r.model_dump(include=fields) for r in records]))
+            return
         for record in json.load(sys.stdin):
             await runs.insert(Run.model_validate(record))
 

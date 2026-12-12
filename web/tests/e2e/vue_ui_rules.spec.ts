@@ -540,8 +540,8 @@ test('e2e_a_review_with_no_known_start_shows_no_age', async ({ served, writesBoa
   const imported = reviews.getByRole('listitem').filter({ hasText: 'A bug in flight' })
   const recorded = reviews.getByRole('listitem').filter({ hasText: 'Worked on main' })
   await expect(imported).toBeVisible()
-  await expect(imported.locator('[title^="Waiting since"]')).toHaveCount(0)
-  await expect(recorded.locator('[title^="Waiting since"]')).toBeVisible()
+  await expect(imported.getByRole('time')).toHaveCount(0)
+  await expect(recorded.getByRole('time')).toBeVisible()
 })
 
 test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ page, served }) => {
