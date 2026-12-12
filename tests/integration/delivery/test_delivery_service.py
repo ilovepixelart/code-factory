@@ -13,7 +13,7 @@ import pytest
 from pydantic import SecretStr
 
 from code_factory.checks.models import PullHead
-from code_factory.delivery.adapters.gh import GhResult
+from code_factory.delivery.adapters.gh import GhResult, GhRunner
 from code_factory.delivery.adapters.trackers import TrackerPage
 from code_factory.delivery.models import (
     DeliveryEvent,
@@ -30,6 +30,7 @@ from code_factory.delivery.service import DeliveryForge, DeliveryService
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
 from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.process import ProcessResult
 from code_factory.platform.services import Services
 from code_factory.stages.models import Hold
 from code_factory.tickets.models import IntakeLink, Ticket
@@ -271,11 +272,12 @@ async def test_a_secret_in_a_commit_message_holds_the_ship(
     assert [(e.kind, e.retry_at) for e in events] == [("ship_failed", None)]
 
 
+@pytest.mark.parametrize("failure", ["HTTP 502: Bad Gateway", "HTTP 429: Too Many Requests"])
 async def test_a_transient_create_failure_retries_after_its_wait(
-    delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, clock: Clock
+    failure: str, delivery: DeliveryService, fakes: Fakes, gh: ScriptedGh, clock: Clock
 ) -> None:
     _ready_to_ship(gh)
-    gh.answer(("pr", "create"), "HTTP 502: Bad Gateway", ok=False)
+    gh.answer(("pr", "create"), failure, ok=False)
 
     first = await delivery.ship(fakes.ticket.id)
     clock.now = START + timedelta(seconds=4)
@@ -967,7 +969,34 @@ async def test_discovery_persists_an_existing_cloud_review_once(
 
 @pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
 async def test_shipping_recovers_a_lost_create_response_without_republishing(
-    gitlab: bool, delivery: DeliveryService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+    gitlab: bool,
+    delivery: DeliveryService,
+    fakes: Fakes,
+    monkeypatch: pytest.MonkeyPatch,
+    clock: Clock,
+) -> None:
+    await _recover_create(delivery, fakes, monkeypatch, clock, gitlab=gitlab, rate_limited=False)
+
+
+@pytest.mark.parametrize("gitlab", [True, False], ids=["gitlab", "azure"])
+async def test_shipping_retries_rate_limited_creation_after_backoff(
+    gitlab: bool,
+    delivery: DeliveryService,
+    fakes: Fakes,
+    monkeypatch: pytest.MonkeyPatch,
+    clock: Clock,
+) -> None:
+    await _recover_create(delivery, fakes, monkeypatch, clock, gitlab=gitlab, rate_limited=True)
+
+
+async def _recover_create(  # noqa: PLR0913
+    delivery: DeliveryService,
+    fakes: Fakes,
+    monkeypatch: pytest.MonkeyPatch,
+    clock: Clock,
+    *,
+    gitlab: bool,
+    rate_limited: bool,
 ) -> None:
     origin = "https://gitlab.com/team/project" if gitlab else "https://dev.azure.com/o/p/_git/r"
     monkeypatch.setattr(fakes, "remote_url", AsyncMock(return_value=origin))
@@ -979,10 +1008,14 @@ async def test_shipping_recovers_a_lost_create_response_without_republishing(
     def respond(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             creations.append(request.url.path)
+            if rate_limited:
+                if len(creations) == 1:
+                    return httpx.Response(429)
+                return httpx.Response(201, json=review)
             raise httpx.ReadTimeout("response lost after creation")
         if request.url.path.endswith("/17"):
             return httpx.Response(200, json=review)
-        rows = [review] if creations else []
+        rows = [review] if creations and not rate_limited else []
         return httpx.Response(200, json=rows if gitlab else {"value": rows})
 
     monkeypatch.setattr(
@@ -991,14 +1024,18 @@ async def test_shipping_recovers_a_lost_create_response_without_republishing(
     first = await delivery.ship(ticket.id)
     assert not first.shipped
     assert await delivery.pull(ticket.id) is None
-    recovered = await delivery.ship(ticket.id, retry=True)
+    clock.now = START + timedelta(seconds=4)
+    assert (await delivery.ship(ticket.id)).reason == "a failed ship of this head waits"
+    clock.now = START + timedelta(seconds=5)
+    recovered = await delivery.ship(ticket.id)
     assert recovered.shipped
     assert recovered.url == url
     pull = await delivery.pull(ticket.id)
     assert pull is not None
     assert (pull.url, pull.shipped_head) == (url, TIP)
-    assert fakes.pushed == [(TIP, ticket.branch)]
-    assert len(creations) == 1
+    attempts = 2 if rate_limited else 1
+    assert fakes.pushed == [(TIP, ticket.branch)] * attempts
+    assert len(creations) == attempts
 
 
 @pytest.mark.parametrize("changed", [False, True])
@@ -1103,3 +1140,44 @@ async def test_two_factories_submit_one_create_and_one_merge(  # noqa: PLR0913
             assert sum(call[:2] == ["pr", action] for call in gh.calls) == 1
     finally:
         await engine.dispose()
+
+
+async def test_github_create_timeout_waits_then_adopts_the_published_pull(
+    delivery: DeliveryService,
+    fakes: Fakes,
+    gh: ScriptedGh,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ready_to_ship(gh)
+    run = gh.run
+
+    async def lose_reply(root: Path, argv: Sequence[str], stdin: bytes | None = None) -> GhResult:
+        result = await run(root, argv, stdin)
+        if list(argv[:2]) == ["pr", "create"]:
+            gh.answer(
+                ("pr", "list"),
+                [
+                    {
+                        "url": URL,
+                        "headRefOid": TIP,
+                        "baseRefName": "main",
+                        "isCrossRepository": False,
+                    }
+                ],
+            )
+            return await GhRunner.run(gh, root, argv, stdin)
+        return result
+
+    timeout = AsyncMock(return_value=ProcessResult(None, b"", b"", timed_out=True))
+    monkeypatch.setattr("code_factory.delivery.adapters.gh.run_process", timeout)
+    monkeypatch.setattr(gh, "run", lose_reply)
+    ticket = fakes.ticket
+    assert not (await delivery.ship(ticket.id)).shipped
+    clock.now = START + timedelta(seconds=4)
+    assert (await delivery.ship(ticket.id)).reason == "a failed ship of this head waits"
+    clock.now = START + timedelta(seconds=5)
+    recovered = await delivery.ship(ticket.id)
+    assert (recovered.shipped, recovered.url) == (True, URL)
+    assert fakes.pushed == [(TIP, ticket.branch)]
+    assert sum(call[:2] == ["pr", "create"] for call in gh.calls) == 1

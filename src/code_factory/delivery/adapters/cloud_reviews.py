@@ -100,6 +100,8 @@ class _Cloud(ReviewProvider):
             if error.response.status_code == HTTPStatus.CONFLICT:
                 raise ConflictError(msg) from None
             raise UnavailableError(msg) from None
+        except httpx.TimeoutException:
+            raise UnavailableError(f"{self.repo.host} timed out during {method}") from None
         except httpx.RequestError, ValueError:
             raise UnavailableError(f"{self.repo.host} did not return a usable response") from None
 

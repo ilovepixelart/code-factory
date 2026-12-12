@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from code_factory.delivery.adapters.cloud_reviews import cloud_reviews
+from code_factory.delivery.adapters.gh import GhTimeoutError
 from code_factory.delivery.models import DeliveryEvent, PullView, ShipOutcome
 from code_factory.delivery.ports import Candidate
 from code_factory.delivery.repository import DeliveryRepository
@@ -148,22 +149,25 @@ class ShippingMixin(Collaborators):
                 )
             url = review.url
         else:
-            answer = await self._gh_in(
-                repository,
-                [
-                    "pr",
-                    "create",
-                    *(["--draft"] if draft else []),
-                    "--head",
-                    ticket.branch,
-                    "--base",
-                    default,
-                    "--title",
-                    title,
-                    "--body",
-                    body,
-                ],
-            )
+            try:
+                answer = await self._gh_in(
+                    repository,
+                    [
+                        "pr",
+                        "create",
+                        *(["--draft"] if draft else []),
+                        "--head",
+                        ticket.branch,
+                        "--base",
+                        default,
+                        "--title",
+                        title,
+                        "--body",
+                        body,
+                    ],
+                )
+            except GhTimeoutError as error:
+                return await self._failed(ticket, tip, str(error), events)
             if not answer.ok:
                 return await self._failed(ticket, tip, answer.reason, events)
             url = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else ""
