@@ -390,10 +390,10 @@ async def test_shared_reference_uses_one_identity_lookup_and_retains_conflicts(
         update={"namespace": JIRA, "reference_ids": {BLOCKER: "different-id"}}
     )
     async with uow() as session:
+        repository = DeliveryRepository(session)
+        now = Clock()()
         with pytest.raises(ConflictError, match="Ambiguous"):
-            await DeliveryRepository(session).bind_tracker_sources(
-                REPO, "jira", [children[0], conflict], Clock()()
-            )
+            await repository.bind_tracker_sources(REPO, "jira", [children[0], conflict], now)
 
 
 async def test_unchanged_page_reuses_receipts_and_promotes_referenced_targets(

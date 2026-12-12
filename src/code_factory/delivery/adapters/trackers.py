@@ -87,6 +87,18 @@ _RELATIONS = """query IntakeRelations($id: String!, $after: String!) {
 }"""
 
 
+def _relation_page(response: httpx.Response) -> dict[str, Any]:
+    answer = _answer("linear", response)
+    if not isinstance(answer, dict) or answer.get("errors"):
+        raise TrackerError("linear reported a relation query error")
+    data = answer.get("data")
+    issue = data.get("issue") if isinstance(data, dict) else None
+    connection = issue.get("inverseRelations") if isinstance(issue, dict) else None
+    if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+        raise TrackerError("linear returned invalid issue relations")
+    return connection
+
+
 async def _complete_relations(
     client: httpx.AsyncClient, tracker: Tracker, node: dict[str, Any]
 ) -> None:
@@ -105,14 +117,7 @@ async def _complete_relations(
             json={"query": _RELATIONS, "variables": {"id": node["id"], "after": cursor}},
             headers={"Authorization": tracker.key.get_secret_value()},
         )
-        answer = _answer("linear", response)
-        if not isinstance(answer, dict) or answer.get("errors"):
-            raise TrackerError("linear reported a relation query error")
-        data = answer.get("data")
-        issue = data.get("issue") if isinstance(data, dict) else None
-        connection = issue.get("inverseRelations") if isinstance(issue, dict) else None
-        if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
-            raise TrackerError("linear returned invalid issue relations")
+        connection = _relation_page(response)
         # Keep only incoming blockers across continuation pages. Other relation types
         # do not contribute to intake and can be discarded with the HTTP response.
         nodes.extend(

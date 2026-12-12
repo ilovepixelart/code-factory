@@ -82,19 +82,7 @@ class PageReader:
             verdicts = await sources.stages.review_verdicts(ticket.id)
             reviewed = verdicts[-1].head if verdicts and verdicts[-1].outcome == "passed" else ""
             receipt = merge_receipt(facts.delivery_history, facts.pull.url, facts.check, reviewed)
-        landed = (
-            await sources.ledger.landed_commit(ticket.repository, ticket.id)
-            if ticket.merged
-            else None
-        )
-        delivery_check = (
-            {
-                "commit": landed,
-                "status": await sources.checks.main_check_status(ticket.repository, landed),
-            }
-            if landed is not None
-            else None
-        )
+        delivery_check = await self._delivery_check(ticket)
         same = [t for t in world.tickets if t.repository == ticket.repository]
         fields = ticket_fields(ticket, world.entered(ticket), placed.declared)
         if ticket.source:
@@ -158,6 +146,15 @@ class PageReader:
         except NotFoundError:
             requirements = ""
         return await self._summary(ticket, history, requirements)
+
+    async def _delivery_check(self, ticket: Ticket) -> dict[str, Any] | None:
+        if not ticket.merged:
+            return None
+        landed = await self._sources.ledger.landed_commit(ticket.repository, ticket.id)
+        if landed is None:
+            return None
+        status = await self._sources.checks.main_check_status(ticket.repository, landed)
+        return {"commit": landed, "status": status}
 
     async def _summary(
         self, ticket: Ticket, history: list[ActivityEntry], requirements: str

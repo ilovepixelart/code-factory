@@ -71,6 +71,14 @@ def _graphql_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _linear_priority(value: object) -> str:
+    if isinstance(value, bool):
+        return ""
+    if isinstance(value, int) or (isinstance(value, float) and value.is_integer()):
+        return _LINEAR_PRIORITY.get(int(value), "")
+    return ""
+
+
 def linear_items(answer: object) -> list[TrackerItem]:
     """The issues of a Linear `issues` query answer."""
     data = _dict(_dict(answer).get("data"))
@@ -89,7 +97,6 @@ def linear_items(answer: object) -> list[TrackerItem]:
             )
             if name
         ]
-        priority = node.get("priority")
         parent = _dict(node.get("parent"))
         blockers = [
             _dict(relation.get("issue"))
@@ -110,10 +117,7 @@ def linear_items(answer: object) -> list[TrackerItem]:
                 body=str(node.get("description") or ""),
                 labels=labels,
                 kind=_kind(labels),
-                priority=_LINEAR_PRIORITY.get(int(priority), "")
-                if (isinstance(priority, int) and not isinstance(priority, bool))
-                or (isinstance(priority, float) and priority.is_integer())
-                else "",
+                priority=_linear_priority(node.get("priority")),
                 due=_date(node.get("dueDate")),
                 parent=str(_dict(node.get("parent")).get("url") or ""),
                 blocked_by=[str(ref["url"]) for ref in blockers if ref.get("url")],
