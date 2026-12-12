@@ -334,6 +334,7 @@ class Starting(Reading):
             if begin.spawned is not None:
                 target = Target(begin.spawned.pid, begin.spawned.started_at, self.exit_path(run.id))
                 await self._registry.stop(target)
+                self._registry.end_leftovers(target)
             elif begin.reserving_repair:
                 await self._ports.flow.release_repair(run.ticket_key, run.id)
             # An attached run holds its claim only until we mark it ended.

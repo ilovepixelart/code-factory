@@ -16,6 +16,7 @@ import gc
 import os
 import signal
 import warnings
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -33,6 +34,7 @@ SPAWN_TIMEOUT_S = 10.0
 TERM_GRACE_S = 3.0
 POLL_S = 0.05
 REAP_TIMEOUT_S = 5.0
+RECENT_EXITS = 64
 LOG_MODE = 0o600
 _files = anyio.CapacityLimiter(4)
 
@@ -68,6 +70,7 @@ class ProcessRegistry:
         self._grace = term_grace_s
         self._held: dict[int, asyncio.subprocess.Process] = {}
         self._retired: set[int] = set()  # held pids whose group was ended: never signalled again
+        self._exits: OrderedDict[int, int] = OrderedDict()
         self._watchers: set[asyncio.Task[int]] = set()
 
     def pids(self) -> list[int]:
@@ -75,9 +78,9 @@ class ProcessRegistry:
         return list(self._held)
 
     def returncode(self, pid: int) -> int | None:
-        """The return code of a held process that exited; `None` for one running or not held."""
+        """Return the exit code for an unsettled or recently retired process."""
         process = self._held.get(pid)
-        return None if process is None else process.returncode
+        return self._exits.get(pid) if process is None else process.returncode
 
     async def spawn(
         self, argv: Sequence[str], *, env: Mapping[str, str], cwd: Path, log: Path
@@ -107,15 +110,18 @@ class ProcessRegistry:
             os.close(fd)
         self._held[process.pid] = process
         self._retired.discard(process.pid)
+        self._exits.pop(process.pid, None)
         watcher = asyncio.create_task(process.wait())
         self._watchers.add(watcher)
         watcher.add_done_callback(self._watchers.discard)
+        watcher.add_done_callback(lambda _: self._release(process))
         try:
             started = await self._ps.start_time(process.pid)
         except BaseException:
             # The caller never gets the handle, so it could not end the child: this does.
             with anyio.CancelScope(shield=True):
                 signal_group(process.pid, signal.SIGKILL)
+                self.retire(process.pid)
                 with contextlib.suppress(TimeoutError):
                     await self._reap(process.pid)
             raise
@@ -125,7 +131,11 @@ class ProcessRegistry:
         )
 
     async def _verified(self, target: Target) -> bool:
-        if rules.signal_group(target.pid) is None or target.pid in self._retired:
+        if (
+            rules.signal_group(target.pid) is None
+            or target.pid in self._retired
+            or target.pid in self._exits
+        ):
             return False
         held = self._held.get(target.pid)
         if held is not None:
@@ -191,13 +201,33 @@ class ProcessRegistry:
             return
         if rules.signal_group(target.pid) is not None:
             signal_group(target.pid, signal.SIGKILL)
-        self._retired.add(target.pid)
+        self.retire(target.pid)
+
+    def retire(self, pid: int) -> None:
+        """Release a settled child once it exits, even if the watcher finishes later."""
+        process = self._held.get(pid)
+        if process is not None:
+            self._retired.add(pid)
+            self._release(process)
+
+    def _release(self, process: asyncio.subprocess.Process) -> None:
+        pid = process.pid
+        if pid not in self._retired or self._held.get(pid) is not process:
+            return
+        if process.returncode is None:
+            return
+        del self._held[pid]
+        self._retired.remove(pid)
+        self._exits[pid] = process.returncode
+        if len(self._exits) > RECENT_EXITS:
+            self._exits.popitem(last=False)
 
     async def _reap(self, pid: int) -> None:
         process = self._held.get(pid)
         if process is not None:
             async with asyncio.timeout(REAP_TIMEOUT_S):
                 await process.wait()
+            self._release(process)
 
     async def reap_all(self) -> None:
         """Wait for every held process to exit."""
@@ -209,6 +239,8 @@ class ProcessRegistry:
         """Let go of every held process without signalling it: runs outlive a board restart."""
         for watcher in self._watchers:
             watcher.cancel()
+        self._retired.clear()
+        self._exits.clear()
         if not self._held:
             return  # no transport is let go, so none needs the collection below to finalise it
         with warnings.catch_warnings():

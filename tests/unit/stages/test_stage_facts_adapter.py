@@ -13,6 +13,7 @@ class FakeGit:
         self.trees = trees or []
         self.failing_trees = False
         self.asked: list[str] = []
+        self.tree_reads = 0
 
     async def peer_branches(self, repository: str) -> dict[str, str]:
         del repository
@@ -24,6 +25,7 @@ class FakeGit:
 
     async def list_trees(self, repository: str) -> list[TreeInfo]:
         del repository
+        self.tree_reads += 1
         if self.failing_trees:
             msg = "git is gone"
             raise RuntimeError(msg)
@@ -87,3 +89,11 @@ async def test_facts_git_could_not_read_make_every_ticket_unknown() -> None:
     found = await GitServiceFacts(FakeGit(unknown)).read("sample", {"CF-1": "feat/CF-1"})
 
     assert not found["CF-1"].known
+
+
+async def test_branchless_tickets_need_no_worktree_listing() -> None:
+    git = FakeGit(FACTS)
+    found = await GitServiceFacts(git).read("sample", {"CF-1": "", "CF-2": ""})
+    assert git.tree_reads == 0
+    assert git.asked == ["sample"]
+    assert not any(facts.in_worktree for facts in found.values())

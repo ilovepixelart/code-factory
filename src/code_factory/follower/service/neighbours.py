@@ -16,7 +16,7 @@ from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import QueueService
 from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.queue_facts import QueueFacts, pinned_spec, run_history
-from code_factory.follower.service.readiness import prepare_documents
+from code_factory.follower.service.readiness import check_spec_progress, prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
 from code_factory.follower.service.repairs import repairs_for
 from code_factory.follower.service.review_retry import require_checked_head, retry_reviews
@@ -229,7 +229,7 @@ class BoardAdapter(_Neighbour):
                 self._services.get(DocumentService),
                 self._reader_due,
             )
-        return cards
+        return await check_spec_progress(cards, tickets, history, self._services)
 
     async def active(self) -> list[ActiveRunFact]:
         """Runs with no exit."""

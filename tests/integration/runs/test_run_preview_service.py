@@ -170,6 +170,7 @@ async def test_a_second_start_replaces_the_running_preview(
             break
         await asyncio.sleep(0.05)
     assert registry.returncode(recorded.pgid) == -signal.SIGKILL
+    assert recorded.pgid not in registry.pids()
     assert len(await previews.running()) == 1
     await previews.stop(facts.id)
 
@@ -208,6 +209,7 @@ async def test_a_preview_that_ended_by_itself_loses_its_row(
     await registry.reap_all()
     assert (await previews.status(facts.id)).running is False
     assert await previews.running() == []
+    assert not registry.pids()
 
 
 async def test_a_recorded_group_nobody_can_vouch_for_is_never_signalled(
@@ -294,11 +296,15 @@ async def test_losing_a_preview_registration_race_reaps_the_local_process(
     registry: ProcessRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def lost(_store: PreviewRepository, _record: PreviewRecord) -> None:
+    attempted: list[int] = []
+
+    async def lost(_store: PreviewRepository, record: PreviewRecord) -> None:
+        attempted.append(record.pgid)
         raise ConflictError("another Factory registered a preview")
 
     monkeypatch.setattr(PreviewRepository, "put", lost)
     with pytest.raises(ConflictError, match="registered a preview"):
         await previews.start(facts.id)
-    assert registry.pids()
-    assert all(registry.returncode(pid) is not None for pid in registry.pids())
+    [pid] = attempted
+    assert registry.returncode(pid) is not None
+    assert not registry.pids()

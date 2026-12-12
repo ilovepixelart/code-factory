@@ -3,6 +3,7 @@
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
+from itertools import batched
 from typing import Any, Literal
 
 from sqlalchemy import ColumnElement, ScalarSelect, extract, func, select, text, update
@@ -211,6 +212,27 @@ class TalkRepository:
             QuestionRow.withdrawn_at.is_(None),
         )
         return bool(await self._session.scalar(select(question.exists())))
+
+    async def latest_inputs(self, numbers: Sequence[int]) -> dict[int, datetime]:
+        """Most recent post or answer, including replacements, for each ticket."""
+        result: dict[int, datetime] = {}
+        for batch in batched(numbers, 1000, strict=False):
+            posts = select(PostRow.ticket_number, PostRow.created_at).where(
+                PostRow.ticket_number.in_(batch)
+            )
+            answers = (
+                select(QuestionRow.ticket_number, AnswerRow.created_at)
+                .join(AnswerRow, AnswerRow.question_id == QuestionRow.id)
+                .where(QuestionRow.ticket_number.in_(batch))
+            )
+            inputs = posts.union_all(answers).subquery().c
+            rows = await self._session.execute(
+                select(inputs.ticket_number, func.max(inputs.created_at)).group_by(
+                    inputs.ticket_number
+                )
+            )
+            result.update({number: at for number, at in rows if at is not None})
+        return result
 
     async def open_counts(self, numbers: Sequence[int]) -> dict[int, int]:
         """The open questions of each ticket that has any, in one query."""

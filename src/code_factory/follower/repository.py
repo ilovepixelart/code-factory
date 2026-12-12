@@ -18,7 +18,7 @@ from code_factory.platform.errors import DatabaseUnavailableError
 PREFIX = "CF-"
 # Each upsert row uses six bind parameters. Leave room below the driver's limit.
 PLAN_BATCH = 1000
-# One leader per schema: advisory locks are database wide, so the key names the schema.
+# Database-wide advisory locks need both the schema and the installation name.
 LOCK_KEY = "hashtextextended(current_schema() || :leader_name, 0)"
 
 

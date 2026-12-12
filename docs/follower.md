@@ -15,9 +15,10 @@ The [factory loop](diagrams/factory-loop.md) diagram shows the pass and the star
 one pass when it does, then waits `CODE_FACTORY_FOLLOWER_SECONDS` (default 5, never under 2) or
 until `wake()` is called.
 
-- **One leader per schema.** `Leader` holds a PostgreSQL session advisory lock on one connection
-  for as long as it leads (`follower/repository.py`). A second process on the same database runs
-  no pass. The lock is released on shutdown before the connection goes back to the pool.
+- **One leader per installation in each schema.** `Leader` holds a PostgreSQL session advisory
+  lock for its Factory ID (`follower/repository.py`). A second process with the same ID cannot
+  lead while that lock is held. Named installations take turns running scheduler passes under
+  a shared transaction lock. Their agents can work concurrently after dispatch.
 - **Steps run in the order of `STEPS`.** A step that raises a platform error or an `OSError` is
   logged, reported as failed and the rest still run. Each step is bounded by `STEP_S` (120 s).
 - **`code-factory follower pass`** runs one pass now and prints what each step did.
@@ -48,7 +49,8 @@ the board cards and in the Inbox. Only notes that changed are written.
   its budget is not spent.
 - **Order** is priority, then reviews before other work, then rank, then the ticket number.
 - **Holds are read in a fixed order** and the first one wins: an intake hold, a repair hold, a
-  spec that is not ready, a usage limit or a wait after failed runs, then the caps (the
+  spec that is not ready, repeated empty Spec runs, a usage limit or a wait after failed runs,
+  then the caps (the
   repository's `[agents] slots`, the board's cap over all repositories, the column limit), then
   the team's rule on which agent takes the card.
 - **A start counts.** A ticket started in this pass uses a slot for the tickets sorted after it.
@@ -56,6 +58,13 @@ the board cards and in the Inbox. Only notes that changed are written.
   decision directly. A capacity wait stays on the board.
 
 ## Rules worth knowing
+
+- The follower allows one retry after an empty Spec run. If the last two runs were consecutive,
+  non-overlapping Spec successes with no commits or uncommitted changes, it pauses automatic
+  starts for that ticket. Missing Git evidence does not count as an empty run.
+  An edit to the ticket or a document, a comment, a message or an answer since the first run
+  started clears the pause. You can also start a run manually. The decision uses shared history
+  across installations and appears in the Inbox without reserving an agent slot.
 
 - A ticket whose newest runs failed in a row waits `retry_wait` after the last end: 10 s,
   doubling, at most 300 s. After `FAILURES_CAP` (5) failures in a row it waits for the owner.

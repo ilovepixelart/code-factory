@@ -187,6 +187,14 @@ class ReadsMixin(GitBase):
         theirs = await self.changed_paths(repository, base, main)
         return merge_rules.clash(ours, theirs, globs)
 
+    async def tree_has_changes(self, repository: str, name: str) -> bool:
+        """Read tracked and untracked changes in just the validated run tree."""
+        folders = await self._folders(repository, name)
+        status = await self._runner.ok(
+            Path(folders.worktree), ["status", "--porcelain", "-uall"], clone=folders.is_clone
+        )
+        return bool(status)
+
     async def tree_name(self, tree_path: Path) -> str:
         """Name the tree by its commit, status and changes; a board tree is validated first."""
         tree_path, clone = await self._guard_path(tree_path)

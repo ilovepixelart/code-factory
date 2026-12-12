@@ -45,7 +45,7 @@ class GitServiceFacts:
     async def read(self, repository: str, tickets: Mapping[str, str]) -> dict[str, BranchFacts]:
         """The facts of each ticket (id to its branch) of the repository."""
         git = await self._git.facts(repository)
-        worktrees = await self._worktrees(repository)
+        worktrees = await self._worktrees(repository) if any(tickets.values()) else frozenset()
         return {
             ticket: branch_facts(ticket, branch, git, worktrees=worktrees)
             for ticket, branch in tickets.items()

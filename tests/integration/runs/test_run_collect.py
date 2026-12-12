@@ -75,6 +75,7 @@ async def test_a_process_that_ended_without_an_exit_file_is_recorded_with_its_re
             break
         await asyncio.sleep(0.05)
     assert (await runs.get(run.id)).exit_code == code
+    assert run.pid not in runs._registry.pids()
 
 
 async def test_an_adopted_process_that_is_gone_without_an_exit_file_is_unknown(

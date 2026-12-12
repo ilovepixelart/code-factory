@@ -39,3 +39,27 @@ Check verdicts and queue state are shared. A queued check resumes on its origina
 ## Convert an existing single-machine board
 
 Stop new dispatch and finish active work on the existing board before enabling named installations. Back up the database and state folder. Existing checkout and agent registrations belong to the unnamed installation. Record its agent configuration first, then register each named installation, track its local checkouts, and configure its agents. Historical tickets and runs stay in the shared database. Once a named Factory has registered, an unnamed board cannot start against that database.
+
+## Reproduce concurrent dispatch locally
+
+The [development guide](development.md) explains the test database setup. With the project
+installed and `CODE_FACTORY_DATABASE_URL` pointing at a disposable test database, run this from
+the repository root.
+
+```sh
+uv run pytest --no-cov -n 1 tests/e2e/platform/test_shared_factory_recovery.py
+```
+
+The test starts three boards with separate state directories and clones of one local Git
+repository. It sets `[agents].slots` to three in the test repository and registers one Spec
+agent per installation. The default repository limit is one concurrent run. Raising it allows
+more work at once but does not guarantee equal distribution across machines.
+
+Each batch starts three tickets. A local CLI script records its working directory and waits.
+The test kills and restarts one board with work in flight, then verifies that the original run
+IDs settle, run tokens are revoked and claims are released. It holds each ticket before letting
+the script exit because the script writes no spec and unfinished tickets can be scheduled again.
+
+The default test runs two batches. Set `CODE_FACTORY_TEST_BATCHES=24` for a longer trial with
+72 runs. This exercises local process recovery and shared database coordination. It does not
+simulate independent hosts, a network partition or a live model provider.
