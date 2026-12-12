@@ -1,10 +1,8 @@
 // CF-207 acceptance flows: the Vue board, served by the server, over the api sample state.
 
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { STAGE_LABELS, STAGES } from '../../src/lib/board'
-import { TIMEOUT, box, card, cards, expect, sidebar, test, boardLoaded } from './fixtures'
+import { TIMEOUT, box, card, cards, expect, serve, sidebar, test, boardLoaded } from './fixtures'
 
 function column(page: Page, label: string) {
   return page.getByRole('region', { name: label, exact: true })
@@ -134,18 +132,15 @@ test('e2e_the_keyboard_reaches_the_command_menu_and_shortcuts', async ({ api: se
   await page.waitForURL(/\/sessions$|\/$/)
 })
 
-test('e2e_the_board_follows_changes', async ({ api: served, page }) => {
+test('e2e_the_board_follows_changes', async ({ served, page }) => {
   await page.goto(`${served.url}/tickets`)
   const worked = card(page, 'CF-3')
   await worked.waitFor({ timeout: TIMEOUT })
-  const path = join(served.root, '.code-factory', 'tickets', 'CF-3', 'ticket.md')
-  const original = readFileSync(path, 'utf8')
-  try {
-    writeFileSync(path, original.replace('title: Worked on main', 'title: Renamed on disk'))
-    await expect(worked.getByText('Renamed on disk')).toBeVisible({ timeout: TIMEOUT })
-  } finally {
-    writeFileSync(path, original)
-  }
+  const changed = await served.api('PATCH', '/api/tickets/sample/CF-3', {
+    title: 'Renamed from another client',
+  })
+  expect(changed.status).toBe(200)
+  await expect(worked.getByText('Renamed from another client')).toBeVisible({ timeout: TIMEOUT })
 })
 
 // The board theme's warning colour per theme (styles/theme.css), as the browser reports it.
@@ -273,9 +268,12 @@ test('e2e_a_filter_with_no_match_says_so_on_the_board_and_the_list', async ({
   await expect(row.getByRole('paragraph')).toBeVisible()
 })
 
-test('e2e_a_board_with_no_ticket_says_so', async ({ served, page }) => {
-  for (const repository of [served.root, join(served.root, '..', 'second')])
-    rmSync(join(repository, '.code-factory', 'tickets'), { recursive: true, force: true })
-  await page.goto(`${served.url}/tickets`)
-  await expect(page.getByText('No tickets yet.')).toBeVisible({ timeout: TIMEOUT })
+test('e2e_a_board_with_no_ticket_says_so', async ({ page }) => {
+  const { served, stop } = await serve('empty')
+  try {
+    await page.goto(`${served.url}/tickets`)
+    await expect(page.getByText('File your first ticket')).toBeVisible({ timeout: TIMEOUT })
+  } finally {
+    await stop()
+  }
 })

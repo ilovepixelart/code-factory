@@ -34,35 +34,32 @@ function activity(served: Served, id: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8') : ''
 }
 
-test('e2e_a_permission_request_is_denied_from_the_inbox', async ({ page }) => {
-  let request = ''
-  const { served, stop } = await openInbox(page, (s) => {
-    request = s.writeRequest('CF-7', 'rm -rf build')
+for (const [action, outcome] of [
+  ['Allow', 'Allowed'],
+  ['Deny', 'Denied'],
+] as const) {
+  test(`e2e_a_permission_request_is_${outcome.toLowerCase()}_from_the_inbox`, async ({
+    served,
+    page,
+  }) => {
+    const id = 'aaaaaaaaaaaa'
+    seedInbox(served, { ticket: 'CF-2', permission: { id, summary: 'remove build outputs' } })
+    await page.goto(`${served.url}/inbox`)
+    const requests = page.getByRole('region', { name: 'Permission requests' })
+    const reply = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/permissions/${id}/${action.toLowerCase()}`,
+    )
+    await requests.getByRole('button', { name: action }).click()
+    expect((await reply).status()).toBe(200)
+    await expect(requests).toBeHidden({ timeout: TIMEOUT })
+    await expectAnnounced(page, `${outcome} Bash on CF-2`)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
+    await expect(requests).toHaveCount(0)
   })
-  const requests = page.getByRole('region', { name: 'Permission requests' })
-  await requests.getByRole('button', { name: 'Deny' }).click()
-
-  await expect(requests).toBeHidden({ timeout: TIMEOUT })
-  await expectAnnounced(page, 'Denied Bash on CF-7')
-  const answer = readFileSync(join(served.home, 'permissions', `${request}.answer`), 'utf8')
-  expect(answer.trim()).toBe('deny')
-  await stop()
-})
-
-test('e2e_a_permission_request_is_allowed_from_the_inbox', async ({ page }) => {
-  let request = ''
-  const { served, stop } = await openInbox(page, (s) => {
-    request = s.writeRequest('CF-7', 'rm -rf build')
-  })
-  const requests = page.getByRole('region', { name: 'Permission requests' })
-  await requests.getByRole('button', { name: 'Allow' }).click()
-
-  await expect(requests).toBeHidden({ timeout: TIMEOUT })
-  await expectAnnounced(page, 'Allowed Bash on CF-7')
-  const answer = readFileSync(join(served.home, 'permissions', `${request}.answer`), 'utf8')
-  expect(answer.trim()).toBe('allow')
-  await stop()
-})
+}
 
 test('e2e_a_rule_is_adopted_from_the_inbox', async ({ page }) => {
   const { served, stop } = await openInbox(page)
@@ -156,20 +153,14 @@ test('e2e_a_refused_merge_shows_its_reason_from_the_inbox', async ({ page }) => 
   await stop()
 })
 
-test('e2e_a_failing_check_links_to_its_pull_request', async ({ page }) => {
-  const { served, stop } = await openInbox(page)
-  const pulls = JSON.parse(readFileSync(join(served.home, 'pull_requests.json'), 'utf8')) as Record<
-    string,
-    { url: string }
-  >
-  const wc13 = Object.entries(pulls).find(([key]) => key.endsWith('/CF-13'))?.[1]?.url
+test('e2e_a_failing_check_links_to_its_pull_request', async ({ served, page }) => {
+  const url = 'https://github.com/o/r/pull/13'
+  seedInbox(served, { ticket: 'CF-2', pull: { url, reading: { state: 'open', ci: 'failed' } } })
+  await page.goto(`${served.url}/inbox`)
   const link = page
     .getByRole('region', { name: 'Failing checks' })
     .getByRole('link', { name: 'Open pull request' })
-
-  expect(wc13).toMatch(/^https:/)
-  await expect(link).toHaveAttribute('href', wc13 ?? '')
-  await stop()
+  await expect(link).toHaveAttribute('href', url)
 })
 
 // CF-1299: a failing check on a ticket that also holds a question is drawn by its question alone.
