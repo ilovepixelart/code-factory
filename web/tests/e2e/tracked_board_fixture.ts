@@ -12,7 +12,7 @@ import {
 } from './fixtures'
 
 export const test = boardTest.extend<{
-  tracked: Served
+  tracked: Served & { repo: string; claude: string }
   trackedSample: string
   harnessScript: string
 }>({
@@ -22,8 +22,11 @@ export const test = boardTest.extend<{
     const directory = mkdtempSync(join(tmpdir(), 'factory-ticket-page-'))
     const schema = prepareSample(trackedSample)
     const repo = join(directory, 'sample')
+    const claude = join(directory, 'claude-config')
+    mkdirSync(claude)
     const env = {
       ...process.env,
+      CLAUDE_CONFIG_DIR: claude,
       CODE_FACTORY_DB_SCHEMA: schema,
       CODE_FACTORY_STATE_DIR: join(directory, 'state'),
       PATH: [directory, process.env.PATH].join(delimiter),
@@ -44,7 +47,7 @@ export const test = boardTest.extend<{
       codeFactory(['track', repo], env)
       const server = await start(schema, { env })
       stop = server.stop
-      await use(new Served(server.url, schema))
+      await use(Object.assign(new Served(server.url, schema), { repo, claude }))
     } finally {
       await stop?.()
       dropSample(schema)

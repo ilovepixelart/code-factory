@@ -11,6 +11,7 @@ from code_factory.platform.config import Settings
 from code_factory.platform.runtime import running
 from code_factory.runs.models import Run
 from code_factory.runs.repository.runs import RunRepository
+from code_factory.team.repository import LeaseRepository
 from database_guard import assert_test_database
 
 
@@ -28,7 +29,15 @@ async def main() -> None:
             sys.stdout.write(json.dumps([r.model_dump(include=fields) for r in records]))
             return
         for record in json.load(sys.stdin):
-            await runs.insert(Run.model_validate(record))
+            beat = record.pop("claim_heartbeat", None)
+            record.setdefault("factory_id", settings.factory_id)
+            run = Run.model_validate(record)
+            await runs.insert(run)
+            if beat is not None and run.ticket_id is not None:
+                leases = LeaseRepository(session, settings.factory_id)
+                await leases.add(run.ticket_id, run.agent, run.started_at.timestamp())
+                await leases.attach(run.ticket_id, run.id)
+                await leases.beat([run.ticket_id], beat)
 
 
 if __name__ == "__main__":

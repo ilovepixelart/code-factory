@@ -1,12 +1,8 @@
-// CF-1235: a page reads the board only while it shows it. A page that does not show the board
-// reads it once, as the app opens; the Tickets page follows it with its poll. The page's clock is
-// run by hand, so each poll tick fires when the test says.
+// A quiet socket causes no periodic reads. A ticket change refreshes the board once.
+import type { Page, WebSocketRoute } from '@playwright/test'
+import { TIMEOUT, expect, header, seedSession, test } from './fixtures'
 
-import type { Page } from '@playwright/test'
-import { TIMEOUT, expect, header, test } from './fixtures'
-
-/** One tick of the board's poll. */
-const TICK_MS = 3000
+const QUIET_MS = 15000
 
 /** Count the page's reads of `/api/board` from now on. */
 function boardReads(page: Page): () => number {
@@ -25,12 +21,19 @@ async function opened(page: Page, url: string): Promise<void> {
   })
 }
 
+test.beforeAll(({ api }) => {
+  seedSession(api, 's-block', Date.now() / 1000 - 30, [
+    { hook_event_name: 'SessionStart', cwd: '/tmp' },
+    { hook_event_name: 'PermissionRequest', tool_name: 'Edit', at: 2 },
+  ])
+})
+
 for (const path of ['/team', '/flow', '/inbox']) {
   test(`e2e_the_${path.slice(1)}_page_does_not_poll_the_board`, async ({ api, page }) => {
     await opened(page, `${api.url}${path}`)
     const reads = boardReads(page)
 
-    await page.clock.runFor(5 * TICK_MS)
+    await page.clock.runFor(QUIET_MS)
 
     expect(reads()).toBe(0)
   })
@@ -46,26 +49,27 @@ const SHOWING = {
 
 for (const [name, path] of Object.entries(SHOWING)) {
   test(`e2e_the_${name}_page_follows_the_board`, async ({ api, page }) => {
+    const socket = Promise.withResolvers<WebSocketRoute>()
+    await page.routeWebSocket('**/api/live', (route) => {
+      socket.resolve(route)
+      route.send(JSON.stringify({ type: 'ready' }))
+    })
     await opened(page, `${api.url}${path}`)
+    const connection = await socket.promise
     const reads = boardReads(page)
-
-    await expect
-      .poll(
-        async () => {
-          await page.clock.runFor(TICK_MS)
-          return reads()
-        },
-        { timeout: TIMEOUT },
-      )
-      .toBeGreaterThanOrEqual(2)
+    await page.clock.runFor(QUIET_MS)
+    expect(reads()).toBe(0)
+    connection.send(JSON.stringify({ type: 'views', group: 'tickets' }))
+    await expect.poll(reads, { timeout: TIMEOUT }).toBe(1)
   })
 }
 
 test('e2e_opening_the_tickets_page_reads_the_board', async ({ api, page }) => {
-  await opened(page, `${api.url}/team`)
+  await page.goto(`${api.url}/team`)
+  await expect(header(page).getByText('live', { exact: true })).toBeVisible()
   const reads = boardReads(page)
 
-  await page.getByRole('link', { name: 'Tickets' }).click()
+  await page.getByRole('link', { name: 'Tickets', exact: true }).click()
 
   await expect.poll(reads, { timeout: TIMEOUT }).toBe(1)
 })
@@ -76,7 +80,7 @@ test('e2e_leaving_the_tickets_page_stops_its_reads', async ({ api, page }) => {
   await expect(page).toHaveURL(/\/team$/)
   const reads = boardReads(page)
 
-  await page.clock.runFor(5 * TICK_MS)
+  await page.clock.runFor(QUIET_MS)
 
   expect(reads()).toBe(0)
 })

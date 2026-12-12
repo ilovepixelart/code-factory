@@ -92,6 +92,13 @@ export function ticketRuns(
   ) as ReturnType<typeof ticketRuns>
 }
 
+export async function defineAgents(served: Served, list: object[]): Promise<void> {
+  for (const definition of list) {
+    const created = await served.api('POST', '/api/agent-definitions', definition)
+    expect(created.status, JSON.stringify(created.json)).toBe(200)
+  }
+}
+
 export function seedRuns(served: Served, records: Record<string, unknown>[]): void {
   const args = [resolve(ROOT, 'tests/support/browser_run_seed.py')]
   execFileSync(...command(args, 'python'), {
@@ -299,11 +306,13 @@ process.once('exit', stopAll)
  */
 export async function start(
   schema: string,
-  options: { env?: NodeJS.ProcessEnv; holdLiveReconnect?: boolean } = {},
+  options: { env?: NodeJS.ProcessEnv; recordedRuns?: boolean; holdLiveReconnect?: boolean } = {},
 ): Promise<{ url: string; stop: () => Promise<void>; server: ChildProcess }> {
-  const [file, argv] = options.holdLiveReconnect
-    ? command([resolve(ROOT, 'tests/support/browser_live_outage.py')], 'python')
-    : command(['serve'])
+  const script = options.holdLiveReconnect ? 'browser_live_outage.py' : 'browser_recorded_runs.py'
+  const [file, argv] =
+    options.holdLiveReconnect || options.recordedRuns
+      ? command([resolve(ROOT, 'tests/support', script)], 'python')
+      : command(['serve'])
   const server = spawn(file, argv, {
     env: environment(schema, {
       CODE_FACTORY_PORT: '0',
@@ -394,8 +403,9 @@ export async function serve(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
   ..._previous: [agent?: string, follow?: boolean, env?: NodeJS.ProcessEnv, inRoot?: boolean]
 ): Promise<{ served: Served; stop: () => Promise<void> }> {
-  const schema = prepareSample(sample)
-  const started = await start(schema).catch((error: unknown) => {
+  const recordedRuns = sample === 'recorded-runs'
+  const schema = prepareSample(recordedRuns ? 'board' : sample)
+  const started = await start(schema, { recordedRuns }).catch((error: unknown) => {
     dropSample(schema)
     throw error
   })
