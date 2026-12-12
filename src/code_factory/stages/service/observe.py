@@ -57,10 +57,15 @@ class Observing(StageBase):
 
     async def _candidates(self, ids: Sequence[str] | None) -> list[Ticket]:
         """An explicit request can refresh archived tickets and bypass the landing cache."""
+        where = TicketFilter(archived=False if ids is None else None)
+        tickets = await self._ports.tickets.list(where)
+        if self._shared_database:
+            # A missing local checkout says nothing about another installation's Git evidence.
+            tracked = {repo.name for repo in await self._ports.repositories.list()}
+            tickets = [ticket for ticket in tickets if ticket.repository in tracked]
         if ids is None:
-            return await self._due(await self._ports.tickets.list(TicketFilter(archived=False)))
+            return await self._due(tickets)
         wanted = set(ids)
-        tickets = await self._ports.tickets.list(TicketFilter(archived=None))
         return [ticket for ticket in tickets if ticket.id in wanted]
 
     async def _local_tickets(self, repository: str, candidates: Sequence[Ticket]) -> list[Ticket]:

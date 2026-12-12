@@ -2,18 +2,21 @@
 
 import os
 import pty
+import select
 import socket
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
+from typing import override
+from unittest.mock import ThreadingMock
 
 import pytest
 import uvicorn
 from starlette.applications import Starlette
 
-from code_factory.platform.cli import AnnouncingServer, wants_browser
+from code_factory.platform.cli import AnnouncingServer, Opener, wants_browser
 
 LINK = "http://127.0.0.1:4999/owner/cfn_abc"
 COMMAND = str(Path(sys.executable).parent / "code-factory")
@@ -35,42 +38,44 @@ def test_the_browser_is_wanted_only_on_a_terminal_and_when_not_switched_off(
     assert wants_browser(no_open=no_open, setting=setting, is_terminal=terminal) is expected
 
 
-def _serve_briefly(lines: list[str], opener: object | None) -> None:
+class _StartupServer(AnnouncingServer):
+    """Run Uvicorn's real startup and shutdown without waiting for a stop signal."""
+
+    @override
+    async def main_loop(self) -> None:
+        return
+
+
+def _serve_briefly(lines: list[str], opener: Opener | None) -> None:
     app = Starlette()
     app.state.startup_lines = lines
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         config = uvicorn.Config(app, log_config=None)
-        server = AnnouncingServer(config, "http://127.0.0.1", opener)  # ty: ignore[invalid-argument-type]
-        thread = threading.Thread(target=lambda: server.run(sockets=[sock]))
-        thread.start()
-        deadline = time.monotonic() + 10
-        while not server.started and time.monotonic() < deadline:
-            time.sleep(0.02)
-        time.sleep(0.2)  # the opener runs in a worker thread
-        server.should_exit = True
-        thread.join(timeout=10)
+        server = _StartupServer(config, "http://127.0.0.1", opener)
+        server.run(sockets=[sock])
+        assert server.started
 
 
 def test_the_started_server_opens_the_sign_in_link_it_printed() -> None:
-    opened: list[str] = []
-    _serve_briefly([f"sign in: {LINK}"], opened.append)
-    assert opened == [LINK]
+    opened = ThreadingMock(timeout=10)
+    _serve_briefly([f"sign in: {LINK}"], opened)
+    opened.wait_until_called()
+    opened.assert_called_once_with(LINK)
 
 
 def test_the_opener_runs_off_the_event_loop_thread() -> None:
-    threads: list[str] = []
-    _serve_briefly(
-        [f"sign in: {LINK}"], lambda _link: threads.append(threading.current_thread().name)
-    )
-    assert threads == ["open-browser"]
+    caller = ThreadingMock(timeout=10)
+    _serve_briefly([f"sign in: {LINK}"], lambda _link: caller(threading.current_thread()))
+    caller.wait_until_called()
+    assert caller.call_args.args[0] is not threading.current_thread()
 
 
 def test_nothing_is_opened_without_an_opener_or_without_a_link() -> None:
-    opened: list[str] = []
+    opened = ThreadingMock(timeout=10)
     _serve_briefly([f"sign in: {LINK}"], None)
-    _serve_briefly(["something else"], opened.append)
-    assert opened == []
+    _serve_briefly(["something else"], opened)
+    opened.assert_not_called()
 
 
 def _browser_script(tmp_path: Path) -> tuple[Path, Path]:
@@ -81,21 +86,53 @@ def _browser_script(tmp_path: Path) -> tuple[Path, Path]:
     return script, marker
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
+def _sign_in_link(fd: int) -> str:
+    """Read complete lines from either the pipe or the terminal within one deadline."""
+    deadline = time.monotonic() + 30
+    output = bytearray()
+    while True:
+        remaining = max(0, deadline - time.monotonic())
+        if not select.select([fd], [], [], remaining)[0]:
+            pytest.fail("server did not announce a sign-in link")
+        chunk = os.read(fd, 4096)
+        assert chunk, "server closed stdout before announcing its sign-in link"
+        output.extend(chunk)
+        while b"\n" in output:
+            line, _, output = output.partition(b"\n")
+            if line.startswith(b"sign in: "):
+                return line.removeprefix(b"sign in: ").strip().decode()
+
+
+def _stop_serve(process: subprocess.Popen[str], master: int | None, slave: int | None) -> None:
+    assert process.stdin is not None
+    process.stdin.close()
+    try:
+        assert process.wait(timeout=20) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        if process.stdout is not None:
+            process.stdout.close()
+        for fd in (master, slave):
+            if fd is not None:
+                os.close(fd)
 
 
 def _run_serve(
-    serve_env: dict[str, str], tmp_path: Path, *extra: str, terminal: bool, **env: str
-) -> list[str]:
+    serve_env: dict[str, str],
+    tmp_path: Path,
+    *extra: str,
+    terminal: bool,
+    expect_open: bool = False,
+    **env: str,
+) -> str:
     """Start `serve` with a fake browser in `BROWSER`, wait for its sign-in line, stop it."""
-    script, _ = _browser_script(tmp_path)
+    script, marker = _browser_script(tmp_path)
     full = {
         **serve_env,
         "BROWSER": f"{script} %s",
-        "CODE_FACTORY_PORT": str(_free_port()),
+        "CODE_FACTORY_PORT": "0",
         "CODE_FACTORY_STOP_AT_EOF": "1",
         "CODE_FACTORY_OPEN": "true",  # a developer's own setting must not decide these tests
         **env,
@@ -111,34 +148,28 @@ def _run_serve(
         stderr=subprocess.DEVNULL,
         text=True,
     )
-    seen: list[str] = []
     try:
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and not any("sign in:" in line for line in seen):
-            assert process.poll() is None, "the server exited during startup"
-            if master is not None:
-                seen.append(os.read(master, 4096).decode())
-            else:
-                assert process.stdout is not None
-                seen.append(process.stdout.readline())
-        time.sleep(1.0)  # the browser would have been started by now
+        if master is None:
+            assert process.stdout is not None
+            return _sign_in_link(process.stdout.fileno())
+        link = _sign_in_link(master)
+        if expect_open:
+            deadline = time.monotonic() + 10
+            while not marker.exists() or not marker.stat().st_size:
+                if time.monotonic() >= deadline:
+                    pytest.fail("browser never received the sign-in link")
+                time.sleep(0.02)
+        return link
     finally:
-        assert process.stdin is not None
-        process.stdin.close()
-        process.wait(timeout=20)
-        if process.stdout is not None:
-            process.stdout.close()
-        for fd in (master, slave):
-            if fd is not None:
-                os.close(fd)
-    return seen
+        _stop_serve(process, master, slave)
 
 
 def test_serve_on_a_terminal_opens_the_default_browser_with_the_link(
     serve_env: dict[str, str], tmp_path: Path
 ) -> None:
-    _run_serve(serve_env, tmp_path, terminal=True)
+    link = _run_serve(serve_env, tmp_path, terminal=True, expect_open=True)
     opened = (tmp_path / "opened.txt").read_text().strip()
+    assert opened == link
     assert opened.startswith("http://127.0.0.1:")
     assert "/owner/cfn_" in opened
 
@@ -170,6 +201,19 @@ def test_the_browser_test_launcher_never_opens_a_browser() -> None:
 
 
 def test_a_slow_opener_does_not_hold_the_server_back() -> None:
-    start = time.monotonic()
-    _serve_briefly([f"sign in: {LINK}"], lambda _link: time.sleep(1.5))
-    assert time.monotonic() - start < 1.4
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def slow_browser(_link: str) -> None:
+        entered.set()
+        release.wait(timeout=10)
+        finished.set()
+
+    try:
+        _serve_briefly([f"sign in: {LINK}"], slow_browser)
+        assert entered.wait(timeout=10)
+        assert not finished.is_set(), "server shutdown waited for the browser"
+    finally:
+        release.set()
+        assert finished.wait(timeout=10)
