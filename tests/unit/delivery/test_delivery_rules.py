@@ -226,6 +226,23 @@ def test_only_clean_merges(state: str) -> None:
     assert not merge_decision(_facts(live=_live(merge_state=state))).ready
 
 
+@pytest.mark.parametrize(
+    ("head", "base", "expected"),
+    [
+        ("abc", "main", "waiting for required checks"),
+        ("def", "main", NOT_READY),
+        ("abc", "dev", NOT_READY),
+    ],
+)
+def test_a_ci_refusal_only_quotes_live_details_for_the_same_revision_and_base(
+    head: str, base: str, expected: str
+) -> None:
+    live = _live(head=head, base=base, completion_reason="waiting for required checks")
+    verdict = merge_decision(_facts(pull=_pull(ci="failed"), live=live))
+    assert not verdict.ready
+    assert verdict.reason == expected
+
+
 def test_no_checks_command_merges_without_a_verdict() -> None:
     assert merge_decision(_facts(checks_configured=False, checked="missing")).ready
 

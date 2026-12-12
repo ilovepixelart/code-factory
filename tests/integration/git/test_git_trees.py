@@ -7,7 +7,8 @@ import anyio
 import pytest
 from fastapi import FastAPI
 
-from code_factory.git.models import HookOutcome, Refused, TreeKind, TreeRedirectedError
+from code_factory.git.models import HookOutcome, Refused, TreeKind, TreeRecord, TreeRedirectedError
+from code_factory.git.repository import GitStore
 from code_factory.git.service import GitService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
@@ -260,8 +261,6 @@ async def test_a_clone_without_its_row_is_never_trusted(
     service: GitService,
     uow: UnitOfWork,
 ) -> None:
-    from code_factory.git.repository import GitStore  # noqa: PLC0415
-
     async with uow() as session:
         await GitStore(session).remove_tree("sample", "CF-1")
     with pytest.raises(NotFoundError):
@@ -328,9 +327,6 @@ async def test_a_tree_reached_through_a_link_or_outside_the_folder_is_refused(
     tmp_path: Path,
     uow: UnitOfWork,
 ) -> None:
-    from code_factory.git.models import TreeRecord  # noqa: PLC0415
-    from code_factory.git.repository import GitStore  # noqa: PLC0415
-
     outside = tmp_path / "outside"
     outside.mkdir()
     write(outside, "keep.txt", "k\n")
@@ -499,3 +495,21 @@ async def test_peer_reconciliation_and_restart_preserve_an_owned_dirty_tree(
     assert (await restarted.start_worktree("sample", "CF-1")).path == str(local)
     assert (local / "draft.txt").read_text() == "unfinished work"
     assert not tree_of(bob_root).exists()
+
+
+async def test_peer_cleanup_cannot_delete_another_factorys_tree_record(
+    uow: UnitOfWork, tmp_path: Path
+) -> None:
+    root = make_repo(tmp_path)
+    ports = Fakes(roots={"sample": root}, tickets={"CF-1": ticket_ref()})
+    alice = make_service(uow, ports, factory_id="alice")
+    tree = await alice.start_worktree("sample", "CF-1")
+
+    async with uow() as session:
+        await GitStore(session, "bob").remove_tree("sample", tree.name)
+    assert (await alice.validate_tree("sample", tree.name)).worktree == tree.path
+
+    async with uow() as session:
+        await GitStore(session, "alice").remove_tree("sample", tree.name)
+    with pytest.raises(NotFoundError):
+        await alice.validate_tree("sample", tree.name)

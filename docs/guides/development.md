@@ -29,9 +29,13 @@ The gate scans for secrets when Gitleaks is installed.
 Use `--secrets` to require Gitleaks, `--audit` to audit changed lockfiles, and
 `--diff-coverage` to require 90% coverage on changed executable lines. `--semgrep RULES`
 runs a local rules file and reports findings as warnings.
-`--mutation` samples up to eight boolean or comparison expressions on changed Python lines
-after the full gate. It runs the affected package suites in a disposable copy of the committed
-candidate. Surviving mutations and inconclusive runs produce warnings.
+`--mutation` samples up to eight changes to Python expressions on changed lines after the
+full gate. It negates booleans and comparisons and tests whether an ordered comparison includes
+its boundary. For example, a test at 8 can distinguish `amount < 10` from its negation, but
+only a test at 10 distinguishes it from `amount <= 10`. Each operator in a chained comparison
+is changed separately. The checker runs the affected package suites in a disposable copy of
+the committed candidate. A survivor means those tests passed with that change. An inconclusive
+result means the baseline or mutated suite could not be evaluated. Both produce warnings.
 
 GitHub's dependency audit checks only the lockfiles changed by a pull request. Pushes to
 `main` and manually dispatched runs check all lockfiles.

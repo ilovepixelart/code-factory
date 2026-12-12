@@ -48,6 +48,10 @@ def test_the_smaller_remainder_of_the_scopes_caps_a_run() -> None:
     assert remaining_budget([ticket(10, 4), month(5, 4.5)], 0, 1) == pytest.approx(0.5)
 
 
+def test_an_unindexed_run_keeps_the_full_remainder_even_with_parallel_builds_configured() -> None:
+    assert remaining_budget([ticket(10, 4)], attempt=0, count=3) == pytest.approx(6)
+
+
 def test_an_attempt_shares_the_remainder_among_the_attempts() -> None:
     assert remaining_budget([ticket(10, 4), month(5, 4.5)], 2, 3) == pytest.approx(0.5 / 3)
 
