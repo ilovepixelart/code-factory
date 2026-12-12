@@ -171,12 +171,13 @@ class FollowerService:
             return planned
         stage = card.run_stage or card.stage
         try:
-            if card.retry_spec and stage == "spec":
-                await self._ports.work.start(planned.id, stage, retry_spec=card.retry_spec)
-            elif card.review_head:
-                await self._ports.work.start(planned.id, stage, expected_head=card.review_head)
-            else:
-                await self._ports.work.start(planned.id, stage, card.repair)
+            await self._ports.work.start(
+                planned.id,
+                stage,
+                card.repair,
+                expected_head=card.review_head,
+                retry_run=card.retry_run if stage == card.stage else "",
+            )
         except DatabaseBusyError, DatabaseUnavailableError:
             raise  # The pass reports infrastructure failures and retries on its next tick.
         except StaleDispatchError as stale:

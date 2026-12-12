@@ -12,9 +12,8 @@ from code_factory.follower.models import ActiveRunFact, Card
 from code_factory.follower.rules import due_for_fix, due_for_review
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
-from code_factory.follower.service import QueueService
+from code_factory.follower.service import QueueService, queue_facts
 from code_factory.follower.service.base_questions import resolve_base_questions
-from code_factory.follower.service.queue_facts import QueueFacts, pinned_spec, run_history
 from code_factory.follower.service.readiness import (
     check_spec_progress,
     check_ticket_limits,
@@ -131,7 +130,7 @@ class BoardAdapter(_Neighbour):
     async def _review_plan(
         self,
         ticket: Ticket,
-        batch: QueueFacts,
+        batch: queue_facts.QueueFacts,
         facts: StageAssessment | None,
         views: list[RunView],
         repair: Repair | None,
@@ -152,10 +151,10 @@ class BoardAdapter(_Neighbour):
         )
         return stage, review_due, fix_due, retry_head, due_roles
 
-    async def _queue_card(self, ticket: Ticket, batch: QueueFacts) -> Card:
+    async def _queue_card(self, ticket: Ticket, batch: queue_facts.QueueFacts) -> Card:
         facts = batch.assessed.get(ticket.id)
         views = batch.history.get(ticket.id, [])
-        failures, last_end, limited_until = run_history(views)
+        failures, last_end, limited_until = queue_facts.run_history(views)
         repair = batch.repairs.get(ticket.id)
         stage, review_due, fix_due, retry_head, due_roles = await self._review_plan(
             ticket, batch, facts, views, repair
@@ -185,6 +184,7 @@ class BoardAdapter(_Neighbour):
             last_end=last_end,
             limited_until=limited_until,
             review_due=review_due,
+            retry_run=queue_facts.retry_source(stage, views, retry_head, repair),
             review_head=retry_head or (facts.head if review_due and facts else ""),
             fix_due=fix_due,
             repair=repair,
@@ -207,7 +207,7 @@ class BoardAdapter(_Neighbour):
         history = await runs.card_runs(ids)
         review_retries = await retry_reviews(self._services, assessed, history, running)
         repairs = await repairs_for(self._services, assessed, running)
-        batch = QueueFacts(
+        batch = queue_facts.QueueFacts(
             assessed, history, landed, running, intake_holds, unanswered, review_retries, repairs
         )
         cards: list[Card] = []
@@ -221,7 +221,7 @@ class BoardAdapter(_Neighbour):
                 hold = await runs.repair_refusal(ticket.id, card.repair)
                 cards[-1] = card.model_copy(update={"repair_hold": hold})
                 continue
-            pinned = pinned_spec(ticket, assessed.get(ticket.id), history.get(ticket.id, []))
+            pinned = batch.pinned(ticket)
             if pinned or (card.stage == "build" and not card.fix_due):
                 pending_docs.append((len(cards) - 1, ticket, pinned))
         if pending_docs:
@@ -296,18 +296,20 @@ class WorkAdapter(_Neighbour):
         repair: Repair | None = None,
         *,
         expected_head: str = "",
-        retry_spec: str = "",
+        retry_run: str = "",
     ) -> None:
         """Start the stage, supplying the check evidence when it is a repair."""
         if repair is not None:
             repair = await current_repair(self._services, ticket_id, repair)
         if expected_head:
-            await require_checked_head(self._services, ticket_id, expected_head)
+            await require_checked_head(
+                self._services, ticket_id, expected_head, retry=bool(retry_run)
+            )
         options = StartOptions(
             looping=stage in {"spec", "build"},
             repair=repair,
             expected_head=expected_head,
-            retry_spec=retry_spec,
+            retry_run=retry_run,
         )
         await self._services.get(RunService).start(ticket_id, stage=stage, options=options)
 

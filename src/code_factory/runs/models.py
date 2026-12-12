@@ -122,7 +122,7 @@ class StartOptions(_Frozen):
     tree: str | None = None
     repair: Repair | None = None
     expected_head: str = ""
-    retry_spec: str = ""
+    retry_run: str = ""
 
 
 class Started(_Frozen):

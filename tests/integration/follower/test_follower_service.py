@@ -91,7 +91,7 @@ class Fakes:
         repair: Repair | None = None,  # noqa: ARG002
         *,
         expected_head: str = "",  # noqa: ARG002
-        retry_spec: str = "",  # noqa: ARG002
+        retry_run: str = "",  # noqa: ARG002
     ) -> None:
         if ticket_id in self.refuse:
             self.active_snapshot = self.active_after_refusal
@@ -536,10 +536,10 @@ async def test_two_installs_dispatch_from_fresh_capacity_in_serial_order(
             repair: Repair | None = None,
             *,
             expected_head: str = "",
-            retry_spec: str = "",
+            retry_run: str = "",
         ) -> None:
             await super().start(
-                ticket_id, stage, repair, expected_head=expected_head, retry_spec=retry_spec
+                ticket_id, stage, repair, expected_head=expected_head, retry_run=retry_run
             )
             started.append(ticket_id)
 

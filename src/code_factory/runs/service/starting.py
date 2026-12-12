@@ -28,7 +28,7 @@ from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
-from code_factory.runs.service.start_attempt import StartAttempt
+from code_factory.runs.service.start_attempt import StartAttempt, recovery_handoff
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +151,7 @@ class Starting(Reading):
         facts = begin.facts
         begin.settings = await self._ports.config.settings(facts.repository)
         claimed = await self._ports.teams.claim_for_run(
-            ticket_id, begin.stage, begin.settings, retry_spec=begin.options.retry_spec
+            ticket_id, begin.stage, begin.settings, retry_run=begin.options.retry_run
         )
         if repair is None:
             begin.count = budget_rules.attempt_count(facts.parallel, begin.settings.attempts)
@@ -277,14 +277,8 @@ class Starting(Reading):
 
     async def _launch_nudge(self, begin: StartAttempt, tree: Tree) -> str | None:
         repair = begin.options.repair
-        if begin.options.retry_spec:
-            handoff = (
-                "Spec recovery. The previous run finished without a commit, pending edits, "
-                "or recorded document progress. Check current ticket documents, discussion "
-                "and owner decisions first. Preserve existing work. Try a different approach "
-                "and save the smallest missing part of the specification. If blocked, record "
-                "the evidence and the exact decision needed without repeating an open question."
-            )
+        if begin.options.retry_run:
+            handoff = recovery_handoff(begin.stage)
             return "\n\n".join(filter(None, (begin.options.nudge, handoff)))
         if repair is None:
             return begin.options.nudge
@@ -350,6 +344,7 @@ class Starting(Reading):
                 "model": run.model,
                 "harness": given.runtime,
                 "head": run.head,
+                **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
             },
             self._clock(),
         )

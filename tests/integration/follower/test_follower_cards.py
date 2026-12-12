@@ -561,6 +561,7 @@ async def test_missing_review_submission_can_retry_only_once_and_on_the_same_hea
         return
 
     newest, first = await runs.runs_on_ticket(in_review.id)
+    await _assert_review_handoff(repair_agents, activity, in_review.id, first_id)
     assert (first.id, newest.stage, newest.head) == (first_id, "review", "h1")
     async with asyncio.timeout(10):
         for _ in range(1_000):
@@ -653,9 +654,11 @@ async def test_dispatch_replans_races_and_only_escalates_an_invalid_replacement(
     if race == "claim":
         start = follower._ports.work.start
 
-        async def compete(ticket_id: str, stage: str, _repair: object) -> None:
+        async def compete(
+            ticket_id: str, stage: str, _repair: object, *, expected_head: str, retry_run: str
+        ) -> None:
             await runs.start(ticket_id, stage=stage)
-            await start(ticket_id, stage)
+            await start(ticket_id, stage, expected_head=expected_head, retry_run=retry_run)
 
         monkeypatch.setattr(follower._ports.work, "start", compete)
     else:
@@ -868,7 +871,7 @@ async def test_spec_pause_clears_on_fresh_input(
     await stages.declare(ticket.id, "spec", by=OWNER)
     start = datetime.now(UTC)
     await _ended(uow, ticket, "a00000000001", stage="spec", started_at=start, commits=[])
-    assert (await _card(board, ticket)).retry_spec == "a00000000001"
+    assert (await _card(board, ticket)).retry_run == "a00000000001"
     assert not (await _card(board, ticket)).spec_stalled
     await _ended(
         uow, ticket, "a00000000002", stage="spec", started_at=datetime.now(UTC), commits=[]
@@ -891,15 +894,36 @@ async def test_spec_pause_clears_on_fresh_input(
         )
     assert not (await _card(board, ticket)).spec_stalled
 
-    assert not (await _card(board, ticket)).retry_spec
+    assert not (await _card(board, ticket)).retry_run
 
     # A new pair of empty runs after the input should pause again.
     await _ended(
         uow, ticket, "a00000000003", stage="spec", started_at=datetime.now(UTC), commits=[]
     )
-    assert (await _card(board, ticket)).retry_spec == "a00000000003"
+    assert (await _card(board, ticket)).retry_run == "a00000000003"
     assert not (await _card(board, ticket)).spec_stalled
     await _ended(
         uow, ticket, "a00000000004", stage="spec", started_at=datetime.now(UTC), commits=[]
     )
     assert (await _card(board, ticket)).spec_stalled
+
+
+async def _assert_review_handoff(
+    agents: Fakes, activity: ActivityService, ticket: str, predecessor: str
+) -> None:
+    [plan] = agents.agents.plans
+    assert plan.nudge is not None
+    assert "submit_review" in plan.nudge
+    starts = await activity.list_activity(ticket, kinds=["run.started"])
+    assert starts.items[0].data["retry_of"] == predecessor
+
+
+async def test_owner_skip_after_planning_prevents_a_recovery_launch(
+    repair_board: Services, in_review: Ticket, repair_agents: Fakes
+) -> None:
+    stages = repair_board.get(StageService)
+    await stages.record_review_skipped(in_review.id, "h1", "owner", "Owner skipped Review.")
+    work = WorkAdapter(repair_board)
+    with pytest.raises(StaleDispatchError, match="already submitted"):
+        await work.start(in_review.id, "review", expected_head="h1", retry_run="d00000000001")
+    assert not repair_agents.agents.plans

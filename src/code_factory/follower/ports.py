@@ -59,7 +59,7 @@ class Work(Protocol):
         repair: Repair | None = None,
         *,
         expected_head: str = "",
-        retry_spec: str = "",
+        retry_run: str = "",
     ) -> None:
         """Start a run; a refusal raises a platform error with its sentence."""
         ...

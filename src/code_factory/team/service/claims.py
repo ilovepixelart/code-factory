@@ -24,22 +24,27 @@ def _run_ids(leases: dict[str, Lease]) -> list[str]:
 class _Selection:
     other_model: bool
     escalate: bool
-    retry_spec: str = ""
+    retry_run: str = ""
 
 
 def _retry_agent(
-    runs: list[TeamRun], ticket_id: str, stage: str, retry_spec: str, factory_id: str
+    runs: list[TeamRun], ticket_id: str, stage: str, retry_run: str, factory_id: str
 ) -> str:
     """Validate the shared evidence under the claim lock. Only local names identify agents."""
-    if not retry_spec:
+    if not retry_run:
         return ""
     latest = max(
         (run for run in runs if run.ticket_id == ticket_id),
         key=lambda run: run.started_at,
         default=None,
     )
-    if latest is None or latest.id != retry_spec or latest.stage != "spec" or stage != "spec":
-        raise StaleDispatchError("the Spec run changed before recovery could start")
+    if (
+        latest is None
+        or latest.id != retry_run
+        or latest.stage != stage
+        or stage not in {"spec", "build", "review"}
+    ):
+        raise StaleDispatchError(f"the {stage.title()} run changed before recovery could start")
     return latest.agent if latest.factory_id == factory_id else ""
 
 
@@ -89,7 +94,7 @@ class Claims(ServiceBase):
             now=now,
             other_model=flags.other_model,
             escalate=flags.escalate,
-            retry_agent=_retry_agent(runs, ticket_id, stage, flags.retry_spec, self._factory_id),
+            retry_agent=_retry_agent(runs, ticket_id, stage, flags.retry_run, self._factory_id),
         )
         try:
             agent = rules.pick(
@@ -106,7 +111,7 @@ class Claims(ServiceBase):
         *,
         other_model: bool = False,
         escalate: bool = False,
-        retry_spec: str = "",
+        retry_run: str = "",
     ) -> Claim:
         """Claim the ticket for a run at `stage` and pick its agent, in one transaction.
 
@@ -121,7 +126,7 @@ class Claims(ServiceBase):
                 ticket_id,
                 stage,
                 now,
-                flags=_Selection(other_model, escalate, retry_spec),
+                flags=_Selection(other_model, escalate, retry_run),
             )
             lease_id = await repo.replace(number, decided.agent.name if decided.agent else "", now)
             return decided.model_copy(update={"lease_id": lease_id})

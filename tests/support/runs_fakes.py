@@ -77,7 +77,7 @@ class FakeTeams:
         stage: str,
         settings: Settings,  # noqa: ARG002
         *,
-        retry_spec: str = "",  # noqa: ARG002
+        retry_run: str = "",  # noqa: ARG002
     ) -> Claimed:
         self.calls.add(f"claim:{ticket_id}:{stage}")
         if self.refusal is not None:

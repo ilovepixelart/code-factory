@@ -172,13 +172,15 @@ def _able(within: Sequence[TeamAgent], ask: Ask) -> list[TeamAgent]:
     return able
 
 
-def _free(able: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask) -> TeamAgent:
+def _free(
+    able: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask, agents: Sequence[TeamAgent]
+) -> TeamAgent:
     free = [agent for agent in able if busy.get(agent.name, ask.key) == ask.key]
     if not free:
         raise NoAgent(f"{able[0].name} working {busy[able[0].name]}")
-    if not ask.escalate or not ask.retry_agent or ask.stage != "spec":
+    if not ask.escalate or not ask.retry_agent or ask.stage not in {"spec", "build", "review"}:
         return free[0]
-    previous = next((agent for agent in able if agent.name == ask.retry_agent), None)
+    previous = next((agent for agent in agents if agent.name == ask.retry_agent), None)
     if previous is None:
         return free[0]
     return min(free, key=lambda agent: (_model(agent) == _model(previous), agent == previous))
@@ -203,7 +205,7 @@ def pick(agents: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask) -> Team
     fresh = _independent(agents, taking, writers, ask)
     within = _within_caps(fresh, ask)
     judged = _judged(column, ask)
-    return _free(_able(within, judged), busy, judged)
+    return _free(_able(within, judged), busy, judged, agents)
 
 
 def passed_over(agents: Sequence[TeamAgent], taken: TeamAgent | None, ask: Ask) -> list[str]:
