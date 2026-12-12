@@ -6,17 +6,14 @@ from typing import Protocol
 
 from code_factory.git.models import GitFacts, TreeInfo
 from code_factory.stages.models import BranchFacts
+from code_factory.stages.ports import BranchOwnership
 from code_factory.stages.rules import branch_facts
 
 logger = logging.getLogger(__name__)
 
 
-class GitReads(Protocol):
-    """The two reads of `GitService` the facts need."""
-
-    async def peer_branches(self, repository: str) -> dict[str, str]:
-        """Ticket ids and branches observed by a different Factory."""
-        ...
+class GitReads(BranchOwnership, Protocol):
+    """The repository and worktree reads needed to observe ticket stages."""
 
     async def facts(self, repository: str) -> GitFacts:
         """The branches, tips, merges and log of the repository."""

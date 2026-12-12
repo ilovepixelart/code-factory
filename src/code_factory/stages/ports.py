@@ -18,12 +18,16 @@ class LogReader(Protocol):
         ...
 
 
-class FactsSource(Protocol):
-    """Reads the branch facts of a repository's tickets; the git module's service answers it."""
+class BranchOwnership(Protocol):
+    """Identify the checkout responsible for each shared ticket branch."""
 
     async def peer_branches(self, repository: str) -> dict[str, str]:
         """Ticket ids and branches observed by a different Factory."""
         ...
+
+
+class FactsSource(BranchOwnership, Protocol):
+    """Reads the branch facts of a repository's tickets; the git module's service answers it."""
 
     async def read(self, repository: str, tickets: Mapping[str, str]) -> dict[str, BranchFacts]:
         """The facts of each ticket (id to its branch); a ticket git could not read is unknown."""
