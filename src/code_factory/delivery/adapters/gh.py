@@ -61,6 +61,10 @@ def guard(argv: Sequence[str]) -> None:
         raise ForbiddenCallError(msg)
 
 
+class GhTimeoutError(UnavailableError):
+    """The CLI exceeded its deadline and the remote outcome may be unknown."""
+
+
 class GhRunner:
     """Runs `gh` in a repository root with a quiet, bounded environment."""
 
@@ -89,8 +93,8 @@ class GhRunner:
                 output_cap=OUTPUT_CAP,
             )
         if result.timed_out:
-            msg = f"gh did not answer within {self._timeout_s:g} s"
-            raise UnavailableError(msg)
+            msg = f"gh timed out after {self._timeout_s:g} s"
+            raise GhTimeoutError(msg)
         out = result.stdout.decode(errors="replace")
         err = result.stderr.decode(errors="replace")
         return GhResult(
