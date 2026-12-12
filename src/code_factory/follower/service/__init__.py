@@ -80,7 +80,7 @@ class QueueService:
 
 
 class FollowerService:
-    """The board loop: one leader per database runs the pass."""
+    """One leader per installation runs the board loop in each schema."""
 
     def __init__(
         self,
