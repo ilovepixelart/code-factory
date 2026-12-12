@@ -19,7 +19,10 @@ test('e2e_a_message_to_the_running_agent_shows_in_the_activity', async ({ served
   await field.fill('Use files, not a database.')
   await page.getByRole('button', { name: 'Send message' }).click()
 
-  const activity = page.getByRole('list', { name: 'Activity' }).getByRole('listitem').filter({ hasText: 'You sent a message' })
+  const activity = page
+    .getByRole('list', { name: 'Activity' })
+    .getByRole('listitem')
+    .filter({ hasText: 'You sent a message' })
   await expect(activity).toContainText('Use files, not a database.')
   await expect(field).toHaveValue('')
 })

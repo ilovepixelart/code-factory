@@ -43,6 +43,9 @@ function environment(schema: string, extra: NodeJS.ProcessEnv = {}): NodeJS.Proc
     ...(sampleFolders.has(schema) ? { CODE_FACTORY_STATE_DIR: sampleFolders.get(schema) } : {}),
     CODE_FACTORY_DATABASE_URL: url,
     CODE_FACTORY_DB_SCHEMA: schema,
+    // Each browser worker owns a server. Bound idle connections across those private pools.
+    CODE_FACTORY_DB_POOL_SIZE: '3',
+    CODE_FACTORY_DB_MAX_OVERFLOW: '2',
     ...extra,
   }
 }
@@ -56,6 +59,17 @@ function command(args: string[], executable = 'code-factory'): [string, string[]
 export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
   const [file, argv] = command(args)
   return execFileSync(file, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+export function seedTickets(served: Served, records: Record<string, unknown>[]): string[] {
+  const args = [resolve(ROOT, 'tests/support/browser_ticket_seed.py')]
+  return execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify(records),
+    encoding: 'utf8',
+  })
+    .trim()
+    .split('\n')
 }
 
 export function seedRuns(served: Served, records: Record<string, unknown>[]): void {
@@ -548,7 +562,7 @@ export async function variant(locator: Locator): Promise<string> {
 
 /** Add each label to the Labels tags input in `scope`, as typing it and pressing Enter does. */
 export async function addLabels(scope: Locator, ...labels: string[]): Promise<void> {
-  const field = scope.getByLabel('Labels', { exact: true })
+  const field = scope.getByRole('textbox', { name: 'Labels', exact: true })
   for (const label of labels) {
     await field.fill(label)
     await field.press('Enter')

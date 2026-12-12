@@ -28,6 +28,7 @@ function merged(served: Served): string {
     'Merge pull request #12 from o/ticket/cf-2',
     'ticket/cf-2',
   )
+  served.command(['halt'])
   served.command(['track', root])
   served.command(['metrics', 'refresh', '--repository', 'sample'])
   return root

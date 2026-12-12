@@ -34,32 +34,37 @@ function activity(served: Served, id: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8') : ''
 }
 
-for (const [action, outcome] of [
-  ['Allow', 'Allowed'],
-  ['Deny', 'Denied'],
-] as const) {
-  test(`e2e_a_permission_request_is_${outcome.toLowerCase()}_from_the_inbox`, async ({
-    served,
-    page,
-  }) => {
-    const id = 'aaaaaaaaaaaa'
-    seedInbox(served, { ticket: 'CF-2', permission: { id, summary: 'remove build outputs' } })
-    await page.goto(`${served.url}/inbox`)
-    const requests = page.getByRole('region', { name: 'Permission requests' })
-    const reply = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === `/api/permissions/${id}/${action.toLowerCase()}`,
-    )
-    await requests.getByRole('button', { name: action }).click()
-    expect((await reply).status()).toBe(200)
-    await expect(requests).toBeHidden({ timeout: TIMEOUT })
-    await expectAnnounced(page, `${outcome} Bash on CF-2`)
-    await page.reload()
-    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
-    await expect(requests).toHaveCount(0)
-  })
+async function answerPermission(
+  served: Served,
+  page: Page,
+  action: 'Allow' | 'Deny',
+  outcome: string,
+): Promise<void> {
+  const id = 'aaaaaaaaaaaa'
+  seedInbox(served, { ticket: 'CF-2', permission: { id, summary: 'remove build outputs' } })
+  await page.goto(`${served.url}/inbox`)
+  const requests = page.getByRole('region', { name: 'Permission requests' })
+  const reply = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === `/api/permissions/${id}/${action.toLowerCase()}`,
+  )
+  await requests.getByRole('button', { name: action }).click()
+  expect((await reply).status()).toBe(200)
+  await expect(requests).toBeHidden({ timeout: TIMEOUT })
+  await expectAnnounced(page, `${outcome} Bash on CF-2`)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
+  await expect(requests).toHaveCount(0)
 }
+
+test('e2e_a_permission_request_is_allowed_from_the_inbox', async ({ served, page }) => {
+  await answerPermission(served, page, 'Allow', 'Allowed')
+})
+
+test('e2e_a_permission_request_is_denied_from_the_inbox', async ({ served, page }) => {
+  await answerPermission(served, page, 'Deny', 'Denied')
+})
 
 test('e2e_a_rule_is_adopted_from_the_inbox', async ({ page }) => {
   const { served, stop } = await openInbox(page)
