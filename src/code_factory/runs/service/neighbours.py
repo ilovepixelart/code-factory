@@ -212,8 +212,7 @@ class TreesAdapter:
 
     async def uncommitted(self, repository: str, tree: Tree) -> bool:
         """Whether the tree holds changes that are not committed."""
-        listed = await self._git.list_trees(repository)
-        return any(info.name == tree.name and info.uncommitted > 0 for info in listed)
+        return await self._git.tree_has_changes(repository, tree.name)
 
     async def fetch_back(self, repository: str, tree: Tree) -> str:
         """Bring the branch back to the main repository; why it was refused, else ''."""

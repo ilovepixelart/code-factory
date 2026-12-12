@@ -513,3 +513,25 @@ async def test_peer_cleanup_cannot_delete_another_factorys_tree_record(
         await GitStore(session, "alice").remove_tree("sample", tree.name)
     with pytest.raises(NotFoundError):
         await alice.validate_tree("sample", tree.name)
+
+
+async def test_status_reads_only_the_requested_validated_tree(
+    service: GitService, clone: Path, fakes: Fakes
+) -> None:
+    fakes.tickets["CF-2"] = ticket_ref("CF-2")
+    await service.start_worktree("sample", "CF-2")
+    write(clone, "draft.txt", "uncommitted\n")
+    before = service._runner.calls
+    assert not await service.tree_has_changes("sample", "CF-2")
+    assert await service.tree_has_changes("sample", "CF-1")
+    assert service._runner.calls - before == 2
+
+
+async def test_status_refuses_a_redirected_tree_before_invoking_git(
+    service: GitService, clone: Path
+) -> None:
+    write(clone, ".git/objects/info/alternates", "/somewhere/objects\n")
+    before = service._runner.calls
+    with pytest.raises(TreeRedirectedError):
+        await service.tree_has_changes("sample", "CF-1")
+    assert service._runner.calls == before
