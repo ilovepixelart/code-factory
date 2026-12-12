@@ -94,6 +94,14 @@ async def check_spec_progress(
     return cards
 
 
+async def _ticket_limits(runs: RunService, repository: str) -> TicketLimits:
+    """Leave untracked or temporarily unreadable checkouts to the launch checks."""
+    try:
+        return await runs.ticket_limits(repository)
+    except NotFoundError, ConfigUnjudgedError:
+        return TicketLimits()
+
+
 async def check_ticket_limits(
     cards: list[Card],
     tickets: list[Ticket],
@@ -107,10 +115,7 @@ async def check_ticket_limits(
             continue
         repo = ticket.repository
         if repo not in policies:
-            try:
-                policies[repo] = await runs.ticket_limits(repo)
-            except NotFoundError, ConfigUnjudgedError:
-                policies[repo] = TicketLimits()
+            policies[repo] = await _ticket_limits(runs, repo)
         limits = policies[repo]
         if not limits.enabled:
             continue

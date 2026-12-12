@@ -10,6 +10,8 @@ from sqlalchemy.orm import aliased
 
 from code_factory.tickets.tables import TicketActivityRow
 
+_RUN_STARTED = "run.started"
+
 
 class FeedQueries:
     """Read the rows needed for a page, including paired run finishes."""
@@ -44,7 +46,7 @@ class FeedQueries:
         row = TicketActivityRow
         window = and_(row.at >= since, row.at < until)
         linked = and_(
-            row.kind == "run.started", row.by == "board", row.data["retry_of"].astext.is_not(None)
+            row.kind == _RUN_STARTED, row.by == "board", row.data["retry_of"].astext.is_not(None)
         )
         tickets = select(row.ticket_number).where(window, linked)
         evidence = and_(
@@ -84,7 +86,7 @@ class FeedQueries:
             select(start.id)
             .where(
                 start.ticket_number == number,
-                start.kind == "run.started",
+                start.kind == _RUN_STARTED,
                 func.coalesce(start.data["run"].astext, "") == run,
             )
             .exists()
@@ -99,7 +101,7 @@ class FeedQueries:
         runs = [
             str(item.data["run"])
             for item in visible
-            if item.kind == "run.started" and item.data.get("run") not in (None, "")
+            if item.kind == _RUN_STARTED and item.data.get("run") not in (None, "")
         ]
         if runs:
             visible.extend(await self._run_finishes(number, runs))
