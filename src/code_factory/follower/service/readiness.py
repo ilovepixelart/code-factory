@@ -89,7 +89,7 @@ async def check_spec_progress(
         since = empty_spec_since(views)
         stalled = since is not None and changed < since
         cards[index] = cards[index].model_copy(
-            update={"spec_stalled": stalled, "retry_spec": "" if stalled else views[0].id}
+            update={"spec_stalled": stalled, "retry_run": "" if stalled else views[0].id}
         )
     return cards
 

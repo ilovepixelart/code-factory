@@ -241,3 +241,61 @@ async def test_checked_build_dispatches_one_reviewer(
         (tmp_path / "end-review").touch()
         (tmp_path / "allow-check").touch()
         await conn.close()
+
+
+@pytest.mark.timeout(100)
+async def test_unverified_build_recovers_with_a_committed_change(
+    serve_env: dict[str, str], tmp_path: Path, settings: Settings
+) -> None:
+    repo, _ = project(tmp_path)
+    directory = shlex.quote(str(tmp_path))
+    executable(
+        tmp_path / "claude",
+        f"""
+if [ ! -f {directory}/first ]; then
+    touch {directory}/first
+    exit 0
+fi
+case "$*" in
+    *"Build recovery."*) echo recovered > work.txt ;;
+    *) exit 1 ;;
+esac
+git add work.txt
+git -c user.name=Builder -c user.email=builder@example.test commit -qm 'Recover build'
+""",
+    )
+    port = free_port()
+    env = board_env(serve_env, tmp_path, port)
+    base = f"http://127.0.0.1:{port}"
+    conn = await asyncpg.connect(
+        connection_url(settings).set(drivername="postgresql").render_as_string(hide_password=False),
+        server_settings={"search_path": env["CODE_FACTORY_DB_SCHEMA"]},
+    )
+    try:
+        await conn.execute("insert into repositories(name,path) values('trial',$1)", str(repo))
+        await conn.execute(
+            "insert into tickets(repository,title,branch) "
+            "values('trial','Recover audit','ticket/cf-1')"
+        )
+        async with httpx.AsyncClient(base_url=base, headers={"Origin": base}) as client:
+            with board(env, port):
+                await start_build(client, env)
+                await conn.execute(
+                    """insert into ticket_documents(ticket_number,name,body)
+                       values (1,'requirements',$1),(1,'spec',$2)""",
+                    "## Requirements\n\n| ID | Requirement | Named check |\n"
+                    "|---|---|---|\n| CF-1-R1 | Write work.txt | verify |\n",
+                    "## Blast radius\n\nOnly work.txt changes.",
+                )
+                head = await scalar_until(
+                    conn,
+                    """select "commit" from check_runs
+                    where subject='CF-1' and verdict='passed' and state='finished'""",
+                )
+                assert git(repo, "show", f"{head}:work.txt") == "recovered"
+                rows = await conn.fetch(
+                    "select exit_code from runs where stage='build' order by started_at"
+                )
+                assert [row["exit_code"] for row in rows] == [-257, 0]
+    finally:
+        await conn.close()

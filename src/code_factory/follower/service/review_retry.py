@@ -84,8 +84,14 @@ async def retry_reviews(
     return retry
 
 
-async def require_checked_head(services: Services, ticket_id: str, head: str) -> None:
+async def require_checked_head(
+    services: Services, ticket_id: str, head: str, *, retry: bool = False
+) -> None:
     """Wait for the configured gate on the exact commit before scheduled review."""
+    if retry:
+        verdicts = await services.get(StageService).review_verdicts(ticket_id)
+        if any(item.head == head for item in verdicts):
+            raise StaleDispatchError("a review was already submitted for this commit")
     ticket = await services.get(TicketService).get(ticket_id)
     checks = services.get(CheckService)
     if await checks.configured(ticket.repository):

@@ -129,7 +129,7 @@ class TeamsAdapter:
         self._services = services
 
     async def claim_for_run(
-        self, ticket_id: str, stage: str, settings: Settings, *, retry_spec: str = ""
+        self, ticket_id: str, stage: str, settings: Settings, *, retry_run: str = ""
     ) -> Claimed:
         """Claim the ticket and pick its agent (`ConflictError` with the sentence on refusal)."""
         claim = await self._services.get(TeamService).claim_for_run(
@@ -137,7 +137,7 @@ class TeamsAdapter:
             stage,
             other_model=settings.review_other_model,
             escalate=settings.escalate,
-            retry_spec=retry_spec,
+            retry_run=retry_run,
         )
         name = "" if claim.agent is None else claim.agent.name
         return Claimed(agent=name, passed_over=claim.passed_over, lease_id=claim.lease_id)

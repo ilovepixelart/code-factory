@@ -463,7 +463,7 @@ async def test_spec_recovery_only_switches_local_agents(
 ) -> None:
     fakes.agents.agents = [agent("first", "spec"), agent("second", "spec")]
     fakes.runs.runs = [ended("r1", ticket.id, "first", stage="spec", factory_id=factory)]
-    claim = await team.claim_for_run(ticket.id, "spec", escalate=True, retry_spec="r1")
+    claim = await team.claim_for_run(ticket.id, "spec", escalate=True, retry_run="r1")
     assert claim.agent is not None
     assert claim.agent.name == expected
 
@@ -476,5 +476,5 @@ async def test_stale_recovery_cannot_claim_after_another_board_ran(
         ended("r2", ticket.id, stage="spec", factory_id="remote", started=NOW - 50),
     ]
     with pytest.raises(StaleDispatchError, match="Spec run changed"):
-        await team.claim_for_run(ticket.id, "spec", retry_spec="r1")
+        await team.claim_for_run(ticket.id, "spec", retry_run="r1")
     assert await team.start_refusal(ticket.id, "spec") is None

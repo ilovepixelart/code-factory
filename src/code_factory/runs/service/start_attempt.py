@@ -62,3 +62,29 @@ class StartAttempt:
                 await ports.tickets.clear_branch(facts.id)
         except CodeFactoryError, OSError:
             logger.warning("the tree of a failed start of %s stays", facts.id, exc_info=True)
+
+
+def recovery_handoff(stage: str) -> str:
+    """Use only recorded outcomes, never another agent's private output."""
+    if stage == "build":
+        return (
+            "Build recovery. The previous run produced no verifiable committed change. "
+            "Inspect the current branch, existing commits, pending edits and checks first. "
+            "Preserve work already done. Try a different approach to the smallest missing "
+            "requirement, test it and commit the change. If already complete or blocked, "
+            "report the evidence without creating an empty commit."
+        )
+    if stage == "review":
+        return (
+            "Review recovery. The previous run finished without submitting a verdict. "
+            "Review the checked commit independently. Submit the evidence and verdict "
+            "using `submit_review` once and confirm it was recorded. A text reply "
+            "alone does not submit a review."
+        )
+    return (
+        "Spec recovery. The previous run finished without a commit, pending edits, "
+        "or recorded document progress. Check current ticket documents, discussion "
+        "and owner decisions first. Preserve existing work. Try a different approach "
+        "and save the smallest missing part of the specification. If blocked, record "
+        "the evidence and the exact decision needed without repeating an open question."
+    )

@@ -371,3 +371,25 @@ def test_spec_recovery_preserves_agent_eligibility() -> None:
         agent("refused", "spec", refusal="model unavailable"),
     ]
     assert pick(agents, {}, ask(stage="spec", retry_agent="writer", escalate=True)) is WRITER
+
+
+def test_build_recovery_prefers_a_different_model_even_after_filtering_failed_agent() -> None:
+    first = agent("first", "build", model="small")
+    second = agent("second", "build", model="small")
+    third = agent("third", "build", model="large")
+    failed = ended(agent="first", exit_code=-257)
+    retry = ask(failed, stage="build", retry_agent="first", escalate=True)
+    assert pick([first, second, third], {}, retry) is third
+    assert pick([first, second, third], {"third": "CF-2"}, retry) is second
+
+
+def test_review_recovery_excludes_the_author_and_respects_other_model() -> None:
+    author = agent("author", "build", "review", model="writer")
+    same = agent("same", "review", model="writer")
+    first = agent("first", "review", model="critic")
+    second = agent("second", "review", model="other")
+    retry = ask(
+        ended(agent="author"), stage="review", retry_agent="first", escalate=True, other_model=True
+    )
+    assert pick([author, same, first, second], {}, retry) is second
+    assert pick([author, same, first, second], {"second": "CF-2"}, retry) is first

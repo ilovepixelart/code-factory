@@ -113,8 +113,15 @@ resuming. Existing dollar budgets and agent caps still apply.
 - A repair run is planned for an idle ticket in Build or Review whose head has a merge conflict
   in its open pull request, or failed checks on that same head (`service/repairs.py`). The
   evidence is read again right before the start, since the ticket may have waited for a slot.
-- A review whose finished run submitted no verdict is started once more on the same head
-  (`service/review_retry.py`).
+- When Build exits successfully but the factory cannot verify a committed change, the next
+  eligible Build asks the agent to inspect the branch and pending edits before trying another
+  approach. A CI or conflict repair retains its specific instructions. The normal failure
+  backoff, retry cap and ticket budgets still apply.
+- A finished Review that omitted its verdict gets one retry on the same checked commit.
+  The retry asks for an independent assessment and one `submit_review` call. A verdict or
+  owner skip recorded before dispatch cancels the retry. Author exclusions still apply.
+- For a recovery in Spec, Build or Review, the ticket's `run.started` event includes
+  `retry_of`, the previous run ID. This links attempts even across installations.
 - A recurring ticket is filed once per UTC day, week or month: its source
   `recurring:<title>@<period>` is the key. A failing default branch files one bug per breakage,
   not one per commit. Board-filed incidents are archived once the default branch passes again
