@@ -2,7 +2,7 @@
 // reading over the api sample state, changing over the writes sample state.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { STAGE_LABELS } from '../../src/lib/board'
@@ -15,6 +15,8 @@ import {
   expect,
   git,
   seedInbox,
+  seedMemory,
+  present,
   serve,
   settle,
   sidebar,
@@ -412,26 +414,28 @@ test('e2e_a_released_ticket_is_dated_by_its_release_notes_and_has_no_restore', a
   await expect(card(writesBoard, 'CF-2')).toHaveCount(0)
 })
 
-const SMALL =
-  '---\nkind: rule\ndate: 2026-10-01\nsource: conversation\nwhy: Small rules are read\n---\nKeep every rule small\n'
-const TWICE =
-  '---\nkind: lesson\ndate: 2026-10-02\nsource: CF-2\nwhy: It cost a run\nguard: \n---\nRun the gate once\n'
-
-async function memoryPage(page: Page, served: Served): Promise<string> {
-  const folder = served.writeMemory({
-    '2026-10-01-keep-every-rule-small.md': SMALL,
-    '2026-10-02-run-the-gate-once.md': TWICE,
-  })
+async function memoryPage(page: Page, served: Served) {
+  const day = new Date().toISOString().slice(0, 10)
+  const [small, twice] = seedMemory(served, [
+    {
+      day,
+      kind: 'rule',
+      statement: 'Keep every rule small',
+      source: 'conversation',
+      why: 'Small rules are read',
+    },
+    { day, kind: 'lesson', statement: 'Run the gate once', source: 'CF-2', why: 'It cost a run' },
+  ])
   await page.goto(`${served.url}/memory`)
   await page
     .getByRole('region', { name: /^Core\b/ })
     .getByRole('listitem', { name: 'Run the gate once' })
     .waitFor({ timeout: TIMEOUT })
-  return folder
+  return { smallId: present(small, 'the rule'), twiceId: present(twice, 'the lesson') }
 }
 
 test('e2e_a_memory_entry_is_edited_in_place', async ({ served, writesBoard }) => {
-  const folder = await memoryPage(writesBoard, served)
+  const { smallId } = await memoryPage(writesBoard, served)
   const small = writesBoard.getByRole('listitem', { name: 'Keep every rule small' })
   // An entry is a closed row; opening it shows its actions (CF-1171).
   await small.getByText('Keep every rule small').click()
@@ -446,13 +450,13 @@ test('e2e_a_memory_entry_is_edited_in_place', async ({ served, writesBoard }) =>
       .getByRole('region', { name: /^Core\b/ })
       .getByRole('listitem', { name: 'Keep every rule short' }),
   ).toBeVisible()
-  expect(readFileSync(join(folder, '2026-10-01-keep-every-rule-small.md'), 'utf8')).toContain(
-    '\nKeep every rule short\n',
-  )
+  expect((await served.api('GET', `/api/memory/sample/${smallId}`)).json).toMatchObject({
+    statement: 'Keep every rule short',
+  })
 })
 
 test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writesBoard }) => {
-  const folder = await memoryPage(writesBoard, served)
+  const { smallId, twiceId } = await memoryPage(writesBoard, served)
   const twice = writesBoard.getByRole('listitem', { name: 'Run the gate once' })
   await twice.getByText('Run the gate once').click()
   await twice.getByRole('button', { name: 'Merge' }).click()
@@ -462,7 +466,7 @@ test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writ
   await form.getByRole('button', { name: 'Merge' }).click()
 
   const history = writesBoard.getByRole('region', { name: /^History\b/ })
-  await history.getByRole('heading', { name: /^History\s*,\s*1$/ }).click()
+  await history.getByRole('button', { name: 'Show' }).click()
   const merged = history.getByRole('listitem', { name: 'Run the gate once' })
   await expect(merged).toContainText(/merged\s*into "Keep every rule small"/)
   await expect(
@@ -470,7 +474,9 @@ test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writ
       name: 'Run the gate once',
     }),
   ).toHaveCount(0)
-  expect(existsSync(join(folder, 'retired', '2026-10-02-run-the-gate-once.md'))).toBe(true)
+  expect((await served.api('GET', '/api/memory')).json).toMatchObject({
+    retired: [{ id: twiceId, merged_into: smallId }],
+  })
 })
 
 test('e2e_the_inbox_lists_the_longest_wait_first_with_the_one_primary_button', async ({
