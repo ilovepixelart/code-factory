@@ -14,7 +14,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from code_factory.platform.db import lock_until_commit
 from code_factory.platform.errors import ConflictError
-from code_factory.talk.reports import TalkReports
+from code_factory.talk.repository.reports import TalkReports
 from code_factory.talk.rules import ticket_id
 from code_factory.talk.tables import AnswerRow, NewsMarkRow, PostRow, QuestionRow
 

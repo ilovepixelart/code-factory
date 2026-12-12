@@ -94,7 +94,7 @@ function usage(value: string, missing: number, attempts: number) {
           expanded ? 'Hide recovery results' : 'Show recovery results'
         }}</Button>
       </CollapsibleTrigger>
-      <CollapsibleContent class="mt-3 space-y-3 text-sm">
+      <CollapsibleContent class="mt-3 flex min-w-0 flex-col gap-3 text-sm">
         <p v-if="error" role="alert">{{ refusalText(error) }}</p>
         <p v-else-if="isPending">Reading recovery results…</p>
         <template v-else-if="data?.total.attempts">
@@ -116,9 +116,14 @@ function usage(value: string, missing: number, attempts: number) {
               )
             }}
           </p>
-          <Button variant="outline" size="sm" @click="stages = !stages">{{
-            stages ? 'Compare agents' : 'Compare stages'
-          }}</Button>
+          <Button
+            type="button"
+            class="self-start"
+            variant="outline"
+            size="sm"
+            @click="stages = !stages"
+            >{{ stages ? 'Compare agents' : 'Compare stages' }}</Button
+          >
           <DataTable
             :columns="columns"
             :data="rows"
