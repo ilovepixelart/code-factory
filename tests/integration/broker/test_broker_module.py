@@ -37,13 +37,14 @@ from code_factory.platform.errors import NotFoundError
 from code_factory.platform.runtime import run_on_stop
 from code_factory.platform.services import Services
 from code_factory.sessions.module import module as sessions_module
+from code_factory.undo.module import module as undo_module
 
 
 async def test_the_module_registers_its_service_and_starts_the_listener_and_the_sweep(
     settings: Settings, tmp_path: Path
 ) -> None:
     resources = build_resources(settings.model_copy(update={"state_dir": tmp_path}))
-    services = build_services(resources, [agents_module, sessions_module, module])
+    services = build_services(resources, [undo_module, agents_module, sessions_module, module])
     service = services.get(BrokerService)
     assert module.background is not None
     try:
@@ -67,7 +68,7 @@ async def test_the_listener_has_released_its_port_when_the_stop_hooks_return(
 ) -> None:
     """The task group cancels its tasks after the hooks: a port still held then is never closed."""
     resources = build_resources(settings.model_copy(update={"state_dir": tmp_path}))
-    services = build_services(resources, [agents_module, sessions_module, module])
+    services = build_services(resources, [undo_module, agents_module, sessions_module, module])
     service = services.get(BrokerService)
     assert module.background is not None
     try:

@@ -69,6 +69,20 @@ One board-wide whole-number setting; a key with no row is unset.
 | `key` | `TEXT` | no |  | primary key |
 | `value` | `INTEGER` | no |  |  |
 
+## undo
+
+### undo_entries
+
+One offered undo. No foreign key: the payload names rows of several modules.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `token` | `TEXT` | no |  | primary key |
+| `kind` | `TEXT` | no |  |  |
+| `payload` | `JSONB` | no |  |  |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
+| `expires_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
+
 ## agents
 
 ### connections
@@ -163,20 +177,6 @@ A run recorded under a claim.
 |---|---|---|---|---|
 | `lease_id` | `BIGINT` | no |  | primary key, `team_leases.id` |
 | `run_id` | `TEXT` | no |  | primary key |
-
-## undo
-
-### undo_entries
-
-One offered undo. No foreign key: the payload names rows of several modules.
-
-| Column | Type | Null | Default | Key |
-|---|---|---|---|---|
-| `token` | `TEXT` | no |  | primary key |
-| `kind` | `TEXT` | no |  |  |
-| `payload` | `JSONB` | no |  |  |
-| `created_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
-| `expires_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 
 ## repositories
 

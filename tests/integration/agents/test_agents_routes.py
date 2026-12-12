@@ -76,3 +76,16 @@ async def test_a_connection_is_added_and_listed_without_its_key(client: httpx.As
     [connection] = [c for c in listed["connections"] if c["name"] == "route-cloud"]
     assert "sk-" not in str(connection)
     assert {k["kind"] for k in listed["kinds"]} >= {"openrouter"}
+
+
+async def test_connection_undo_token_removes_only_once(client: httpx.AsyncClient) -> None:
+    added = await client.post(
+        "/api/connections",
+        json={"name": "undo-route", "kind": "openrouter", "key_env": "OPENROUTER_API_KEY"},
+    )
+    token = added.json()["undo"]
+    assert isinstance(token, str)
+    assert (await client.post(f"/api/undo/{token}")).status_code == 200
+    listed = (await client.get("/api/connections")).json()["connections"]
+    assert all(connection["name"] != "undo-route" for connection in listed)
+    assert (await client.post(f"/api/undo/{token}")).status_code == 410

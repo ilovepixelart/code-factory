@@ -6,8 +6,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
+from code_factory.agents.http_undo import RosterUndo
 from code_factory.agents.models.agents import AgentChange
-from code_factory.agents.models.answers import Changed
 from code_factory.agents.models.connections import ConnectionChange
 from code_factory.agents.service import AgentService
 from code_factory.platform.web.dependencies import SettingsDep as AppSettingsDep
@@ -17,10 +17,12 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.settings.models import ConfigUnjudgedError
 from code_factory.settings.service import SettingsService
 from code_factory.team.service import TeamService
+from code_factory.undo.models import Changed
 
 router = APIRouter(prefix="/api", tags=["agents"])
 
 AgentsDep = Annotated[AgentService, Depends(service_of(AgentService))]
+UndoDep = Annotated[RosterUndo, Depends(service_of(RosterUndo))]
 TeamDep = Annotated[TeamService, Depends(service_of(TeamService))]
 RepositoriesDep = Annotated[RepositoryService, Depends(service_of(RepositoryService))]
 SettingsDep = Annotated[SettingsService, Depends(service_of(SettingsService))]
@@ -103,29 +105,29 @@ async def verify_harness(
 
 
 @router.post("/agent-definitions", summary="Define an agent", responses=REFUSED)
-async def add_agent(body: AgentChange, agents: AgentsDep) -> Changed:
+async def add_agent(body: AgentChange, agents: AgentsDep, undo: UndoDep) -> Changed:
     """The fields of the new agent; `name` and `runtime` are needed."""
-    return await agents.add_agent(body)
+    return await undo.offer(await agents.add_agent(body))
 
 
 @router.patch("/agent-definitions/{name}", summary="Change an agent", responses=NOT_FOUND | REFUSED)
-async def edit_agent(name: str, body: AgentChange, agents: AgentsDep) -> Changed:
+async def edit_agent(name: str, body: AgentChange, agents: AgentsDep, undo: UndoDep) -> Changed:
     """Only the fields given change; a limit set to null clears it."""
-    return await agents.edit_agent(name, body)
+    return await undo.offer(await agents.edit_agent(name, body))
 
 
 @router.delete("/agent-definitions/{name}", summary="Remove an agent", responses=NOT_FOUND)
-async def remove_agent(name: str, agents: AgentsDep) -> Changed:
+async def remove_agent(name: str, agents: AgentsDep, undo: UndoDep) -> Changed:
     """The answer's undo puts it back."""
-    return await agents.remove_agent(name)
+    return await undo.offer(await agents.remove_agent(name))
 
 
 @router.post(
     "/agent-definitions/{name}/move", summary="Move an agent in a column", responses=NOT_FOUND
 )
-async def move_agent(name: str, body: MoveBody, agents: AgentsDep) -> Changed:
+async def move_agent(name: str, body: MoveBody, agents: AgentsDep, undo: UndoDep) -> Changed:
     """`direction` is up or down within `column`."""
-    return await agents.move_agent(name, body.column, body.direction)
+    return await undo.offer(await agents.move_agent(name, body.column, body.direction))
 
 
 @router.post(
@@ -133,9 +135,11 @@ async def move_agent(name: str, body: MoveBody, agents: AgentsDep) -> Changed:
     summary="Put back a saved context",
     responses=NOT_FOUND,
 )
-async def restore_context(name: str, body: RestoreBody, agents: AgentsDep) -> Changed:
+async def restore_context(
+    name: str, body: RestoreBody, agents: AgentsDep, undo: UndoDep
+) -> Changed:
     """`at` names the saved version."""
-    return await agents.restore_context(name, body.at)
+    return await undo.offer(await agents.restore_context(name, body.at))
 
 
 @router.post(
@@ -168,21 +172,23 @@ async def connections(agents: AgentsDep) -> dict[str, Any]:
 
 
 @router.post("/connections", summary="Add a connection", responses=REFUSED)
-async def add_connection(body: ConnectionChange, agents: AgentsDep) -> Changed:
+async def add_connection(body: ConnectionChange, agents: AgentsDep, undo: UndoDep) -> Changed:
     """Its name, kind, address and the names of its key variables; never a key itself."""
-    return await agents.add_connection(body)
+    return await undo.offer(await agents.add_connection(body))
 
 
 @router.patch("/connections/{name}", summary="Change a connection", responses=REFUSED | NOT_FOUND)
-async def edit_connection(name: str, body: ConnectionChange, agents: AgentsDep) -> Changed:
+async def edit_connection(
+    name: str, body: ConnectionChange, agents: AgentsDep, undo: UndoDep
+) -> Changed:
     """Only the fields given change."""
-    return await agents.edit_connection(name, body)
+    return await undo.offer(await agents.edit_connection(name, body))
 
 
 @router.delete("/connections/{name}", summary="Remove a connection", responses=NOT_FOUND)
-async def remove_connection(name: str, agents: AgentsDep) -> Changed:
+async def remove_connection(name: str, agents: AgentsDep, undo: UndoDep) -> Changed:
     """Refused while an agent uses it."""
-    return await agents.remove_connection(name)
+    return await undo.offer(await agents.remove_connection(name))
 
 
 @router.get("/connection-status", summary="Whether each connection's keys are set")

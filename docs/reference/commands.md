@@ -53,6 +53,12 @@ list or revoke the repository and address each tracker key may serve
 - `<action>`: list the grants or delete one
 - `<name>`: revoke: the key name, for example CODE_FACTORY_INTAKE_JIRA
 
+## code-factory undo
+
+delete the expired undo entries
+
+- `<action>`
+
 ## code-factory agents
 
 list the agents or test an agent's model
@@ -81,12 +87,6 @@ list the claims on tickets, or free a stuck one
 
 - `<action>`
 - `<ticket>`: release: the ticket whose claim to free, CF-n
-
-## code-factory undo
-
-delete the expired undo entries
-
-- `<action>`
 
 ## code-factory start
 

@@ -1,28 +1,35 @@
 // CF-1163 acceptance flow: the owner writes an agent's context on the Agents page, sees its count,
 // is refused one too long and restores an earlier version, served by the server over the
-// writes sample state with a stand-in agent.
+// board sample with a writer registered through the roster API.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { TIMEOUT, expect, test, toasts, drawnIn, type Served } from './fixtures'
 
-/** agents.json holding `writer`, with `extra` fields, before the page reads it. */
-function writer(served: Served, extra: object = {}): void {
-  writeFileSync(
-    join(served.home, 'agents.json'),
-    JSON.stringify([{ name: 'writer', runtime: 'claude', roles: ['spec'], ...extra }]),
-  )
+const definitions = '/api/agent-definitions'
+
+async function writer(served: Served, context?: string): Promise<void> {
+  const result = await served.api('POST', definitions, {
+    name: 'writer',
+    runtime: 'claude',
+    roles: ['spec'],
+    context,
+  })
+  expect(result.status).toBe(200)
 }
 
-const agents = (served: Served) =>
-  JSON.parse(readFileSync(join(served.home, 'agents.json'), 'utf8'))
+async function savedWriter(served: Served) {
+  const result = await served.api('GET', definitions)
+  expect(result.status).toBe(200)
+  const { agents } = result.json as {
+    agents: { name: string; context?: string; context_at?: number }[]
+  }
+  const agent = agents.find(({ name }) => name === 'writer')
+  if (!agent) throw new Error('writer is missing from the roster')
+  return agent
+}
 
 async function editWriter(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Pages' })
-    .getByRole('link', { name: 'Agents' })
-    .click()
+  await page.getByRole('link', { name: 'Agents', exact: true }).click()
   const card = page
     .getByRole('region', { name: /^Agents/ })
     .getByRole('listitem', { name: 'writer' })
@@ -34,7 +41,7 @@ async function editWriter(page: Page) {
 
 // CF-1163-A1
 test('e2e_an_agents_context_is_written_counted_and_kept', async ({ served, writesBoard }) => {
-  writer(served)
+  await writer(served)
   const { card, form, context } = await editWriter(writesBoard)
 
   await context.fill('Keep each step small.')
@@ -43,14 +50,17 @@ test('e2e_an_agents_context_is_written_counted_and_kept', async ({ served, write
 
   await expect(toasts(writesBoard).getByText('Saved writer')).toBeVisible()
   await expect(card.getByText('Context: 21 characters, its next run receives it')).toBeVisible()
-  expect(agents(served)[0]).toMatchObject({ name: 'writer', context: 'Keep each step small.' })
+  expect(await savedWriter(served)).toMatchObject({
+    name: 'writer',
+    context: 'Keep each step small.',
+  })
   await card.getByRole('button', { name: 'Edit writer' }).click()
   await expect(card.getByRole('textbox', { name: 'Context' })).toHaveValue('Keep each step small.')
 })
 
 // CF-1163-A2
 test('e2e_an_overlong_context_is_refused_on_the_page', async ({ served, writesBoard }) => {
-  writer(served)
+  await writer(served)
   const { form, context } = await editWriter(writesBoard)
   const pasted = 'x'.repeat(8214)
 
@@ -64,16 +74,15 @@ test('e2e_an_overlong_context_is_refused_on_the_page', async ({ served, writesBo
   ).toBeVisible()
   await expect(context).toHaveValue(pasted)
   await expect(context).toHaveAttribute('aria-invalid', 'true')
-  expect(agents(served)[0].context).toBeUndefined()
+  expect((await savedWriter(served)).context).toBeUndefined()
 })
 
 // CF-1163-A3
 test('e2e_a_context_version_is_restored_from_history', async ({ served, writesBoard }) => {
-  writer(served, {
-    context: 'Second words.',
-    context_at: 1_790_000_600,
-    context_history: [{ at: 1_790_000_000, context: 'First words.' }],
-  })
+  await writer(served, 'First words.')
+  const changed = await served.api('PATCH', definitions + '/writer', { context: 'Second words.' })
+  expect(changed.status).toBe(200)
+  const second = await savedWriter(served)
   const { form, context } = await editWriter(writesBoard)
 
   const history = form.getByText('History (1 earlier version)')
@@ -85,15 +94,17 @@ test('e2e_a_context_version_is_restored_from_history', async ({ served, writesBo
   await expect(toasts(writesBoard).getByRole('button', { name: 'Undo' })).toBeVisible()
   await expect(context).toHaveValue('First words.')
   await expect(form.getByText(/· 13 characters/)).toBeVisible()
-  expect(agents(served)[0]).toMatchObject({
+  expect(await savedWriter(served)).toMatchObject({
     context: 'First words.',
-    context_history: [{ at: 1_790_000_600, context: 'Second words.' }],
+    context_history: [{ at: second.context_at, context: 'Second words.' }],
   })
+  await toasts(writesBoard).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => savedWriter(served)).toStrictEqual(second)
 })
 
 // CF-1163-A7
 test('e2e_the_context_preview_renders_markdown', async ({ served, writesBoard }) => {
-  writer(served)
+  await writer(served)
   const { form, context } = await editWriter(writesBoard)
   const typed =
     '# Steps\n- one\n\n`cargo test`\n\n<script>window.ran = 1</script><img src=x onerror="window.ran = 2">'
@@ -112,5 +123,5 @@ test('e2e_the_context_preview_renders_markdown', async ({ served, writesBoard })
 
   await form.getByRole('tab', { name: 'Write' }).click()
   await expect(context).toHaveValue(typed)
-  expect(agents(served)[0].context).toBeUndefined()
+  expect((await savedWriter(served)).context).toBeUndefined()
 })

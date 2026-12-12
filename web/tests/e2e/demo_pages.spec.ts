@@ -69,15 +69,21 @@ async function shows(page: Page, texts: string[]): Promise<void> {
   }
 }
 
-test('e2e_demo_session_rows_show_the_repository_once_and_a_readable_working_state', async ({
-  page,
-}) => {
-  await page.goto(url)
+function workingSearchSession(page: Page): Locator {
   const group = page.getByRole('list', { name: 'Sessions in shop-api', exact: true })
-  const row = group.getByRole('listitem').filter({ hasText: 'Search ranks in-stock products first' })
+  return group.getByRole('listitem').filter({ hasText: 'Search ranks in-stock products first' })
+}
+
+test('e2e_a_session_row_does_not_repeat_its_repository', async ({ page }) => {
+  await page.goto(url)
+  const row = workingSearchSession(page)
   await expect(row).toBeVisible()
   await expect(row).not.toContainText('shop-api')
-  const chip = row.getByText('Working', { exact: true })
+})
+
+test('e2e_a_working_session_chip_meets_the_contrast_minimum', async ({ page }) => {
+  await page.goto(url)
+  const chip = workingSearchSession(page).getByText('Working', { exact: true })
   await expect(chip).toHaveAttribute('data-variant', 'info')
   for (const theme of ['light', 'dark']) {
     await useTheme(page, theme)

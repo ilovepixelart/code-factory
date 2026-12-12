@@ -99,6 +99,11 @@ nothing themselves.
 The code is the list: `/api/openapi.json` and `/api/docs` show it. Each module's `routes.py` is
 thin: it calls the module's service, with no session in a signature.
 
+When an agent or connection changes, the response includes a `notice` and an `undo` field.
+If `undo` contains a token, send `POST /api/undo/{token}` to the same factory within 30 seconds.
+An expired or already redeemed token returns HTTP 410. A conflicting edit returns HTTP 409
+and preserves the newer change. A null `undo` means the change has no undo action.
+
 The board's reads (`board/routes.py`) are served by `BoardService` (see [Board](board.md)).
 The tickets, stages, sessions, talk, releases, repositories and settings services supply the
 board. Runs, checks and delivery register the ports that supply run status, check verdicts and
