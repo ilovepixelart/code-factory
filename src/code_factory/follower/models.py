@@ -48,6 +48,7 @@ class Card(Frozen):
     run_stage: str = ""
     """The stage its next run takes when it is not `stage`: a review role due before the review."""
     spec_stalled: bool = False
+    retry_spec: str = ""
     spec_pin_hold: str = ""
     """Why a completed Spec waits for an owner to change its explicit column."""
     build_gaps: tuple[str, ...] = ()

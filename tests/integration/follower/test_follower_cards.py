@@ -26,6 +26,7 @@ from code_factory.follower.rules.queue import ready
 from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter, WorkAdapter
+from code_factory.follower.service.repairs import current_repair
 from code_factory.git.service import GitService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
@@ -421,16 +422,15 @@ async def test_retargeted_conflict_uses_the_live_branch(
     monkeypatch.setattr(delivery, "_host_reading", fetch)
     card = await _card(BoardAdapter(repair_board), in_review)
     assert card.repair is not None
-    work = WorkAdapter(repair_board)
-    repair = await work._current_repair(in_review.id, card.repair)
+    repair = await current_repair(repair_board, in_review.id, card.repair)
     assert repair.base_branch == "release"
     fetch.assert_awaited_once_with(in_review.repository, in_review.pull_request.url)
     fetch.return_value = None
     with pytest.raises(UnavailableError, match="forge access"):
-        await work._current_repair(in_review.id, card.repair)
+        await current_repair(repair_board, in_review.id, card.repair)
     fetch.return_value = cached.model_copy(update={"head": "changed"})
     with pytest.raises(StaleDispatchError):
-        await work._current_repair(in_review.id, card.repair)
+        await current_repair(repair_board, in_review.id, card.repair)
 
 
 async def test_hosted_failure_reaches_the_repair_launch(
@@ -484,7 +484,7 @@ async def test_unavailable_hosted_evidence_preserves_the_generic_repair(
     monkeypatch.setattr("code_factory.delivery.service.reading.hosted_failure", unavailable)
     card = await _card(BoardAdapter(repair_board), in_review)
     assert card.repair is not None
-    assert await WorkAdapter(repair_board)._current_repair(in_review.id, card.repair) == card.repair
+    assert await current_repair(repair_board, in_review.id, card.repair) == card.repair
 
 
 @pytest.mark.usefixtures("checkout")
@@ -868,6 +868,7 @@ async def test_spec_pause_clears_on_fresh_input(
     await stages.declare(ticket.id, "spec", by=OWNER)
     start = datetime.now(UTC)
     await _ended(uow, ticket, "a00000000001", stage="spec", started_at=start, commits=[])
+    assert (await _card(board, ticket)).retry_spec == "a00000000001"
     assert not (await _card(board, ticket)).spec_stalled
     await _ended(
         uow, ticket, "a00000000002", stage="spec", started_at=datetime.now(UTC), commits=[]
@@ -890,10 +891,13 @@ async def test_spec_pause_clears_on_fresh_input(
         )
     assert not (await _card(board, ticket)).spec_stalled
 
+    assert not (await _card(board, ticket)).retry_spec
+
     # A new pair of empty runs after the input should pause again.
     await _ended(
         uow, ticket, "a00000000003", stage="spec", started_at=datetime.now(UTC), commits=[]
     )
+    assert (await _card(board, ticket)).retry_spec == "a00000000003"
     assert not (await _card(board, ticket)).spec_stalled
     await _ended(
         uow, ticket, "a00000000004", stage="spec", started_at=datetime.now(UTC), commits=[]

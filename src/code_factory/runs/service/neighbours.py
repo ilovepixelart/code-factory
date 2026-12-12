@@ -125,13 +125,16 @@ class TeamsAdapter:
     def __init__(self, services: Services) -> None:
         self._services = services
 
-    async def claim_for_run(self, ticket_id: str, stage: str, settings: Settings) -> Claimed:
+    async def claim_for_run(
+        self, ticket_id: str, stage: str, settings: Settings, *, retry_spec: str = ""
+    ) -> Claimed:
         """Claim the ticket and pick its agent (`ConflictError` with the sentence on refusal)."""
         claim = await self._services.get(TeamService).claim_for_run(
             ticket_id,
             stage,
             other_model=settings.review_other_model,
             escalate=settings.escalate,
+            retry_spec=retry_spec,
         )
         name = "" if claim.agent is None else claim.agent.name
         return Claimed(agent=name, passed_over=claim.passed_over, lease_id=claim.lease_id)
@@ -392,7 +395,5 @@ class TeamRunSource:
 
     async def active_runs(self) -> list[TeamActiveRun]:
         """Every run with no exit and whether its process lives."""
-        return [
-            TeamActiveRun(run=team_run(active.run), alive=active.alive)
-            for active in await self._runs().active_runs()
-        ]
+        runs = await self._runs().active_runs()
+        return [TeamActiveRun(run=team_run(item.run), alive=item.alive) for item in runs]

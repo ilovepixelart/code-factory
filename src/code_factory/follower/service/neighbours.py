@@ -7,7 +7,6 @@ from typing import override
 from code_factory.board.models import QueueNote
 from code_factory.board.service import CardQueue
 from code_factory.checks.service import CheckService
-from code_factory.delivery.service import DeliveryService
 from code_factory.evals.service import JudgeService
 from code_factory.follower.models import ActiveRunFact, Card
 from code_factory.follower.rules import due_for_fix, due_for_review
@@ -18,10 +17,10 @@ from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.queue_facts import QueueFacts, pinned_spec, run_history
 from code_factory.follower.service.readiness import check_spec_progress, prepare_documents
 from code_factory.follower.service.recovery import retire_recovered
-from code_factory.follower.service.repairs import repairs_for
+from code_factory.follower.service.repairs import current_repair, repairs_for
 from code_factory.follower.service.review_retry import require_checked_head, retry_reviews
 from code_factory.metrics.service import MetricsService
-from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.errors import NotFoundError
 from code_factory.platform.services import Services
 from code_factory.platform.text.numbers import budget_amount
 from code_factory.repositories.service import RepositoryService
@@ -285,34 +284,26 @@ class WorkAdapter(_Neighbour):
         return observed.observed
 
     async def start(
-        self, ticket_id: str, stage: str, repair: Repair | None = None, *, expected_head: str = ""
+        self,
+        ticket_id: str,
+        stage: str,
+        repair: Repair | None = None,
+        *,
+        expected_head: str = "",
+        retry_spec: str = "",
     ) -> None:
         """Start the stage, supplying the check evidence when it is a repair."""
         if repair is not None:
-            repair = await self._current_repair(ticket_id, repair)
+            repair = await current_repair(self._services, ticket_id, repair)
         if expected_head:
             await require_checked_head(self._services, ticket_id, expected_head)
         options = StartOptions(
-            looping=stage in {"spec", "build"}, repair=repair, expected_head=expected_head
+            looping=stage in {"spec", "build"},
+            repair=repair,
+            expected_head=expected_head,
+            retry_spec=retry_spec,
         )
         await self._services.get(RunService).start(ticket_id, stage=stage, options=options)
-
-    async def _current_repair(self, ticket_id: str, planned: Repair) -> Repair:
-        """Recheck evidence that could have changed while the ticket waited for its slot."""
-        stages = self._services.get(StageService)
-        facts = await stages.assess(ticket_id)
-        current = (await repairs_for(self._services, {ticket_id: facts}, set())).get(ticket_id)
-        if current is None or current.head != planned.head or current.reason != planned.reason:
-            msg = "the repair evidence changed before the Build run could start"
-            raise ConflictError(msg)
-        delivery = self._services.get(DeliveryService)
-        if current.reason == "conflict":
-            base = await delivery.conflict_base(ticket_id, current.head)
-            return current.model_copy(update={"base_branch": base})
-        local = await stages.checks_task(ticket_id, current.head)
-        hosted = await delivery.failed_job_evidence(ticket_id, current.head)
-        task = "\n\n".join(part for part in (local or current.task, hosted) if part is not None)
-        return current.model_copy(update={"task": task})
 
 
 class FilingAdapter(_Neighbour):

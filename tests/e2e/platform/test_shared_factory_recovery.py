@@ -56,6 +56,9 @@ def _start_boards(
         executable(
             root / "claude",
             f"""pwd >> {shlex.quote(str(root / "launches"))}
+case "$*" in
+    *"Spec recovery."*) echo recovery >> {shlex.quote(str(base / "handoffs"))} ;;
+esac
 remaining=900
 while [ "$remaining" -gt 0 ]; do
     remaining=$((remaining - 1))
@@ -194,6 +197,7 @@ async def test_empty_spec_attempts_pause_across_boards_until_new_input(
                         break
                     await asyncio.sleep(0.2)
             assert len(launches) == 2
+            assert (tmp_path / "handoffs").read_text().splitlines() == ["recovery"]
             await conn.execute(
                 "update tickets set title='Clarified Spec',updated_at=now() where number=1"
             )
@@ -203,6 +207,7 @@ async def test_empty_spec_attempts_pause_across_boards_until_new_input(
             await conn.execute("update tickets set blocked='Test complete' where number=1")
             await _wait_for_resumed_run(conn)
             assert len(_launches(tmp_path)) == 3
+            assert (tmp_path / "handoffs").read_text().splitlines() == ["recovery"]
     finally:
         await conn.close()
 

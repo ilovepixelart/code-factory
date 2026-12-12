@@ -31,6 +31,7 @@ def _run(seconds: int) -> RunView:
     "change",
     [
         {"commits": None},
+        {"ended_at": None},
         {"commits": ["abc"]},
         {"uncommitted": True},
         {"state": "failed"},

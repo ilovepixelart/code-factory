@@ -53,7 +53,13 @@ class Work(Protocol):
         ...
 
     async def start(
-        self, ticket_id: str, stage: str, repair: Repair | None = None, *, expected_head: str = ""
+        self,
+        ticket_id: str,
+        stage: str,
+        repair: Repair | None = None,
+        *,
+        expected_head: str = "",
+        retry_spec: str = "",
     ) -> None:
         """Start a run; a refusal raises a platform error with its sentence."""
         ...
