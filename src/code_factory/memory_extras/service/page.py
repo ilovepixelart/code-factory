@@ -35,6 +35,15 @@ from code_factory.platform.text import Paging
 
 
 @dataclass
+class PageDetails:
+    """Consolidation suggestions and the test names checked for each repository."""
+
+    pairs: builtins.list[PairRecord] = field(default_factory=list)
+    proposals: builtins.list[MergeProposal | RetireProposal] = field(default_factory=list)
+    defined: dict[str, frozenset[str]] = field(default_factory=dict)
+
+
+@dataclass
 class RepositoryRead:
     """One repository's part of the page."""
 
@@ -110,23 +119,21 @@ class PageMixin(KnowledgeMixin):
         view = await self._view(repository, now)
         return proposal_records(view, self._day(now))
 
-    async def suggestions_for(
-        self, active: builtins.list[MemoryEntry]
-    ) -> tuple[builtins.list[PairRecord], builtins.list[MergeProposal | RetireProposal]]:
+    async def details_for(self, active: builtins.list[MemoryEntry]) -> PageDetails:
         """Find pairs and proposals from the active entries the HTTP page already read."""
         by_repository: defaultdict[str, builtins.list[MemoryEntry]] = defaultdict(list)
         for entry in active:
             by_repository[entry.repository].append(entry)
         now = self._clock()
         day = self._day(now)
-        found: builtins.list[MergeProposal | RetireProposal] = []
-        pairs: builtins.list[PairRecord] = []
+        details = PageDetails()
         for repository, entries in sorted(by_repository.items()):
             view = await self._view_of(repository, entries, now)
             proposed = proposal_records(view, day)
-            found.extend(proposed)
-            pairs.extend(pair_records(view, day, excluded={p.id for p in proposed}))
-        return pairs, found
+            details.proposals.extend(proposed)
+            details.pairs.extend(pair_records(view, day, excluded={p.id for p in proposed}))
+            details.defined[repository] = view.defined
+        return details
 
     async def review_queue(
         self, repository: str, now: datetime | None = None

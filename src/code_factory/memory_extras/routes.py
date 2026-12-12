@@ -17,6 +17,7 @@ from code_factory.memory.models import (
 )
 from code_factory.memory.service import MemoryService
 from code_factory.memory_extras.models import UNDO_KIND, Restore
+from code_factory.memory_extras.rules.review import guard_state
 from code_factory.memory_extras.service import MemoryExtrasService
 from code_factory.platform.web.dependencies import service_of
 from code_factory.undo.models import Changed
@@ -39,7 +40,7 @@ def _recall_chars(entry: MemoryEntry) -> int:
     return len(f"- {entry.statement}\n")
 
 
-def _record(entry: MemoryEntry) -> dict[str, Any]:
+def _record(entry: MemoryEntry, defined: frozenset[str] | None = None) -> dict[str, Any]:
     every = entry.scope in EVERY_SESSION
     return {
         "id": entry.id,
@@ -51,7 +52,9 @@ def _record(entry: MemoryEntry) -> dict[str, Any]:
         "guard": entry.guard,
         "repository": entry.repository,
         "reviewed": entry.reviewed,
-        "guard_state": "",
+        "guard_state": guard_state(entry, defined or frozenset())
+        if defined is not None or not entry.guard
+        else "",
         "loaded": True,
         "left_out": False,
         "superseded_by": "",
@@ -94,6 +97,29 @@ def _found(entry: MemoryEntry) -> dict[str, str]:
     }
 
 
+async def _search(
+    memory: MemoryService,
+    extras: MemoryExtrasService,
+    repository: str | None,
+    query: str,
+    *,
+    limit: int,
+) -> tuple[list[dict[str, str]], int]:
+    if not query.strip():
+        return [], 0
+    entries = await memory.search(query, MemoryFilter(repository=repository))
+    results = [_found(entry) for entry in entries[:limit]]
+    matched = len(entries)
+    for name in sorted(await extras.repositories()):
+        if repository is None or name == repository:
+            docs, count = await extras.knowledge(
+                name, query, max(0, limit - len(results)), include_memory=False
+            )
+            results.extend(doc.model_dump() for doc in docs)
+            matched += count
+    return results, matched
+
+
 def _window(total: int, page: int, size: int) -> slice:
     last = max((total + size - 1) // size, 1)
     start = (min(max(page, 1), last) - 1) * size
@@ -119,26 +145,38 @@ async def page(  # noqa: PLR0913, PLR0917  # three services and search paginatio
     repositories = sorted(
         {*await board.repositories(), *(e.repository for e in [*active, *proposed, *retired])}
     )
-    found = await memory.search(q, MemoryFilter(repository=repository)) if q.strip() else []
-    window = _window(len(found), page, size)
+    found, matched = await _search(memory, extras, repository, q, limit=page * size)
+    window = _window(matched, page, size)
     shown = int(window.start // size) + 1
-    pairs, proposals = await extras.suggestions_for(active)
+    details = await extras.details_for(active)
     return JSONResponse(
         {
             "repositories": repositories,
-            "proposals": [p.model_dump(mode="json") for p in proposals],
-            "unreviewed": [_record(e) for e in unreviewed],
-            "rules": [_record(e) for e in reviewed if e.kind == "rule"],
-            "decisions": [_record(e) for e in reviewed if e.kind == "decision"],
-            "lessons": [_record(e) for e in reviewed if e.kind == "lesson"],
+            "proposals": [p.model_dump(mode="json") for p in details.proposals],
+            "unreviewed": [_record(e, details.defined.get(e.repository)) for e in unreviewed],
+            "rules": [
+                _record(e, details.defined.get(e.repository)) for e in reviewed if e.kind == "rule"
+            ],
+            "decisions": [
+                _record(e, details.defined.get(e.repository))
+                for e in reviewed
+                if e.kind == "decision"
+            ],
+            "lessons": [
+                _record(e, details.defined.get(e.repository))
+                for e in reviewed
+                if e.kind == "lesson"
+            ],
             "retired": [_retired(e) for e in retired],
             "loaded_chars": sum(_recall_chars(e) for e in active if e.scope in EVERY_SESSION),
             "ceiling": CEILING,
             "left_out": [],
-            "pairs": [p.model_dump(mode="json") for p in pairs],
-            "review_queue": [_record(e) for e in active if e.stale],
-            "results": [_found(e) for e in found[window]],
-            "matched": len(found),
+            "pairs": [p.model_dump(mode="json") for p in details.pairs],
+            "review_queue": [
+                _record(e, details.defined.get(e.repository)) for e in active if e.stale
+            ],
+            "results": found[window],
+            "matched": matched,
             "page": shown,
             "size": size,
         }
