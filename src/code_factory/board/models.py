@@ -169,7 +169,9 @@ class ArchiveQuery(_Fact):
 
 
 class RunRecord(_Fact):
-    """What a run received: the memory version and when its context was given."""
+    """A run's memory, context time and current local progress."""
+
+    progress: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     memory: dict[str, Any] | None = None
     context_at: float | None = None

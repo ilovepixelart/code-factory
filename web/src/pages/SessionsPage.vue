@@ -192,11 +192,12 @@ const noSessions = computed((): [string, string] => {
       class="mb-6 max-w-full overflow-x-auto overflow-y-hidden"
     >
       <Tabs :model-value="filter ?? ''" activation-mode="manual">
-        <TabsList>
+        <TabsList class="h-auto!">
           <TabsTrigger
             v-for="option in stateOptions"
             :key="option.value"
             :value="option.value"
+            class="h-[26px] py-0 pointer-coarse:h-11"
             as-child
           >
             <RouterLink

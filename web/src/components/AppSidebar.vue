@@ -200,7 +200,7 @@ const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
                     <span
                       data-testid="inbox-dot"
                       aria-hidden="true"
-                      class="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-sidebar-primary group-data-[collapsible=icon]:block"
+                      class="pointer-events-none absolute top-0 right-0 hidden size-2 rounded-full bg-sidebar-primary group-data-[collapsible=icon]:block"
                     ></span>
                   </template>
                   <span v-else id="inbox-count" data-attention="0" data-latest="" hidden></span>

@@ -110,7 +110,7 @@ const lastEvent = computed(() =>
 </script>
 
 <template>
-  <section aria-label="Status" class="grid gap-3">
+  <section aria-label="Status" class="grid grid-cols-1 gap-3 wrap-anywhere">
     <Alert v-if="card?.repository_path === '' && !archived && COLUMNS.includes(stage)" role="note">
       <AlertTitle>Track the checkout to resume automatic work</AlertTitle>
       <AlertDescription>
@@ -138,7 +138,7 @@ const lastEvent = computed(() =>
         />Blocked</StatusBadge
       >
       <DeliveryStatus v-if="card" :card="card" announce />
-      <span v-if="pull" class="inline-flex items-center gap-2 text-sm" data-status="pull"
+      <span v-if="pull" class="inline-flex flex-wrap items-center gap-2 text-sm" data-status="pull"
         ><a
           :href="pull.url"
           class="inline-flex items-center gap-1 underline underline-offset-4"

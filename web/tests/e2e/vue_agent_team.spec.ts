@@ -1,46 +1,43 @@
-// CF-360 acceptance flow: a card names the defined agent working it, served by the server
-// over the writes sample state with a sleeping stand-in for the agent.
+// Start a named agent through the ticket page and verify its claim on both surfaces.
+import { TIMEOUT, boardLoaded, expect } from './fixtures'
+import { test } from './tracked_board_fixture'
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Locator, Page } from '@playwright/test'
-import { Served, TIMEOUT, boardLoaded, card, expect, serve, test as base } from './fixtures'
+test.use({ trackedSample: 'empty' })
 
-/** The board with agent `writer` working Spec; every run is stopped before the server. */
-const test = base.extend<{ team: { served: Served; page: Page } }>({
-  team: async ({ browser }, use) => {
-    const { served, stop } = await serve('writes', 'sleep 60')
-    writeFileSync(
-      join(served.home, 'agents.json'),
-      JSON.stringify([{ name: 'writer', runtime: 'claude', roles: ['spec'] }]),
+test('e2e_a_card_shows_the_agent_working_it', async ({ tracked, page }) => {
+  const writer = await tracked.api('POST', '/api/agent-definitions', {
+    name: 'writer',
+    runtime: 'claude',
+    roles: ['spec'],
+  })
+  expect(writer.status, JSON.stringify(writer.json)).toBe(200)
+  const created = await tracked.api('POST', '/api/tickets', {
+    repository: 'sample',
+    title: 'Write the release specification',
+    blocked: 'Awaiting the explicit owner start',
+  })
+  expect(created.status).toBe(201)
+  const { id } = created.json as { id: string }
+  try {
+    await page.goto(`${tracked.url}/tickets/sample/${id}`)
+    const started = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().endsWith(`/${id}/runs`),
     )
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    await use({ served, page })
-    await page.request.post(`${served.url}/api/agents/stop`)
-    await context.close()
-    stop()
-  },
-})
-
-function agent(page: Page): Locator {
-  return page.getByRole('region', { name: /^Agent/ })
-}
-
-function claimants(served: Served): string[] {
-  const path = join(served.home, 'leases.json')
-  if (!existsSync(path)) return []
-  const leases = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { agent: string }>
-  return Object.values(leases).map((lease) => lease.agent)
-}
-
-test('e2e_a_card_shows_the_agent_working_it', async ({ team: { served, page } }) => {
-  await page.goto(`${served.url}/tickets/sample/CF-2`)
-  await agent(page).getByRole('button', { name: 'Start agent' }).click()
-  await agent(page).getByText('Iteration 1 on Spec').waitFor({ timeout: TIMEOUT })
-  await page.goto(`${served.url}/tickets`)
-  await boardLoaded(page)
-
-  await expect(card(page, 'CF-2').getByText('writer working', { exact: true })).toBeVisible()
-  expect(claimants(served)).toStrictEqual(['writer'])
+    await page.getByRole('button', { name: 'Start agent' }).click()
+    const response = await started
+    expect(response.ok(), await response.text()).toBe(true)
+    await page.goto(`${tracked.url}/tickets`)
+    await boardLoaded(page)
+    const ticket = page
+      .getByRole('listitem')
+      .filter({ has: page.getByLabel(`Actions for ${id}`, { exact: true }) })
+    await expect(ticket).toContainText('writer working', {
+      timeout: TIMEOUT,
+    })
+    const roster = await tracked.api('GET', '/api/agent-definitions')
+    expect(roster.json).toMatchObject({ doing: { writer: { state: 'working', id } } })
+  } finally {
+    await tracked.api('POST', '/api/agents/stop')
+  }
 })

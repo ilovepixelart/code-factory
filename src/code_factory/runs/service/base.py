@@ -47,6 +47,15 @@ class ServiceBase:
         """Where runs' logs, exit files and sandbox files are."""
         return self._state_dir / "runs"
 
+    def local_log(self, run: Run) -> Path | None:
+        """Only read progress from an active run's own file on this factory."""
+        if run.factory_id != self._factory_id or run.exit_code is not None:
+            return None
+        if not (run.id.isascii() and run.id.isalnum()):
+            return None
+        expected = self.log_path(run.id)
+        return expected if str(expected) == run.log else None
+
     def log_path(self, run_id: str) -> Path:
         """The run's log, streamed by its process."""
         return self.runs_dir / f"{run_id}.log"

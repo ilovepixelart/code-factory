@@ -1,6 +1,6 @@
 [project]
 name = "code-factory"
-version = "0.1.0"
+version = "0.2.0"
 description = "A board that takes tickets from spec to merged with coding agents."
 readme = "README.md"
 license = "MIT"

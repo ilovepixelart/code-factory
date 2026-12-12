@@ -1,7 +1,7 @@
-// CF-296: the Inbox count in the sidebar, open and folded, over the writes sample (two waiting).
+// CF-296: the Inbox count in the sidebar, open and folded, with one open question.
 
 import type { Locator, Page } from '@playwright/test'
-import { TIMEOUT, box, expect, test } from './fixtures'
+import { TIMEOUT, box, drawnIn, expect, seedInbox, test } from './fixtures'
 
 function inbox(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: /^Inbox/ })
@@ -12,7 +12,7 @@ function entry(page: Page): Locator {
   return page
     .getByRole('navigation', { name: 'Pages' })
     .getByRole('listitem')
-    .filter({ has: inbox(page) })
+    .filter({ has: page.getByRole('link', { name: /^Inbox/ }) })
 }
 
 type Box = Awaited<ReturnType<typeof box>>
@@ -23,6 +23,10 @@ function apart(a: Box, b: Box): boolean {
     a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y
   )
 }
+
+test.beforeEach(({ served }) => {
+  seedInbox(served, { ticket: 'CF-2', question: { text: 'Which colour?' } })
+})
 
 test('e2e_the_open_sidebar_counts_in_the_design_language', async ({ served, writesBoard }) => {
   const chip = entry(writesBoard).getByText('1', { exact: true })
@@ -53,13 +57,8 @@ test('e2e_the_folded_sidebar_keeps_the_inbox_icon_whole', async ({ served, write
   await dot.waitFor({ timeout: TIMEOUT })
   const icon = await box(link.getByRole('img', { includeHidden: true }))
   const mark = await box(dot)
-  const colours = await dot.evaluate((el) => ({
-    dot: getComputedStyle(el).backgroundColor,
-    text: getComputedStyle(document.body).color,
-  }))
-
   expect(apart(mark, icon)).toBe(true)
   expect(mark.width).toBe(8)
-  expect(colours.dot).toBe(colours.text)
+  expect(await drawnIn(dot, 'sidebar-primary', 'background-color')).toBe(true)
   await expect(link).toHaveAccessibleName('Inbox, 1 waiting')
 })

@@ -2,12 +2,12 @@
 
 import { TIMEOUT, contrast, expect, hold, test, useTheme } from './fixtures'
 
-const WORDS = ['quiet', 'info', 'success', 'warning', 'error', 'primary']
+const WORDS = ['Quiet', 'Info', 'Success', 'Warning', 'Error']
 
 test('e2e_every_badge_tone_meets_the_contrast_minimum', async ({ api: served, page }) => {
   await page.goto(`${served.url}/design`)
   const region = page.getByRole('region', { name: 'Badges and states' })
-  await expect(region.getByText('primary', { exact: true })).toHaveCount(1, { timeout: TIMEOUT })
+  await expect(region.getByText('Quiet', { exact: true })).toHaveCount(1, { timeout: TIMEOUT })
   await hold(page)
   for (const theme of ['light', 'dark']) {
     await useTheme(page, theme)

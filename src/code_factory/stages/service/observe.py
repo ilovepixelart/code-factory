@@ -30,7 +30,9 @@ class Observing(StageBase):
         chosen = [t for t in live if wanted is None or t.id in wanted]
         if ids is None:
             chosen = await self._due(chosen)
-        report = ObserveReport()
+        observed = 0
+        unknown = 0
+        changes: list[PresenceChange] = []
         by_repository: dict[str, list[Ticket]] = {}
         for ticket in chosen:
             by_repository.setdefault(ticket.repository, []).append(ticket)
@@ -49,12 +51,10 @@ class Observing(StageBase):
                     release.version if release else None,
                     snapshot,
                 )
-                report = ObserveReport(
-                    observed=report.observed + delta.observed,
-                    unknown=report.unknown + delta.unknown,
-                    changes=[*report.changes, *delta.changes],
-                )
-        return report
+                observed += delta.observed
+                unknown += delta.unknown
+                changes.extend(delta.changes)
+        return ObserveReport(observed=observed, unknown=unknown, changes=changes)
 
     async def _due(self, tickets: list[Ticket]) -> list[Ticket]:
         """The tickets not landed, and the landed ones whose facts are an hour old."""

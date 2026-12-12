@@ -5,7 +5,7 @@ defineProps<{ url: string; head: string | undefined }>()
 </script>
 
 <template>
-  <Button as-child variant="ghost">
+  <Button as-child variant="ghost" class="transition-none">
     <a :href="url"
       >Open pull request <code v-if="head" :title="head">{{ head.slice(0, 8) }}</code></a
     >

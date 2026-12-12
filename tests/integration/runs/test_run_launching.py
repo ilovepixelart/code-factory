@@ -16,18 +16,24 @@ from fastapi import FastAPI
 
 from code_factory.agents.models import ConnectionChange
 from code_factory.agents.service import AgentService
+from code_factory.board.service import BoardService
+from code_factory.broker.models import BrokerEndpoints
+from code_factory.broker.service import BrokerService
 from code_factory.git.service import GitService
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.served import Served
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import RunHooks
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
-from code_factory.runs.service import codex
+from code_factory.runs.repository import RunRepository
+from code_factory.runs.service import RunService, codex
 from code_factory.runs.service.launching import NOT_SERVED, RunLauncher
 from code_factory.talk.models import Choice, QuestionFilter, Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
+from runs_values import a_run
 from settings_support import agit, arepository
 
 BOARD = "http://127.0.0.1:4000"
@@ -389,3 +395,43 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
     )
     assert (result.returncode, result.stderr.strip()) == (2, b"Use sentence case")
     assert await AsyncPath(tree.path / "edited-event").read_bytes() == event
+
+
+async def test_a_capped_launch_records_broker_usage_in_ticket_progress(
+    app: FastAPI, tmp_path: Path, uow: UnitOfWork, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initial = await _plan(app, tmp_path)
+    plan = replace(initial, given=initial.given.model_copy(update={"max_tokens": 1000}))
+    services = app.state.services
+    broker = services.get(BrokerService)
+    endpoints = BrokerEndpoints(proxy_url=BOARD, telemetry_url=f"{BOARD}/telemetry")
+    monkeypatch.setattr(broker, "endpoints", lambda _connection=None: endpoints)
+    runs = services.get(RunService)
+    monkeypatch.setattr(runs, "_state_dir", tmp_path)
+    ticket = await services.get(TicketService).get(plan.ticket.id)
+    run = a_run(
+        ticket.number,
+        plan.run_id,
+        log=str(runs.log_path(plan.run_id)),
+        factory_id=app.state.settings.factory_id,
+        agent="writer",
+    )
+    async with uow() as session:
+        await RunRepository(session).insert(run)
+
+    launch = await _launcher(app).launch(plan)
+    header = launch.env["OTEL_EXPORTER_OTLP_LOGS_HEADERS"]
+    token = header.removeprefix("x-code-factory-token=")
+    assert token not in repr(launch)
+    record = {
+        "body": {"stringValue": "claude_code.api_request"},
+        "attributes": [
+            {"key": "input_tokens", "value": {"intValue": 100}},
+            {"key": "output_tokens", "value": {"intValue": 5}},
+        ],
+    }
+    export = {"resourceLogs": [{"scopeLogs": [{"logRecords": [record]}]}]}
+    await broker.receive_telemetry(token, json.dumps(export).encode())
+    assert (await runs.get(plan.run_id)).tokens == 105
+    page = await services.get(BoardService).ticket_page("sample", plan.ticket.id)
+    assert page["runs"][0]["progress"]["tokens"] == 105

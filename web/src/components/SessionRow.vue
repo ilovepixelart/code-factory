@@ -112,8 +112,8 @@ const expandable = computed(() => session.current_action !== null || session.sub
           ><template v-else>{{ span(now - session.last_event_at) }} ago</template></span
         >
       </ItemActions>
-      <ItemFooter v-if="expandable">
-        <Collapsible :unmount-on-hide="false" class="relative w-full">
+      <ItemFooter v-if="expandable" class="min-w-0">
+        <Collapsible :unmount-on-hide="false" class="relative min-w-0 w-full">
           <CollapsibleTrigger as-child
             ><Button type="button" variant="ghost" size="xs"
               >Tool call and subagents</Button

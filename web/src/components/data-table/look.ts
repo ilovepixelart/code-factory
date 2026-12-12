@@ -23,8 +23,9 @@ export const NUMBER = { head: 'text-right', cell: 'text-right tabular-nums white
 
 /** A table whose rows turn into cards below 768 px, as the Archive's do (CF-1207). */
 export const STACKED = {
-  frame: 'max-md:rounded-none max-md:bg-transparent',
-  table: 'max-md:block',
+  frame: '@container/table max-md:rounded-none max-md:bg-transparent',
+  table:
+    'max-md:block @max-[58rem]/table:[&_th]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:gap-1',
   header: 'max-md:hidden',
   body: 'max-md:grid max-md:gap-3',
   surface: 'max-md:rounded-2xl max-md:bg-card max-md:shadow-xs',

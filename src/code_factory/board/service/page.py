@@ -1,13 +1,13 @@
 """One ticket's page: its card, documents, history and proof, assembled from the services."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import anyio
 from anyio import CapacityLimiter
 
-from code_factory.board.models import RepositoryFacts, TicketRuns
+from code_factory.board.models import ActivityRecord, RepositoryFacts, TicketRuns
 from code_factory.board.rules.budget import month_bounds, month_budget
 from code_factory.board.rules.card import build_card
 from code_factory.board.rules.fields import ticket_fields
@@ -126,7 +126,7 @@ class PageReader:
             "description_html": await html_of(ticket.description) if ticket.description else "",
             **await self._check(ticket, latest),
             "checks_configured": bool(repository and repository.checks_configured),
-            "activity": await self._activity(ticket.id),
+            "activity": await self._activity(ticket.id, facts.delivery_history),
             "checking": ticket.id in checking,
             **({"checking_head": checking[ticket.id]} if bool(checking.get(ticket.id)) else {}),
             "month_budget": await self._month_budget(ticket.repository, world),
@@ -168,7 +168,9 @@ class PageReader:
     async def _spent(
         self, runs: TicketRuns, repository: RepositoryFacts | None, budget: float | None
     ) -> dict[str, Any]:
-        records = await self._sources.runs.run_records([r.id for r in runs.runs])
+        records = await self._sources.runs.run_records(
+            [r.id for r in runs.runs], include_progress=True
+        )
         shown = {
             "runs": [
                 {
@@ -235,13 +237,33 @@ class PageReader:
             shown.append(item)
         return shown, texts.get(DocumentName.REQUIREMENTS, "")
 
-    async def _activity(self, ticket_id: str) -> list[dict[str, Any]]:
+    async def _activity(
+        self, ticket_id: str, delivery: list[ActivityRecord]
+    ) -> list[dict[str, Any]]:
         """The newest `FEED_SIZE` lines of the history and the talk, folded, newest first."""
         history = await self._sources.activity.feed_entries(ticket_id, FEED_SIZE)
         talk = await self._sources.talk.activity_entries(
             ticket_id, limit=FEED_SIZE, newest_first=True
         )
-        merged = merge_entries([history, [talk_line(record) for record in reversed(talk.items)]])
+        pulls = {
+            "pull_request": "Pull request opened",
+            "merged_pull_request": "Pull request merged",
+        }
+        pull_entries = [
+            ActivityEntry(
+                at=datetime.fromtimestamp(event.at, UTC),
+                kind=event.kind,
+                by=event.text("by"),
+                source="delivery",
+                data=event.data,
+                sentence=f"{pulls[event.kind]} ({event.text('url')})",
+            )
+            for event in delivery
+            if event.kind in pulls and event.text("url")
+        ]
+        merged = merge_entries(
+            [history, pull_entries, [talk_line(record) for record in reversed(talk.items)]]
+        )
         folded = fold_activity(merged)[:FEED_SIZE]
         records = await self._sources.runs.run_records(
             [e["run"] for e in folded if e["kind"] == "run"]

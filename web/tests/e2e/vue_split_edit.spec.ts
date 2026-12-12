@@ -1,53 +1,39 @@
-// CF-250: a split's proposed ticket is read and edited in its Inbox item, then accepted.
+// CF-250: split agents now file children directly. Review a child through its Inbox question.
+import { expect, seedInbox, test, type Served } from './fixtures'
 
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { TIMEOUT, expect, test } from './fixtures'
+async function child(served: Served, title: string, blockedBy: string[] = []): Promise<string> {
+  const result = await served.api('POST', '/api/tickets', {
+    repository: 'sample',
+    title,
+    parent: 'CF-2',
+    blocked_by: blockedBy,
+  })
+  expect(result.status, JSON.stringify(result.json)).toBe(201)
+  return (result.json as { id: string }).id
+}
 
-const PROPOSAL = `# Split of CF-2
-
-## 1. Import the brief
-type: feature
-labels: agents
-
-Read the brief file.
-
-## 2. Show the import
-type: bug
-blocked_by: 1
-
-Show it on the board.
-
-## Open questions
-
-- Create the tickets above as children of CF-2?
-  - [ ] Accept (recommended): creates them as written above
-  - [ ] Decline: discards this proposal
-`
-
-// CF-250-R7 (CF-250-A1, A2)
-test('e2e_a_proposed_ticket_is_edited_from_the_inbox', async ({ served, writesBoard }) => {
-  writeFileSync(join(served.root, '.code-factory/tickets/CF-2/split.md'), PROPOSAL)
-
-  await writesBoard.goto(`${served.url}/inbox`)
-
-  const proposed = writesBoard.getByRole('list', { name: 'Proposed tickets' })
-  await expect(proposed.getByText('Show the import')).toBeVisible({ timeout: TIMEOUT })
-  await expect(proposed.getByText('waits on 1')).toBeVisible()
-
-  await proposed
-    .getByRole('listitem')
-    .filter({ hasText: 'Show the import' })
-    .getByRole('button', { name: 'Edit' })
-    .click()
-  const form = writesBoard.getByRole('form', { name: 'Edit ticket 2' })
-  await form.getByLabel('Title').fill('Draft the requirements')
-  await form.getByRole('button', { name: 'Save' }).click()
-
-  await expect(proposed.getByText('Draft the requirements')).toBeVisible({ timeout: TIMEOUT })
-
-  const question = writesBoard.getByRole('listitem').filter({ has: proposed })
-  await question.getByRole('button', { name: /Accept/ }).click()
-
-  await expect(proposed).toHaveCount(0, { timeout: TIMEOUT })
+test('e2e_a_proposed_ticket_is_edited_from_the_inbox', async ({ served, page }) => {
+  const first = await child(served, 'Import the brief')
+  const second = await child(served, 'Show the import', [first])
+  seedInbox(served, {
+    ticket: second,
+    question: { text: 'Accept the split?', choices: [{ text: 'Accept' }, { text: 'Decline' }] },
+  })
+  await page.goto(`${served.url}/inbox`)
+  const questions = page.getByRole('region', { name: 'Questions' })
+  await questions.getByRole('link', { name: /Show the import/ }).click()
+  const title = page.getByRole('textbox', { name: 'Title', exact: true })
+  await expect(title).toHaveValue('Show the import')
+  await title.fill('Draft the requirements')
+  await title.press('Enter')
+  await expect
+    .poll(() => served.fields(second))
+    .toMatchObject({ title: 'Draft the requirements', parent: 'CF-2', blocked_by: first })
+  await page.goto(`${served.url}/inbox`)
+  await expect(questions).toContainText('Draft the requirements')
+  await questions.getByRole('radio', { name: 'Accept' }).check()
+  await questions.getByRole('button', { name: 'Answer' }).click()
+  await expect(questions).toBeHidden()
+  const ticket = await served.api('GET', `/api/tickets/sample/${second}`)
+  expect(ticket.json).toMatchObject({ questions: [{ answer: 'Accept' }] })
 })

@@ -45,7 +45,7 @@ const columns: DataTableColumn<TeamRow>[] = [
     id: 'activity',
     header: 'Activity',
     enableSorting: false,
-    meta: { head: '@3xl:w-[19%]', cell: 'whitespace-normal wrap-anywhere max-md:order-6' },
+    meta: { head: '@3xl:w-[16%]', cell: 'whitespace-normal wrap-anywhere max-md:order-6' },
   },
   {
     id: 'pull',

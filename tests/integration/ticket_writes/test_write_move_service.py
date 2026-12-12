@@ -41,7 +41,7 @@ async def test_a_move_back_declares_the_column_numbers_the_drop_and_offers_one_u
 
     assert (answer.notice, answer.undo is not None) == (f"Moved {moved.id} to Spec", True)
     assert (await stages.assess(moved.id)).declared == "spec"
-    assert await ranks(tickets, moved, other, elsewhere) == [1, 2, 1]
+    assert await ranks(tickets, moved, other, elsewhere) == [1, 2, 3]
 
 
 async def test_a_rank_that_does_not_change_is_not_written_and_ranks_are_not_activity(
@@ -153,7 +153,7 @@ async def test_drop_entries_that_name_no_ticket_are_skipped_without_a_word(
     )
 
     assert answer.undo is not None
-    assert (await tickets.get(held.id)).rank == 3  # third of the sample entries
+    assert (await tickets.get(held.id)).rank == 6  # sixth in the submitted column order
 
 
 @pytest.mark.parametrize("prefix", ["CF-", "CF-0"])

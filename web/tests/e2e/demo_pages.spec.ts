@@ -10,15 +10,17 @@ import {
   DESIGN_VIEWPORTS,
   TIMEOUT,
   captureDesign,
+  contrast,
   dropSample,
   expect,
   prepareSample,
   start,
   test,
+  useTheme,
 } from './fixtures'
 
 let url = ''
-let stop = (): void => undefined
+let stop: (() => Promise<void>) | undefined
 let schema = ''
 let state = ''
 
@@ -44,8 +46,8 @@ test.beforeAll(async () => {
   stop = started.stop
 })
 
-test.afterAll(() => {
-  stop()
+test.afterAll(async () => {
+  await stop?.()
   dropSample(schema)
   rmSync(state, { recursive: true, force: true })
 })
@@ -66,6 +68,28 @@ async function shows(page: Page, texts: string[]): Promise<void> {
     await expect(page.getByRole('main')).toContainText(text, { timeout: TIMEOUT })
   }
 }
+
+function workingSearchSession(page: Page): Locator {
+  const group = page.getByRole('list', { name: 'Sessions in shop-api', exact: true })
+  return group.getByRole('listitem').filter({ hasText: 'Search ranks in-stock products first' })
+}
+
+test('e2e_a_session_row_does_not_repeat_its_repository', async ({ page }) => {
+  await page.goto(url)
+  const row = workingSearchSession(page)
+  await expect(row).toBeVisible()
+  await expect(row).not.toContainText('shop-api')
+})
+
+test('e2e_a_working_session_chip_meets_the_contrast_minimum', async ({ page }) => {
+  await page.goto(url)
+  const chip = workingSearchSession(page).getByText('Working', { exact: true })
+  await expect(chip).toHaveAttribute('data-variant', 'info')
+  for (const theme of ['light', 'dark']) {
+    await useTheme(page, theme)
+    expect(await contrast(chip), theme).toBeGreaterThanOrEqual(4.5)
+  }
+})
 
 test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ page }) => {
   const errors = await visit(page, '/tickets')

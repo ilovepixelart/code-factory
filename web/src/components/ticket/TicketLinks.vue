@@ -149,11 +149,6 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
     emit('changed')
   })
 }
-
-// The list is open while the picker is; a combobox closing (Escape, a click outside) closes it.
-function picked(target: unknown): void {
-  if (typeof target === 'string') void addLink(target)
-}
 </script>
 
 <template>
@@ -173,25 +168,24 @@ function picked(target: unknown): void {
       </Button>
     </div>
     <div v-if="linking" class="mb-2 flex flex-col gap-2.5">
-      <ToggleGroup
-        type="single"
-        orientation="horizontal"
-        variant="outline"
-        aria-label="Link kind"
-        :model-value="linkKind"
-        @update:model-value="$event && (linkKind = $event as LinkKind)"
-      >
-        <ToggleGroupItem v-for="[value, label] in LINK_KINDS" :key="value" :value="value">{{
-          label
-        }}</ToggleGroupItem>
-      </ToggleGroup>
       <Combobox
         ignore-filter
         :open="linking"
         :reset-search-term-on-blur="false"
         @update:open="$event || closeLinking()"
-        @update:model-value="picked($event)"
       >
+        <ToggleGroup
+          type="single"
+          orientation="horizontal"
+          variant="outline"
+          aria-label="Link kind"
+          :model-value="linkKind"
+          @update:model-value="$event && (linkKind = $event as LinkKind)"
+        >
+          <ToggleGroupItem v-for="[value, label] in LINK_KINDS" :key="value" :value="value">{{
+            label
+          }}</ToggleGroupItem>
+        </ToggleGroup>
         <ComboboxAnchor>
           <ComboboxInput
             ref="search"
@@ -203,7 +197,11 @@ function picked(target: unknown): void {
         <ComboboxList aria-label="Matching tickets">
           <ComboboxViewport>
             <ComboboxEmpty>No ticket matches.</ComboboxEmpty>
-            <ComboboxItem v-for="[other, title] in linkMatches" :key="other" :value="other"
+            <ComboboxItem
+              v-for="[other, title] in linkMatches"
+              :key="other"
+              :value="other"
+              @select.prevent="addLink(other)"
               ><span class="font-mono text-sm shrink-0 whitespace-nowrap">{{ other }}</span
               ><span class="min-w-0 truncate">{{ title }}</span
               ><Badge v-if="stageOf(other)" variant="outline" class="ml-auto shrink-0">{{

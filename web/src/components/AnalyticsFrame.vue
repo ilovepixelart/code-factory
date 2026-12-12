@@ -69,9 +69,11 @@ const notice = computed(() =>
       </nav>
       <p v-else class="text-muted-foreground text-sm">Not limited to a range</p>
       <span
-        v-if="ready && busy"
+        v-if="ready"
+        :class="{ invisible: !busy }"
+        :aria-hidden="!busy"
         class="flex items-center gap-2 text-sm text-muted-foreground"
-        data-reading
+        :data-reading="busy ? true : undefined"
         ><Spinner />Reading</span
       >
       <p v-if="note" class="wrap-anywhere text-muted-foreground ml-auto text-sm">{{ note }}</p>

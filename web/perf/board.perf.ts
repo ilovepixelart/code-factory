@@ -16,7 +16,7 @@ const INBOX_FRESH_MS = 4_100
 
 interface Board {
   url: string
-  stop: () => void
+  stop: () => Promise<void>
 }
 
 /** The `perf` sample, served: the sample loader generates the merged and open tickets. */
@@ -64,7 +64,7 @@ test("the board's reads answer within their budgets", async ({ request }) => {
     }
     expect(judged('reads', measured, budgets.reads)).toEqual([])
   } finally {
-    board.stop()
+    await board.stop()
   }
 })
 
@@ -102,7 +102,7 @@ test('the pages show their content within their budgets', async ({ browser }) =>
     }
     expect(judged('pages', measured, budgets.pages)).toEqual([])
   } finally {
-    board.stop()
+    await board.stop()
   }
 })
 
@@ -118,6 +118,6 @@ test('a run starts within its budget', async ({ request }) => {
     expect(answer.status(), await answer.text()).toBe(201)
     expect(judged('runs', { start: took }, { start: budgets.run_start })).toEqual([])
   } finally {
-    board.stop()
+    await board.stop()
   }
 })

@@ -10,7 +10,7 @@ import { OWNER_COOKIE } from './owner'
 test.describe.configure({ mode: 'serial' })
 
 let appUrl: string
-let stop: () => void
+let stop: () => Promise<void>
 
 test.beforeAll(async () => {
   const started = await serve('empty')
@@ -18,8 +18,8 @@ test.beforeAll(async () => {
   stop = started.stop
 })
 
-test.afterAll(() => {
-  stop()
+test.afterAll(async () => {
+  await stop()
 })
 
 /** The version `pyproject.toml` declares. */

@@ -5,6 +5,8 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { isAbsolute, join, resolve } from 'node:path'
 import { present } from '../support/present'
@@ -26,6 +28,8 @@ export async function captureDesign(page: Page, name: string): Promise<void> {
     await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled' })
 }
 
+const sampleFolders = new Map<string, string>()
+
 /** The environment every `code-factory` process of a test gets: the test database, in a schema. */
 function environment(schema: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const url = process.env.CODE_FACTORY_DATABASE_URL
@@ -36,8 +40,12 @@ function environment(schema: string, extra: NodeJS.ProcessEnv = {}): NodeJS.Proc
   }
   return {
     ...process.env,
+    ...(sampleFolders.has(schema) ? { CODE_FACTORY_STATE_DIR: sampleFolders.get(schema) } : {}),
     CODE_FACTORY_DATABASE_URL: url,
     CODE_FACTORY_DB_SCHEMA: schema,
+    // Each browser worker owns a server. Bound idle connections across those private pools.
+    CODE_FACTORY_DB_POOL_SIZE: '3',
+    CODE_FACTORY_DB_MAX_OVERFLOW: '2',
     ...extra,
   }
 }
@@ -51,6 +59,67 @@ function command(args: string[], executable = 'code-factory'): [string, string[]
 export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
   const [file, argv] = command(args)
   return execFileSync(file, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+export function seedTickets(served: Served, records: Record<string, unknown>[]): string[] {
+  const args = [resolve(ROOT, 'tests/support/browser_ticket_seed.py')]
+  return execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify(records),
+    encoding: 'utf8',
+  })
+    .trim()
+    .split('\n')
+}
+
+export function ticketRuns(
+  served: Served,
+  id: string,
+): {
+  agent: string
+  exit_code: number | null
+  halted: string
+  tokens: number | null
+  looping: boolean
+  id: string
+}[] {
+  const args = [resolve(ROOT, 'tests/support/browser_run_seed.py'), id.replace(/^CF-/, '')]
+  return JSON.parse(
+    execFileSync(...command(args, 'python'), {
+      env: environment(served.schema),
+      encoding: 'utf8',
+    }),
+  ) as ReturnType<typeof ticketRuns>
+}
+
+export async function defineAgents(served: Served, list: object[]): Promise<void> {
+  for (const definition of list) {
+    const created = await served.api('POST', '/api/agent-definitions', definition)
+    expect(created.status, JSON.stringify(created.json)).toBe(200)
+  }
+}
+
+export function seedRuns(served: Served, records: Record<string, unknown>[]): void {
+  const args = [resolve(ROOT, 'tests/support/browser_run_seed.py')]
+  execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify(records),
+    stdio: 'pipe',
+  })
+}
+
+export function seedSession(
+  served: Served,
+  id: string,
+  begin: number,
+  events: Record<string, unknown>[],
+): void {
+  const args = [resolve(ROOT, 'tests/support/browser_session_seed.py')]
+  execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify({ id, begin, events }),
+    stdio: 'pipe',
+  })
 }
 
 export function liveProbe(
@@ -73,15 +142,19 @@ export function liveProbe(
 
 interface InboxSeed {
   ticket: string
+  review?: 'imported' | 'declared'
+  withdrawPermission?: string
+  release?: { version: string; at: string }
+  captureTree?: string
   webhook?: string
-  failingPull?: string
+  pull?: { shippedHead?: string; url: string; reading: Record<string, unknown> }
   question?: {
     text: string
     choices?: { text: string; recommended?: boolean; description?: string }[]
     several?: boolean
   }
   rewrite?: { before: string; after: string }
-  permission?: { id: string; summary: string }
+  permission?: { id: string; summary: string; note?: string }
   memoryProposal?: { statement: string; why: string; scope: string }
 }
 
@@ -114,20 +187,16 @@ export function seedMemory(served: Served, entries: MemorySeed[]): string[] {
 export class Served {
   readonly url: string
   readonly schema: string
-  // The previous implementation's folders, kept so the specs that still read its files compile.
-  // An empty path would make `git -C` and every relative write act on the checkout the tests run
-  // in, so each access throws until its spec is ported to the API.
-  get home(): string {
-    return notPorted('served.home')
-  }
-
-  get root(): string {
-    return notPorted('served.root')
-  }
-
   constructor(url: string, schema: string) {
     this.url = url
     this.schema = schema
+  }
+
+  command(args: string[]): string {
+    return codeFactory(
+      args,
+      environment(this.schema, { CODE_FACTORY_PORT: new URL(this.url).port }),
+    )
   }
 
   /** The API's answer to a request the signed-in owner makes: its status and JSON. */
@@ -155,31 +224,6 @@ export class Served {
     }
     return page.ticket
   }
-
-  // Each takes the arguments of the previous implementation's helper, which wrote files.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  ticket(..._args: [id: string, repository?: string]): string {
-    return notPorted('served.ticket')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  editTicket(..._args: [id: string, from: string, to: string, repository?: string]): void {
-    notPorted('served.editTicket')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  writeMemory(..._args: [entries: Record<string, string>]): string {
-    return notPorted('served.writeMemory')
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  writeRequest(..._args: [ticket: string, summary: string, id?: string]): string {
-    return notPorted('served.writeRequest')
-  }
-}
-
-function notPorted(what: string): never {
-  throw new Error(`${what} read files of the previous implementation: port this spec to the API`)
 }
 
 /**
@@ -226,11 +270,13 @@ process.once('exit', stopAll)
  */
 export async function start(
   schema: string,
-  options: { env?: NodeJS.ProcessEnv; holdLiveReconnect?: boolean } = {},
-): Promise<{ url: string; stop: () => void; server: ChildProcess }> {
-  const [file, argv] = options.holdLiveReconnect
-    ? command([resolve(ROOT, 'tests/support/browser_live_outage.py')], 'python')
-    : command(['serve'])
+  options: { env?: NodeJS.ProcessEnv; recordedRuns?: boolean; holdLiveReconnect?: boolean } = {},
+): Promise<{ url: string; stop: () => Promise<void>; server: ChildProcess }> {
+  const script = options.holdLiveReconnect ? 'browser_live_outage.py' : 'browser_recorded_runs.py'
+  const [file, argv] =
+    options.holdLiveReconnect || options.recordedRuns
+      ? command([resolve(ROOT, 'tests/support', script)], 'python')
+      : command(['serve'])
   const server = spawn(file, argv, {
     env: environment(schema, {
       CODE_FACTORY_PORT: '0',
@@ -241,6 +287,16 @@ export async function start(
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   running.add(server)
+  const closed = new Promise<void>((resolve) => {
+    server.once('close', () => {
+      running.delete(server)
+      resolve()
+    })
+  })
+  async function stop(): Promise<void> {
+    server.stdin.end()
+    await closed
+  }
   const lines = createInterface({ input: server.stdout })
   const first = await new Promise<string>((done, fail) => {
     lines.once('line', done)
@@ -249,20 +305,20 @@ export async function start(
     server.once('exit', (code, signal) => {
       fail(new Error(`the board ended (${String(code ?? signal)}) before it printed its address`))
     })
-  }).catch((error: unknown) => {
-    running.delete(server)
+  }).catch(async (error: unknown) => {
+    await stop()
     throw error
   })
   // The board names itself by the loopback address it prints; the cookie in playwright.config.ts
   // is held for it and for `localhost`.
   const found = /^serving on (http:\/\/127\.0\.0\.1:\d+)$/.exec(first)
-  if (!found?.[1]) throw new Error(`the board did not start: ${first}`)
+  if (!found?.[1]) {
+    await stop()
+    throw new Error(`the board did not start: ${first}`)
+  }
   return {
     url: found[1],
-    stop: () => {
-      running.delete(server)
-      server.kill()
-    },
+    stop,
     server,
   }
 }
@@ -270,6 +326,9 @@ export async function start(
 /** Make a schema of its own for a sample and load it, `extra` in its environment; its name. */
 export function prepareSample(sample: string, extra: NodeJS.ProcessEnv = {}): string {
   const schema = `e2e_${randomBytes(6).toString('hex')}`
+  if (!extra.CODE_FACTORY_STATE_DIR) {
+    sampleFolders.set(schema, mkdtempSync(join(tmpdir(), 'cf-board-')))
+  }
   const env = environment(schema, extra)
   try {
     codeFactory(['sample-prepare'], env)
@@ -283,33 +342,32 @@ export function prepareSample(sample: string, extra: NodeJS.ProcessEnv = {}): st
 
 /** Drop a sample's schema. */
 export function dropSample(schema: string): void {
-  spawnSync(...command(['sample-drop']), { env: environment(schema), stdio: 'ignore' })
+  try {
+    codeFactory(['sample-drop'], environment(schema))
+  } finally {
+    const folder = sampleFolders.get(schema)
+    if (folder) {
+      rmSync(folder, { recursive: true, force: true })
+      sampleFolders.delete(schema)
+    }
+  }
 }
 
-// The previous implementation's executable: the specs that run its hook commands (`capture`,
-// `track`) have no command to call yet and fail at that call, by name.
-export const BINARY = 'code-factory-command-not-ported'
-
-/**
- * Serve a sample until `stop` is called, then drop its schema. The arguments after `sample` are
- * the previous implementation's (agent stand-in, follower, environment, working folder); they
- * change nothing here and go when the specs that pass them are ported.
- */
+/** Serve a disposable sample until stop drops its schema. */
 export async function serve(
   sample = 'empty',
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the old helper's arguments
-  ..._previous: [agent?: string, follow?: boolean, env?: NodeJS.ProcessEnv, inRoot?: boolean]
-): Promise<{ served: Served; stop: () => void }> {
-  const schema = prepareSample(sample)
-  const started = await start(schema).catch((error: unknown) => {
+): Promise<{ served: Served; stop: () => Promise<void> }> {
+  const recordedRuns = sample === 'recorded-runs'
+  const schema = prepareSample(recordedRuns ? 'board' : sample)
+  const started = await start(schema, { recordedRuns }).catch((error: unknown) => {
     dropSample(schema)
     throw error
   })
   const { url, stop } = started
   return {
     served: new Served(url, schema),
-    stop: () => {
-      stop()
+    stop: async () => {
+      await stop()
       dropSample(schema)
     },
   }
@@ -319,12 +377,12 @@ export const test = base.extend<
   { follow: boolean; held: boolean; served: Served; writesBoard: Page },
   { api: Served }
 >({
-  // The api sample, unfollowed, shared by a worker's tests that only read it.
+  // The board sample, shared by a worker's tests that only read it.
   api: [
     async ({}, use) => {
       const { served, stop } = await serve('board')
       await use(served)
-      stop()
+      await stop()
     },
     { scope: 'worker' },
   ],
@@ -332,10 +390,10 @@ export const test = base.extend<
   follow: [true, { option: true }],
   // The board page's animations held at their start, as a machine too loaded to draw leaves them.
   held: [false, { option: true }],
-  served: async ({}, use) => {
-    const { served, stop } = await serve('board')
+  served: async ({ follow }, use) => {
+    const { served, stop } = await serve(follow ? 'board' : 'recorded-runs')
     await use(served)
-    stop()
+    await stop()
   },
   writesBoard: async ({ browser, held, served }, use) => {
     const context = await browser.newContext()
@@ -446,23 +504,6 @@ export function card(scope: Page | Locator, id: string, repository = 'sample'): 
     .filter({ has: page.getByText(repository, { exact: true }) })
 }
 
-/**
- * Hold the board's next poll read unanswered; resolves once it is held. The poll schedules its
- * next read only after the current one is answered (web/src/lib/poll.ts), so from then on only a
- * change's own refresh reads the board, whatever the machine's speed.
- */
-export async function holdPoll(page: Page): Promise<void> {
-  let held = false
-  await page.route('**/api/board', async (route) => {
-    if (held) {
-      await route.fallback()
-      return
-    }
-    held = true
-  })
-  await expect.poll(() => held, { timeout: TIMEOUT }).toBe(true)
-}
-
 /** Wait until the board shows its cards. */
 export async function boardLoaded(page: Page): Promise<void> {
   await expect(cards(page)).not.toHaveCount(0, { timeout: TIMEOUT })
@@ -509,7 +550,7 @@ export async function variant(locator: Locator): Promise<string> {
 
 /** Add each label to the Labels tags input in `scope`, as typing it and pressing Enter does. */
 export async function addLabels(scope: Locator, ...labels: string[]): Promise<void> {
-  const field = scope.getByLabel('Labels', { exact: true })
+  const field = scope.getByRole('textbox', { name: 'Labels', exact: true })
   for (const label of labels) {
     await field.fill(label)
     await field.press('Enter')

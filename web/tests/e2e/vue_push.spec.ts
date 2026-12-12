@@ -2,11 +2,9 @@
 // with its run follower. The push receiver is a fake on a free port of 127.0.0.1 that records
 // each request and answers with the status the test sets.
 
-import { writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
-import { TIMEOUT, expect, test } from './fixtures'
+import { TIMEOUT, expect, seedInbox, test } from './fixtures'
 
 /** Two passes of the board's 5 second push schedule, with room for the first. */
 const TWO_PASSES = 15_000
@@ -49,7 +47,8 @@ async function receiver(): Promise<{
 test('e2e_a_failing_push_target_shows_on_the_inbox', async ({ served, writesBoard }) => {
   const push = await receiver()
   const target = { format: 'ntfy', url: `${push.url}/wc_topic-1` }
-  writeFileSync(join(served.home, 'push.json'), JSON.stringify(target))
+  served.command(['push', target.format, target.url])
+  seedInbox(served, { ticket: 'CF-1', question: { text: 'Which colour?' } })
   await writesBoard.goto(`${served.url}/inbox`)
   const notice = writesBoard.getByRole('region', { name: 'Push notifications fail' })
 

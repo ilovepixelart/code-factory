@@ -33,6 +33,14 @@ code-factory
 │   └── tables
 │       ├── board_settings
 │       └── intake_key_grants
+├── undo: Undo: a stored inverse of a change, claimed once within 30 seconds.
+│   ├── commands
+│   │   └── undo: delete the expired undo entries
+│   ├── background work, started with the served app
+│   ├── tables
+│   │   └── undo_entries
+│   └── routes
+│       └── POST /api/undo/{token}
 ├── agents: Agents: the agents and model connections of this machine, and the pure parts of starting one.
 │   ├── commands
 │   │   ├── agents: list the agents or test an agent's model
@@ -70,14 +78,6 @@ code-factory
 │   └── routes
 │       ├── GET /api/team/now
 │       └── GET /api/team
-├── undo: Undo: a stored inverse of a change, claimed once within 30 seconds.
-│   ├── commands
-│   │   └── undo: delete the expired undo entries
-│   ├── background work, started with the served app
-│   ├── tables
-│   │   └── undo_entries
-│   └── routes
-│       └── POST /api/undo/{token}
 ├── repositories: Repositories: the checkouts the board tracks, addressed by folder name.
 │   └── tables
 │       └── repositories

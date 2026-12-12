@@ -18,7 +18,9 @@ TICKET_DOCUMENTS = 500
 class KnowledgeMixin(RecallMixin):
     """Search over what a repository knows."""
 
-    async def knowledge(self, repository: str, query: str, limit: int) -> tuple[list[Found], int]:
+    async def knowledge(
+        self, repository: str, query: str, limit: int, *, include_memory: bool = True
+    ) -> tuple[list[Found], int]:
         """Up to `limit` ranked results, and how many documents held every word of the query.
 
         The ranking is BM25 over whole words; a ticket document counts as held only among the
@@ -28,7 +30,7 @@ class KnowledgeMixin(RecallMixin):
         if not words:
             return [], 0
         root = await self._root(repository)
-        entries = await self._memory.list_entries(repository)
+        entries = await self._memory.list_entries(repository) if include_memory else []
         corpus = [Doc(path=f"memory/{e.id}", text=entry_text(e)) for e in entries]
         corpus += await self._files.knowledge_files(repository, root)
         found = await self._tickets.search_documents(repository, words, TICKET_DOCUMENTS)

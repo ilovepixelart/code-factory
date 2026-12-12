@@ -23,7 +23,7 @@ const { card, stage, actions } = defineProps<{ card: Card; stage: Stage; actions
       <Button
         variant="ghost"
         size="icon-xs"
-        class="absolute top-1.5 right-1.5 z-10 opacity-0 pointer-coarse:opacity-100 group-hover/card:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+        class="absolute top-1.5 right-1.5 z-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 opacity-0 pointer-coarse:opacity-100 group-hover/card:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
         data-js-menu
         :aria-label="`Actions for ${card.id}`"
       >

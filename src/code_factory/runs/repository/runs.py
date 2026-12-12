@@ -126,6 +126,21 @@ class RunRepository:
         row = await self._session.get(RunRow, run_id)
         return None if row is None else _run(row)
 
+    async def reported_usage(self, run_id: str, factory_id: str, tokens: int) -> Run | None:
+        """Publish only newer totals, never changing a settled run or a peer's run."""
+        row = await self._session.scalar(
+            update(RunRow)
+            .where(
+                RunRow.id == run_id,
+                RunRow.factory_id == factory_id,
+                _ACTIVE,
+                func.coalesce(RunRow.tokens, -1) < tokens,
+            )
+            .values(tokens=min(MAX_BIGINT, tokens))
+            .returning(RunRow)
+        )
+        return None if row is None else _run(row)
+
     async def request_stop(self, run_id: str, reason: str) -> None:
         """Keep the first request until the owning Factory records an exit."""
         await self._session.execute(
@@ -156,11 +171,14 @@ class RunRepository:
 
     async def end(self, run_id: str, end: RunEnd) -> Run | None:
         """End the run when it has no exit yet: the winner gets the run, any other `None`."""
+        values = _end_values(run_id, end)
+        if values["tokens"] is None:
+            del values["tokens"]  # A stopped runtime may never write its final usage.
         row = (
             await self._session.execute(
                 update(RunRow)
                 .where(RunRow.id == run_id, _ACTIVE)
-                .values(**_end_values(run_id, end))
+                .values(**values)
                 .returning(RunRow)
                 .execution_options(populate_existing=True)
             )
@@ -181,6 +199,13 @@ class RunRepository:
         if factory_id is not None:
             query = query.where(RunRow.factory_id == factory_id)
         return await self._many(query.order_by(RunRow.started_at))
+
+    async def has_active_ticket(self, repository: str, ticket_key: str) -> bool:
+        """Whether any factory owns an unfinished run for this ticket."""
+        matching = select(RunRow.id).where(
+            _ACTIVE, RunRow.repository == repository, RunRow.ticket_key == ticket_key
+        )
+        return bool(await self._session.scalar(select(matching.exists())))
 
     async def active_ticket_keys(self) -> set[str]:
         """Ticket keys with at least one unfinished attempt, regardless of start time."""

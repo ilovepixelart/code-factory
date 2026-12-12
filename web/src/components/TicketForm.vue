@@ -211,9 +211,9 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
     @submit.prevent
   >
     <div class="@container flex-1" :class="{ 'min-h-0 overflow-y-auto': !page }">
-      <div class="grid min-h-full @3xl:grid-cols-[minmax(0,1fr)_260px]">
+      <div class="grid grid-cols-1 min-h-full @3xl:grid-cols-[minmax(0,1fr)_260px]">
         <div class="grid min-w-0 grid-cols-1 content-start gap-6" :class="inset">
-          <div class="grid gap-3 border-b pb-5">
+          <div class="grid grid-cols-1 gap-3 border-b pb-5">
             <TicketTitle :id="id" />
             <TicketStatus :view="view" />
           </div>
@@ -265,8 +265,8 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
     </div>
     <footer
       data-testid="ticket-footer"
-      class="flex items-center gap-2 border-t border-border bg-background px-4 py-3"
-      :class="{ 'sticky bottom-0': page }"
+      class="flex items-center gap-2 border-t border-border bg-background py-3"
+      :class="page ? 'page-wide sticky bottom-0' : 'px-4 md:px-6'"
     >
       <Button
         type="button"

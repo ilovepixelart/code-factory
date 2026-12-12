@@ -1,60 +1,11 @@
 // The ticket page over the PostgreSQL board sample. Changes and split also use a tracked Git repo.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
-import {
-  Served,
-  TIMEOUT,
-  card,
-  codeFactory,
-  dropSample,
-  expect,
-  git,
-  prepareSample,
-  start,
-  test as boardTest,
-} from './fixtures'
+import { card, expect, TIMEOUT } from './fixtures'
+import { test } from './tracked_board_fixture'
 
 const TITLE = 'A bug in flight'
 const TICKET = '/tickets/sample/CF-2'
 const API = '/api' + TICKET
-
-const test = boardTest.extend<{ tracked: Served }>({
-  tracked: async ({}, use) => {
-    const directory = mkdtempSync(join(tmpdir(), 'factory-ticket-page-'))
-    const schema = prepareSample('board')
-    const repo = join(directory, 'sample')
-    const env = {
-      ...process.env,
-      CODE_FACTORY_DB_SCHEMA: schema,
-      CODE_FACTORY_STATE_DIR: join(directory, 'state'),
-      PATH: [directory, process.env.PATH].join(delimiter),
-    }
-    let stop: (() => void) | undefined
-    try {
-      mkdirSync(repo)
-      git(repo, 'init', '--initial-branch=main')
-      git(repo, 'commit', '--allow-empty', '-m', 'Initial repository')
-      git(repo, 'switch', '-c', 'ticket/cf-2')
-      writeFileSync(join(repo, 'change.txt'), 'The ticket changes this file.\n')
-      git(repo, 'add', 'change.txt')
-      git(repo, 'commit', '-m', 'Commit the ticket change')
-      git(repo, 'switch', 'main')
-
-      // Keep the split live until the UI observes its real run; no model account is used.
-      writeFileSync(join(directory, 'claude'), '#!/bin/sh\nexec sleep 120\n', { mode: 0o700 })
-      codeFactory(['track', repo], env)
-      const server = await start(schema, { env })
-      stop = server.stop
-      await use(new Served(server.url, schema))
-    } finally {
-      stop?.()
-      dropSample(schema)
-      rmSync(directory, { recursive: true, force: true })
-    }
-  },
-})
 
 test('e2e_the_ticket_page_shows_a_ticket', async ({ served, writesBoard }) => {
   const edited = await served.api('PATCH', API, {

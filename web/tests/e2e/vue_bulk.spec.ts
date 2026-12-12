@@ -6,10 +6,7 @@ import { TIMEOUT, card, expect, menu, test, toasts } from './fixtures'
 
 async function select(...cards: Locator[]): Promise<void> {
   for (const item of cards)
-    await item
-      .getByRole('paragraph')
-      .filter({ has: item.page().getByRole('link') })
-      .click({ modifiers: ['ControlOrMeta'] })
+    await item.click({ modifiers: ['ControlOrMeta'], position: { x: 8, y: 8 } })
 }
 
 function bar(page: Page): Locator {
@@ -18,9 +15,9 @@ function bar(page: Page): Locator {
 
 test('e2e_cards_are_selected_and_cleared', async ({ served, writesBoard }) => {
   const first = card(writesBoard, 'CF-2')
-  const second = card(writesBoard, 'CF-1', 'second')
+  const second = card(writesBoard, 'CF-6', 'second')
   const third = card(writesBoard, 'CF-3')
-  await third.getByText('sample', { exact: true }).click() // a plain click on a card's footer chooses nothing
+  await third.getByText('CF-3', { exact: true }).click() // a plain click on a card's ID chooses nothing
   const panel = writesBoard.getByRole('form', { name: 'Edit ticket CF-3' })
   await expect(panel).toBeVisible() // it opened the card's panel
   await expect(bar(writesBoard)).toHaveCount(0)
@@ -51,54 +48,54 @@ test('e2e_cards_are_selected_and_cleared', async ({ served, writesBoard }) => {
   await expect(second.getByRole('link', { name: /selected/ })).toHaveCount(0)
   await expect(first.getByRole('link', { name: /selected/ })).toHaveCount(0)
   expect(writesBoard.url()).toBe(url)
-  expect(served.ticket('CF-3')).toContain('archived: true')
+  expect(await served.fields('CF-3')).toMatchObject({ archived: true })
 })
 
 test('e2e_a_bulk_priority_is_undone_for_all', async ({ served, writesBoard }) => {
-  await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-1', 'second'))
+  await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-6', 'second'))
   const tools = bar(writesBoard)
   await tools.getByRole('button', { name: 'Priority' }).click()
   await writesBoard
-    .getByRole('menu', { name: 'Set priority of selected' })
-    .getByRole('menuitem', { name: 'low', exact: true })
+    .getByRole('menu', { name: 'Priority' })
+    .getByRole('menuitem', { name: 'Low', exact: true })
     .click()
   const notice = toasts(writesBoard)
   await notice.getByText('Set low priority on 2 tickets').waitFor({ timeout: TIMEOUT })
-  const changed = [served.ticket('CF-2'), served.ticket('CF-1', 'second')]
+  const changed = await Promise.all([served.fields('CF-2'), served.fields('CF-6', 'second')])
   await tools.waitFor({ state: 'hidden', timeout: TIMEOUT })
   await notice.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(() => served.ticket('CF-1', 'second')).toContain('priority: medium')
+  await expect.poll(() => served.fields('CF-6', 'second')).toMatchObject({ priority: 'medium' })
 
-  expect(changed.every((text) => text.includes('priority: low'))).toBe(true)
-  expect(served.ticket('CF-2')).not.toContain('priority')
+  expect(changed.every((ticket) => ticket.priority === 'low')).toBe(true)
+  expect(await served.fields('CF-2')).toMatchObject({ priority: 'high' })
 })
 
 test('e2e_a_refused_bulk_move_changes_nothing', async ({ served, writesBoard }) => {
-  const before = [served.ticket('CF-2'), served.ticket('CF-3')]
-  await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-3'))
+  const before = await Promise.all([served.fields('CF-2'), served.fields('CF-3')])
+  await select(card(writesBoard, 'CF-3'), card(writesBoard, 'CF-2'))
   const tools = bar(writesBoard)
   await tools.getByRole('button', { name: 'Move to' }).click()
   await writesBoard
-    .getByRole('menu', { name: 'Move selected to' })
+    .getByRole('menu', { name: 'Move to' })
     .getByRole('menuitem', { name: 'Review', exact: true })
     .click()
   await toasts(writesBoard)
-    .getByText('CF-2 moves one column at a time: Build is next')
+    .getByText('CF-3 moves one column at a time: Build is next')
     .waitFor({ timeout: TIMEOUT })
   await expect(tools.getByText('2 selected')).toBeVisible()
-  const afterRefusal = [served.ticket('CF-2'), served.ticket('CF-3')]
+  const afterRefusal = await Promise.all([served.fields('CF-2'), served.fields('CF-3')])
   await tools.getByRole('textbox', { name: 'Add label to selected' }).fill('ops')
   await tools.getByRole('textbox', { name: 'Add label to selected' }).press('Enter')
   await toasts(writesBoard).getByText('Labelled 2 tickets ops').waitFor({ timeout: TIMEOUT })
 
   expect(afterRefusal).toStrictEqual(before)
-  expect(served.ticket('CF-2')).toContain('labels: ops')
-  expect(served.ticket('CF-3')).toContain('labels: ops')
+  expect((await served.fields('CF-2')).labels).toContain('ops')
+  expect((await served.fields('CF-3')).labels).toContain('ops')
 })
 
 test('e2e_the_bulk_bar_fits_a_phone', async ({ writesBoard }) => {
   await writesBoard.setViewportSize({ width: 390, height: 844 })
-  await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-1', 'second'))
+  await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-6', 'second'))
   const tools = bar(writesBoard)
   await tools.getByText('2 selected').waitFor({ timeout: TIMEOUT })
   const drawn = await tools.boundingBox()
@@ -114,22 +111,25 @@ for (const width of [1600, 390]) {
     writesBoard,
   }) => {
     await writesBoard.setViewportSize({ width, height: 844 })
-    await select(card(writesBoard, 'CF-2'), card(writesBoard, 'CF-3'))
+    await select(card(writesBoard, 'CF-3'), card(writesBoard, 'CF-2'))
     const tools = bar(writesBoard)
     await tools.getByRole('button', { name: 'Move to' }).click()
-    const moves = writesBoard.getByRole('menu', { name: 'Move selected to' })
+    const moves = writesBoard.getByRole('menu', { name: 'Move to' })
     await moves.getByRole('menuitem', { name: 'Review', exact: true }).click()
-    const toast = toasts(writesBoard).getByText('CF-2 moves one column at a time')
+    const toast = toasts(writesBoard).getByText('CF-3 moves one column at a time')
     await toast.waitFor({ timeout: TIMEOUT })
 
     await expect(moves).toBeHidden()
-    const [barBox, toastBox] = [await tools.boundingBox(), await toast.boundingBox()]
-    const apart =
-      (toastBox?.y ?? 0) + (toastBox?.height ?? 0) <= (barBox?.y ?? 0) ||
-      (barBox?.y ?? 0) + (barBox?.height ?? 0) <= (toastBox?.y ?? 0)
-    expect(apart).toBe(true)
+    await expect
+      .poll(async () => {
+        const [barBox, toastBox] = await Promise.all([tools.boundingBox(), toast.boundingBox()])
+        return barBox && toastBox && toastBox.y + toastBox.height <= barBox.y
+      })
+      .toBe(true)
     await tools.getByRole('button', { name: 'Archive' }).click()
 
-    await expect.poll(() => served.ticket('CF-2'), { timeout: TIMEOUT }).toContain('archived: true')
+    await expect
+      .poll(() => served.fields('CF-2'), { timeout: TIMEOUT })
+      .toMatchObject({ archived: true })
   })
 }

@@ -3,12 +3,20 @@
 // the writes sample state without the run follower, so written claims and runs stay as written.
 // The model server is a fake LM Studio on a free port of 127.0.0.1.
 
-import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { TIMEOUT, expect, scroller, serve, test as base, toasts, Served } from './fixtures'
+import {
+  TIMEOUT,
+  expect,
+  scroller,
+  seedRuns,
+  defineAgents,
+  serve,
+  test as base,
+  toasts,
+  Served,
+} from './fixtures'
 
 /** A pid no process can hold, so nothing a test writes is ever signalled. */
 const NO_PROCESS = 2_147_483_647
@@ -40,25 +48,22 @@ const test = base.extend<{ board: { served: Served; address: string } }>({
       ['short', 63_999],
       ['exact', 64_000],
     ])
-    const { served, stop } = await serve('writes', 'false', false)
-    writeFileSync(
-      join(served.home, 'connections.json'),
-      JSON.stringify([{ name: 'local', kind: 'lm-studio', base_url: address, key_env: '' }]),
-    )
-    await use({ served, address })
-    stop()
-    server.closeAllConnections()
-    server.close()
+    const { served, stop } = await serve('recorded-runs')
+    try {
+      const created = await served.api('POST', '/api/connections', {
+        name: 'local',
+        kind: 'lm-studio',
+        base_url: address,
+      })
+      expect(created.status, JSON.stringify(created.json)).toBe(200)
+      await use({ served, address })
+    } finally {
+      server.closeAllConnections()
+      server.close()
+      await stop()
+    }
   },
 })
-
-function agents(served: Served, list: object[]): void {
-  writeFileSync(join(served.home, 'agents.json'), JSON.stringify(list))
-}
-
-function saved(served: Served, file: string): unknown {
-  return JSON.parse(readFileSync(join(served.home, file), 'utf8'))
-}
 
 function connection(page: Page, name: string) {
   return page.getByRole('region', { name: /^Connections/ }).getByRole('listitem', { name })
@@ -75,30 +80,42 @@ test('e2e_a_model_under_64000_is_marked', async ({ board: { served }, page }) =>
   await expect(local.getByText('short', { exact: true })).toBeVisible({ timeout: TIMEOUT })
 
   // A model's entry reads as its id, its context and the mark, side by side.
-  await expect(local.getByText(/^short\s*63,999 tokens\s*under 64,000$/)).toBeVisible()
-  await expect(local.getByText(/^exact\s*64,000 tokens$/)).toBeVisible()
-  await expect(local.getByText('under 64,000', { exact: true })).toHaveCount(1)
+  await expect(local).toContainText(/short\s*63,999 tokens\s*Under 64,000/)
+  await expect(local).toContainText(/exact\s*64,000 tokens/)
+  await expect(local.getByText('Under 64,000', { exact: true })).toHaveCount(1)
 })
 
 test('e2e_a_removal_on_the_agents_page_is_undone', async ({ board: { served }, page }) => {
-  agents(served, [{ name: 'writer', runtime: 'claude', roles: ['spec'] }])
+  await defineAgents(served, [{ name: 'writer', runtime: 'claude', roles: ['spec'] }])
   const undo = toasts(page).getByRole('button', { name: 'Undo' })
   await page.goto(`${served.url}/agents`)
   await card(page, 'writer').getByLabel('More actions for writer').click()
-  await card(page, 'writer').getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('menuitem', { name: 'Remove writer' }).click()
+  await page
+    .getByRole('alertdialog', { name: 'Remove agent' })
+    .getByRole('button', { name: 'Remove' })
+    .click()
   await expect(card(page, 'writer')).toHaveCount(0, { timeout: TIMEOUT })
   await undo.click()
 
   await expect(card(page, 'writer')).toBeVisible({ timeout: TIMEOUT })
-  expect(saved(served, 'agents.json')).toMatchObject([{ name: 'writer' }])
+  expect(
+    ((await served.api('GET', '/api/agent-definitions')).json as { agents: object[] }).agents,
+  ).toMatchObject([{ name: 'writer' }])
 
-  await page.getByRole('link', { name: 'Connections' }).click()
-  await connection(page, 'local').getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('tab', { name: 'Connections' }).click()
+  await connection(page, 'local').getByRole('button', { name: 'Remove local' }).click()
+  await page
+    .getByRole('alertdialog', { name: 'Remove connection' })
+    .getByRole('button', { name: 'Remove' })
+    .click()
   await expect(connection(page, 'local')).toHaveCount(0, { timeout: TIMEOUT })
   await undo.click()
 
   await expect(connection(page, 'local')).toBeVisible({ timeout: TIMEOUT })
-  expect(saved(served, 'connections.json')).toMatchObject([{ name: 'local' }])
+  expect(
+    ((await served.api('GET', '/api/connections')).json as { connections: object[] }).connections,
+  ).toMatchObject([{ name: 'local' }])
 })
 
 test('e2e_a_connection_is_edited_in_place', async ({ board: { served }, page }) => {
@@ -113,71 +130,59 @@ test('e2e_a_connection_is_edited_in_place', async ({ board: { served }, page }) 
     timeout: TIMEOUT,
   })
   await expect(toasts(page).getByText('Saved local')).toBeVisible()
-  expect(saved(served, 'connections.json')).toMatchObject([
-    { name: 'local', base_url: 'http://127.0.0.1:9' },
-  ])
+  expect(
+    ((await served.api('GET', '/api/connections')).json as { connections: object[] }).connections,
+  ).toMatchObject([{ name: 'local', base_url: 'http://127.0.0.1:9' }])
 })
 
 test('e2e_removing_a_connection_an_agent_uses_is_refused', async ({
   board: { served, address },
   page,
 }) => {
-  agents(served, [
+  await defineAgents(served, [
     { name: 'qwen', runtime: 'claude', connection: 'local', model: 'short', roles: ['spec'] },
   ])
   await page.goto(`${served.url}/agents?tab=connections`)
   const local = connection(page, 'local')
-  await local.getByRole('button', { name: 'Remove' }).click()
+  await local.getByRole('button', { name: 'Remove local' }).click()
+  await page
+    .getByRole('alertdialog', { name: 'Remove connection' })
+    .getByRole('button', { name: 'Remove' })
+    .click()
 
   await expect(local.getByText('agent qwen uses connection local')).toBeVisible({
     timeout: TIMEOUT,
   })
   await expect(local).toBeVisible()
-  expect(saved(served, 'connections.json')).toMatchObject([{ name: 'local', base_url: address }])
+  expect(
+    ((await served.api('GET', '/api/connections')).json as { connections: object[] }).connections,
+  ).toMatchObject([{ name: 'local', base_url: address }])
 })
 
 test('e2e_an_agent_whose_claim_went_quiet_is_waiting', async ({ board: { served }, page }) => {
   const now = Date.now() / 1000
-  agents(served, [
+  await defineAgents(served, [
     { name: 'bonsai', runtime: 'claude', roles: ['spec'] },
     { name: 'qwen', runtime: 'claude', roles: ['spec'] },
   ])
-  const run = (agent: string, ticket: string) => ({
+  const run = (agent: string, number: number, beat: number) => ({
     id: `r-${agent}`,
-    ticket_id: ticket,
-    repository: served.root,
-    branch: '',
-    worktree: '',
+    ticket_id: number,
+    ticket_key: `CF-${String(number)}`,
+    repository: 'sample',
     stage: 'spec',
     pid: NO_PROCESS,
-    started_at: now - 300,
-    log: '',
-    loop: false,
+    started_at: new Date((now - 300) * 1000).toISOString(),
+    claim_heartbeat: beat,
     agent,
   })
-  writeFileSync(
-    join(served.home, 'runs.json'),
-    JSON.stringify([run('qwen', 'CF-2'), run('bonsai', 'CF-3')]),
-  )
-  const claim = (agent: string, beat: number) => ({
-    agent,
-    runs: [`r-${agent}`],
-    claimed_at: now - 300,
-    beat_at: beat,
-  })
-  writeFileSync(
-    join(served.home, 'leases.json'),
-    JSON.stringify({
-      [`${served.root}:CF-2`]: claim('qwen', now - 120),
-      [`${served.root}:CF-3`]: claim('bonsai', now),
-    }),
-  )
+  seedRuns(served, [run('qwen', 2, now - 120), run('bonsai', 3, now)])
   await page.goto(`${served.url}/agents`)
   const cards = page.getByRole('region', { name: /^Agents/ }).getByRole('listitem')
   await expect(cards).toHaveCount(2, { timeout: TIMEOUT })
 
-  await expect(card(page, 'qwen').getByText('waiting', { exact: true })).toBeVisible()
-  await expect(card(page, 'bonsai').getByText('working CF-3')).toBeVisible()
+  await expect(card(page, 'qwen').getByText('Waiting', { exact: true })).toBeVisible()
+  await expect(card(page, 'bonsai').getByText('Working CF-3')).toBeVisible()
   expect(
     await cards.evaluateAll((all) => all.map((c) => c.getAttribute('aria-label'))),
   ).toStrictEqual(['qwen', 'bonsai'])
@@ -186,7 +191,7 @@ test('e2e_an_agent_whose_claim_went_quiet_is_waiting', async ({ board: { served 
 // CF-472-R2: at a phone's width the page does not scroll sideways, a long name and model id
 // truncated inside the card.
 test('e2e_the_agents_page_fits_a_phone', async ({ board: { served }, page }) => {
-  agents(served, [
+  await defineAgents(served, [
     {
       name: 'a-very-long-agent-name-of-forty-chars-xx',
       runtime: 'claude',
@@ -212,7 +217,7 @@ test('e2e_the_agents_page_fits_a_phone', async ({ board: { served }, page }) => 
 const BUILDERS = ['one', 'two', 'three']
 
 async function openRunOrder(served: Served, page: Page): Promise<void> {
-  agents(
+  await defineAgents(
     served,
     BUILDERS.map((name) => ({
       name,
@@ -233,12 +238,15 @@ const focusedControl = (page: Page) =>
 // keeps it, or the row's other control takes it when this one is no longer available.
 test('e2e_a_run_order_move_keeps_keyboard_focus', async ({ board: { served }, page }) => {
   await openRunOrder(served, page)
-  const places = page.getByRole('region', { name: 'Run order' }).getByRole('listitem')
+  const places = page
+    .getByRole('table', { name: 'Build run order' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell') })
 
   await page.getByRole('button', { name: 'Move one down in build' }).focus()
   await page.keyboard.press('Enter')
 
-  await expect(places).toContainText(['1 two', '2 one', '3 three'])
+  await expect(places).toContainText([/^1\s*two/, /^2\s*one/, /^3\s*three/])
   await expect.poll(() => focusedControl(page)).toBe('Move one down in build')
 })
 
@@ -247,11 +255,14 @@ test('e2e_a_run_order_move_to_the_end_moves_focus_to_the_rows_other_control', as
   page,
 }) => {
   await openRunOrder(served, page)
-  const places = page.getByRole('region', { name: 'Run order' }).getByRole('listitem')
+  const places = page
+    .getByRole('table', { name: 'Build run order' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell') })
 
   await page.getByRole('button', { name: 'Move two down in build' }).focus()
   await page.keyboard.press('Enter')
 
-  await expect(places).toContainText(['1 one', '2 three', '3 two'])
+  await expect(places).toContainText([/^1\s*one/, /^2\s*three/, /^3\s*two/])
   await expect.poll(() => focusedControl(page)).toBe('Move two up in build')
 })

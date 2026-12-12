@@ -99,6 +99,11 @@ nothing themselves.
 The code is the list: `/api/openapi.json` and `/api/docs` show it. Each module's `routes.py` is
 thin: it calls the module's service, with no session in a signature.
 
+When an agent or connection changes, the response includes a `notice` and an `undo` field.
+If `undo` contains a token, send `POST /api/undo/{token}` to the same factory within 30 seconds.
+An expired or already redeemed token returns HTTP 410. A conflicting edit returns HTTP 409
+and preserves the newer change. A null `undo` means the change has no undo action.
+
 The board's reads (`board/routes.py`) are served by `BoardService` (see [Board](board.md)).
 The tickets, stages, sessions, talk, releases, repositories and settings services supply the
 board. Runs, checks and delivery register the ports that supply run status, check verdicts and
@@ -157,7 +162,14 @@ in `_test` and the default schema. Every sample holds the owner's fixed session,
 `web/tests/e2e/owner.ts` sends as the cookie.
 
 ```sh
-export CODE_FACTORY_DATABASE_URL=...   # a database ending in _test
-pnpm --dir web build
-CODE_FACTORY_E2E_BUILT=1 pnpm --dir web e2e e2e/served_app.spec.ts
+# Set CODE_FACTORY_DATABASE_URL to your disposable PostgreSQL database ending in _test.
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web exec playwright install chromium
+pnpm --dir web e2e served_app.spec.ts
 ```
+
+Run `pnpm --dir web e2e --workers=5` from the checkout to run every browser scenario.
+Playwright builds the web app before starting the tests. When testing an existing build,
+set `CODE_FACTORY_E2E_BUILT=1` to reuse it. PR checks run the workflow specs listed in
+[the verification workflow](../.github/workflows/verify.yml), including board actions,
+drag and drop, and pagination.

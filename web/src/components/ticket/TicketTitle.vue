@@ -28,7 +28,7 @@ async function changed(): Promise<void> {
       data-shortcut="title"
       required
       rows="1"
-      class="cn-font-heading -ml-2 min-h-0 border-transparent bg-transparent! text-lg font-semibold hover:border-input focus-visible:border-ring md:text-lg"
+      class="cn-font-heading min-h-0 border-transparent bg-transparent! text-lg font-semibold hover:border-input focus-visible:border-ring md:text-lg"
       placeholder="Ticket title"
       :aria-invalid="errors.title ? true : undefined"
       :aria-describedby="errors.title ? `${id}-title-error` : undefined"

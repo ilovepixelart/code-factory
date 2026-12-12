@@ -17,7 +17,7 @@ const test = base.extend<object, { teamUrl: string }>({
         try {
           await use(url)
         } finally {
-          stop()
+          await stop()
         }
       } finally {
         dropSample(schema)

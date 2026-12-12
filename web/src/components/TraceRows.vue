@@ -94,7 +94,7 @@ const chosen = reactive(new Map<string, boolean>())
     <li
       v-else
       class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] border-l-2 py-0.5 pl-2"
-      :class="row.failed ? 'border-destructive bg-destructive/10' : 'border-transparent'"
+      :class="row.failed ? 'border-destructive' : 'border-transparent'"
     >
       <span class="font-mono text-sm text-muted-foreground w-16 shrink-0">{{
         clock(row.entry.at)

@@ -52,7 +52,7 @@ const COLUMNS: DataTableColumn<ArchivedRow>[] = [
     accessorKey: 'title',
     header: 'Title',
     meta: {
-      cell: 'min-w-40 font-medium whitespace-normal max-md:order-3 max-md:basis-full max-md:p-0',
+      cell: '@min-[58rem]/table:min-w-40 font-medium whitespace-normal max-md:order-3 max-md:basis-full max-md:p-0',
     },
   },
   { accessorKey: 'type', header: 'Type', meta: { cell: MUTED } },

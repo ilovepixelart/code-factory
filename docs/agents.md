@@ -24,6 +24,18 @@ creates an isolated checkout and records the run's output and reported token usa
 A Build must leave clean, fetched commits whose Git tree differs from the starting tree.
 Factory queues the repository's configured checks against the fetched result.
 
+## Live usage and token limits
+
+Set a token limit on a Claude Code agent to see reported usage on its card during a run.
+Factory sends the CLI a per-run credential for the local telemetry receiver. When the
+agent's reported usage on that ticket reaches its limit, Factory stops the run and records
+the reason. Reports arrive after model requests, so the last request can exceed the limit.
+If the CLI sends no reports, Factory cannot enforce the token limit while it runs.
+
+Open the ticket on the machine running the agent to see tool counts and the time of the
+last logged activity. Other machines sharing the database can see reported token totals
+on the agent card. The run log stays on its originating machine.
+
 ## Runtime verification
 
 Run `uv run --no-sync python scripts/replay_runs.py` during a fix round. Add `--base REF` to

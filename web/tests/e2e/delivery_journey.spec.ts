@@ -29,7 +29,7 @@ async function exerciseJourney(browser: Browser, interrupt: boolean) {
     CODE_FACTORY_STATE_DIR: join(directory, 'state'),
     PATH: [directory, process.env.PATH].join(delimiter),
   }
-  let stop: (() => void) | undefined
+  let stop: (() => Promise<void>) | undefined
   try {
     mkdirSync(repo)
     git(directory, 'init', '--bare', '--initial-branch=main', origin)
@@ -136,7 +136,7 @@ esac
       await expect
         .poll(() => server.server.exitCode !== null || server.server.signalCode !== null)
         .toBe(true)
-      server.stop()
+      await server.stop()
       server = await start(schema, { env })
       stop = server.stop
       served = new Served(server.url, schema)
@@ -159,7 +159,7 @@ esac
       merges: readFileSync(join(directory, 'merges'), 'utf8').trim().split('\n'),
     }
   } finally {
-    stop?.()
+    await stop?.()
     dropSample(schema)
     rmSync(directory, { recursive: true, force: true })
   }

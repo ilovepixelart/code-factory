@@ -40,7 +40,9 @@ from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.previews import PreviewService
 from code_factory.runs.service.tokens import TokensAdapter
 from code_factory.settings.service import SettingsService
-from code_factory.team.service import RunSource
+from code_factory.team.service import RunSource, TeamService
+from code_factory.ticket_writes.service import TicketWriteService
+from code_factory.tickets.models import TicketAddress
 
 BOARD = "board"
 
@@ -97,8 +99,18 @@ class RunCosts:
 class BrokerRuns:
     """Run lifetime and halt operations used by the provider broker."""
 
-    def __init__(self, runs: RunService) -> None:
+    def __init__(self, runs: RunService, services: Services) -> None:
         self._runs = runs
+        self._services = services
+
+    async def reported_usage(self, run_id: str, tokens: int) -> None:
+        """Check the whole ticket budget after the live usage update commits."""
+        run = await self._runs.reported_usage(run_id, tokens)
+        if run is None or not run.agent or not run.ticket_key:
+            return
+        reason = await self._services.get(TeamService).over_cap(run.agent, run.ticket_key)
+        if reason is not None:
+            await self._runs.halt_run(run_id, f"stopped at its cap: {reason}")
 
     async def active_run_ids(self, ids: Sequence[str]) -> set[str]:
         """Allow the broker to expire tokens of ended runs."""
@@ -192,16 +204,31 @@ class CardRunsAdapter:
         """The runs that produced the checked commit."""
         return await self._runs.commit_producers(repository, ticket, commit)
 
-    async def run_records(self, run_ids: Sequence[str]) -> dict[str, RunRecord]:
-        """The memory version and context time of each run that recorded either."""
-        return {
-            r.id: RunRecord(
-                memory=None if r.memory_digest is None else {"digest": r.memory_digest},
-                context_at=None if r.context_at is None else r.context_at.timestamp(),
-            )
-            for r in (await self._runs.runs_by_ids(list(run_ids)) if run_ids else [])
-            if r.memory_digest is not None or r.context_at is not None
-        }
+    async def run_records(
+        self, run_ids: Sequence[str], *, include_progress: bool = False
+    ) -> dict[str, RunRecord]:
+        """Attach live progress only when this factory owns the active run."""
+        records: dict[str, RunRecord] = {}
+        if not run_ids:
+            return records
+        for run in await self._runs.runs_by_ids(list(run_ids)):
+            record = await self._run_record(run, include_progress=include_progress)
+            if record is not None:
+                records[run.id] = record
+        return records
+
+    async def _run_record(self, run: Run, *, include_progress: bool) -> RunRecord | None:
+        path = self._runs.local_log(run) if include_progress else None
+        progress = None
+        if path is not None:
+            progress = await self._agents.progress_of(path, run.tokens, None)
+        if run.memory_digest is None and run.context_at is None and progress is None:
+            return None
+        return RunRecord(
+            memory=None if run.memory_digest is None else {"digest": run.memory_digest},
+            context_at=None if run.context_at is None else run.context_at.timestamp(),
+            progress=progress.model_dump() if progress is not None else None,
+        )
 
     async def cost_between(self, repository: str, start: datetime, end: datetime) -> float:
         """What the repository's runs started in `[start, end)` cost."""
@@ -231,9 +258,14 @@ def _provide(
         state_dir=state_dir,
         factory_id=resources.settings.factory_id,
     )
-    services.get(BrokerService).attach_run_control(BrokerRuns(runs))
+    services.get(BrokerService).attach_run_control(BrokerRuns(runs, services))
     board = services.get(Served).base_url or "http://localhost"
     services.add(RunService, runs)
+
+    async def active_on_ticket(ticket: TicketAddress) -> bool:
+        return await runs.has_active_ticket(ticket.repository, ticket.id)
+
+    services.get(TicketWriteService).bind_active_runs(active_on_ticket)
     services.add(
         PermissionService,
         PermissionService(resources.uow, ports.config, factory_id=resources.settings.factory_id),

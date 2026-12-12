@@ -75,7 +75,7 @@ test('e2e_the_menu_archives_the_open_ticket', async ({ served, writesBoard: page
   await expect(menu.getByRole('option', { name: /^Archive/ })).toHaveCount(1)
   await menu.getByRole('option', { name: /^Archive/ }).click()
 
-  await expect.poll(() => served.ticket('CF-2')).toContain('archived: true')
+  await expect.poll(() => served.fields('CF-2')).toMatchObject({ archived: true })
 })
 
 test('e2e_a_page_chosen_in_the_menu_is_one_back_from_the_board', async ({ writesBoard: page }) => {

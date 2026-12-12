@@ -274,3 +274,13 @@ async def test_remote_stop_waits_for_owning_factory(
     assert ended.halted == "capacity"
     assert ended.settled_at is not None
     assert await peer.stop(run.id) == ended
+
+
+async def test_only_an_active_local_run_can_supply_its_own_progress_log(runs: RunService) -> None:
+    path = runs.log_path("abcd")
+    run = a_run(None, "abcd", log=str(path))
+    assert runs.local_log(run) == path
+    assert runs.local_log(run.model_copy(update={"factory_id": "peer"})) is None
+    assert runs.local_log(run.model_copy(update={"exit_code": 0})) is None
+    assert runs.local_log(run.model_copy(update={"id": "../abcd"})) is None
+    assert runs.local_log(run.model_copy(update={"log": str(path.parent / "other.log")})) is None

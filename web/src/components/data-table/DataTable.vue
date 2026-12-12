@@ -187,7 +187,7 @@ const cellTitle = (title: ((row: never) => string | undefined) | undefined, row:
 // are fixed for its life, so reading them once is right.
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss -- prefix and size are fixed for the table's life
 const page = usePaged(
-  () => (paged ? table.getPrePaginatedRowModel().rows : []),
+  () => (paged ? table.getPrePaginatedRowModel().rows : null),
   prefix,
   paged?.fallback ?? LIST_SIZE,
 )

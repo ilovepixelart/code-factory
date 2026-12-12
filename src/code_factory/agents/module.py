@@ -4,10 +4,12 @@ from code_factory.agents import tables  # noqa: F401  # puts its tables on Base.
 from code_factory.agents.cli import agents_command, connections_command, secret_command
 from code_factory.agents.routes import router
 from code_factory.agents.service import AgentService
+from code_factory.agents.service.undo_tokens import RosterUndo
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.team.models import TeamAgent
 from code_factory.team.service import AgentSource
+from code_factory.undo.service import UndoService
 
 
 class _TeamAgents:
@@ -24,6 +26,9 @@ class _TeamAgents:
 def _provide(services: Services, resources: Resources) -> None:
     agents = AgentService(resources.uow, factory_id=resources.settings.factory_id)
     services.add(AgentService, agents)
+    services.add(
+        RosterUndo, RosterUndo(services.get(UndoService), agents, resources.settings.factory_id)
+    )
     services.add(AgentSource, _TeamAgents(agents))
 
 

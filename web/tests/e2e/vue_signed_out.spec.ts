@@ -58,7 +58,7 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
   const state = mkdtempSync(join(tmpdir(), 'cf-first-run-'))
   const env = { CODE_FACTORY_STATE_DIR: state }
   const schema = prepareSample('empty', env)
-  let stop: (() => void) | undefined
+  let stop: (() => Promise<void>) | undefined
   try {
     const served = await start(schema, { env })
     stop = served.stop
@@ -114,7 +114,7 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
     expect(appearance).toStrictEqual({ surface: 'card', textAlign: 'center', iconOffset: 0 })
     await captureDesign(page, 'dark-mobile-empty-sessions')
   } finally {
-    stop?.()
+    await stop?.()
     dropSample(schema)
     rmSync(state, { recursive: true, force: true })
   }

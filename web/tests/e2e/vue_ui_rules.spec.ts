@@ -1,13 +1,11 @@
 // CF-338: the rules of docs/ui.md a person meets on the served board, each named for its rule;
 // reading over the api sample state, changing over the writes sample state.
 
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { STAGE_LABELS } from '../../src/lib/board'
 import {
-  BINARY,
   PRIMARY,
   TIMEOUT,
   box,
@@ -15,7 +13,9 @@ import {
   expect,
   git,
   seedInbox,
-  serve,
+  seedMemory,
+  present,
+  seedSession,
   settle,
   sidebar,
   test,
@@ -93,7 +93,7 @@ test('e2e_a_card_gives_12_px_more_of_its_column_to_its_text', async ({ api, page
 test('e2e_the_priority_sits_against_the_cards_right_edge', async ({ api, page }) => {
   await board(page, api)
   const high = card(page, 'CF-2')
-  const priority = high.getByText('high', { exact: true })
+  const priority = high.getByText('High', { exact: true })
   const [outer, mark] = [await cardBoxes(high), await box(priority)]
 
   // The card's 1 px border, then its body padding.
@@ -104,32 +104,25 @@ test('e2e_a_column_scrollbar_is_thin_against_its_cards_and_shows_only_on_hover',
   api,
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
   await board(page, api)
-  const frd = column(page, 'Spec')
-  const scroll = frd.getByRole('list', { name: 'Spec tickets', exact: true })
-  const style = () =>
-    scroll.evaluate((e) => {
-      const s = getComputedStyle(e)
-      return {
-        width: s.scrollbarWidth,
-        gutter: s.scrollbarGutter,
-        padding: s.paddingRight,
-        colour: s.scrollbarColor,
-      }
-    })
+  const spec = column(page, 'Spec')
+  const tickets = spec.getByRole('list', { name: 'Spec tickets', exact: true })
+  // eslint-disable-next-line playwright/no-raw-locators -- the overlay scrollbar is presentational
+  const scrollbar = spec.locator('[data-slot="scroll-area-scrollbar"]')
   await page.mouse.move(1, 1)
-  const rest = await style()
-  await frd.hover()
-  await expect.poll(async () => (await style()).colour).not.toBe(rest.colour)
-  const hovered = await style()
-
-  expect(rest).toStrictEqual({
-    width: 'thin',
-    gutter: 'stable',
-    padding: '0px',
-    colour: 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)',
-  })
-  expect(hovered.colour).not.toContain('rgba(0, 0, 0, 0) rgba')
+  await expect(scrollbar).toBeHidden()
+  const before = await box(tickets)
+  await tickets.hover({ position: { x: 10, y: 10 } })
+  await expect(scrollbar).toBeVisible()
+  const bar = await box(scrollbar)
+  expect(bar.width).toBeGreaterThan(0)
+  expect(bar.width).toBeLessThanOrEqual(10)
+  expect((await box(tickets)).width).toBe(before.width)
+  await page.mouse.wheel(0, 160)
+  await expect.poll(async () => (await box(tickets)).y).toBeLessThan(before.y)
+  await page.mouse.move(1, 1)
+  await expect(scrollbar).toBeHidden()
 })
 
 test('e2e_enter_on_a_card_title_opens_its_panel', async ({ api, page }) => {
@@ -200,8 +193,20 @@ test('e2e_on_a_phone_the_sidebar_opens_as_a_sheet_with_every_page_link', async (
   const sheet = page.getByRole('dialog', { name: 'Sidebar' })
 
   await expect(sheet.getByRole('navigation', { name: 'Pages' })).toBeVisible()
-  await expect(sheet.getByRole('link', { name: 'Tickets' })).toBeInViewport({ ratio: 1 })
-  await expect(sheet.getByRole('link', { name: 'code-factory' })).toBeVisible()
+  const navigation = sheet.getByRole('navigation', { name: 'Pages' })
+  for (const name of [
+    'Tickets',
+    'Inbox',
+    'Sessions',
+    'Agents',
+    'Team',
+    'Analytics',
+    'Archive',
+    'Memory',
+  ]) {
+    await expect(navigation.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  await expect(sheet.getByRole('button', { name: 'Choose a repository' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /^(Dark|Light) theme$/ })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
@@ -253,9 +258,9 @@ test('e2e_n_opens_exactly_one_new_ticket_dialog_on_the_team_page_and_the_board',
 // favicon is the file the page links.
 test('e2e_the_logo_is_the_mark_in_the_open_and_the_folded_sidebar', async ({ api, page }) => {
   await board(page, api)
-  const logo = page.getByRole('link', { name: 'code-factory', exact: true })
+  const logo = page.getByRole('button', { name: 'Choose a repository' })
   const mark = logo.getByTestId('app-mark')
-  await expect(logo).toHaveText('code-factory')
+  await expect(logo.getByText('Code Factory', { exact: true })).toBeVisible()
   const open = await box(mark)
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   await expect(sidebar(page)).toHaveAttribute('data-state', 'collapsed')
@@ -269,8 +274,29 @@ test('e2e_the_logo_is_the_mark_in_the_open_and_the_folded_sidebar', async ({ api
   ).toBe('/favicon.svg')
 })
 
-test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ api, page }) => {
-  await page.goto(`${api.url}/sessions/s-sub`)
+test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ served, page }) => {
+  seedSession(served, 's-sub', Date.now() / 1000 - 10, [
+    { hook_event_name: 'SessionStart', cwd: '/work/sample' },
+    { hook_event_name: 'UserPromptSubmit', at: 1, prompt: 'Find the files' },
+    { hook_event_name: 'PreToolUse', at: 2, tool_name: 'Task', tool_use_id: 'task' },
+    { hook_event_name: 'SubagentStart', at: 3, agent_id: 'a1', agent_type: 'Explore' },
+    {
+      hook_event_name: 'PreToolUse',
+      at: 4,
+      agent_id: 'a1',
+      tool_name: 'Glob',
+      tool_use_id: 'glob',
+      tool_input: { pattern: '*.py' },
+    },
+    {
+      hook_event_name: 'PostToolUse',
+      at: 5,
+      agent_id: 'a1',
+      tool_name: 'Glob',
+      tool_use_id: 'glob',
+    },
+  ])
+  await page.goto(`${served.url}/sessions/s-sub`)
   const entries = page.getByRole('list', { name: 'Entries of turn 1', exact: true })
   const group = entries.getByRole('group', { name: 'Subagent Explore a1' })
   await expect(group).toBeVisible()
@@ -287,76 +313,73 @@ test('e2e_subagent_work_is_nested_under_its_subagent_and_labelled', async ({ api
 
 test('e2e_attention_is_cleared_by_a_state_change_in_the_ledger_never_by_opening_the_page', async ({
   page,
+  served,
 }) => {
-  const { served, stop } = await serve('api', 'false', false)
-  try {
-    await page.goto(served.url)
-    const waiting = page.getByRole('list', { name: 'Waiting on you' })
-    const blocked = waiting
-      .getByRole('listitem')
-      .filter({ has: page.getByText('s-block', { exact: true }) })
-    await expect(blocked).toBeVisible()
-    await blocked.getByRole('link', { name: 'Open session s-block' }).click()
-    await page.getByRole('list', { name: 'Timeline' }).waitFor({ timeout: TIMEOUT })
-    await page.goto(`${served.url}/inbox`)
-    await page.getByRole('region', { name: 'Waiting sessions' }).waitFor({ timeout: TIMEOUT })
-    await page.goto(served.url)
-    await expect(blocked).toBeVisible()
-
-    const event = {
-      session_id: 's-block',
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      tool_use_id: 't3',
-      cwd: served.root,
-    }
-    execFileSync(BINARY, ['capture'], {
-      input: JSON.stringify(event),
-      env: { ...process.env, CODE_FACTORY_HOME: served.home },
-    })
-
-    await expect(
-      page
-        .getByRole('list', { name: 'Sessions in sample' })
-        .getByRole('listitem')
-        .filter({ has: page.getByRole('link', { name: 'Session s-block' }) }),
-    ).toBeVisible()
-    await expect(blocked).toHaveCount(0)
-  } finally {
-    stop()
-  }
+  const begin = Date.now() / 1000 - 5
+  const cwd = test.info().outputPath('sample')
+  const tool = { cwd, tool_name: 'Edit', tool_use_id: 't3', tool_input: { file_path: 'app.py' } }
+  seedSession(served, 's-block', begin, [
+    { hook_event_name: 'SessionStart', cwd },
+    { hook_event_name: 'PreToolUse', at: 1, ...tool },
+    { hook_event_name: 'PermissionRequest', at: 2, ...tool },
+  ])
+  await page.goto(served.url)
+  const blocked = page
+    .getByRole('list', { name: 'Blocked sessions' })
+    .getByRole('link', { name: 'Open session s-block' })
+  await blocked.click()
+  await expect(page.getByRole('list', { name: 'Timeline' })).toBeVisible()
+  await page.goto(`${served.url}/inbox`)
+  await expect(page.getByRole('region', { name: 'Waiting sessions' })).toContainText('s-block')
+  await page.goto(served.url)
+  await expect(blocked).toBeVisible()
+  seedSession(served, 's-block', begin, [{ hook_event_name: 'PostToolUse', at: 3, ...tool }])
+  await expect(page.getByRole('link', { name: 'Session s-block', exact: true })).toBeVisible()
+  await expect(blocked).toHaveCount(0)
 })
 
 test('e2e_a_manual_fold_is_dropped_once_the_card_count_crosses_zero', async ({
   served,
   writesBoard,
 }) => {
-  const build = column(writesBoard, 'Build')
-  await expect(card(build, 'CF-3')).toBeVisible()
-  await build.getByRole('button', { name: 'Build' }).click()
-  await expect(build).toHaveAttribute('data-collapsed')
-
-  served.editTicket('CF-3', 'stage: build\n', '')
-  await expect(build).toHaveAttribute('data-count', '0')
-  served.editTicket('CF-3', 'id: CF-3\n', 'id: CF-3\nstage: build\n')
-
-  await expect(build).toHaveAttribute('data-count', '1')
-  await expect(build).not.toHaveAttribute('data-collapsed')
+  const merged = column(writesBoard, 'Merged')
+  const archived = async (value: string) => {
+    const result = await served.api('PATCH', '/api/tickets/sample/CF-5', { archived: value })
+    expect(result.status, JSON.stringify(result.json)).toBe(200)
+  }
+  await expect(card(merged, 'CF-5')).toBeVisible()
+  await merged.getByRole('button', { name: 'Merged', exact: true }).click()
+  await expect(merged).toHaveAttribute('data-collapsed')
+  await archived('true')
+  await expect(merged).toHaveAttribute('data-count', '0')
+  await archived('')
+  await expect(merged).toHaveAttribute('data-count', '1')
+  await expect(merged).not.toHaveAttribute('data-collapsed')
 })
 
 test('e2e_the_changes_show_at_most_400_lines', async ({ served, writesBoard }) => {
-  const root = served.root
+  const root = test.info().outputPath('sample')
+  mkdirSync(root, { recursive: true })
+  git(root, 'init', '-b', 'main')
+  git(root, 'commit', '--allow-empty', '-m', 'Initial commit')
+  served.command(['halt'])
+  served.command(['track', root])
   git(root, 'checkout', '-q', '-b', 'feat/CF-2')
   const lines = Array.from({ length: 450 }, (_, n) => `line ${String(n + 1)}`)
   writeFileSync(join(root, 'long.txt'), `${lines.join('\n')}\n`)
   git(root, 'add', 'long.txt')
   git(root, 'commit', '-q', '-m', 'Long')
   git(root, 'checkout', '-q', 'main')
-  served.editTicket('CF-2', 'rank: 2\n', 'rank: 2\nbranch: feat/CF-2\n')
+  expect(
+    (await served.api('PATCH', '/api/tickets/sample/CF-2', { branch: 'feat/CF-2' })).status,
+  ).toBe(200)
 
   await writesBoard.goto(`${served.url}/tickets/sample/CF-2`)
   const changes = writesBoard.getByRole('region', { name: /^Changes/ })
-  const rows = changes.getByRole('table', { name: 'long.txt' }).getByRole('row')
+  const rows = changes
+    .getByRole('table', { name: 'long.txt' })
+    .getByRole('row')
+    .filter({ has: writesBoard.getByRole('cell') })
 
   await expect(rows).toHaveCount(400)
   const texts = await rows.allTextContents()
@@ -375,26 +398,25 @@ test('e2e_a_refused_link_shows_its_reason_in_the_picker', async ({ served, write
     .getByRole('button', { name: 'Parent' })
     .click()
   const find = section.getByRole('combobox', { name: 'Find a ticket by id or title' })
-  await find.fill('Declared')
-  await expect(section.getByRole('option', { name: /CF-3/ })).toBeVisible()
+  await find.fill('Worked on main')
+  await expect(writesBoard.getByRole('option', { name: /CF-3/ })).toBeVisible()
 
+  await find.press('ArrowDown')
   await find.press('Enter')
 
   await expect(section.getByText('parent CF-3 would make a loop')).toBeVisible()
-  await expect(section.getByRole('option', { name: /CF-3/ })).toBeVisible()
-  expect(served.ticket('CF-1')).not.toContain('parent:')
+  await expect(writesBoard.getByRole('option', { name: /CF-3/ })).toBeVisible()
+  expect((await served.fields('CF-1')).parent ?? '').toBe('')
 })
 
 test('e2e_a_released_ticket_is_dated_by_its_release_notes_and_has_no_restore', async ({
   served,
   writesBoard,
 }) => {
-  const releases = join(served.root, '.code-factory', 'releases')
-  mkdirSync(releases, { recursive: true })
-  const notes = join(releases, '1.0.0.md')
-  writeFileSync(notes, '# 1.0.0\n\n- CF-2: Bare\n')
-  const released = new Date('2025-03-15T12:00:00Z')
-  utimesSync(notes, released, released)
+  seedInbox(served, {
+    ticket: 'CF-2',
+    release: { version: '1.0.0', at: '2025-03-15T12:00:00Z' },
+  })
 
   await writesBoard.goto(`${served.url}/archive`)
   const table = writesBoard.getByRole('table')
@@ -412,26 +434,28 @@ test('e2e_a_released_ticket_is_dated_by_its_release_notes_and_has_no_restore', a
   await expect(card(writesBoard, 'CF-2')).toHaveCount(0)
 })
 
-const SMALL =
-  '---\nkind: rule\ndate: 2026-10-01\nsource: conversation\nwhy: Small rules are read\n---\nKeep every rule small\n'
-const TWICE =
-  '---\nkind: lesson\ndate: 2026-10-02\nsource: CF-2\nwhy: It cost a run\nguard: \n---\nRun the gate once\n'
-
-async function memoryPage(page: Page, served: Served): Promise<string> {
-  const folder = served.writeMemory({
-    '2026-10-01-keep-every-rule-small.md': SMALL,
-    '2026-10-02-run-the-gate-once.md': TWICE,
-  })
+async function memoryPage(page: Page, served: Served) {
+  const day = new Date().toISOString().slice(0, 10)
+  const [small, twice] = seedMemory(served, [
+    {
+      day,
+      kind: 'rule',
+      statement: 'Keep every rule small',
+      source: 'conversation',
+      why: 'Small rules are read',
+    },
+    { day, kind: 'lesson', statement: 'Run the gate once', source: 'CF-2', why: 'It cost a run' },
+  ])
   await page.goto(`${served.url}/memory`)
   await page
     .getByRole('region', { name: /^Core\b/ })
     .getByRole('listitem', { name: 'Run the gate once' })
     .waitFor({ timeout: TIMEOUT })
-  return folder
+  return { smallId: present(small, 'the rule'), twiceId: present(twice, 'the lesson') }
 }
 
 test('e2e_a_memory_entry_is_edited_in_place', async ({ served, writesBoard }) => {
-  const folder = await memoryPage(writesBoard, served)
+  const { smallId } = await memoryPage(writesBoard, served)
   const small = writesBoard.getByRole('listitem', { name: 'Keep every rule small' })
   // An entry is a closed row; opening it shows its actions (CF-1171).
   await small.getByText('Keep every rule small').click()
@@ -446,13 +470,13 @@ test('e2e_a_memory_entry_is_edited_in_place', async ({ served, writesBoard }) =>
       .getByRole('region', { name: /^Core\b/ })
       .getByRole('listitem', { name: 'Keep every rule short' }),
   ).toBeVisible()
-  expect(readFileSync(join(folder, '2026-10-01-keep-every-rule-small.md'), 'utf8')).toContain(
-    '\nKeep every rule short\n',
-  )
+  expect((await served.api('GET', `/api/memory/sample/${smallId}`)).json).toMatchObject({
+    statement: 'Keep every rule short',
+  })
 })
 
 test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writesBoard }) => {
-  const folder = await memoryPage(writesBoard, served)
+  const { smallId, twiceId } = await memoryPage(writesBoard, served)
   const twice = writesBoard.getByRole('listitem', { name: 'Run the gate once' })
   await twice.getByText('Run the gate once').click()
   await twice.getByRole('button', { name: 'Merge' }).click()
@@ -462,7 +486,7 @@ test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writ
   await form.getByRole('button', { name: 'Merge' }).click()
 
   const history = writesBoard.getByRole('region', { name: /^History\b/ })
-  await history.getByRole('heading', { name: /^History\s*,\s*1$/ }).click()
+  await history.getByRole('button', { name: 'Show' }).click()
   const merged = history.getByRole('listitem', { name: 'Run the gate once' })
   await expect(merged).toContainText(/merged\s*into "Keep every rule small"/)
   await expect(
@@ -470,7 +494,9 @@ test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writ
       name: 'Run the gate once',
     }),
   ).toHaveCount(0)
-  expect(existsSync(join(folder, 'retired', '2026-10-02-run-the-gate-once.md'))).toBe(true)
+  expect((await served.api('GET', '/api/memory')).json).toMatchObject({
+    retired: [{ id: twiceId, merged_into: smallId }],
+  })
 })
 
 test('e2e_the_inbox_lists_the_longest_wait_first_with_the_one_primary_button', async ({
@@ -506,35 +532,34 @@ test('e2e_the_inbox_lists_the_longest_wait_first_with_the_one_primary_button', a
 })
 
 test('e2e_a_review_with_no_known_start_shows_no_age', async ({ served, writesBoard }) => {
-  served.editTicket('CF-2', 'rank: 2\n', 'rank: 2\nstage: review\n')
-  served.editTicket('CF-3', 'stage: build\n', 'stage: review\n')
-
+  seedInbox(served, { ticket: 'CF-2', review: 'imported' })
+  seedInbox(served, { ticket: 'CF-3', review: 'declared' })
   await writesBoard.goto(`${served.url}/inbox`)
 
   const reviews = writesBoard.getByRole('region', { name: 'Ready for review' })
-  await expect(reviews.getByRole('listitem')).toHaveText([
-    /^CF-2 Bare$/,
-    /^CF-3 Declared\s*\d+(\.\d)?d$/,
-  ])
+  const imported = reviews.getByRole('listitem').filter({ hasText: 'A bug in flight' })
+  const recorded = reviews.getByRole('listitem').filter({ hasText: 'Worked on main' })
+  await expect(imported).toBeVisible()
+  await expect(imported.getByRole('time')).toHaveCount(0)
+  await expect(recorded.getByRole('time')).toBeVisible()
 })
 
-test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ page }) => {
-  const { served, stop } = await serve('metrics', 'false', false)
-  try {
-    const id = served.writeRequest('CF-5', 'cargo test --workspace')
-    await page.goto(`${served.url}/inbox`)
-    const requests = page.getByRole('region', { name: 'Permission requests' })
-    const request = requests.getByRole('listitem').filter({ hasText: 'cargo test --workspace' })
-    await expect(request).toBeVisible({ timeout: TIMEOUT })
+test('e2e_a_refused_answer_to_a_request_that_left_shows_the_reason', async ({ page, served }) => {
+  const id = 'aaaaaaaaaaaa'
+  seedInbox(served, { ticket: 'CF-2', permission: { id, summary: 'cargo test --workspace' } })
+  await page.goto(`${served.url}/inbox`)
+  const requests = page.getByRole('region', { name: 'Permission requests' })
+  const request = requests.getByRole('listitem').filter({ hasText: 'cargo test --workspace' })
+  await expect(request).toBeVisible({ timeout: TIMEOUT })
 
-    rmSync(join(served.home, 'permissions', `${id}.json`))
-    await request.getByRole('button', { name: 'Allow' }).click()
-
-    await expect(requests).toHaveCount(0)
-    await expect(page.getByText('the agent stopped waiting for this answer')).toBeVisible()
-  } finally {
-    stop()
-  }
+  // Withdraw after the click so a live refresh cannot erase the race this exercises.
+  await page.route(`**/api/permissions/${id}/allow`, async (route) => {
+    seedInbox(served, { ticket: 'CF-2', withdrawPermission: id })
+    await route.continue()
+  })
+  await request.getByRole('button', { name: 'Allow' }).click()
+  await expect(requests).toHaveCount(0)
+  await expect(page.getByText('the agent stopped waiting for this answer')).toBeVisible()
 })
 
 // CF-438: a question answered after the Inbox listed it keeps its first answer.
@@ -564,30 +589,33 @@ test('e2e_a_second_answer_from_the_inbox_shows_why_and_keeps_the_first', async (
 })
 
 test('e2e_a_repository_name_in_a_url_path_is_percent_encoded', async ({ served, writesBoard }) => {
-  const other = join(served.root, '..', 'r#x')
-  mkdirSync(join(other, '.code-factory', 'tickets', 'RX-1'), { recursive: true })
-  writeFileSync(
-    join(other, '.code-factory', 'tickets', 'RX-1', 'ticket.md'),
-    '---\nid: RX-1\ntitle: Hash folder\n---\n',
-  )
-  git(other, 'init', '-q', '-b', 'main')
-  git(other, 'add', '.')
-  git(other, 'commit', '-q', '-m', 'Start')
-  execFileSync(BINARY, ['track', other], {
-    env: { ...process.env, CODE_FACTORY_HOME: served.home },
+  const other = test.info().outputPath('r#x')
+  mkdirSync(other, { recursive: true })
+  git(other, 'init', '-b', 'main')
+  git(other, 'commit', '--allow-empty', '-m', 'Start')
+  served.command(['halt'])
+  served.command(['track', other])
+  const created = await served.api('POST', '/api/tickets', {
+    repository: 'r#x',
+    title: 'Hash folder',
   })
-  const hashed = card(writesBoard, 'RX-1', 'r#x')
+  expect(created.status, JSON.stringify(created.json)).toBe(201)
+  const { id } = created.json as { id: string }
+  const path = `/tickets/r%23x/${id}`
+  const hashed = card(writesBoard, id, 'r#x')
   await writesBoard.reload()
   const title = hashed.getByRole('link', { name: 'Hash folder' })
-  await expect(title).toHaveAttribute('href', '/tickets/r%23x/RX-1')
+  await expect(title).toHaveAttribute('href', path)
 
-  await writesBoard.goto(`${served.url}/tickets/r%23x/RX-1`)
+  await writesBoard.goto(served.url + path)
   const field = writesBoard.getByRole('main').getByRole('textbox', { name: 'Title' })
   await expect(field).toHaveValue('Hash folder')
   await field.fill('Hash folder renamed')
   await field.press('Tab')
 
   await expect
-    .poll(() => readFileSync(join(other, '.code-factory', 'tickets', 'RX-1', 'ticket.md'), 'utf8'))
-    .toContain('title: Hash folder renamed')
+    .poll(async () => (await served.api('GET', `/api${path}`)).json)
+    .toMatchObject({
+      ticket: { title: 'Hash folder renamed' },
+    })
 })

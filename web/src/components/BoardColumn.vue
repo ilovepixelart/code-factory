@@ -116,7 +116,7 @@ const rest = computed(() =>
         </h2>
       </div>
     </div>
-    <div class="min-h-0 flex-1 px-1 group-data-[collapsed]/column:hidden">
+    <div class="min-h-0 flex-1 px-0.5 group-data-[collapsed]/column:hidden">
       <ScrollArea class="h-full">
         <div v-if="lanes" class="grid min-h-20 content-start gap-3 p-1 pb-2">
           <section

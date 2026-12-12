@@ -38,13 +38,17 @@ class ConnectionSource(Protocol):
 class UsageSink(Protocol):
     """The sessions module's record of the model requests a run reported."""
 
-    async def record_run_requests(self, run_id: str, export: object) -> None:
-        """Keep the requests in a run's telemetry export; `BadRequestError` for a bad export."""
+    async def record_run_requests(self, run_id: str, export: object) -> int | None:
+        """Return cumulative tokens after recording requests, or None for an empty export."""
         ...
 
 
 class RunControl(Protocol):
     """The runs module, seen from the broker."""
+
+    async def reported_usage(self, run_id: str, tokens: int) -> None:
+        """Update an active run and enforce its cap."""
+        ...
 
     async def active_run_ids(self, ids: Sequence[str]) -> set[str]:
         """Which of the runs are still active."""

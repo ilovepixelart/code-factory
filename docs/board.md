@@ -18,9 +18,13 @@ Routes are `board/routes.py`; the service is `board/service/`; the pure rules ar
 
 A read writes nothing (`tests/integration/board/test_board_page_service.py` spies on the statements)
 and keeps no cache: the number of statements is the same at 10 and at 40 tickets. The services
-answer in separate units of work, so one answer may combine states a few milliseconds apart; the
-next poll (3 s) corrects it. `board()` is an ETag over the compact body (`rules/etag.py`); the 304
-is the route's.
+answer in separate units of work, so one answer may combine states a few milliseconds apart.
+When a change arrives over the live WebSocket, the board requests a fresh snapshot. The route
+returns HTTP 304 when the snapshot still matches the browser's ETag.
+
+Drag a card within a column to save its position. The order survives a reload even when cards
+from several repositories share the column. If someone edits the board while you are dragging,
+the browser refreshes after you release the card.
 
 Card assembly matches live sessions and subagents in one pass over each list. A session can
 match a ticket by worktree or branch. When both match, the card shows one chip. Tickets sharing

@@ -22,9 +22,19 @@ function offenders(scope: Locator, narrow: boolean): Promise<string[]> {
     const cut = (e: HTMLElement, s: CSSStyleDeclaration): boolean => {
       const full = e instanceof HTMLInputElement ? e.value : e.textContent.trim()
       const title = e.closest('[title]')?.getAttribute('title') ?? ''
-      return s.textOverflow === 'ellipsis' && title !== '' && title.includes(full)
+      return (
+        s.textOverflow === 'ellipsis' &&
+        (e.dataset.slot === 'tooltip-trigger' || (title !== '' && title.includes(full)))
+      )
     }
     const problem = (e: HTMLElement): string => {
+      // Checkbox and switch hit targets extend past their icon; neither the control nor its empty cell contains text.
+      if (
+        !e.textContent.trim() &&
+        (e.matches('[data-slot="checkbox"], [role="switch"]') ||
+          e.querySelector('[data-slot="checkbox"]'))
+      )
+        return ''
       const s = getComputedStyle(e)
       if (hidden(e, s) || e.scrollWidth <= e.clientWidth + 1) return ''
       if (scrolls(s)) {
@@ -76,12 +86,15 @@ export async function problems(
 
 export type View = 'panel' | 'page'
 
-/** CF-90's form, as the board's side panel or as its page, drawn and at rest. */
+/** CF-8's form, as the board's side panel or as its page, drawn and at rest. */
 export async function showTicket(page: Page, served: Served, view: View): Promise<void> {
-  const target = view === 'page' ? '/tickets/sample/CF-90' : '/tickets'
+  const target = view === 'page' ? '/tickets/sample/CF-8' : '/tickets'
   await page.goto(`${served.url}${target}`)
-  if (view === 'panel') await card(page, 'CF-90').getByRole('paragraph').getByRole('link').click()
-  const form = page.getByRole('form', { name: 'Edit ticket CF-90' })
+  if (view === 'panel')
+    await card(page, 'CF-8')
+      .getByRole('link', { name: /Main fails web-unused/ })
+      .click()
+  const form = page.getByRole('form', { name: 'Edit ticket CF-8' })
   await form.getByRole('region', { name: 'Status' }).waitFor({ timeout: TIMEOUT })
   await settle(page, OPEN_OVERLAY)
 }
@@ -98,7 +111,7 @@ export async function sourceAboveFooter(page: Page, view: View): Promise<string[
     area.scrollTop = area.scrollHeight
   })
   const [value, footer] = await Promise.all([
-    page.getByTestId('source').boundingBox(),
+    page.getByText(/^automation:main-failed@/).boundingBox(),
     page.getByTestId('ticket-footer').boundingBox(),
   ])
   return value && footer && value.y + value.height > footer.y + 1

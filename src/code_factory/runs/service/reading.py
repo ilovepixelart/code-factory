@@ -147,6 +147,11 @@ class Reading(ServiceBase):
         async with self._uow() as session:
             return await RunRepository(session).by_ids(ids)
 
+    async def has_active_ticket(self, repository: str, ticket_key: str) -> bool:
+        """Whether a run on this ticket is unfinished on any factory."""
+        async with self._uow() as session:
+            return await RunRepository(session).has_active_ticket(repository, ticket_key)
+
     async def active_ticket_keys(self) -> set[str]:
         """Tickets owned by an unfinished run, including attempts awaiting collection."""
         async with self._uow() as session:

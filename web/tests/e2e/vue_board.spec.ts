@@ -1,16 +1,70 @@
 // CF-207 acceptance flows: the Vue board, served by the server, over the api sample state.
 
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { STAGE_LABELS, STAGES } from '../../src/lib/board'
-import { TIMEOUT, box, card, cards, expect, sidebar, test, boardLoaded } from './fixtures'
+import { type Board, STAGE_LABELS, STAGES } from '../../src/lib/board'
+import {
+  type Served,
+  TIMEOUT,
+  drawnIn,
+  box,
+  card,
+  cards,
+  expect,
+  serve,
+  sidebar,
+  test,
+  boardLoaded,
+} from './fixtures'
 
 function column(page: Page, label: string) {
   return page.getByRole('region', { name: label, exact: true })
 }
 
+// Add transient rendering cases to the real sample without launching agents or opening PRs.
+async function withCardFacts(page: Page, served: Served) {
+  const result = await served.api('GET', '/api/board')
+  expect(result.status).toBe(200)
+  const board = result.json as Board
+  board.limits.spec = 1
+  board.problems.push({
+    repository: 'sample',
+    file: 'bad.md',
+    path: '/sample/bad.md',
+    reason: 'Invalid ticket',
+  })
+  for (const item of board.columns.spec) {
+    if (item.id === 'CF-1') {
+      item.checklist = [1, 3]
+      item.open_questions = 3
+      item.halted = 'agent failed (exit 1)'
+    }
+    if (item.id === 'CF-3') {
+      item.declared = 'spec'
+      item.days_in_column = 9
+    }
+    if (item.id === 'CF-7') item.check = { passed: false, commit: 'abc' }
+  }
+  for (const item of board.columns.build) {
+    if (item.id !== 'CF-2') continue
+    item.check = { passed: true, commit: 'def' }
+    item.spent = 4.25
+    item.pull = {
+      state: 'open',
+      review: 'approved',
+      ci: 'passed',
+      head: 'def',
+      url: 'https://example.test/pull/2',
+      at: '',
+    }
+    item.runs = [
+      { id: 'build', stage: 'build', iteration: 2, attempt: 0, loop: true, max_iterations: 8 },
+    ]
+  }
+  await page.route('**/api/board', (route) => route.fulfill({ json: board }))
+}
+
 test('e2e_the_vue_board_shows_every_card_value', async ({ api: served, page }) => {
+  await withCardFacts(page, served)
   await page.goto(`${served.url}/tickets`)
   const frd = column(page, 'Spec')
   // CF-2 has a branch, so it is in Build.
@@ -19,25 +73,23 @@ test('e2e_the_vue_board_shows_every_card_value', async ({ api: served, page }) =
   const text = await bug.innerText()
 
   await expect(page.getByRole('heading', { name: 'Tickets', level: 1 })).toBeVisible()
-  // BRD's limit of 1 and FRD's of 3 fold into Spec's, the smaller; Spec holds the four cards
-  // with no branch.
   await expect(column(page, 'Spec').getByRole('heading', { level: 2 })).toContainText('4/1')
   for (const value of [
     'CF-2',
     '↑ CF-1',
-    'bug',
-    'high',
+    'Bug',
+    'High',
     'A bug in flight',
-    'Blocked waiting on design',
+    'Blocked: waiting on design',
     'ui',
     'agents',
     'Checks passed',
     'PR #2',
     'Approved',
     '$4.25 of $2.50',
-    'agent · Build · iteration 2 of 8',
+    'Agent · Build · iteration 2 of 8',
     'sample',
-    'feat/CF-2',
+    'ticket/cf-2',
     'AL',
   ]) {
     expect(text, value).toContain(value)
@@ -49,7 +101,7 @@ test('e2e_the_vue_board_shows_every_card_value', async ({ api: served, page }) =
   expect(expectedFirst.filter((value) => !first.includes(value))).toStrictEqual([])
   await expect(card(column(page, 'Spec'), 'CF-3')).toContainText('Blocked by CF-2')
   await expect(page.getByRole('main')).toContainText('Ticket problems')
-  await expect(card(frd, 'AB-2', 'second')).toContainText('checks failed')
+  await expect(card(frd, 'CF-7', 'second')).toContainText('Checks failed')
 })
 
 test('e2e_view_settings_in_the_address_narrow_the_board', async ({ api: served, page }) => {
@@ -134,22 +186,16 @@ test('e2e_the_keyboard_reaches_the_command_menu_and_shortcuts', async ({ api: se
   await page.waitForURL(/\/sessions$|\/$/)
 })
 
-test('e2e_the_board_follows_changes', async ({ api: served, page }) => {
+test('e2e_the_board_follows_changes', async ({ served, page }) => {
   await page.goto(`${served.url}/tickets`)
   const worked = card(page, 'CF-3')
   await worked.waitFor({ timeout: TIMEOUT })
-  const path = join(served.root, '.code-factory', 'tickets', 'CF-3', 'ticket.md')
-  const original = readFileSync(path, 'utf8')
-  try {
-    writeFileSync(path, original.replace('title: Worked on main', 'title: Renamed on disk'))
-    await expect(worked.getByText('Renamed on disk')).toBeVisible({ timeout: TIMEOUT })
-  } finally {
-    writeFileSync(path, original)
-  }
+  const changed = await served.api('PATCH', '/api/tickets/sample/CF-3', {
+    title: 'Renamed from another client',
+  })
+  expect(changed.status).toBe(200)
+  await expect(worked.getByText('Renamed from another client')).toBeVisible({ timeout: TIMEOUT })
 })
-
-// The board theme's warning colour per theme (styles/theme.css), as the browser reports it.
-const WARNING = { light: 'rgb(180, 83, 9)', dark: 'rgb(251, 191, 36)' } as const
 
 for (const theme of ['light', 'dark'] as const) {
   test(`e2e_the_vue_board_draws_the_board_theme_colours[${theme}]`, async ({
@@ -158,11 +204,12 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     const context = await browser.newContext({ colorScheme: theme })
     const page = await context.newPage()
+    await withCardFacts(page, served)
     await page.goto(`${served.url}/tickets`)
-    const age = card(page, 'CF-3').getByText(/^\d+d here$/)
+    const age = card(page, 'CF-3').getByText('9 days in Spec')
     await age.waitFor({ timeout: TIMEOUT })
 
-    expect(await age.evaluate((el) => getComputedStyle(el).color)).toBe(WARNING[theme])
+    expect(await drawnIn(age, 'foreground')).toBe(true)
     await context.close()
   })
 }
@@ -208,7 +255,7 @@ test('e2e_a_cards_menu_button_is_drawn_beside_its_priority_on_touch', async ({
   const bug = card(page, 'CF-2')
   await bug.waitFor({ timeout: TIMEOUT })
   const trigger = bug.getByLabel('Actions for CF-2', { exact: true }).filter({ visible: true })
-  const priority = bug.getByText('high', { exact: true })
+  const priority = bug.getByText('High', { exact: true })
   const [button, label] = [await box(trigger), await box(priority)]
   await expect(trigger).toHaveCSS('opacity', '1')
   await context.close()
@@ -229,7 +276,9 @@ test('e2e_a_cards_menu_button_has_a_44px_hit_area_on_touch', async ({ api: serve
   const bug = card(page, 'CF-2')
   await bug.waitFor({ timeout: TIMEOUT })
   const trigger = bug.getByLabel('Actions for CF-2', { exact: true }).filter({ visible: true })
-  await trigger.scrollIntoViewIfNeeded()
+  await bug.evaluate((element) => {
+    element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+  })
   const drawn = await box(trigger)
   const centre = { x: drawn.x + drawn.width / 2, y: drawn.y + drawn.height / 2 }
   // The card clips at 6 px beyond the glyph, so up and right reach the card's edge (about 17 px), not 20 px.
@@ -240,7 +289,7 @@ test('e2e_a_cards_menu_button_has_a_44px_hit_area_on_touch', async ({ api: serve
   }, centre)
   const [title, priority] = [
     await box(bug.getByRole('link', { name: 'A bug in flight' })),
-    await box(bug.getByText('high', { exact: true })),
+    await box(bug.getByText('High', { exact: true })),
   ]
   const taken = await page.evaluate(
     (points) =>
@@ -268,14 +317,16 @@ test('e2e_a_filter_with_no_match_says_so_on_the_board_and_the_list', async ({
 
   await page.goto(`${served.url}/tickets/list`)
   await page.getByRole('searchbox', { name: 'Filter cards' }).fill('zzzqqq')
-  const row = page.getByRole('row').filter({ hasText: 'No tickets match the filter.' })
-  await expect(row).toBeVisible()
-  await expect(row.getByRole('paragraph')).toBeVisible()
+  await expect(page.getByText('No tickets match the filter.')).toBeVisible()
+  await expect(page.getByText('Clear a filter or try a different search.')).toBeVisible()
 })
 
-test('e2e_a_board_with_no_ticket_says_so', async ({ served, page }) => {
-  for (const repository of [served.root, join(served.root, '..', 'second')])
-    rmSync(join(repository, '.code-factory', 'tickets'), { recursive: true, force: true })
-  await page.goto(`${served.url}/tickets`)
-  await expect(page.getByText('No tickets yet.')).toBeVisible({ timeout: TIMEOUT })
+test('e2e_a_board_with_no_ticket_says_so', async ({ page }) => {
+  const { served, stop } = await serve('empty')
+  try {
+    await page.goto(`${served.url}/tickets`)
+    await expect(page.getByText('File your first ticket')).toBeVisible({ timeout: TIMEOUT })
+  } finally {
+    await stop()
+  }
 })

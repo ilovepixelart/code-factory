@@ -90,6 +90,6 @@ test(`local Inbox delivery with ${mode}`, async ({ page, served }) => {
       }),
     )
   } finally {
-    peer.stop()
+    await peer.stop()
   }
 })

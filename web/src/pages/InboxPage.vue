@@ -171,12 +171,8 @@ const informs = computed(() => info.some((section) => inbox.value?.[section]?.le
 const titled = computed(() => acts.value && informs.value)
 
 // Captured on the window, so a key the Inbox uses (`n` on a permission) is not also the app's.
-useEventListener(
-  window,
-  'keydown',
-  inboxKeys(() => document.getElementById('inbox-region'), router),
-  { capture: true },
-)
+const onKey = inboxKeys(() => document.getElementById('inbox-region'), router)
+useEventListener(window, 'keydown', onKey, { capture: true })
 
 const mergeable = useSectionPage('mergeable', () => inbox.value?.mergeable ?? null)
 const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
@@ -190,7 +186,11 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
       <FieldLabel for="notify-toggle">Desktop notifications</FieldLabel>
     </Field>
   </Teleport>
-  <div v-if="inbox" id="inbox-region" class="page-wide grid grid-cols-1 gap-6">
+  <div
+    v-if="inbox"
+    id="inbox-region"
+    class="page-wide grid grid-cols-1 gap-6 pointer-coarse:**:data-[slot=button]:min-h-11"
+  >
     <Alert v-if="push?.failure" role="region" aria-labelledby="push-failure-heading">
       <AlertTitle id="push-failure-heading">Push notifications fail</AlertTitle>
       <AlertDescription>
