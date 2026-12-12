@@ -1,50 +1,34 @@
 // CF-671 acceptance: the ticket page's Agent section says how the repository's monthly budget
 // stands, served by the server over the writes sample.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from './fixtures'
+import { expect, git, seedRuns, test } from './fixtures'
 
-// The run below must stay as written: no follower ends or rewrites it.
-test.use({ follow: false })
-
-/** Set `[agents] monthly_budget_usd` in the sample repository's config. */
-function setMonthlyBudget(root: string, dollars: number): void {
-  const folder = join(root, '.code-factory')
-  const path = join(folder, 'config.toml')
-  mkdirSync(folder, { recursive: true })
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  const line = `monthly_budget_usd = ${String(dollars)}`
-  writeFileSync(
-    path,
-    text.includes('[agents]')
-      ? text.replace('[agents]', `[agents]\n${line}`)
-      : `${text}\n[agents]\n${line}\n`,
-  )
-}
-
-// CF-671-A1 (CF-671-R3, CF-671-R5): a run started the moment the test writes it falls in the
-// month the board reads, whatever the day.
-test('e2e_the_ticket_page_says_the_month_budget_is_reached', async ({ served, writesBoard }) => {
-  setMonthlyBudget(served.root, 2)
+test('e2e_the_ticket_page_says_the_month_budget_is_reached', async ({
+  served,
+  writesBoard,
+}, info) => {
+  const root = info.outputPath('sample')
+  mkdirSync(join(root, '.code-factory'), { recursive: true })
+  git(root, 'init', '-b', 'main')
+  writeFileSync(join(root, '.code-factory', 'config.toml'), '[agents]\nmonthly_budget_usd = 2\n')
+  served.command(['track', root])
   const now = Date.now() / 1000
-  const run = {
-    id: 'e2e-month',
-    ticket_id: 'CF-2',
-    repository: served.root,
-    branch: '',
-    worktree: '',
-    stage: 'build',
-    pid: 2_147_483_647,
-    started_at: now,
-    log: '',
-    loop: false,
-    exit_code: 0,
-    ended_at: now,
-    cost: 5,
-  }
-  writeFileSync(join(served.home, 'runs.json'), JSON.stringify([run]))
-
+  seedRuns(served, [
+    {
+      id: 'e2e-month',
+      ticket_key: 'CF-2',
+      ticket_id: 2,
+      repository: 'sample',
+      stage: 'build',
+      started_at: now,
+      ended_at: now,
+      settled_at: now,
+      exit_code: 0,
+      cost: 5,
+    },
+  ])
   await writesBoard.goto(`${served.url}/tickets/sample/CF-2`)
 
   await expect(writesBoard.getByLabel('Month budget')).toHaveText(

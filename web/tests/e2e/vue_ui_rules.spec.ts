@@ -382,14 +382,15 @@ test('e2e_a_refused_link_shows_its_reason_in_the_picker', async ({ served, write
     .getByRole('button', { name: 'Parent' })
     .click()
   const find = section.getByRole('combobox', { name: 'Find a ticket by id or title' })
-  await find.fill('Declared')
-  await expect(section.getByRole('option', { name: /CF-3/ })).toBeVisible()
+  await find.fill('Worked on main')
+  await expect(writesBoard.getByRole('option', { name: /CF-3/ })).toBeVisible()
 
+  await find.press('ArrowDown')
   await find.press('Enter')
 
   await expect(section.getByText('parent CF-3 would make a loop')).toBeVisible()
-  await expect(section.getByRole('option', { name: /CF-3/ })).toBeVisible()
-  expect(served.ticket('CF-1')).not.toContain('parent:')
+  await expect(writesBoard.getByRole('option', { name: /CF-3/ })).toBeVisible()
+  expect((await served.fields('CF-1')).parent ?? '').toBe('')
 })
 
 test('e2e_a_released_ticket_is_dated_by_its_release_notes_and_has_no_restore', async ({

@@ -58,6 +58,15 @@ export function codeFactory(args: string[], env: NodeJS.ProcessEnv): string {
   return execFileSync(file, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
+export function seedRuns(served: Served, records: Record<string, unknown>[]): void {
+  const args = [resolve(ROOT, 'tests/support/browser_run_seed.py')]
+  execFileSync(...command(args, 'python'), {
+    env: environment(served.schema),
+    input: JSON.stringify(records),
+    stdio: 'pipe',
+  })
+}
+
 export function seedSession(
   served: Served,
   id: string,
@@ -93,7 +102,7 @@ export function liveProbe(
 interface InboxSeed {
   ticket: string
   webhook?: string
-  failingPull?: string
+  pull?: { url: string; reading: Record<string, unknown> }
   question?: {
     text: string
     choices?: { text: string; recommended?: boolean; description?: string }[]

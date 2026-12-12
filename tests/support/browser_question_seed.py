@@ -38,9 +38,9 @@ async def main() -> None:
         uow = resources.uow
         if target := seed.get("webhook"):
             await services.get(PushService).set_target("webhook", target)
-        if url := seed.get("failingPull"):
+        if pull := seed.get("pull"):
             await services.get(DeliveryService).record_reading(
-                seed["ticket"], "sample", url, PullReading(state="open", ci="failed")
+                seed["ticket"], "sample", pull["url"], PullReading.model_validate(pull["reading"])
             )
         if question := seed.get("question"):
             choices = [Choice.model_validate(choice) for choice in question.pop("choices", [])]

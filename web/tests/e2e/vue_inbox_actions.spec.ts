@@ -180,9 +180,12 @@ test('e2e_a_failing_check_is_not_drawn_for_a_ticket_that_holds_a_question', asyn
   seedInbox(served, {
     ticket: 'CF-1',
     question: { text: 'Which colour?' },
-    failingPull: 'https://github.com/o/r/pull/11',
+    pull: { url: 'https://github.com/o/r/pull/11', reading: { state: 'open', ci: 'failed' } },
   })
-  seedInbox(served, { ticket: 'CF-2', failingPull: 'https://github.com/o/r/pull/13' })
+  seedInbox(served, {
+    ticket: 'CF-2',
+    pull: { url: 'https://github.com/o/r/pull/13', reading: { state: 'open', ci: 'failed' } },
+  })
   await page.goto(`${served.url}/inbox`)
   const failing = page.getByRole('region', { name: 'Failing checks' })
 
