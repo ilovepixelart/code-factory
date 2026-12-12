@@ -16,6 +16,7 @@ from code_factory.metrics.models import (
     TicketFlow,
     TrackedRepo,
 )
+from code_factory.metrics.models.recovery import RecoveryFact
 from code_factory.metrics.ports import MetricsPorts
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.db import UnitOfWork
@@ -83,6 +84,9 @@ class FakeRuns:
     async def since(self, since: datetime) -> list[RunFacts]:
         self.asked_since.append(since)
         return [r for r in self.runs if r.started_at >= since]
+
+    async def recoveries(self, since: datetime, until: datetime) -> list[RecoveryFact]:  # noqa: ARG002
+        return []
 
     async def build_starts(
         self, repository: str, since: datetime, until: datetime

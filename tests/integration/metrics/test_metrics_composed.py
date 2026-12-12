@@ -21,6 +21,7 @@ from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.repository import RunRepository
+from code_factory.talk.service import TalkService
 from code_factory.tickets.models import Ticket
 from code_factory.tickets.service import ActivityService, TicketService
 from code_factory.tickets.tables import TicketActivityRow
@@ -165,3 +166,157 @@ async def test_unavailable_check_history_still_surfaces_its_database_error(
 
     with pytest.raises(DatabaseUnavailableError, match="test database is not reachable"):
         await adapter.records("sample", [ticket.id])
+
+
+@pytest.mark.parametrize(
+    ("stage", "evidence", "expected"),
+    [
+        ("build", "commit", 1),
+        ("spec", "document", 1),
+        ("review", "review_submitted", 1),
+        ("review", "document", 0),
+        ("build", "none", 0),
+    ],
+)
+async def test_recoveries_require_stage_evidence_and_count_owner_input(  # noqa: PLR0913
+    *,
+    services: Services,
+    db_session: AsyncSession,
+    ticket: Ticket,
+    uow: UnitOfWork,
+    stage: str,
+    evidence: str,
+    expected: int,
+) -> None:
+    now = datetime.now(UTC)
+    before = now - timedelta(days=10)
+    start = now - timedelta(minutes=10)
+    store = RunRepository(db_session)
+    await store.insert(
+        a_run(
+            ticket.number,
+            "111111111111",
+            stage=stage,
+            agent="first",
+            started_at=before,
+            ended_at=before,
+            exit_code=1,
+        )
+    )
+    await store.insert(
+        a_run(
+            ticket.number,
+            "222222222222",
+            stage=stage,
+            agent="second",
+            started_at=start,
+            ended_at=now,
+            settled_at=now,
+            exit_code=0,
+            commits=[COMMIT] if evidence == "commit" else [],
+            tokens=1200,
+            cost=0.25,
+        )
+    )
+    await db_session.execute(
+        insert(TicketActivityRow),
+        [
+            {
+                "ticket_number": ticket.number,
+                "at": start,
+                "kind": "run.started",
+                "by": "board",
+                "data": {"run": "222222222222", "retry_of": "111111111111"},
+            },
+            {
+                "ticket_number": ticket.number,
+                "at": now,
+                "kind": evidence,
+                "by": "run:222222222222",
+                "data": {"name": "spec", "version": 1, "verdict": "pass"},
+            },
+        ],
+    )
+    talk = TalkService(uow, clock=lambda: start + timedelta(seconds=30))
+    await talk.add_comment(ticket.id, "Keep the original format", by="owner:test")
+    report = await services.get(MetricsService).recoveries("7d")
+    row = report.total
+    assert row == report.by_agent["switched"] == report.by_stage[stage]
+    assert (row.attempts, row.pending, row.recovered) == (1, 0, expected)
+    assert (row.owner_input, row.recovered_without_input) == (1, 0)
+    assert (row.tokens, row.cost, row.cost_missing) == (1200, 0.25, 0)
+
+
+async def test_recovery_ignores_unlinked_starts_and_foreign_actors(
+    services: Services, db_session: AsyncSession, ticket: Ticket
+) -> None:
+    now = datetime.now(UTC)
+    await db_session.execute(
+        insert(TicketActivityRow),
+        [
+            {
+                "ticket_number": ticket.number,
+                "at": now,
+                "kind": "run.started",
+                "by": "owner",
+                "data": {"run": "222222222222", "retry_of": "111111111111"},
+            },
+            {
+                "ticket_number": ticket.number,
+                "at": now,
+                "kind": "run.started",
+                "by": "board",
+                "data": {"run": "222222222222"},
+            },
+        ],
+    )
+    assert await services.get(ActivityService).recovery_entries(now - timedelta(days=1), now) == {}
+    report = await services.get(MetricsService).recoveries("7d")
+    assert report.total.attempts == 0
+
+
+async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
+    services: Services, db_session: AsyncSession, ticket: Ticket
+) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    earlier = now - timedelta(hours=1)
+    store = RunRepository(db_session)
+    await store.insert(
+        a_run(ticket.number, "aaaaaaaaaaaa", started_at=earlier, ended_at=earlier, exit_code=1)
+    )
+    await store.insert(
+        a_run(
+            ticket.number,
+            "bbbbbbbbbbbb",
+            started_at=now,
+            ended_at=now,
+            settled_at=now,
+            exit_code=1,
+            commits=[COMMIT],
+        )
+    )
+    await store.insert(a_run(ticket.number, "cccccccccccc", started_at=now, factory_id="remote"))
+    links = [
+        ("bbbbbbbbbbbb", "aaaaaaaaaaaa"),
+        ("bbbbbbbbbbbb", "aaaaaaaaaaaa"),
+        ("cccccccccccc", "bbbbbbbbbbbb"),
+        ("dddddddddddd", "aaaaaaaaaaaa"),
+    ]
+    await db_session.execute(
+        insert(TicketActivityRow),
+        [
+            {
+                "ticket_number": ticket.number,
+                "at": now,
+                "kind": "run.started",
+                "by": "board",
+                "data": {"run": run, "retry_of": prior},
+            }
+            for run, prior in links
+        ],
+    )
+    report = await services.get(MetricsService).recoveries()
+    assert report.by_agent["same"].attempts == 1
+    assert report.by_agent["remote"].pending == 1
+    assert report.total.recovered == 0
+    assert report.total.cost_missing == 2

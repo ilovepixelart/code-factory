@@ -226,6 +226,12 @@ def _hand(spec: Any) -> Callable[[], Shape]:  # noqa: ANN401
     return lambda: shape_of_spec(spec)
 
 
+_RECOVERY = {
+    "attempts": int, "pending": int, "recovered": int, "owner_input": int,
+    "recovered_without_input": int, "tokens": int, "tokens_missing": int,
+    "cost": float, "cost_missing": int, "estimated": bool,
+}  # fmt: skip
+
 _FINDING = {
     "id": str, "severity": str, "class": str, "file": str, "line": int, "text": str,
     "rule": str, "requirement": str, "state": str, "reason": str, "by": str,
@@ -406,6 +412,19 @@ ROUTES: tuple[Route, ...] = (
     ),
     Route("GET", "/api/flow", "metrics", _flow, "/api/flow"),
     Route("GET", "/api/gate-timings", "metrics"),
+    Route(
+        "GET",
+        "/api/recoveries",
+        "metrics",
+        _hand(
+            {
+                "total": _RECOVERY,
+                "by_agent": dict.fromkeys(("same", "switched", "remote"), _RECOVERY),
+                "by_stage": dict.fromkeys(("spec", "build", "review"), _RECOVERY),
+            }
+        ),
+        "/api/recoveries",
+    ),
     Route(
         "GET",
         "/api/question-wait",

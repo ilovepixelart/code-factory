@@ -17,6 +17,7 @@ from code_factory.metrics.models import (
     TicketFlow,
     TrackedRepo,
 )
+from code_factory.metrics.models.recovery import RecoveryFact
 
 
 class RepositoriesPort(Protocol):
@@ -54,6 +55,10 @@ class RunsPort(Protocol):
 
     async def since(self, since: datetime) -> list[RunFacts]:
         """Runs started at or after `since`, of every repository."""
+        ...
+
+    async def recoveries(self, since: datetime, until: datetime) -> list[RecoveryFact]:
+        """Linked retry starts and their outcomes in this window."""
         ...
 
     async def build_starts(

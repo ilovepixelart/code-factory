@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 
+from code_factory.metrics.models.recovery import RecoveryReport
 from code_factory.metrics.models.reports import FlowPage, StepTime
 from code_factory.metrics.rules.stages import range_of
 from code_factory.metrics.service import MetricsService
@@ -50,6 +51,15 @@ async def gate_timings(metrics: MetricsDep) -> list[GateTiming]:
         GateTiming(**step.model_dump(), budget=GATE_BUDGET_SECONDS.get(step.step))
         for step in await metrics.step_times(25)
     ]
+
+
+@router.get("/recoveries", summary="Recovery outcomes, owner input and retry usage")
+async def recoveries(
+    metrics: MetricsDep,
+    range: Range | None = None,  # noqa: A002  # the Flow page window
+) -> RecoveryReport:
+    """Compare recorded retries by stage and agent selection over a rolling window."""
+    return await metrics.recoveries(range)
 
 
 @router.get("/question-wait", summary="Wait time for an owner's first answer")

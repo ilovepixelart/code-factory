@@ -10,6 +10,8 @@ from sqlalchemy.orm import aliased
 
 from code_factory.tickets.tables import TicketActivityRow
 
+_RUN_STARTED = "run.started"
+
 
 class FeedQueries:
     """Read the rows needed for a page, including paired run finishes."""
@@ -39,6 +41,23 @@ class FeedQueries:
         order = row.at.desc() if newest_first else row.at
         return list(await self._session.scalars(query.order_by(order, row.id).limit(limit)))
 
+    async def recovery_activity(self, since: datetime, until: datetime) -> list[TicketActivityRow]:
+        """Read only linked starts and potential evidence for those tickets in this window."""
+        row = TicketActivityRow
+        window = and_(row.at >= since, row.at < until)
+        linked = and_(
+            row.kind == _RUN_STARTED, row.by == "board", row.data["retry_of"].astext.is_not(None)
+        )
+        tickets = select(row.ticket_number).where(window, linked)
+        evidence = and_(
+            row.kind.in_(("edited", "document", "review_submitted")), row.ticket_number.in_(tickets)
+        )
+        return list(
+            await self._session.scalars(
+                select(row).where(window, or_(linked, evidence)).order_by(row.at, row.id)
+            )
+        )
+
     async def selected_activity(
         self, numbers: list[int], kinds: frozenset[str], newest: int
     ) -> list[TicketActivityRow]:
@@ -67,7 +86,7 @@ class FeedQueries:
             select(start.id)
             .where(
                 start.ticket_number == number,
-                start.kind == "run.started",
+                start.kind == _RUN_STARTED,
                 func.coalesce(start.data["run"].astext, "") == run,
             )
             .exists()
@@ -82,7 +101,7 @@ class FeedQueries:
         runs = [
             str(item.data["run"])
             for item in visible
-            if item.kind == "run.started" and item.data.get("run") not in (None, "")
+            if item.kind == _RUN_STARTED and item.data.get("run") not in (None, "")
         ]
         if runs:
             visible.extend(await self._run_finishes(number, runs))

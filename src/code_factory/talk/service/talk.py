@@ -20,7 +20,6 @@ from code_factory.talk.models import (
     QuestionAsked,
     QuestionFilter,
     QuestionPage,
-    QuestionWait,
     Reply,
     Route,
     TalkEntry,
@@ -36,7 +35,6 @@ from code_factory.talk.rules import (
     document_name,
     message_text,
     news_page,
-    ticket_id,
     ticket_number,
 )
 from code_factory.talk.service.common import (
@@ -52,21 +50,17 @@ from code_factory.talk.service.common import (
     to_question,
     utc_now,
 )
+from code_factory.talk.service.reports import Reports
 from code_factory.talk.service.timeline import entries_of, entry_cursor, entry_page
 from code_factory.talk.tables import PostRow, QuestionRow
 
 
-class TalkService:
+class TalkService(Reports):
     """Questions agents ask the owner, and what the owner says back."""
 
     def __init__(self, uow: UnitOfWork, clock: Callable[[], datetime] = utc_now) -> None:
         self._uow = uow
         self._clock = clock
-
-    async def question_wait(self, since: datetime, until: datetime) -> QuestionWait:
-        """Wait from asking to the owner's first recorded answer."""
-        async with self._uow() as session:
-            return await TalkRepository(session).question_wait(since, until)
 
     async def ask(  # noqa: PLR0913  # the spec's signature
         self,
@@ -178,13 +172,6 @@ class TalkService:
             rows = await repo.questions(question_conditions(where), limit=5, newest=True)
             answers = await repo.latest_answers([row.id for row, _ in rows])
         return [to_question(row, index, answers.get(row.id)) for row, index in reversed(rows)]
-
-    async def latest_inputs(self, tickets: builtins.list[str]) -> dict[str, datetime]:
-        """Latest post or answer on each ticket with input."""
-        numbers = [ticket_number(ticket) for ticket in tickets]
-        async with self._uow() as session:
-            inputs = await TalkRepository(session).latest_inputs(numbers)
-        return {ticket_id(number): at for number, at in inputs.items()}
 
     async def open_counts(self, tickets: builtins.list[str]) -> dict[str, int]:
         """Open questions per ticket, every ticket asked for present, in one query."""

@@ -180,6 +180,7 @@ code-factory
 │   │   └── metrics_merges
 │   └── routes
 │       ├── GET /api/gate-timings
+│       ├── GET /api/recoveries
 │       ├── GET /api/question-wait
 │       └── GET /api/flow
 ├── ticket_writes: Every change the board's app makes to a ticket card, held to the board's rules.
