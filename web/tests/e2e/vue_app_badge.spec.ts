@@ -1,9 +1,8 @@
 // CF-1276: every status tone's Badge is readable in both themes (the /design page draws them all).
 
-import { statusWord, TONE_VARIANTS } from '../../src/lib/status_tone'
 import { TIMEOUT, contrast, expect, hold, test, useTheme } from './fixtures'
 
-const WORDS = Object.keys(TONE_VARIANTS).map(statusWord)
+const WORDS = ['Quiet', 'Info', 'Success', 'Warning', 'Error']
 
 test('e2e_every_badge_tone_meets_the_contrast_minimum', async ({ api: served, page }) => {
   await page.goto(`${served.url}/design`)

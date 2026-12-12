@@ -160,7 +160,9 @@ test('e2e_every_screen_fits_1024', async ({ served, browser }) => {
 })
 
 test('e2e_opening_a_panel_focuses_its_header', async ({ writesBoard }) => {
-  await card(writesBoard, 'CF-2').getByRole('link', { name: 'A bug in flight', exact: true }).click()
+  await card(writesBoard, 'CF-2')
+    .getByRole('link', { name: 'A bug in flight', exact: true })
+    .click()
   const header = writesBoard.getByRole('dialog').getByRole('heading', { name: /CF-2/, level: 2 })
   await header.waitFor({ timeout: TIMEOUT })
 

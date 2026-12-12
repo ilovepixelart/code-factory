@@ -232,7 +232,7 @@ onMounted(measureGutter)
   <Toaster
     position="bottom-center"
     :offset="toastLift === null ? '24px' : { bottom: toastLift }"
-    :mobile-offset="toastLift === null ? undefined : { bottom: toastLift }"
+    v-bind="toastLift === null ? {} : { mobileOffset: { bottom: toastLift } }"
   />
   <ConfirmDialog />
 </template>

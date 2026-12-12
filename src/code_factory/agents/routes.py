@@ -6,10 +6,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from code_factory.agents.http_undo import RosterUndo
 from code_factory.agents.models.agents import AgentChange
 from code_factory.agents.models.connections import ConnectionChange
 from code_factory.agents.service import AgentService
+from code_factory.agents.service.undo_tokens import RosterUndo
 from code_factory.platform.web.dependencies import SettingsDep as AppSettingsDep
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc

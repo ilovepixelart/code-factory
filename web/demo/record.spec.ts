@@ -31,7 +31,7 @@ const LOAD_MS = 180_000
  * The sample served for a recording, with a state folder of its own: the demo writes repositories,
  * transcripts and captures there, which the default folder of the owner's board must not get.
  */
-async function served(): Promise<{ url: string; stop: () => void }> {
+async function served(): Promise<{ url: string; stop: () => Promise<void> }> {
   test.setTimeout(LOAD_MS)
   const state = mkdtempSync(join(tmpdir(), 'cf-record-'))
   const env = { CODE_FACTORY_STATE_DIR: state }
@@ -39,8 +39,8 @@ async function served(): Promise<{ url: string; stop: () => void }> {
   const started = await start(schema, { env })
   return {
     url: started.url,
-    stop: () => {
-      started.stop()
+    stop: async () => {
+      await started.stop()
       dropSample(schema)
       rmSync(state, { recursive: true, force: true })
     },
@@ -99,7 +99,7 @@ test('board', async ({ page }) => {
   await expect(opened).toBeHidden({ timeout: TIMEOUT })
   await page.waitForTimeout(READ_MS)
   shown.board = [id]
-  stop()
+  await stop()
 })
 
 test('agents', async ({ page }) => {
@@ -114,7 +114,7 @@ test('agents', async ({ page }) => {
   await expect(page.getByRole('region', { name: /Found on this machine/ })).toHaveCount(0)
   await page.waitForTimeout(READ_MS * 2)
   shown.agents = []
-  stop()
+  await stop()
 })
 
 test('inbox', async ({ page }) => {
@@ -134,5 +134,5 @@ test('inbox', async ({ page }) => {
   await expect(questions.getByRole('article')).toHaveCount(before - 1, { timeout: TIMEOUT })
   await page.waitForTimeout(READ_MS * 2)
   shown.inbox = [id]
-  stop()
+  await stop()
 })

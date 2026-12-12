@@ -2,9 +2,9 @@
 
 from code_factory.agents import tables  # noqa: F401  # puts its tables on Base.metadata
 from code_factory.agents.cli import agents_command, connections_command, secret_command
-from code_factory.agents.http_undo import RosterUndo
 from code_factory.agents.routes import router
 from code_factory.agents.service import AgentService
+from code_factory.agents.service.undo_tokens import RosterUndo
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.team.models import TeamAgent
