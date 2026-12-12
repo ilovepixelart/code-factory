@@ -6,11 +6,11 @@ const { since, now } = defineProps<{ since: number | null; now: number }>()
 </script>
 
 <template>
-  <span
+  <time
     v-if="since !== null"
     class="text-muted-foreground ml-auto shrink-0 text-sm tabular-nums"
-    role="time"
+    :datetime="`PT${Math.max(0, Math.floor(now - since))}S`"
     :title="`Waiting since ${clock(since)}`"
-    >{{ span(now - since) }}</span
+    >{{ span(now - since) }}</time
   >
 </template>

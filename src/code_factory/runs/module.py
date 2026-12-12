@@ -209,18 +209,26 @@ class CardRunsAdapter:
     ) -> dict[str, RunRecord]:
         """Attach live progress only when this factory owns the active run."""
         records: dict[str, RunRecord] = {}
-        for run in await self._runs.runs_by_ids(list(run_ids)) if run_ids else []:
-            path = self._runs.local_log(run) if include_progress else None
-            progress = None
-            if path is not None:
-                progress = await self._agents.progress_of(path, run.tokens, None)
-            if run.memory_digest is not None or run.context_at is not None or progress is not None:
-                records[run.id] = RunRecord(
-                    memory=None if run.memory_digest is None else {"digest": run.memory_digest},
-                    context_at=None if run.context_at is None else run.context_at.timestamp(),
-                    progress=progress.model_dump() if progress is not None else None,
-                )
+        if not run_ids:
+            return records
+        for run in await self._runs.runs_by_ids(list(run_ids)):
+            record = await self._run_record(run, include_progress=include_progress)
+            if record is not None:
+                records[run.id] = record
         return records
+
+    async def _run_record(self, run: Run, *, include_progress: bool) -> RunRecord | None:
+        path = self._runs.local_log(run) if include_progress else None
+        progress = None
+        if path is not None:
+            progress = await self._agents.progress_of(path, run.tokens, None)
+        if run.memory_digest is None and run.context_at is None and progress is None:
+            return None
+        return RunRecord(
+            memory=None if run.memory_digest is None else {"digest": run.memory_digest},
+            context_at=None if run.context_at is None else run.context_at.timestamp(),
+            progress=progress.model_dump() if progress is not None else None,
+        )
 
     async def cost_between(self, repository: str, start: datetime, end: datetime) -> float:
         """What the repository's runs started in `[start, end)` cost."""
