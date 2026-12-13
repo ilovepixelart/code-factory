@@ -44,15 +44,23 @@ class FeedQueries:
         row = TicketActivityRow
         window = and_(row.at >= since, row.at < until)
         linked = and_(
-            row.kind == "run.started", row.by == "board", row.data["retry_of"].astext.is_not(None)
+            row.kind == "run.started",
+            row.by == "board",
+            row.data["retry_of"].astext.is_not(None),
         )
         tickets = select(row.ticket_number).where(window, linked)
         evidence = and_(
-            row.kind.in_(("edited", "document", "review_submitted")), row.ticket_number.in_(tickets)
+            row.kind.in_(("edited", "document", "review_submitted")),
+            row.ticket_number.in_(tickets),
         )
         return list(
             await self._session.scalars(
-                select(row).where(window, or_(linked, evidence)).order_by(row.at, row.id)
+                select(row)
+                .where(
+                    window,
+                    or_(linked, evidence),
+                )
+                .order_by(row.at, row.id)
             )
         )
 
