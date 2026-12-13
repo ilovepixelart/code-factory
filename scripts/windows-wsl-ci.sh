@@ -46,4 +46,6 @@ install -d -m 700 -o factory -g factory /runner-tmp
 export TMPDIR=/runner-tmp
 runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/integration/runs/test_run_launching.py tests/integration/git/test_ticket_promotion.py tests/integration/git/test_git_names.py tests/integration/checks/test_checks_composed.py
 runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/e2e/platform/test_shared_factory_dispatch.py
+runuser -u factory -- .venv/bin/pytest -o addopts= -q \
+    tests/e2e/platform/test_review_merge.py::test_complete_spec_merges_checked_head_without_owner
 runuser -u factory -- .venv/bin/alembic upgrade head
