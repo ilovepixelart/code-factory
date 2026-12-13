@@ -29,10 +29,13 @@ CASES = {
     "budget": [SHARED + "zero_retries_holds_the_ticket_across_all_boards"],
     "restart": [SHARED + "shared_dispatch_recovers_and_runs_the_next_batch"],
 }
+# The decision and review probes use service fixtures without a checkout.
+CHECKOUT_CASES = {"complete-spec", "unverified-build", "empty-spec", "budget", "restart"}
+SHARED_CASES = {"empty-spec", "budget", "restart"}
 MAX_BYTES = 2_000_000
 
 
-def results(report: Path) -> dict[str, float | None]:
+def results(report: Path) -> tuple[dict[str, float | None], dict[str, str]]:
     """Require exactly one result per selected test. A skipped check never counts as a pass."""
     if report.stat().st_size > MAX_BYTES:
         raise ValueError("Oversized autonomy report")
@@ -46,13 +49,20 @@ def results(report: Path) -> dict[str, float | None]:
     names = {node.split("::")[1] for group in CASES.values() for node in group}
     if times.keys() != names or len(rows) != len(names):
         raise ValueError("Incomplete or duplicate autonomy results")
-    return times
+    starts = {
+        row.attrib["name"]: prop.attrib["value"]
+        for row in rows
+        for prop in row.findall("properties/property")
+        if prop.get("name") == "initial"
+    }
+    return times, starts
 
 
 def run(directory: Path, env: dict[str, str], output: Path) -> int:
     """Record each attempt, including failures, without invoking paid agents."""
     revision = git("rev-parse", "HEAD").stdout.decode().strip()
     nodes = [f"tests/{node}" for group in CASES.values() for node in group]
+    baselines: dict[str, str] = {}
     passed = True
     with output.open("x", encoding="utf-8") as stream:
         for trial in range(1, 4):
@@ -73,16 +83,22 @@ def run(directory: Path, env: dict[str, str], output: Path) -> int:
                 check=False,
             )
             passed &= proc.returncode == 0
-            times = results(report)
+            times, starts = results(report)
             for case, group in CASES.items():
                 checks = {node: times[node.split("::")[1]] for node in group}
                 ok = None not in checks.values()
+                start = starts.get(group[0].split("::")[1])
+                if case in CHECKOUT_CASES:
+                    ok = ok and bool(start and baselines.setdefault(case, start) == start)
                 passed &= ok
                 record = {
                     "case": case,
                     "trial": trial,
                     "revision": revision,
                     "model": "simulated",
+                    "initial": start,
+                    "roster": "three local boards" if case in SHARED_CASES else "local fixtures",
+                    "limits": {"ticket_retries": 0} if case == "budget" else "fixture defaults",
                     "passed": ok,
                     "check_seconds": checks,
                 }

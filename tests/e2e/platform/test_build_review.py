@@ -66,7 +66,7 @@ test -f work.txt
 """,
     )
     config = f"""[checks]
-command = "{"verify" if automatic else root / "verify"}"
+command = "verify"
 [agents]
 sandbox = false
 ship = true
@@ -244,6 +244,7 @@ async def test_checked_build_dispatches_one_reviewer(
 
 
 @pytest.mark.timeout(100)
+@pytest.mark.usefixtures("fixed_checkout")
 async def test_unverified_build_recovers_with_a_committed_change(
     serve_env: dict[str, str], tmp_path: Path, settings: Settings
 ) -> None:

@@ -29,5 +29,5 @@ def test_replay_requires_each_selected_check_once(
         with pytest.raises(ValueError, match="Incomplete or duplicate"):
             results(report)
     else:
-        times = results(report)
+        times, _ = results(report)
         assert times[names[0]] == (1.0 if defect == "none" else None)

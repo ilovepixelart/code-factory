@@ -5,22 +5,17 @@ from pathlib import Path
 
 import asyncpg
 import pytest
-from test_build_review import board_env, executable, scalar_until
+from test_build_review import board_env, executable
 from test_queued_check_restart import board
-from test_review_merge import setup_project
+from test_review_merge import seed_complete_spec, setup_project, verified_merge
 from test_serve import free_port
 
 from code_factory.platform.config import Settings
 from code_factory.platform.db.engine import connection_url
-from git_support import ENV, git
+from git_support import git
 
 
-@pytest.fixture(autouse=True)
-def fixed_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
-        monkeypatch.setitem(ENV, key, "2024-01-01T00:00:00Z")
-
-
+@pytest.mark.usefixtures("fixed_checkout")
 @pytest.mark.parametrize("escalate", [False, True])
 @pytest.mark.timeout(120)
 async def test_matched_recovery(
@@ -32,7 +27,6 @@ async def test_matched_recovery(
 ) -> None:
     repo = setup_project(tmp_path, automatic=True)
     initial = git(repo, "rev-parse", "main")
-    request.node.user_properties.append(("initial", initial))
     config = repo / ".code-factory/config.toml"
     config.write_text(config.read_text() + f"escalate = {str(escalate).lower()}\n")
     cli = tmp_path / "claude"
@@ -45,18 +39,7 @@ async def test_matched_recovery(
         server_settings={"search_path": env["CODE_FACTORY_DB_SCHEMA"]},
     )
     try:
-        await conn.execute("insert into repositories(name,path) values('trial',$1)", str(repo))
-        await conn.execute(
-            """insert into tickets(repository,title,branch)
-               values('trial','Export audit','ticket/cf-1')"""
-        )
-        await conn.execute(
-            """insert into ticket_documents(ticket_number,name,body)
-               values (1,'requirements',$1),(1,'spec',$2)""",
-            "## Requirements\n\n| ID | Requirement | Named check |\n"
-            "|---|---|---|\n| CF-1-R1 | Write work.txt | verify |\n",
-            "## Blast radius\n\nOnly work.txt changes.",
-        )
+        await seed_complete_spec(conn, repo)
         await conn.execute(
             """insert into agents(factory_id,position,name,runtime,roles) values
                ('',1,'first','claude',array['build']),
@@ -64,25 +47,13 @@ async def test_matched_recovery(
                ('',3,'checker','claude',array['review'])"""
         )
         with board(env, port):
-            head = await scalar_until(
-                conn, "select head from delivery_events where kind='merged_pull_request'"
-            )
-            assert git(tmp_path / "trial-origin.git", "rev-parse", "main") == head
-            assert git(repo, "rev-parse", f"{head}^") == initial
-            assert git(repo, "show", f"{head}:work.txt") == "export"
-            assert (tmp_path / "accepted").read_text().splitlines() == [head]
-            assert (tmp_path / "checks").read_text().splitlines() == [head]
-            assert (
-                await conn.fetchval("select head from review_verdicts where outcome='passed'")
-                == head
-            )
+            head = await verified_merge(conn, repo, initial)
             rows = await conn.fetch("select stage,exit_code,agent from runs order by started_at")
             assert [tuple(row) for row in rows] == [
                 ("build", -257, "first"),
                 ("build", 0, "second" if escalate else "first"),
                 ("review", 0, "checker"),
             ]
-            assert await conn.fetchval("select count(*) from talk_questions") == 0
             request.node.user_properties.extend(
                 [
                     ("merged_head", head),

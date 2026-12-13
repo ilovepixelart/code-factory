@@ -19,6 +19,8 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db.engine import connection_url
 from git_support import commit, git, make_repo
 
+pytestmark = pytest.mark.usefixtures("fixed_checkout")
+
 NAMES = ("alice", "bob", "charlie")
 CONFIG = "[agents]\nsandbox=false\nslots=3\nship=false\n"
 RUNS = """select id, ticket_id, factory_id, stage, worktree, pid, exit_code, settled_at, halted
