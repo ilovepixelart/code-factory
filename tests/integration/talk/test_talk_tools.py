@@ -57,6 +57,18 @@ async def test_asking_the_same_open_question_again_returns_it(
     assert again.data["created"] is False
 
 
+async def test_build_reuses_the_open_decision_from_spec(services: Services, ticket: Ticket) -> None:
+    question = "Who should be allowed to download CSV reports?"
+    spec = run_actor("spec", ticket.id)
+    build = run_actor("build", ticket.id)
+    original = await _as(services, spec, "ask_question", question=question)
+    repeated = await _as(services, build, "ask_question", question=question)
+    assert repeated.data["created"] is False
+    assert repeated.data["question_id"] == original.data["question_id"]
+    pending = await _as(services, build, "list_questions")
+    assert [item["id"] for item in pending.data["items"]] == [original.data["question_id"]]
+
+
 async def test_a_question_names_the_document_it_is_about_and_may_take_several_picks(
     services: Services, talk: TalkService, ticket: Ticket
 ) -> None:

@@ -250,6 +250,7 @@ returning `export`. This catches a hard-coded answer and distinguishes
 splitting at the first underscore from splitting at the last. The example
 belongs in the existing row. It adds no new readiness requirement.
 
+A run launched with an open question gets a reminder to check pending decisions.
 Before raising a blocker, agents can call `list_questions` with `status="all"`
 and follow `next_cursor` to find earlier decisions. If the owner already chose
 a behavior, use it. If that decision is pending, finish independent work

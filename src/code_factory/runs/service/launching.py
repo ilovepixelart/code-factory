@@ -35,6 +35,12 @@ from code_factory.settings.service import SettingsService
 from code_factory.talk.service import TalkService
 from code_factory.tickets.service import TicketService
 
+PENDING_DECISION = (
+    "\n\nAn owner decision is pending on this ticket. Check `list_questions` before asking. "
+    "An open question already asks the owner. If it covers your blocker, finish independent "
+    "work and stop. Do not call `ask_question` for that decision, even with different wording."
+)
+
 RUNNER = ("-m", "code_factory.runs.adapters.runner")
 MCP_TOKEN_VARIABLE = "CODE_FACTORY_MCP_TOKEN"  # noqa: S105  # a name, not a secret
 URL_VARIABLE = "CODE_FACTORY_URL"
@@ -143,6 +149,9 @@ class RunLauncher:
         decisions = await self._owner_decisions(plan.ticket.id)
         if decisions:
             prompt += decisions
+        ticket_id = plan.ticket.id
+        if (await self._services.get(TalkService).open_counts([ticket_id]))[ticket_id]:
+            prompt += PENDING_DECISION
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
 
     async def _project_inputs(self, plan: LaunchPlan) -> tuple[str, list[dict[str, Any]]]:
