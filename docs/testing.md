@@ -80,3 +80,50 @@ could belong to a previous push. Any bug, vulnerability or code smell fails
 the job. Missing or stale data fails after four attempts. Check the analysis
 revision and rerun the job if SonarCloud was unavailable. The script needs
 no token and only runs when the scanner ran successfully.
+
+## Replay a ticket without model credentials
+
+Use a clean checkout on Linux or inside Ubuntu on WSL, with Git, uv and a
+local PostgreSQL test database. Run the following from the repository root.
+Set `CODE_FACTORY_DATABASE_URL` to a disposable database ending in `_test`.
+The example assumes local authentication is already configured for the role.
+Use the [setup guide](quickstart.md) for database setup.
+
+```sh
+uv sync --locked
+export CODE_FACTORY_DATABASE_URL=postgresql+asyncpg://code_factory@127.0.0.1:5432/code_factory_test
+out=$(mktemp -d)
+uv run --no-sync python scripts/replay_runs.py --autonomy "$out/replay.jsonl"
+uv run --no-sync python scripts/eval_pipeline.py --paired-recovery "$out/pairs.json"
+```
+
+The first command after setup runs four lifecycle checks, then repeats ten
+checks grouped into seven scenarios three times. Expect 21 JSON lines and a
+zero exit status. Each Git scenario uses a disposable bare remote. Confirm
+that each case has the same starting commit across repetitions. The two
+service-level scenarios have no initial Git revision.
+
+| Scenario | Evidence |
+| --- | --- |
+| Complete spec | The checked and reviewed commit reaches the remote main branch exactly once without an owner starting the run. |
+| Missing decision | Repeating the question returns the same ID. A separate test verifies that an answer clears the waiting state. |
+| Empty spec | Three boards share one retry and pause until new input arrives. |
+| Unverified build | The retry preserves unfinished work and commits a change that passes verification. |
+| Missing review | Retry limits, reviewer independence and a late verdict are tested separately. |
+| Exhausted retry budget | No extra launch occurs. A second ticket runs and leases clear. |
+| Restart | Three boards settle one batch across a restart and accept another. |
+
+The paired command runs the same empty Build twice in each configuration,
+first off then on, then on then off. The local roster contains two builders
+and a separate reviewer. The first attempt exits without a change. Either
+builder can recover. Compare verified unattended merges over all attempts
+for each setting. Treat an unmatched start, missing report or failed command
+as an incomplete experiment. Elapsed seconds include fixture setup.
+
+In the local pilot both settings reached two verified merges out of two.
+Enabling escalation switched builders both times. Neither arm needed an
+owner question or restart. The board, database, Git and MCP review are real.
+Local scripts stand in for the agent and forge. This measures dispatch and
+recovery behavior on one scripted failure. It cannot estimate model quality,
+production merge rates or the benefit of moving work across machines.
+Token use, cost and cost per merge are unknown. Keep escalation optional.
