@@ -7,6 +7,7 @@ import re
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
 from gate_delta import git
+from paired_recovery import pilot
 
 FLAGS = {"spec-reader": "spec_reader", "plan-critic": "plan_critic", "review": "review"}
 ROLES = ("qa", "security", "tests")
@@ -309,6 +311,13 @@ def evaluate(root: Path, profiles: list[Setup], command: list[str], cases: list[
 def main() -> int:
     """Write the reproducible setup results to a new output file."""
     parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["--paired-recovery"]:
+        parser.add_argument("--paired-recovery", required=True, type=Path)
+        target = parser.parse_args().paired_recovery.resolve()
+        root = Path(__file__).resolve().parents[1]
+        if target.is_relative_to(root) or target.exists():
+            parser.error("use a new report path outside the repository")
+        return pilot(root, target)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("report", type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER, metavar="DRIVER")

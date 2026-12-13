@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+import autonomy_replay
 from gate_delta import git
 
 from code_factory.platform.config import DATABASE_URL_VARIABLE, load_settings, parse_database_url
@@ -81,6 +82,9 @@ def main() -> int:
     parser.add_argument(
         "--live", action="store_true", help="also run the installed Claude and Codex CLIs"
     )
+    parser.add_argument(
+        "--autonomy", type=Path, help="write three offline trials to a new JSONL file"
+    )
     args = parser.parse_args()
     os.chdir(ROOT)
     try:
@@ -96,6 +100,8 @@ def main() -> int:
                     tar.extractall(source, filter="data")
                 replay(source, f"base {commit[:12]}", directory, env)
             if not replay(ROOT, "working tree", directory, env):
+                return 1
+            if args.autonomy and autonomy_replay.run(directory, env, args.autonomy):
                 return 1
             if args.live:
                 return subprocess.run(  # noqa: S603  # fixed suite, no shell

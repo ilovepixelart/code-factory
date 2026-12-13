@@ -63,8 +63,8 @@ asyncio.run(review())
 """
 
 
-def setup_project(root: Path) -> Path:
-    repo, config = project(root)
+def setup_project(root: Path, *, automatic: bool = False) -> Path:
+    repo, config = project(root, automatic=automatic)
     (repo / ".code-factory/config.toml").write_text(config)
     python = shlex.quote(sys.executable)
     for name, script in [("forge", FORGE), ("review", REVIEW)]:
@@ -172,4 +172,57 @@ async def test_owner_merges_only_the_commit_seen_on_the_board(
                 )
     finally:
         (tmp_path / "interrupt").unlink(missing_ok=True)
+        await conn.close()
+
+
+async def seed_complete_spec(conn: asyncpg.Connection, repo: Path) -> None:
+    await conn.execute("insert into repositories(name,path) values('trial',$1)", str(repo))
+    await conn.execute(
+        """insert into tickets(repository,title,branch)
+           values('trial','Export audit','ticket/cf-1')"""
+    )
+    await conn.execute(
+        """insert into ticket_documents(ticket_number,name,body)
+           values (1,'requirements',$1),(1,'spec',$2)""",
+        "## Requirements\n\n| ID | Requirement | Named check |\n"
+        "|---|---|---|\n| CF-1-R1 | Write work.txt | verify |\n",
+        "## Blast radius\n\nOnly work.txt changes.",
+    )
+
+
+async def verified_merge(conn: asyncpg.Connection, repo: Path, initial: str) -> str:
+    tmp_path = repo.parent
+    head = await scalar_until(
+        conn, "select head from delivery_events where kind='merged_pull_request'"
+    )
+    assert git(tmp_path / "trial-origin.git", "rev-parse", "main") == head
+    assert git(repo, "rev-parse", f"{head}^") == initial
+    assert git(repo, "show", f"{head}:work.txt") == "export"
+    assert (tmp_path / "accepted").read_text().splitlines() == [head]
+    assert (tmp_path / "checks").read_text().splitlines() == [head]
+    assert await conn.fetchval("select head from review_verdicts where outcome='passed'") == head
+    assert await conn.fetchval("select count(*) from talk_questions") == 0
+    return head
+
+
+@pytest.mark.timeout(120)
+@pytest.mark.usefixtures("fixed_checkout")
+async def test_complete_spec_merges_checked_head_without_owner(
+    serve_env: dict[str, str], tmp_path: Path, settings: Settings
+) -> None:
+    repo = setup_project(tmp_path, automatic=True)
+    initial = git(repo, "rev-parse", "main")
+    port = free_port()
+    env = board_env(serve_env, tmp_path, port)
+    conn = await asyncpg.connect(
+        connection_url(settings).set(drivername="postgresql").render_as_string(hide_password=False),
+        server_settings={"search_path": env["CODE_FACTORY_DB_SCHEMA"]},
+    )
+    try:
+        await seed_complete_spec(conn, repo)
+        with board(env, port):
+            await verified_merge(conn, repo, initial)
+            rows = await conn.fetch("select stage,exit_code from runs order by started_at")
+            assert [tuple(row) for row in rows] == [("build", 0), ("review", 0)]
+    finally:
         await conn.close()

@@ -19,6 +19,8 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db.engine import connection_url
 from git_support import commit, git, make_repo
 
+pytestmark = pytest.mark.usefixtures("fixed_checkout")
+
 NAMES = ("alice", "bob", "charlie")
 CONFIG = "[agents]\nsandbox=false\nslots=3\nship=false\n"
 RUNS = """select id, ticket_id, factory_id, stage, worktree, pid, exit_code, settled_at, halted
@@ -249,6 +251,13 @@ async def test_zero_retries_holds_the_ticket_across_all_boards(
                         break
                     await asyncio.sleep(0.2)
             assert len(_launches(tmp_path)) == 1
+            assert not await conn.fetchval("select count(*) from team_leases")
+            await conn.execute(
+                """insert into tickets(repository,title) values('trial','Next eligible');
+                   insert into stage_declarations(ticket_number,stage,at) values(2,'spec',now())"""
+            )
+            rows = await _wait_for_batch(conn, tmp_path, 2, settled=True)
+            assert [row["ticket_id"] for row in rows] == [1, 2]
             assert not await conn.fetchval("select count(*) from team_leases")
     finally:
         await conn.close()

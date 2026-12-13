@@ -927,3 +927,15 @@ async def test_owner_skip_after_planning_prevents_a_recovery_launch(
     with pytest.raises(StaleDispatchError, match="already submitted"):
         await work.start(in_review.id, "review", expected_head="h1", retry_run="d00000000001")
     assert not repair_agents.agents.plans
+
+
+async def test_late_verdict_after_planning_cancels_review_retry(
+    repair_board: Services, in_review: Ticket, repair_agents: Fakes
+) -> None:
+    reviews = repair_board.get(ReviewService)
+    await reviews.submit_review(in_review.id, CHANGES, by="run:r00000000001")
+    await repair_board.get(StageService).apply_review(in_review.id, "r00000000001", "h1")
+    work = WorkAdapter(repair_board)
+    with pytest.raises(StaleDispatchError, match="already submitted"):
+        await work.start(in_review.id, "review", expected_head="h1", retry_run="r00000000001")
+    assert not repair_agents.agents.plans
