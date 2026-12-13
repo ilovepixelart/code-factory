@@ -25,7 +25,7 @@ def executable(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
-def project(root: Path) -> tuple[Path, str]:
+def project(root: Path, *, automatic: bool = False) -> tuple[Path, str]:
     repo = make_repo(root, "trial")
     directory = shlex.quote(str(root))
     executable(
@@ -66,12 +66,12 @@ test -f work.txt
 """,
     )
     config = f"""[checks]
-command = "{root}/verify"
+command = "{"verify" if automatic else root / "verify"}"
 [agents]
 sandbox = false
 ship = true
 review = true
-merge_approval = true
+merge_approval = {str(not automatic).lower()}
 """
     commit(repo, "Configure handoff", **{".code-factory/config.toml": config})
     git(repo, "push", "origin", "main")
@@ -253,11 +253,13 @@ async def test_unverified_build_recovers_with_a_committed_change(
         tmp_path / "claude",
         f"""
 if [ ! -f {directory}/first ]; then
+    echo partial > work.txt
     touch {directory}/first
     exit 0
 fi
+test "$(cat work.txt)" = partial || exit 2
 case "$*" in
-    *"Build recovery."*) echo recovered > work.txt ;;
+    *"Build recovery."*) echo recovered >> work.txt ;;
     *) exit 1 ;;
 esac
 git add work.txt
@@ -292,7 +294,7 @@ git -c user.name=Builder -c user.email=builder@example.test commit -qm 'Recover 
                     """select "commit" from check_runs
                     where subject='CF-1' and verdict='passed' and state='finished'""",
                 )
-                assert git(repo, "show", f"{head}:work.txt") == "recovered"
+                assert git(repo, "show", f"{head}:work.txt") == "partial\nrecovered"
                 rows = await conn.fetch(
                     "select exit_code from runs where stage='build' order by started_at"
                 )
