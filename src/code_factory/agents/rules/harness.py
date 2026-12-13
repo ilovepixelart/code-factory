@@ -21,7 +21,8 @@ _RULES = (
     "for a line a step needs.\nSteps:\n"
 )
 _NEXT_STEPS = (
-    "\n2. Run that test and see it fail on its assertion, not on a build error.\n"
+    "\n2. For a worked example, assert its expected result and another input covered by "
+    "the rule. Run that test and see it fail on its assertion, not on a build error.\n"
     "3. Write the smallest code that makes it pass.\n"
     "4. Do the same for each next named check of the requirements.\n"
     "5. Run the project's checks, then commit.\n"

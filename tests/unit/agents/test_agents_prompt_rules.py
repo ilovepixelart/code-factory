@@ -157,3 +157,11 @@ def test_the_owner_context_is_last_and_the_marker_before_it_is_neutralised() -> 
 def test_without_an_owner_context_the_prompt_is_left_as_written() -> None:
     prompt = build_prompt(parts(comments=("owner context stays",)))
     assert "owner context stays" in prompt
+
+
+@pytest.mark.parametrize("stage", ["spec", "build"])
+def test_before_asking_check_answered_and_pending_decisions(stage: str) -> None:
+    prompt = build_prompt(parts(stage=stage))
+    assert '`list_questions` with status="all"' in prompt
+    assert "same decision is pending, stop without asking again" in prompt
+    assert "reuse the answer" in prompt

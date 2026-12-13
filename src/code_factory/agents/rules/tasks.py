@@ -30,7 +30,11 @@ _TEST_LAYOUT = (
 _SPEC = (
     "Write the ticket's documents in this order, each with `write_document`: `requirements`, "
     "the problem and a Requirements table with one row per requirement ({id}-R1, {id}-R2, ...), "
-    "each naming the test that checks it. "
+    "each stating the observable result and naming the test that checks it. For a rule with "
+    "more than one plausible interpretation, include a worked example in the requirement. "
+    "State the general rule first, then give an input and its expected result. For example, "
+    "keep the text before the first underscore and lowercase it, so IMPORT_HISTORY becomes "
+    "import. Do not invent behavior for unspecified cases. "
     + _TEST_LAYOUT
     + "Use `ask_question` before finalizing the spec if a required path conflicts with an explicit "
     "ticket test pattern and the requirement cannot otherwise be met. For a ticket "
@@ -46,6 +50,8 @@ _BUILD = (
     "consistent with the approved requirements and record the evidence or explain any "
     "disagreement. "
     "Develop the ticket, tests first: write the tests the spec names. "
+    "Turn each worked example into an assertion in its named test. Check another input "
+    "where the same rule applies to catch hard-coded results. "
     + _TEST_LAYOUT
     + "Watch the new tests fail; then implement the smallest code that makes them pass. "
     "Continue until the tests and the project's checks pass. Never remove or loosen an existing "
@@ -64,7 +70,8 @@ _BUILD = (
 
 _REVIEW = (
     "Review the work on this ticket's branch against its requirements. Read its `spec` with "
-    "`read_document` and inspect the branch diff. "
+    "`read_document` and inspect the branch diff. Where a worked example is given, "
+    "verify the rule beyond the example using a different input. "
     + _REVIEW_BASE
     + "Call `submit_review` once with your summary and verdict: pass with no findings, or changes "
     "with one structured finding per missing, untested or wrong requirement. Give each finding "
@@ -98,7 +105,9 @@ _READ = (
     "Read this ticket's documents as one who did not write them: `requirements`, `spec` and "
     "`uat`, and the `mock` when there is one, each with `read_document`. Look for where they "
     "contradict each other, a requirement no test could hold, and a requirement no acceptance "
-    "case covers. Cite the document and line in your feedback. " + _SECOND_READER_FEEDBACK
+    "case covers. Try a counterexample that distinguishes plausible readings of a rule. "
+    "Report any mismatch between a worked example and its requirement. "
+    "Cite the document and line in your feedback. " + _SECOND_READER_FEEDBACK
 )
 
 # The roles a repository adds before its review (`[agents] review_roles`): each runs as its own
