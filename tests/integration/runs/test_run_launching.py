@@ -292,6 +292,27 @@ async def test_owner_decision_follows_the_builder_across_documents(
     assert "Keep the anchor" not in revised
 
 
+async def test_launch_flags_a_pending_decision_only_until_it_is_answered(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    plan = replace(await _plan(app, tmp_path), prompt="Implement spec.md")
+    talk = app.state.services.get(TalkService)
+    launcher = _launcher(app)
+    question = "Who may export the report?"
+    asked = await talk.ask(plan.ticket.id, question, [], by="spec")
+    waiting = await launcher.launch(plan)
+    prompt = next(arg for arg in waiting.argv if "Implement spec.md" in arg)
+    assert "An owner decision is pending" in prompt
+    assert "list_questions" in prompt
+    assert question not in prompt
+
+    await talk.answer(asked.question_id, Reply(text="Admins only"), by="owner", channel="http")
+    resumed = await launcher.launch(plan)
+    updated = next(arg for arg in resumed.argv if "Implement spec.md" in arg)
+    assert "An owner decision is pending" not in updated
+    assert "Admins only" in updated
+
+
 async def test_launch_uses_committed_project_guidance(app: FastAPI, tmp_path: Path) -> None:
     root = await arepository(
         tmp_path / "sample",

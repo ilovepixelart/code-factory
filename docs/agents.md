@@ -235,6 +235,28 @@ concern:
 | `fence`, `inherited` | the owner's context fence and redaction, the text normal form every fence uses (a run's nonce names each fence's end line; ticket text is NFKC-normalised, stripped of format characters and neutralised before it is fenced); the variables a run inherits (an allowlist, in or out of the sandbox) |
 | `logs`, `limits`, `spending`, `progress` | readers of a run log: usage, usage limit, price and budgets, progress |
 
+## Give an agent a checkable requirement
+
+Describe what someone can observe and name the test that proves it. When a
+rule has multiple plausible readings, include one worked example. For a
+ticket about command names, a requirements row might look like this.
+
+| ID | Requirement | Named check |
+| --- | --- | --- |
+| CF-7-R1 | Keep the text before the first underscore and lowercase it. For example, `IMPORT_HISTORY` becomes `import`. | `test_command_prefix` |
+
+The built-in Build task asks for a second input, such as `EXPORT_AUDIT_LOG`
+returning `export`. This catches a hard-coded answer and distinguishes
+splitting at the first underscore from splitting at the last. The example
+belongs in the existing row. It adds no new readiness requirement.
+
+A run launched with an open question gets a reminder to check pending decisions.
+Before raising a blocker, agents can call `list_questions` with `status="all"`
+and follow `next_cursor` to find earlier decisions. If the owner already chose
+a behavior, use it. If that decision is pending, finish independent work
+and stop without repeating the question. If two incompatible behaviors remain and
+the choice blocks delivery, ask once and explain what each choice changes.
+
 ## What the pipeline adds to a run
 
 | Stage | Added | Where it is decided |

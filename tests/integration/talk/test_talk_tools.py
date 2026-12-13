@@ -57,6 +57,18 @@ async def test_asking_the_same_open_question_again_returns_it(
     assert again.data["created"] is False
 
 
+async def test_build_reuses_the_open_decision_from_spec(services: Services, ticket: Ticket) -> None:
+    question = "Who should be allowed to download CSV reports?"
+    spec = run_actor("spec", ticket.id)
+    build = run_actor("build", ticket.id)
+    original = await _as(services, spec, "ask_question", question=question)
+    repeated = await _as(services, build, "ask_question", question=question)
+    assert repeated.data["created"] is False
+    assert repeated.data["question_id"] == original.data["question_id"]
+    pending = await _as(services, build, "list_questions")
+    assert [item["id"] for item in pending.data["items"]] == [original.data["question_id"]]
+
+
 async def test_a_question_names_the_document_it_is_about_and_may_take_several_picks(
     services: Services, talk: TalkService, ticket: Ticket
 ) -> None:
@@ -101,6 +113,26 @@ async def test_a_run_lists_its_own_tickets_questions_with_their_answers(
     assert (await _as(services, run, "list_questions")).data["items"] == []
     done = await _as(services, run, "list_questions", status="answered")
     assert done.data["items"][0]["answer"]["picked"] == ["Blue"]
+
+
+@pytest.mark.parametrize("stage", ["spec", "build"])
+async def test_before_asking_a_run_can_find_both_open_and_resolved_decisions(
+    services: Services, talk: TalkService, ticket: Ticket, stage: str
+) -> None:
+    run = run_actor(stage, ticket.id)
+    first = await _as(services, run, "ask_question", question=COLOUR, choices=CHOICES)
+    await talk.answer(
+        first.data["question_id"], Reply(choices=["Blue"]), by="owner:test", channel="http"
+    )
+    pending = await _as(services, run, "ask_question", question="Who can export reports?")
+    page = await _as(services, run, "list_questions", status="all", limit=1)
+    more = await _as(
+        services, run, "list_questions", status="all", limit=1, cursor=page.data["next_cursor"]
+    )
+    decisions = {q["id"]: q for q in page.data["items"] + more.data["items"]}
+    assert decisions[first.data["question_id"]]["answer"]["picked"] == ["Blue"]
+    assert decisions[pending.data["question_id"]]["status"] == "open"
+    assert more.data["next_cursor"] is None
 
 
 async def test_the_owner_lists_every_tickets_open_questions_in_pages(

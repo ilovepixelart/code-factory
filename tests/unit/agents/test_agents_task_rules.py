@@ -200,3 +200,14 @@ def test_build_can_update_a_stale_expectation_when_the_spec_resolves_it() -> Non
     assert "explicitly changed by the approved spec" in task
     assert "preserve coverage of unaffected behavior" in task
     assert "still ambiguous after checking the spec and prior answers" in task
+
+
+def test_worked_examples_follow_the_requirement_through_delivery() -> None:
+    spec = fill_task(built_in_task("spec"), "CF-7", "", "")
+    assert "observable result" in spec
+    assert "worked example" in spec
+    assert "IMPORT_HISTORY becomes import" in spec
+    assert "Do not invent" in spec
+    assert "counterexample" in built_in_task("read")
+    assert "another input" in built_in_task("build")
+    assert "verify the rule beyond the example" in built_in_task("review")

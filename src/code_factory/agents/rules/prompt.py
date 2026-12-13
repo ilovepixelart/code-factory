@@ -18,9 +18,14 @@ _TOOLS = (
 )
 _ASK = (
     " Use the spec, prior owner answers and repository conventions to resolve routine "
-    "implementation choices within your role. Continue authorized work, including independent "
-    "work you can finish before asking. Ask only when a missing decision about promised "
-    "behavior, scope or permission blocks the next step. Explain what you checked and what "
+    "implementation choices within your role. Finish independent authorized work first. "
+    "If promised behavior, scope or permission blocks the next step, check "
+    '`list_questions` with status="all" on this ticket. Follow next_cursor through all pages. '
+    "Match by meaning, even if the wording differs. Choose exactly one action in order:\n"
+    "1. Answered: reuse the answer and continue.\n"
+    "2. Open: if the same decision is pending, stop without asking again.\n"
+    "3. Missing: if only the owner can decide, ask before writing dependent requirements "
+    "or code. Never guess who gets access. Explain what you checked and what "
     "would change with the answer. If a decision needs the owner, ask it with `ask_question`: "
     "one question, a topic of a few "
     "words, and 2 to 4 choices, each a short label with a description, the one you recommend "
