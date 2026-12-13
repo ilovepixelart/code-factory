@@ -67,3 +67,16 @@ rules below remove the dependency; none of them is met by a retry, a skip or a l
    run side by side (`pytest -n 3` in a loop of parallel shells) with CPU burners that end by
    their own timer. See it fail, fix it, then run it 20 times green under the same contention.
    Break the fix once and see the test fail again.
+
+## SonarCloud on pull requests
+
+The required Coverage and SonarCloud job waits for the native quality gate.
+An A rating can still include a minor finding. The shared gate does not
+require zero new issues, and this project cannot select a custom gate.
+
+After a successful PR scan, `scripts/check_sonar.py` checks the public PR
+summary for the exact head commit. A separate issue count by PR number alone
+could belong to a previous push. Any bug, vulnerability or code smell fails
+the job. Missing or stale data fails after four attempts. Check the analysis
+revision and rerun the job if SonarCloud was unavailable. The script needs
+no token and only runs when the scanner ran successfully.

@@ -317,6 +317,13 @@ jobs:
             -Dsonar.exclusions=scripts/**,site/**,web/perf/**,web/demo/**,web/public/**,.code-factory/**,.github/**,Dockerfile,src/code_factory/platform/db/alembic/**,src/code_factory/platform/web/static/docs-assets/swagger-ui/**,web/src/components/ui/**,web/src/styles/shadcn-vue.css,web/src/generated/**,web/tests/**,**/*.test.ts,**/*.spec.ts,**/*.json
             -Dsonar.coverage.exclusions=web/src/main.ts
 
+      - name: Require zero SonarCloud issues on the analyzed PR commit
+        if: github.event_name == 'pull_request' && steps.sonar.outcome == 'success'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: uv run --no-sync python scripts/check_sonar.py
+
       - name: Summarize coverage gates
         if: always()
         env:
