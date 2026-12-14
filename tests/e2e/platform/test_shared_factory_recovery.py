@@ -144,7 +144,9 @@ async def _exercise(
             release.touch()
             done = await _wait_for_batch(conn, base, total, settled=True)
             assert [row["id"] for row in done] == [row["id"] for row in active]
-            assert all(row["exit_code"] == 0 and not row["halted"] for row in done)
+            assert all(row["exit_code"] == 0 and not row["halted"] for row in done), [
+                dict(row) for row in done
+            ]
             assert all(item.process.poll() is None for item in boards.values())
             assert not await conn.fetchval("select count(*) from team_leases")
             assert not await conn.fetchval(
@@ -240,16 +242,21 @@ async def test_zero_retries_holds_the_ticket_across_all_boards(
                 """insert into tickets(repository,title) values('trial','Budget');
                    insert into stage_declarations(ticket_number,stage,at) values(1,'spec',now())"""
             )
-            async with asyncio.timeout(60):
-                while True:
-                    assert len(_launches(tmp_path)) <= 1
-                    held = await conn.fetchval(
-                        """select count(*) from follower_queue_plan where ticket_number=1
-                           and requires_owner and note like 'ticket retry budget exceeded%'"""
-                    )
-                    if held == len(NAMES):
-                        break
-                    await asyncio.sleep(0.2)
+            try:
+                async with asyncio.timeout(60):
+                    while True:
+                        assert len(_launches(tmp_path)) <= 1
+                        held = await conn.fetchval(
+                            """select count(*) from follower_queue_plan where ticket_number=1
+                               and requires_owner and note like 'ticket retry budget exceeded%'"""
+                        )
+                        if held == len(NAMES):
+                            break
+                        await asyncio.sleep(0.2)
+            except TimeoutError as error:
+                error.add_note(str(await conn.fetch(RUNS)))
+                error.add_note(str(await conn.fetch("select * from follower_queue_plan")))
+                raise
             assert len(_launches(tmp_path)) == 1
             assert not await conn.fetchval("select count(*) from team_leases")
             await conn.execute(

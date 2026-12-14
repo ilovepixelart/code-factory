@@ -317,3 +317,36 @@ async def test_one_exit_read_error_allows_other_runs_to_settle_and_is_retried(
     assert (await runs.get(second.id)).settled_at == NOW
     assert (await runs.get(first.id)).exit_code is None
     assert [e.run.id for e in await runs.collect()] == [first.id]
+
+
+async def test_restarted_collector_sees_exit_published_during_liveness_check(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = a_run(facts.number, pid=12345, stage="spec")
+    await run_repo.insert(run)
+    path = runs.exit_file_of(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    async def finished(_target: object) -> bool:
+        path.write_text("0")
+        return False
+
+    monkeypatch.setattr(runs._registry, "alive", finished)
+    (ended,) = await runs.collect()
+    assert ended.run.exit_code == 0
+
+
+async def test_fast_exit_waits_for_pid_registration_before_settlement(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    run = a_run(facts.number, stage="spec")
+    await run_repo.insert(run)
+    path = runs.exit_file_of(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("0")
+    assert await runs.collect() == []
+    assert await run_repo.set_pid(run.id, 12345, NOW)
+    (ended,) = await runs.collect()
+    assert ended.run.exit_code == 0
+    assert not ended.run.halted
+    assert await runs.collect() == []
