@@ -34,7 +34,7 @@ def test_the_configuration_table_gives_each_default() -> None:
 
 
 def test_every_relative_link_and_image_resolves() -> None:
-    targets = re.findall(r"(?:\]\(|src=\")(?!https?:|#)([^)\"#]+)", README)
+    targets = re.findall(r"(?:\]\(|src(?:set)?=\")(?!https?:|#)([^)\"#]+)", README)
     assert targets
     missing = [target for target in targets if not (ROOT / target).exists()]
     assert not missing

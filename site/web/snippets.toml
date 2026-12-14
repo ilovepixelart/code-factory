@@ -7,15 +7,12 @@
 
 # The panes beside the page's sections.
 
-[panes.quickstart]
-label = "Quick start"
+[panes.checkout]
+label = "Source checkout"
 lang = "shell"
 source = '''
-# Local mode · signed-in CLI
-sh scripts/start.sh --local
-
-# Server mode · Docker Compose
-sh scripts/compose.sh
+git clone https://github.com/ilovepixelart/code-factory.git
+cd code-factory
 '''
 
 [panes.ask]
@@ -185,3 +182,13 @@ source = '''
 # each defect as path:line: message, exit 1 when there is one
 uv run code-factory config check ~/src/app
 '''
+
+[panes.local]
+label = "Local mode"
+lang = "shell"
+source = "sh scripts/start.sh --local"
+
+[panes.server]
+label = "Server mode"
+lang = "shell"
+source = "sh scripts/compose.sh"
