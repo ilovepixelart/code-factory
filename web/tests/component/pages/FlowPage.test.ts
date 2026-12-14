@@ -649,8 +649,12 @@ test.each(['data', 'empty', 'error'] as const)(
     if (state !== 'data') return
     expect(panel.text()).toContain('Timings cover 1 of 2 settled retries')
     expect(panel.text()).toContain('Median gap between attempts 2m 0s')
-    expect(panel.get('details').text()).toContain('No review verdict submitted')
-    expect(panel.get('details a').text()).toContain('CF-8')
+    await panel
+      .findAll('button')
+      .find((b) => b.text() === 'Recent failed retries (1)')
+      ?.trigger('click')
+    expect(panel.get('ol').text()).toContain('No review verdict submitted')
+    expect(panel.get('ol a').text()).toContain('CF-8')
     expect(panel.get('dl').text()).toContain('Missing evidence1')
     expect(rows('recovery-heading')[0]?.slice(4, 6)).toEqual(['-', '-'])
     expect(rows('recovery-heading')[1]).toEqual([

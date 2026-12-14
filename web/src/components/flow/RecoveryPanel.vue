@@ -167,40 +167,44 @@ function usage(value: string, missing: number, attempts: number) {
               )
             }}
           </p>
-          <details v-if="data.recent_failures?.length" class="rounded-lg border px-3 py-2">
-            <summary class="cursor-pointer font-medium">
-              Recent failed retries ({{ data.recent_failures.length }})
-            </summary>
-            <ol class="divide-y">
-              <li
-                v-for="item in data.recent_failures"
-                :key="item.run"
-                class="flex flex-col gap-1 py-3"
+          <Collapsible v-if="data.recent_failures?.length">
+            <CollapsibleTrigger as-child>
+              <Button variant="outline" size="sm"
+                >Recent failed retries ({{ data.recent_failures.length }})</Button
               >
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <TicketHoverCard
-                    :repository="item.repository"
-                    :ticket="item.ticket"
-                    class="font-medium underline"
-                    >{{ item.ticket }}</TicketHoverCard
-                  >
-                  <span class="capitalize">{{ item.stage }}</span>
-                  <span>{{ item.finding }}</span>
-                </div>
-                <p class="text-muted-foreground">
-                  {{ new Date(item.started * 1000).toLocaleString() }} · Gap
-                  {{ dur(item.gap_seconds) }} · Run {{ dur(item.duration_seconds) || 'unknown' }}
-                </p>
-                <p class="text-muted-foreground flex flex-wrap gap-x-3">
-                  <span>Previous run {{ item.previous_run }}</span>
-                  <span>Retry {{ item.run }}</span>
-                </p>
-              </li>
-            </ol>
-            <p class="text-muted-foreground">
-              Up to ten recent attempts. A later attempt may already have succeeded.
-            </p>
-          </details>
+            </CollapsibleTrigger>
+            <CollapsibleContent class="mt-2 rounded-lg border px-3 py-2">
+              <ol class="divide-y">
+                <li
+                  v-for="item in data.recent_failures"
+                  :key="item.run"
+                  class="flex flex-col gap-1 py-3"
+                >
+                  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <TicketHoverCard
+                      :repository="item.repository"
+                      :ticket="item.ticket"
+                      class="font-medium underline"
+                      >{{ item.ticket }}</TicketHoverCard
+                    >
+                    <span class="capitalize">{{ item.stage }}</span>
+                    <span>{{ item.finding }}</span>
+                  </div>
+                  <p class="text-muted-foreground">
+                    {{ new Date(item.started * 1000).toLocaleString() }} · Gap
+                    {{ dur(item.gap_seconds) }} · Run {{ dur(item.duration_seconds) || 'unknown' }}
+                  </p>
+                  <p class="text-muted-foreground flex flex-wrap gap-x-3">
+                    <span>Previous run {{ item.previous_run }}</span>
+                    <span>Retry {{ item.run }}</span>
+                  </p>
+                </li>
+              </ol>
+              <p class="text-muted-foreground">
+                Up to ten recent attempts. A later attempt may already have succeeded.
+              </p>
+            </CollapsibleContent>
+          </Collapsible>
           <Button
             type="button"
             class="self-start"
