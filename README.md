@@ -12,43 +12,87 @@
 [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
 
-**Code Factory is a self-hosted delivery board for Claude Code and Codex.** Run agents across
-repositories, follow repairs and review pull requests from one Inbox. Each ticket gets an
-isolated Git checkout. Merges need your approval by default.
+**Code Factory is a self-hosted delivery board for Claude Code and Codex.** Follow tickets
+across repositories, see what each agent changed and review pull requests in one Inbox.
+Merges need your approval by default.
 
-[Get started](#get-started) · [Try the demo](#try-the-demo) · [Documentation](#documentation) · [Project site](https://ilovepixelart.github.io/code-factory/)
+[Try the demo](#try-the-demo) · [Get started](#get-started) · [Features](#features) · [Documentation](#documentation) · [Website](https://ilovepixelart.github.io/code-factory/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/web/static/board-dark.png">
   <img src="site/web/static/board.png" alt="Sample board with gift card tickets in Spec, Build and Review, alongside merged work from other repositories.">
 </picture>
 
+## Try the demo
+
+Explore a populated board with **no model account or GitHub token**. You’ll need Git, curl and
+Docker with Compose v2 on macOS, Linux or WSL 2.
+
+```sh
+git clone https://github.com/ilovepixelart/code-factory.git
+cd code-factory
+sh scripts/try-demo.sh
+```
+
+Open the private sign-in link printed in your terminal. Find **Gift cards** in **Tickets**, then
+open **Inbox** to decide whether gift cards expire. The demo uses a temporary database.
+
+Stop it with `sh scripts/try-demo.sh stop`. [Full demo walkthrough](docs/quickstart.md#sample-boards)
+
+## Get started
+
+Choose one mode and run its command from the repository root. Both use Docker Compose.
+Reuse your demo checkout or [clone the source](https://github.com/ilovepixelart/code-factory/blob/main/docs/quickstart.md#get-the-source).
+
+### Local mode
+
+Use your signed-in Claude Code or Codex CLI. Check the [local prerequisites](docs/quickstart.md#local-mode) first.
+
+```sh
+sh scripts/start.sh --local
+```
+
+The board opens signed in. PostgreSQL runs in Docker.
+
+### Server mode
+
+Run the board and PostgreSQL together in Docker. Open the one-time sign-in link printed in your terminal.
+
+```sh
+sh scripts/compose.sh
+```
+
+### Your first ticket
+
+[Track a repository](docs/quickstart.md#track-a-repository), configure
+[its checks](docs/checks.md) and [start an agent](docs/quickstart.md#run-the-first-agent).
+
+Each board serves one owner on loopback. Teams can [share tickets and delivery history](docs/guides/shared-database.md)
+through PostgreSQL while running agents on their own machines.
+
 ## Features
 
-- **Automatic repair loops.** A confirmed CI failure or merge conflict can send a ticket back to an
-  agent. The default limit is three repair rounds per ticket. The board shows when you need to step in.
-- **Shared memory.** Agents propose lessons and decisions. You approve what future sessions can
-  load, so a rule learned by Claude Code is available to Codex too.
-- **One board across repositories.** See active work and blocked tickets together, group cards by
-  repository or save a filtered view for one project.
-
-Each attempt keeps its own log. Inspect the [session timeline](docs/sessions.md), review
-[check results](docs/checks.md) for a specific commit and track
-[delivery time and cost](docs/factory.md). The [feature map](docs/reference/feature-map.md)
-lists all modules, commands, MCP tools and routes.
+- **Automatic repairs.** A confirmed CI failure or merge conflict can send a ticket back to an
+  agent. The default limit is [three repair rounds per ticket](docs/agents.md#automatic-repairs).
+- **Shared memory.** Approve a lesson from a Claude Code session so Codex can use it on the
+  next ticket. You decide which [rules and decisions](docs/store.md) agents keep.
+- **Multiple repositories.** Group tickets by repository, save filtered views and spot blocked
+  work across projects on [one board](docs/board.md).
+- **Run history.** Revisit the log for each attempt, inspect the [session timeline](docs/sessions.md)
+  and track [delivery time and cost](docs/factory.md).
 
 ## How a ticket moves
 
 | Stage | What happens |
-|---|---|
-| **Spec** | Define the expected behavior and acceptance checks. Answer the agent’s questions in the Inbox. |
-| **Build** | An eligible agent claims the ticket when dependencies and capacity allow. The board records the change and its checks. |
-| **Review** | Inspect the diff and review findings. A reviewer can send the ticket back to Build. |
-| **Merged** | Code Factory checks the current pull request head and applies your repository’s merge rules. |
-| **Released** | Publish release notes to archive the tickets included in the release. |
+| --- | --- |
+| **Spec** | Define the expected behavior and acceptance checks. Answer questions in the Inbox. |
+| **Build** | An agent works in an isolated Git checkout. The board records checks against the commit. |
+| **Review** | Inspect the diff and findings. A reviewer can send the ticket back to Build. |
+| **Merged** | Code Factory checks the latest commit and applies your [merge rules](docs/delivery.md#merging). |
+| **Released** | Publish [release notes](docs/releases.md) to archive the included tickets. |
 
-A ticket in Build can be waiting for an agent. Open it to see the queue reason, last run and
-check output. [How stages work](docs/stages.md)
+If a ticket sits in Build with no agent running, open it to see the queue reason,
+last run and check output. [How stages work](docs/stages.md)
 
 <details>
 <summary>See the handoffs between the owner, agent and GitHub</summary>
@@ -78,103 +122,51 @@ sequenceDiagram
 
 </details>
 
-## Get started
+## Documentation
 
-Start Docker with Compose, then clone Code Factory. On Windows, use
-[WSL 2](docs/quickstart.md).
-
-```sh
-git clone https://github.com/ilovepixelart/code-factory.git
-cd code-factory
-```
-
-Choose one mode. For your first agent run, use **Local mode** with your signed-in Claude Code
-or Codex CLI. Check the [local prerequisites](docs/quickstart.md#local-mode) first.
-
-```sh
-sh scripts/start.sh --local
-```
-
-The board opens signed in. PostgreSQL runs in Docker. [Track a repository](docs/quickstart.md#track-a-repository),
-configure its checks and [start your first agent](docs/quickstart.md#run-the-first-agent).
-
-For **Server mode**, run the board and PostgreSQL together in Docker Compose and open the
-one-time sign-in link printed in the terminal.
-
-```sh
-sh scripts/compose.sh
-```
-
-Each board serves one owner on loopback. Teams can [share tickets and delivery history through
-PostgreSQL](docs/guides/shared-database.md) while each developer runs agents on their own machine.
-
-## Try the demo
-
-From a fresh clone of the default branch, run this on macOS, Linux or WSL 2 with Docker Compose
-and curl installed. The demo uses a temporary database with fictional work and needs no model
-account or GitHub token.
-
-```sh
-sh scripts/try-demo.sh
-```
-
-Open the private sign-in link, find **Gift cards** in **Tickets**, then open **Inbox** to answer
-a question about expiry. Stop the demo with `sh scripts/try-demo.sh stop`.
-[Demo walkthrough](https://github.com/ilovepixelart/code-factory/blob/main/docs/quickstart.md#sample-boards)
+| Task | Guides |
+| --- | --- |
+| Set up a board | [Quickstart](docs/quickstart.md) · [Shared database](docs/guides/shared-database.md) · [Upgrades](docs/quickstart.md#upgrade) |
+| Run agents | [Agents and harnesses](docs/agents.md) · [Queue](docs/follower.md) · [Runs](docs/runs.md) · [Sessions](docs/sessions.md) |
+| Ship changes | [Checks](docs/checks.md) · [Delivery](docs/delivery.md) · [Releases](docs/releases.md) · [Analytics](docs/factory.md) |
+| Connect tools | [CLI commands](docs/reference/commands.md) · [MCP setup](docs/quickstart.md#mcp-clients) · [HTTP API](docs/api.md) |
+| Operate the service | [Configuration](#configuration) · [Troubleshooting](docs/guides/operations.md) · [Feature map](docs/reference/feature-map.md) |
+| Contribute | [Development](#development) · [Architecture](docs/architecture.md) · [Diagrams](docs/diagrams/) · [Tech stack](#tech-stack) |
 
 ## Configuration
 
 | Scope | Where it lives | Reference |
-|---|---|---|
+| --- | --- | --- |
 | The app | `CODE_FACTORY_*` variables in the environment or `.env.local` | [Environment settings](docs/reference/environment.md) |
 | A tracked repository | `.code-factory/config.toml` in that repository | [Repository TOML](docs/reference/config.md) |
 
 ### Connect a client
 
 | What | Where |
-|---|---|
+| --- | --- |
 | The board | <http://127.0.0.1:4000> |
 | Swagger UI | <http://127.0.0.1:4000/api/docs> |
 | MCP over HTTP | `http://127.0.0.1:4000/mcp/` with `Authorization: Bearer <token>` |
 | MCP over stdio | `uv run code-factory mcp` |
 
-[MCP setup](docs/quickstart.md#mcp-clients) · [HTTP API](docs/api.md)
-
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Language | Python 3.14, async throughout |
-| HTTP and MCP | FastAPI, FastMCP (streamable HTTP and stdio), uvicorn |
-| Data | PostgreSQL, SQLAlchemy asyncio with asyncpg, Alembic |
-| Web app | Vue 3, Vue Router, Vite, Tailwind CSS, shadcn-vue on Reka UI, TypeScript |
-| Tooling | uv, ruff, ty, import-linter, pytest with xdist, vitest, Playwright |
-
 ## Development
 
-The gate runs the static checks, then pytest and the web checks side by side. Run it before
-every commit:
+Read the [contributing guide](CONTRIBUTING.md) and [testing guide](docs/testing.md).
+Run the [development gate](docs/guides/development.md) before committing.
 
 ```sh
 sh scripts/gate.sh
 ```
 
-Gate options, check runners and container images are in
-[Development gates and runners](docs/guides/development.md). The rules for a change are in
-[CONTRIBUTING.md](CONTRIBUTING.md), testing practice in [docs/testing.md](docs/testing.md) and
-the module layout in [docs/architecture.md](docs/architecture.md).
+## Tech stack
 
-## Documentation
-
-[Configuration](#configuration) · [Tech stack](#tech-stack) · [Development](#development) · [License](#license)
-
-| Topic | Pages |
-|---|---|
-| Using it | [Quickstart](docs/quickstart.md) · [Agents and harnesses](docs/agents.md) · [Stages](docs/stages.md) · [Analytics](docs/factory.md) |
-| Reference | [Repository TOML](docs/reference/config.md) · [Environment settings](docs/reference/environment.md) · [CLI commands](docs/reference/commands.md) · [Feature map](docs/reference/feature-map.md) |
-| Operating it | [Shared database](docs/guides/shared-database.md) · [Operations and troubleshooting](docs/guides/operations.md) · [API and authentication](docs/api.md) |
-| How it works | [Follower](docs/follower.md) · [Runs](docs/runs.md) · [Checks](docs/checks.md) · [Delivery](docs/delivery.md) · [Board](docs/board.md) · [Tickets and memory](docs/store.md) |
-| Building it | [Architecture](docs/architecture.md) · [Diagrams](docs/diagrams/) · [Development gates and runners](docs/guides/development.md) · [Contributing](CONTRIBUTING.md) |
+| Layer | Technology |
+| --- | --- |
+| Language | Python 3.14, async throughout |
+| HTTP and MCP | FastAPI, FastMCP (streamable HTTP and stdio), uvicorn |
+| Data | PostgreSQL, SQLAlchemy asyncio with asyncpg, Alembic |
+| Web app | Vue 3, Vue Router, Vite, Tailwind CSS, shadcn-vue on Reka UI, TypeScript |
+| Tooling | uv, ruff, ty, import-linter, pytest with xdist, vitest, Playwright |
 
 ## License
 
