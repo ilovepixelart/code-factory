@@ -140,7 +140,9 @@ def ticket_allowance(
         retries = len(runs) + count - len(stages | {stage})
         if retries > limits.retries:
             return Allowance(
-                f"ticket retry budget exceeded ({retries} needed, {limits.retries} allowed)"
+                f"ticket retry budget exceeded for {stage.capitalize()} "
+                f"({retries} needed, {limits.retries} allowed). "
+                f"To continue, set ticket_retries to at least {retries} under [agents]."
             )
     if limits.tokens is not None:
         tokens = 0
