@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import asyncpg
 from sqlalchemy import URL, text
-from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+from sqlalchemy.exc import ArgumentError, DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -90,6 +90,13 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 def unavailable(settings: Settings, error: BaseException) -> DatabaseUnavailableError:
     """One sentence for a failed connection: where, and the first line of why. No credentials."""
+    driver = error.orig if isinstance(error, DBAPIError) else error
+    if getattr(driver, "sqlstate", None) == asyncpg.TooManyConnectionsError.sqlstate:
+        return DatabaseUnavailableError(
+            f"PostgreSQL at {settings.database_target} refused a connection because its "
+            "connection limit was reached. Check active clients and the combined "
+            "CODE_FACTORY_DB_POOL_SIZE and CODE_FACTORY_DB_MAX_OVERFLOW across installations."
+        )
     detail = (str(error).splitlines() or [""])[0][:_DETAIL_LIMIT]
     reason = f"{type(error).__name__}: {detail}" if detail else type(error).__name__
     return DatabaseUnavailableError(

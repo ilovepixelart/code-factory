@@ -4,6 +4,7 @@ import time
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_lifespan import running_lifespan
@@ -15,6 +16,7 @@ from code_factory.platform.db import (
     check_database,
     create_engine,
     read_schema_state,
+    unavailable,
 )
 from code_factory.platform.db import schema as schema_module
 from code_factory.platform.errors import (
@@ -95,3 +97,15 @@ async def test_a_busy_database_fails_the_check_within_its_deadline_and_says_so(
         "the database did not answer the schema check within 0.5 s: it is busy, for example "
         "while a migration runs; retry in a moment"
     )
+
+
+async def test_postgres_connection_limit_survives_driver_translation(
+    settings: Settings, db_session: AsyncSession
+) -> None:
+    # Exercise the actual driver without exhausting slots on the shared test server.
+    statement = text("DO $$ BEGIN RAISE SQLSTATE '53300' USING MESSAGE = 'driver detail'; END $$")
+    with pytest.raises(DBAPIError) as caught:
+        await db_session.execute(statement)
+    message = str(unavailable(settings, caught.value))
+    assert "connection limit was reached" in message
+    assert "driver detail" not in message
