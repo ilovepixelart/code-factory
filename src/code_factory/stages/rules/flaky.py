@@ -44,7 +44,7 @@ def _first_failure(records: Sequence[Record], tree: str, log: str | None = None)
 
 def _counts(record: Record, *, tracked: bool) -> bool:
     """Whether the checks run `record` counts toward a flaky pass; `tracked` once one is filed."""
-    if record.data.get("outcome") == "killed" or record.text("scope") == "fast":
+    if record.data.get("outcome") in {"killed", "infrastructure"} or record.text("scope") == "fast":
         return False
     code = exit_code_of(record)
     if code is None or no_verdict(code):

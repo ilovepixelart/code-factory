@@ -1088,6 +1088,12 @@
           "description": "A label of at most 12 characters naming what it is about, for example Auth method or Library.",
           "maxLength": 12,
           "type": "string"
+        },
+        "unresolved": {
+          "default": "",
+          "description": "What remains undecided after checking existing evidence.",
+          "maxLength": 400,
+          "type": "string"
         }
       },
       "required": [

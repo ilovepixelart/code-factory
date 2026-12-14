@@ -18,6 +18,7 @@ from code_factory.checks.models import (
     Scope,
 )
 from code_factory.checks.rules import kill_policy
+from code_factory.checks.rules.recovery import failure_kind
 from code_factory.checks.service.command import Attempt, Place
 from code_factory.checks.service.config import RunConfig, run_config
 from code_factory.checks.service.permit import Permit
@@ -27,6 +28,17 @@ from code_factory.platform.text import masked
 
 logger = logging.getLogger(__name__)
 ATTEMPTS = 2
+
+
+def _recovery(runs: list[Ran], text: str | None) -> tuple[bool, dict[str, Any]]:
+    """System kills and transient failures share one retry budget."""
+    action = kill_policy(runs)
+    if action.rerun:
+        return True, dict(action.record_kill or {})
+    kind = failure_kind(runs[-1].code, text)
+    if kind in {"infrastructure", "flaky"}:
+        return len(runs) < ATTEMPTS, {"outcome": kind}
+    return False, {"kills": action.kills} if action.kills else {}
 
 
 class PipelineMixin(ReleasingMixin):
@@ -126,17 +138,11 @@ class PipelineMixin(ReleasingMixin):
         for attempt_number in range(ATTEMPTS):
             attempt = await self._attempt(row, root, config, base + attempt_number)
             runs.append(attempt.ran)
-            action = kill_policy(runs)
-            if action.rerun:
-                await self._record(row, attempt, dict(action.record_kill or {}))
+            retry, extra = _recovery(runs, attempt.text)
+            if retry:
+                await self._record(row, attempt, extra)
                 continue
-            extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
-            if config.quality and row.scope is Scope.REACHED:
-                extra["quality"] = config.quality
-            if revision:
-                extra["blueprint"] = revision
-            elif attempt.ran.code != 0 and not config.quality:
-                extra["command"] = masked(config.command(row.scope))
+            self._metadata(row, config, revision, attempt, extra)
             await self._conclude(row, attempt, extra)
             if (
                 row.scope is Scope.FAST
@@ -145,6 +151,17 @@ class PipelineMixin(ReleasingMixin):
             ):
                 await self.queue_head(row.subject, row.commit)
             return
+
+    @staticmethod
+    def _metadata(
+        row: CheckRun, config: RunConfig, revision: str, attempt: Attempt, extra: dict[str, Any]
+    ) -> None:
+        if config.quality and row.scope is Scope.REACHED:
+            extra["quality"] = config.quality
+        if revision:
+            extra["blueprint"] = revision
+        elif attempt.ran.code != 0 and not config.quality:
+            extra["command"] = masked(config.command(row.scope))
 
     async def _attempt(self, row: CheckRun, root: Path, config: RunConfig, second: int) -> Attempt:
         """One snapshot of the head and one run of the command on it."""

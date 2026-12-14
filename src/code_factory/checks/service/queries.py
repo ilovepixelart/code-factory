@@ -220,7 +220,7 @@ class QueryMixin(BlueprintMixin):
             if (code := _code(item.data)) is not None
             and code != 0
             and code not in NO_VERDICT_CODES
-            and item.data.get("outcome") != "killed"
+            and item.data.get("outcome") not in {"killed", "infrastructure"}
         }
 
     async def records_of(self, ids: Sequence[str]) -> dict[str, list[CheckRecord]]:

@@ -99,6 +99,14 @@ class AgentLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class StagePerformance:
+    """Clean completion rate and mean recorded spend for one agent in a stage."""
+
+    rate: float
+    cost: float | None
+
+
+@dataclass(frozen=True, slots=True)
 class Ask:
     """What picking an agent for one ticket reads: its key, stage, type, labels, runs and the time.
 
@@ -116,6 +124,7 @@ class Ask:
     other_model: bool = False
     escalate: bool = False
     retry_agent: str = ""
+    history: Mapping[tuple[str, str], StagePerformance] | None = None
     agent_limits: Mapping[str, AgentLimits] | None = None
 
 

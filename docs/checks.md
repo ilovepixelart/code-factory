@@ -118,6 +118,12 @@ short units of work.
   status stays pending and the checks run again.
 - **A run the system killed runs again once.** A second kill ends the checks, and the record
   carries both (`rules/kills.py`).
+- **Transient failures share that one retry.** A ticket check with a registry transport error,
+  DNS failure, full disk or explicit test rerun marker gets a fresh snapshot. A persistent
+  infrastructure error keeps the check red without requesting code repair. Restore the
+  environment and rerun checks on the same head. A repeated test failure can request repair.
+  Ordinary assertion failures go straight to the existing repair policy. A passing retry
+  after an infrastructure error does not file a flaky-test bug.
 - **A failure while the machine slept is excused**, when the sleep time read before and after
   the run differs (`adapters/sleep.py`).
 - **A cancelled run is lost,** writes no record, and its head is due again.

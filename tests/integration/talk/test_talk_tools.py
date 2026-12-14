@@ -2,13 +2,16 @@
 
 import pytest
 
+from code_factory.memory.models import NewMemory
+from code_factory.memory.service import MemoryService
 from code_factory.platform.mcp.scope import TicketRepositories
 from code_factory.platform.services import Services
+from code_factory.runs.service.clarification import context
 from code_factory.talk.models import Reply
 from code_factory.talk.module import module as talk_module
 from code_factory.talk.service import TalkService
-from code_factory.tickets.models import NewTicket, Ticket
-from code_factory.tickets.service import TicketService
+from code_factory.tickets.models import DocumentName, DocumentWrite, NewTicket, Ticket
+from code_factory.tickets.service import DocumentService, TicketService
 from mcp_support import OWNER, call, run_actor
 
 COLOUR = "Which colour should the button be?"
@@ -210,3 +213,64 @@ async def test_a_coordinator_lists_questions_of_its_repository_only(
         answer = await _as(services, coordinator, "list_questions", ticket_id=asked)
         assert (answer.ok, answer.text) == (False, expected.format(asked))
     assert (await _as(services, coordinator, "list_questions", ticket_id=ticket.id)).ok
+
+
+async def test_answered_decision_prompts_review_before_owner_interrupt(
+    services: Services, talk: TalkService, ticket: Ticket
+) -> None:
+    run = run_actor("build", ticket.id)
+    first = await _as(services, run, "ask_question", question=COLOUR, choices=CHOICES)
+    await talk.answer(
+        first.data["question_id"], Reply(choices=["Blue"]), by="owner:test", channel="http"
+    )
+    blocked = await _as(services, run, "ask_question", question=COLOUR)
+    assert not blocked.ok
+    assert "Decision #" in blocked.text
+    assert len(await talk.list_for_ticket(ticket.id)) == 1
+    again = await _as(
+        services,
+        run,
+        "ask_question",
+        question=COLOUR,
+        unresolved="New contrast rule conflicts with Blue.",
+    )
+    assert again.data["created"]
+
+
+async def test_consult_active_repository_memory_and_ticket_spec(
+    services: Services,
+    ticket: Ticket,
+    tickets: TicketService,
+    documents: DocumentService,
+    memory: MemoryService,
+) -> None:
+    services.add(TicketService, tickets)
+    services.add(DocumentService, documents)
+    services.add(MemoryService, memory)
+    talk = services.get(TalkService)
+    talk.context = lambda ticket, question: context(services, ticket, question)
+    await documents.write_document(
+        ticket.id,
+        DocumentName.SPEC,
+        DocumentWrite(content="The export button uses the primary colour."),
+        by="owner",
+    )
+    await memory.add(
+        NewMemory(
+            repository=ticket.repository,
+            kind="rule",
+            statement="Use the blue colour for the export button.",
+            source="owner",
+        ),
+        by="owner:test",
+    )
+    run = run_actor("build", ticket.id)
+    result = await _as(
+        services, run, "ask_question", question="Which colour for the export button?"
+    )
+    assert not result.ok
+    assert "spec:" in result.text
+    assert "memory " in result.text
+    assert not await talk.list_for_ticket(ticket.id)
+    unrelated = await _as(services, run, "ask_question", question="Which payment processor?")
+    assert unrelated.data["created"]

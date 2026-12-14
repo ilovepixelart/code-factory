@@ -4,6 +4,15 @@ The `agents` module keeps the agents and model connections of this machine, hold
 in the operating system's credential store, and supplies the pure parts of starting an agent.
 Runtimes are `claude` and `codex`.
 
+## When an agent needs a decision
+
+Before a run opens a question through MCP, Factory compares it with the last five answered
+questions, the ticket requirements and spec, and active repository memory. A matching line
+with two shared content words, or an exact match, sends references back to the agent.
+This creates no inbox item. The agent can inspect the sources and continue. If the references
+conflict or leave a genuine decision open, it can retry `ask_question` with `unresolved`
+explaining the gap. Matching text never grants permission or selects an answer.
+
 ## Using an installed coding CLI
 
 Start [Local mode](quickstart.md#local-mode), then open **Agents → Local harnesses** to see which

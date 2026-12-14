@@ -15,6 +15,19 @@ that registers late, or not yet, only fails a call that needs it: `UnavailableEr
 missing. `claim`, `beat` and `release` need no port at all. A provider imports `team.service` and
 `team.models`, never the reverse.
 
+## Choosing between eligible agents
+
+The queue and the final claim use the same rule. Role, ticket filters, availability, caps,
+independent review and explicit retry routing still apply first. The factory then compares
+completed runs for that stage on this machine since midnight UTC. With fewer than three
+samples for any candidate it keeps roster order. Running, halted and rate-limited runs are
+excluded. A clean exit with no uncommitted work counts as a success. This measures run
+completion, not whether the ticket ultimately merged.
+
+For routine tickets the lower average cost wins within a ten percentage point success band.
+A retry or a label of `complex`, `large` or `high-risk` uses the exact success rate first.
+If any cost is unknown the comparison uses success rate alone. Ties preserve roster order.
+
 ## Claims
 
 A ticket's claim is a row (`team_leases`, one per ticket by a unique constraint, plus the run ids
