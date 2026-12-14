@@ -1,18 +1,15 @@
 """The follower ports over the owning modules' services, resolved from the registry per call."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
-from typing import override
 
-from code_factory.board.models import QueueNote
-from code_factory.board.service import CardQueue
 from code_factory.checks.service import CheckService
 from code_factory.evals.service import JudgeService
 from code_factory.follower.models import ActiveRunFact, Card
 from code_factory.follower.rules import due_for_fix, due_for_review
 from code_factory.follower.rules.filing import main_failure_fields, revert_fields
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
-from code_factory.follower.service import QueueService, queue_facts
+from code_factory.follower.service import queue_facts
 from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.readiness import (
     check_spec_progress,
@@ -376,24 +373,3 @@ class FilingAdapter(_Neighbour):
             }
             for f in firings
         ]
-
-
-class QueueAdapter(_Neighbour, CardQueue):
-    """The board's `CardQueue`: the plan of the follower's last pass and the team's claims."""
-
-    def __init__(self, services: Services, queue: QueueService) -> None:
-        super().__init__(services)
-        self._queue = queue
-
-    @override
-    async def queue_plan(self) -> dict[str, QueueNote]:
-        return {
-            ticket: QueueNote(
-                note=d.reason, waiting_for_capacity=d.waiting_for_capacity, planned_at=d.planned_at
-            )
-            for ticket, d in (await self._queue.decisions(timestamp=True)).items()
-        }
-
-    @override
-    async def holders(self, ticket_ids: Sequence[str]) -> dict[str, str]:
-        return await self._services.get(TeamService).holders(list(ticket_ids))

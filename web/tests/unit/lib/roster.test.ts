@@ -134,7 +134,7 @@ test('a_draft_sends_its_limits_in_the_units_the_board_keeps', () => {
     runtime: 'opencode',
     connection: '',
     model: '',
-    roles: [],
+    roles: ['build'],
     types: [],
     labels: '',
     tokens: '',

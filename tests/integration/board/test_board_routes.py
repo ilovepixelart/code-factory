@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from code_factory.follower.service import QueueService
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.service import HALTED, RunService
 from code_factory.sample.service import SampleService
 from code_factory.talk.models import Choice
 from code_factory.talk.service import TalkService
@@ -150,3 +151,29 @@ async def test_a_new_install_offers_no_repository_until_one_is_tracked(
     client: httpx.AsyncClient,
 ) -> None:
     assert (await client.get("/api/repositories")).json() == []
+
+
+async def test_global_stop_takes_priority_over_a_stale_agent_assignment(
+    app: FastAPI, client: httpx.AsyncClient, ids: dict[str, str], tmp_path: Path
+) -> None:
+    services = cast("Services", app.state.services)
+    await services.get(RepositoryService).track(tmp_path / "sample")
+    queue = services.get(QueueService)
+    runs = services.get(RunService)
+    ticket = ids["Specs written"]
+    other = ids["A bug in flight"]
+    await queue.write(
+        {ticket: "no agent for this column", other: f"not started: {HALTED}"}, datetime.now(UTC)
+    )
+
+    async def notes() -> dict[str, str | None]:
+        columns = (await client.get("/api/board")).json()["columns"]
+        return {c["id"]: c.get("queue") for cards in columns.values() for c in cards}
+
+    await runs.stop_all("owner:owner")
+    stopped = await notes()
+    assert stopped[ticket] == "agents are stopped"
+    await runs.resume()
+    resumed = await notes()
+    assert resumed[ticket] == "no agent for this column"
+    assert resumed[other] is None

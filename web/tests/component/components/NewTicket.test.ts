@@ -253,6 +253,7 @@ describe('creating the ticket', () => {
 
     await wrapper.get('input[name="title"]').setValue('Fix the login')
     await wrapper.get('#new-priority').setValue('high')
+    await wrapper.get('#new-source').setValue('https://example.atlassian.net/browse/PT-666')
     await addTag(wrapper.get('#new-labels'), 'ui')
     await addTag(wrapper.get('#new-labels'), 'auth')
     await wrapper.get('form[aria-label="New ticket"]').trigger('submit')
@@ -281,7 +282,7 @@ describe('creating the ticket', () => {
           pages: '',
           caused_by: '',
           parallel: '',
-          source: '',
+          source: 'https://example.atlassian.net/browse/PT-666',
         },
       },
     ])
@@ -561,4 +562,22 @@ describe('a lighter new ticket', () => {
     expect([notice.text, notice.follow?.label]).toEqual(['Created CF-5', 'Open CF-5'])
     expect(scrolled).toHaveBeenCalled()
   })
+})
+
+test('track another checkout and keep the in-progress ticket', async () => {
+  const requests = stubFetch((url, init) => {
+    if (url === '/api/repositories')
+      return init?.method === 'POST' ? answer({ name: 'frontend' }) : answer(['sample'])
+    return answer({ text: '' })
+  })
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Keep my draft')
+  await named(wrapper, 'Track repository').trigger('click')
+  const path = wrapper.get('input[placeholder="Local repository path"]')
+  await path.setValue(' /home/dev/frontend ')
+  await path.trigger('keydown.enter')
+  await flushPromises()
+  expect(valueOf(wrapper, '#new-title')).toBe('Keep my draft')
+  expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
+  expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1)
 })
