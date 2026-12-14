@@ -147,7 +147,7 @@ class Checks(Protocol):
         """`passed`, `failed` or `missing`."""
         ...
 
-    async def configured(self, repository: str) -> bool:
+    async def configured(self, repository: str, ticket_id: str) -> bool:
         """Whether a checks command is set."""
         ...
 

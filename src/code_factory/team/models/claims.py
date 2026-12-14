@@ -60,6 +60,7 @@ class TeamRun(_Frozen):
     repository: str = ""
     stage: str
     agent: str = ""
+    model: str = ""
     started_at: float
     factory_id: str = ""
     ended_at: float | None = None
@@ -111,6 +112,7 @@ class Ask:
     labels: str = ""
     runs: tuple[TeamRun, ...] = ()
     now: float = 0.0
+    peer_writer_models: tuple[str, ...] = ()
     other_model: bool = False
     escalate: bool = False
     retry_agent: str = ""

@@ -664,6 +664,26 @@ One hourly run of `[release] verify`; the newest 200 per repository are kept.
 | `log_path` | `TEXT` | no |  |  |
 | `ticket_id` | `TEXT` | no | `''` |  |
 
+### check_spec_locks
+
+Owner file fingerprints shared by installations. Empty receipt means proof pending.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `ticket` | `TEXT` | no |  | primary key |
+| `request_digest` | `TEXT` | no |  |  |
+| `receipt_digest` | `TEXT` | no |  |  |
+
+### check_blueprints
+
+First selection for a ticket. Commands remain in repository settings.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `ticket` | `TEXT` | no |  | primary key |
+| `revision` | `TEXT` | no |  |  |
+| `reason` | `TEXT` | no |  |  |
+
 ## metrics
 
 ### metrics_merges

@@ -10,6 +10,7 @@ import pytest
 from checks_support import REPO, FakeForge, write_config
 from code_factory.checks.models import PullHead, RunState, Scope, Verdict
 from code_factory.checks.service import CheckService
+from code_factory.platform.errors import ConflictError
 from code_factory.tickets.models import NewActivity, NewTicket, Ticket
 from code_factory.tickets.service import ActivityService, TicketService
 from git_support import commit as make_commit
@@ -83,6 +84,36 @@ async def test_a_failing_command_is_a_failed_row_and_a_failure_status(
     assert forge.posts[-1][2:] == ("failure", CONTEXT, "The board's checks failed: exited 3")
 
 
+async def test_a_peer_cannot_skip_a_registered_spec(
+    checks: CheckService,
+    started: Ticket,
+    state: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name = f"{started.id}.json"
+    request = state / "spec-lock-requests" / name
+    request.parent.mkdir(parents=True)
+    request.write_text(json.dumps({"argv": ["/owner/verify"]}))
+    await checks.register_spec(started.id)
+
+    assert await checks.configured(REPO, started.id)
+    peer = tmp_path / "peer"
+    peer.mkdir()
+    monkeypatch.setattr(checks, "_spec_state", peer)
+    with pytest.raises(ConflictError, match="missing"):
+        await checks.prepare_build(started.id)
+    with pytest.raises(ConflictError, match="missing"):
+        await checks.verify_build(started.id, "a" * 40)
+    other = peer / "spec-lock-requests" / name
+    other.parent.mkdir()
+    other.write_text(json.dumps({"argv": ["/peer/different"]}))
+    with pytest.raises(ConflictError, match="changed"):
+        await checks.register_spec(started.id)
+    other.write_bytes(request.read_bytes())
+    await checks.register_spec(started.id)
+
+
 async def test_sealed_files_are_checked_on_the_candidate_and_at_merge(
     checks: CheckService, started: Ticket, root: Path, state: Path
 ) -> None:
@@ -110,6 +141,14 @@ async def test_sealed_files_are_checked_on_the_candidate_and_at_merge(
     good = await checks.start(started.id, head=candidate)
     assert (await checks.run_now(good)).verdict is Verdict.PASSED
     assert await checks.verdict(REPO, started.id, candidate) == "passed"
+
+    original = receipt.read_bytes()
+    receipt.unlink()
+    assert await checks.verdict(REPO, started.id, candidate) == "failed"
+    with pytest.raises(ConflictError, match="missing"):
+        await checks.verify_build(started.id, candidate)
+    receipt.write_bytes(original)
+    await checks.verify_build(started.id, candidate)
 
     bad = await checks.start(started.id, head=modified)
     row = await checks.run_now(bad)

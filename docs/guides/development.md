@@ -136,8 +136,10 @@ test tooling and dependencies must already be available. It exits zero only when
 fails for its expected reason and emits one single-line JSON receipt. Factory validates the
 receipt against the checkout and publishes it in `spec-locks` before launching Build. The board
 reports the proof as pending while it runs and can launch the ticket on a later pass. Later starts
-reuse the receipt while the request and sealed files agree. A changed request requires reviewing
-the existing receipt before another Build can start.
+reuse the receipt while the request and sealed files agree. Factory pins the request and receipt fingerprints
+when it sees them. Restore the original files if changed. On a shared database,
+[register the requirement before dispatch](shared-database.md#require-a-spec-proof-before-dispatch)
+so a peer cannot start before the owner board has seen the files.
 
 To keep acceptance cases private until QA, put them in `qa-holdouts/CF-<n>.md` inside the board's
 state directory. Enable the `qa` review role and use the board's normal agent sandbox, which

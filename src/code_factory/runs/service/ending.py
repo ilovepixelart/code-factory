@@ -176,17 +176,18 @@ class Ending(Reading):
 
     async def _exit_of(self, run: Run) -> int | None:
         """The code a run ended with, or `None` while it still runs."""
-        recorded = await files.read_exit(self.exit_file_of(run))
-        if recorded is not None:
-            return recorded
         target = self._target(run)
-        if target is None:
-            young = run.started_at > self._clock() - UNSPAWNED_AFTER
-            return None if young else UNKNOWN_CODE
+        if target is None and run.started_at > self._clock() - UNSPAWNED_AFTER:
+            return None
+        recorded = await files.read_exit(self.exit_file_of(run))
+        if recorded is not None or target is None:
+            return UNKNOWN_CODE if recorded is None else recorded
         if await self._registry.alive(target):
             return None
         held = self._registry.returncode(target.pid)
-        return UNKNOWN_CODE if held is None else held
+        # A detached wrapper can publish its exit during the liveness probe.
+        code = held if held is not None else await files.read_exit(self.exit_file_of(run))
+        return UNKNOWN_CODE if code is None else code
 
     async def _collect_one(self, run: Run) -> Ended | None:
         code = await self._exit_of(run)

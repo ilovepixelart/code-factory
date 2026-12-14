@@ -136,3 +136,20 @@ def test_prove_reports_locked_files_for_the_runner_to_publish(tmp_path: Path) ->
     receipt = json.loads(result.stdout)
     assert receipt["commit"] == head
     assert list(receipt["files"]) == [TEST]
+
+
+def test_candidate_requires_each_named_case_to_pass_without_skips(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    commit(
+        repo,
+        "Regression",
+        **{
+            TEST: (
+                "import pytest\ndef test_contract():\n    assert True\n"
+                "def test_skip():\n    pytest.skip('not exercised')\n"
+            )
+        },
+    )
+    assert spec_lock(repo, "candidate", NODE).returncode == 0
+    assert spec_lock(repo, "candidate", NODE, f"{TEST}::test_skip").returncode == 1
+    assert spec_lock(repo, "candidate", f"{TEST}::test_missing").returncode == 1

@@ -130,7 +130,7 @@ class Fakes:
     async def verdict(self, repository: str, ticket_id: str, head: str) -> str:  # noqa: ARG002
         return self.verdict_
 
-    async def configured(self, repository: str) -> bool:  # noqa: ARG002
+    async def configured(self, repository: str, ticket_id: str) -> bool:  # noqa: ARG002
         return self.checks_configured
 
     async def held(self, repository: str, branch: str, base: str, new: str) -> str | None:  # noqa: ARG002

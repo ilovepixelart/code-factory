@@ -15,6 +15,10 @@ class FlowAdapter:
     def __init__(self, services: Services) -> None:
         self._services = services
 
+    async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:
+        """Ask checks for the repository-approved workflow on this ticket."""
+        return await self._services.get(CheckService).blueprint_guidance(ticket_id, stage, head)
+
     async def prepare_build(self, ticket_id: str) -> bool:
         """Seal the requested spec checks before creating an agent claim."""
         return await self._services.get(CheckService).prepare_build(ticket_id)

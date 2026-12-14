@@ -208,6 +208,12 @@ print a ticket's fix rounds, halts, waits and verdicts
 
 run and read the board's checks
 
+## code-factory checks register-spec
+
+pin an owner spec before dispatch
+
+- `<ticket>`: CF-<n>
+
 ## code-factory checks run
 
 run the checks of a ticket here, streaming the log

@@ -64,7 +64,7 @@ class ChecksPort(Protocol):
         """`passed`, `failed` or `missing`."""
         ...
 
-    async def configured(self, repository: str) -> bool:
+    async def configured(self, repository: str, ticket_id: str) -> bool:
         """Whether the repository has a checks command."""
         ...
 

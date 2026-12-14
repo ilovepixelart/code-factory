@@ -182,9 +182,9 @@ class ChecksAdapter(_Neighbour):
         """The board's checks verdict on a head."""
         return await self._services.get(CheckService).verdict(repository, ticket_id, head)
 
-    async def configured(self, repository: str) -> bool:
+    async def configured(self, repository: str, ticket_id: str) -> bool:
         """Whether a checks command is set."""
-        return await self._services.get(CheckService).configured(repository)
+        return await self._services.get(CheckService).configured(repository, ticket_id)
 
     async def recover_shipped_check(self, repository: str, ticket_id: str, head: str) -> None:
         """Recover a displaced check or an interrupted fast-to-required handoff."""

@@ -64,6 +64,9 @@ accept only some roles (`Access.roles`): the runner's address takes run tokens o
 
 ## Design review
 
+The [factory architecture audit](guides/factory-architecture-audit.md) traces a ticket through
+shared dispatch, verification, review and memory, with a proposed sequence of experiments.
+
 - Start with the user behavior and the reason it changes. Give each transition or invariant a clear
   owner. Let other modules consume the result through that owner's service. Keep presentation rules
   with the consumer. [Parnas on module

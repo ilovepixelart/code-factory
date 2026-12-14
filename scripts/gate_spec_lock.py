@@ -74,8 +74,8 @@ def checked_file(root: Path, path: str) -> bytes:
     return file.read_bytes()
 
 
-def expected_assertion(node: str, reason: str) -> bool:
-    """Only one collected case with the exact assertion message can seal a file."""
+def _case(node: str, expected_code: int) -> ET.Element | None:
+    """Require one collected case with the requested process outcome."""
     with tempfile.TemporaryDirectory(prefix="code-factory-spec-check-") as directory:
         report = Path(directory) / "result.xml"
         result = subprocess.run(  # noqa: S603  # one validated node, no shell
@@ -87,21 +87,37 @@ def expected_assertion(node: str, reason: str) -> bool:
             timeout=TIMEOUT,
         )
         if (
-            result.returncode != 1
+            result.returncode != expected_code
             or not report.is_file()
             or report.stat().st_size > MAX_REPORT_BYTES
         ):
-            return False
+            return None
         xml = ET.parse(report)  # noqa: S314  # bounded report from the trusted spec checkout
         cases = xml.findall(".//testcase")
         if len(cases) != 1:
-            return False
-        case = cases[0]
-        failure = case.find("failure")
-        if failure is None or case.find("error") is not None or case.find("skipped") is not None:
-            return False
-        message = failure.get("message", "").partition("\n")[0]
-        return message == f"AssertionError: {reason}"
+            return None
+        return cases[0]
+
+
+def expected_assertion(node: str, reason: str) -> bool:
+    """Only a failure for the exact expected reason can seal a test."""
+    case = _case(node, 1)
+    if case is None:
+        return False
+    failure = case.find("failure")
+    if failure is None or case.find("error") is not None or case.find("skipped") is not None:
+        return False
+    message = failure.get("message", "").partition("\n")[0]
+    return message == f"AssertionError: {reason}"
+
+
+def candidate_passes(node: str) -> bool:
+    """A skipped, missing or errored regression case cannot count as a pass."""
+    source(node)
+    case = _case(node, 0)
+    return case is not None and all(
+        case.find(tag) is None for tag in ("failure", "error", "skipped")
+    )
 
 
 def prove(root: Path, checks: list[tuple[str, str]]) -> str | None:
@@ -191,9 +207,16 @@ def main() -> int:
     sealing.add_argument("receipt", type=Path)
     _check_inputs(sealing)
     _check_inputs(actions.add_parser("prove"))
+    actions.add_parser("candidate").add_argument("nodes", nargs="+")
     actions.add_parser("verify").add_argument("receipt", type=Path)
     args = parser.parse_args()
     try:
+        if args.action == "candidate":
+            for node in args.nodes:
+                if not candidate_passes(node):
+                    print(f"Regression case did not pass: {node!r}")
+                    return 1
+            return 0
         root = Path(git("rev-parse", "--show-toplevel").stdout.decode().strip()).resolve()
         receipt = args.receipt.absolute() if args.action != "prove" else None
         manifest = args.manifest.absolute() if args.action != "verify" and args.manifest else None

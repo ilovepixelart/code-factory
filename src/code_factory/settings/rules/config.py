@@ -60,7 +60,11 @@ def _finding(error: Any) -> Finding | None:  # noqa: ANN401  # pydantic's ErrorD
     why = "unknown field" if kind == "extra_forbidden" else error["msg"]
     # An automation or scorer with any key off is not read at all; a recurring entry loses the key.
     return Finding(
-        table, index, key, f"{table}.{key}: {why}", whole_entry=table in {"automations", "scorers"}
+        table,
+        index,
+        key,
+        f"{table}.{key}: {why}",
+        whole_entry=table in {"automations", "scorers", "blueprints"},
     )
 
 
@@ -147,7 +151,11 @@ def lenient_config(
     if isinstance(raw, TomlError):
         return RepositoryConfig()
     raw = copy.deepcopy(raw)
-    kept = _without(raw, findings(raw, text, homes, resolve))
+    problems = findings(raw, text, homes, resolve)
+    kept = _without(raw, problems)
+    if any(problem.table == "blueprints" for problem in problems):
+        # Preserve an invalid opt-in so a bug cannot silently lose its proof requirement.
+        kept["blueprints"] = [{}]
     try:
         return RepositoryConfig.model_validate(kept)
     except ValidationError:

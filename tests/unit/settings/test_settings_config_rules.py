@@ -551,3 +551,10 @@ def test_unfinished_assignment_at_end_of_file_reports_the_parser_line() -> None:
     [(line, message)] = problems("[checks]\ncommand =")
     assert line == 2
     assert message.startswith("toml: Invalid value")
+
+
+def test_blueprints_report_missing_fields_and_unsupported_profiles() -> None:
+    assert messages("[[blueprints]]\nprofile='bug-fix'\nlabel='ui'") == [
+        "blueprints.regression: required"
+    ]
+    assert messages("[[blueprints]]\nprofile='wrong'\nlabel='ui'\nregression='run'")

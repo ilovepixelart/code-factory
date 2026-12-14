@@ -261,6 +261,14 @@ class ScorerEntry(Table):
     threshold: Count | None = None
 
 
+class BlueprintEntry(Table):
+    """One repository-approved workflow selected by ticket type and label."""
+
+    profile: Annotated[str, OneOf("bug-fix")] | None = None
+    label: Text | None = None
+    regression: Text | None = None
+
+
 class RepositoryConfig(Table):
     """What `config.toml` says; an unknown table is an error."""
 
@@ -277,6 +285,7 @@ class RepositoryConfig(Table):
     documents: DocumentsTable | None = None
     forge: ForgeTable | None = None
     preview: PreviewTable | None = None
+    blueprints: list[BlueprintEntry] | None = None
     recurring: list[RecurringEntry] | None = None
     automations: list[AutomationEntry] | None = None
     scorers: list[ScorerEntry] | None = None

@@ -287,7 +287,7 @@ class _InboxRead:
     async def _checked(self, pull: PullView) -> bool:
         """Whether the board's checks passed on the head, as the merge needs when they are set."""
         checks = self._services.get(CheckService)
-        if not await checks.configured(pull.repository):
+        if not await checks.configured(pull.repository, pull.ticket_id):
             return True
         return await checks.verdict(pull.repository, pull.ticket_id, pull.head) == "passed"
 

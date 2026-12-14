@@ -325,6 +325,10 @@ class Config(Protocol):
 class Flow(Protocol):
     """The steps a run's start and end set off in the modules that own them."""
 
+    async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:
+        """Resolve a pinned workflow and enforce admission on the selected head."""
+        ...
+
     async def prepare_build(self, ticket_id: str) -> bool:
         """Seal the requested spec checks, returning true if this caller waited for proof."""
         ...

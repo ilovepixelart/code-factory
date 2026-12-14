@@ -196,3 +196,16 @@ async def test_a_gave_back_head_is_the_boards_to_check(
     assert await checks.release("r1", REPO, started.id, pull)
     assert not await checks.left_to_runners(REPO, started.id, pull)
     assert await checks.claim_for_runner("r2", [REPO]) is None
+
+
+async def test_generic_remote_claim_cannot_pass_a_pinned_blueprint(
+    checks: CheckService, started: Ticket, pull: str
+) -> None:
+    claim = await claimed(checks)
+    async with checks._db() as store:
+        await store.spec.blueprint(started.id, "pinned", "bug-fix")
+    assert not await checks.left_to_runners(REPO, started.id, pull)
+    report = result(claim)
+    with pytest.raises(ConflictError, match="local owner verifier"):
+        await checks.accept("r1", REPO, started.id, pull, report)
+    assert await checks.claim_for_runner("r2", [REPO]) is None

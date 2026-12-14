@@ -773,3 +773,14 @@ async def test_lost_ownership_after_spawn_still_stops_and_revokes_the_failed_run
     assert "remove_tree" not in fakes.calls.log
     assert f"clear_branch:{facts.id}" not in fakes.calls.log
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
+
+
+@pytest.mark.parametrize("stage", ["spec", "build", "review"])
+async def test_blueprint_instructions_reach_the_selected_head_alongside_ticket_notes(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, stage: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    guidance = AsyncMock(return_value="Verify the regression")
+    monkeypatch.setattr(fakes.flow, "blueprint_guidance", guidance)
+    await runs.start(facts.id, stage=stage, options=StartOptions(nudge="Keep this note"))
+    guidance.assert_awaited_once_with(facts.id, stage, "head0")
+    assert fakes.agents.plans[0].nudge == "Verify the regression\n\nKeep this note"

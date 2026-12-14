@@ -121,15 +121,23 @@ def test_the_default_agent_reviews_unless_it_wrote_the_code() -> None:
     )
 
 
+def test_review_uses_recorded_model_even_when_the_writer_changes_model() -> None:
+    coder = agent("coder", "build", model="replacement")
+    reviewer = agent("reviewer", "review", model="original")
+    ticket = ask(ended(agent="coder", model="original"), stage="review", other_model=True)
+    with pytest.raises(NoAgent, match="another model"):
+        pick([coder, reviewer], {}, ticket)
+
+
 def test_another_model_is_asked_of_a_reviewer_by_runtime_connection_or_model() -> None:
     coder = agent("coder", "build", runtime="claude", connection="a", model="m")
     same = agent("same", "review", runtime="claude", connection="a", model="m")
     by_model = agent("by_model", "review", runtime="claude", connection="a", model="n")
     by_connection = agent("by_connection", "review", runtime="claude", connection="b", model="m")
     by_runtime = agent("by_runtime", "review", runtime="codex", connection="a", model="m")
-    wrote = ended("r1", agent="coder", stage="build")
+    wrote = ended("r1", agent="coder", stage="build", model="m")
     ticket = ask(wrote, stage="review", other_model=True)
-    roster = [coder, same, by_model, by_connection, by_runtime]
+    roster = [coder, same, by_connection, by_runtime, by_model]
     assert pick(roster, {}, ticket) is by_model
     assert pick([coder, same], {}, ask(wrote, stage="review", other_model=False)) is same
     with pytest.raises(NoAgent, match=r"^no reviewer on another model than the code's$"):
@@ -389,7 +397,11 @@ def test_review_recovery_excludes_the_author_and_respects_other_model() -> None:
     first = agent("first", "review", model="critic")
     second = agent("second", "review", model="other")
     retry = ask(
-        ended(agent="author"), stage="review", retry_agent="first", escalate=True, other_model=True
+        ended(agent="author", model="writer"),
+        stage="review",
+        retry_agent="first",
+        escalate=True,
+        other_model=True,
     )
     assert pick([author, same, first, second], {}, retry) is second
     assert pick([author, same, first, second], {"second": "CF-2"}, retry) is first

@@ -8,8 +8,7 @@ from pathlib import Path
 import anyio
 
 
-def _publish(state: Path, name: str, proof: str) -> None:
-    folder = state / "spec-locks"
+def _publish(folder: Path, name: str, proof: str) -> None:
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temporary = f".{name}.{secrets.token_hex(8)}"
@@ -29,4 +28,9 @@ def _publish(state: Path, name: str, proof: str) -> None:
 
 async def publish_receipt(state: Path, name: str, proof: str) -> None:
     """Publish the completed receipt without replacing an owner's or another runner's receipt."""
-    await anyio.to_thread.run_sync(_publish, state, name, proof)
+    await anyio.to_thread.run_sync(_publish, state / "spec-locks", name, proof)
+
+
+async def publish_request(state: Path, name: str, request: str) -> None:
+    """Freeze the approved repository default without replacing a ticket override."""
+    await anyio.to_thread.run_sync(_publish, state / "spec-lock-requests", name, request)

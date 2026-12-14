@@ -403,3 +403,37 @@ def test_eval_costs_survive_populated_migration_boundaries(
     command.downgrade(config, "cca36d85d75a")
     assert asyncio.run(_scalar(settings, "SELECT count(*) FROM eval_records WHERE cost = 0")) == 3
     command.upgrade(config, "head")
+
+
+def test_existing_tickets_survive_blueprint_upgrade_without_implicit_locks(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
+    config = alembic_config()
+    previous = "a730bb491cf3"
+    command.downgrade(config, previous)
+
+    async def seed() -> None:
+        engine = create_migration_engine(settings)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("INSERT INTO repositories(name,path) VALUES('demo','/demo')")
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO tickets(repository,title,type) VALUES('demo','Existing','bug')"
+                    )
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed())
+    for index in range(2):
+        if index:
+            command.downgrade(config, previous)
+        command.upgrade(config, "head")
+        assert asyncio.run(_scalar(settings, "SELECT title FROM tickets")) == "Existing"
+        assert asyncio.run(_scalar(settings, "SELECT count(*) FROM check_spec_locks")) == 0
+        assert asyncio.run(_scalar(settings, "SELECT count(*) FROM check_blueprints")) == 0

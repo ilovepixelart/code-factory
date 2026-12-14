@@ -290,6 +290,9 @@ class FakeFlow:
         self.reservations: list[tuple[str, Repair, str]] = []
         self.released: list[tuple[str, str]] = []
 
+    async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:  # noqa: ARG002
+        return ""
+
     async def prepare_build(self, ticket_id: str) -> bool:
         self.prepared.append(ticket_id)
         if self.prepare_error is not None:

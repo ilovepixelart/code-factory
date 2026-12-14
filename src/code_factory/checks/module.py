@@ -51,9 +51,9 @@ class GitChecks:
         """The checks verdict of a head, as the merge reads it."""
         return await self._services.get(CheckService).verdict(repository, ticket_id, head)
 
-    async def configured(self, repository: str) -> bool:
+    async def configured(self, repository: str, ticket_id: str) -> bool:
         """Whether the repository sets a checks command."""
-        return await self._services.get(CheckService).configured(repository)
+        return await self._services.get(CheckService).configured(repository, ticket_id)
 
 
 class _TeamGates:

@@ -116,7 +116,7 @@ def _default_agent(ask: Ask, writers: Sequence[str]) -> None:
     """The default agent reviews: refuse when it wrote the code or another model is asked for."""
     if "" in writers:
         raise NoAgent(_refusal(ask))
-    if ask.other_model and writers:
+    if ask.other_model and (writers or ask.peer_writer_models):
         raise NoAgent(NO_OTHER_MODEL)
 
 
@@ -124,26 +124,29 @@ def _model(agent: TeamAgent) -> tuple[str, str, str]:
     return agent.runtime, agent.connection, agent.model
 
 
-def _other_models(
-    agents: Sequence[TeamAgent], writers: Sequence[str], fresh: list[TeamAgent]
-) -> list[TeamAgent]:
-    """The agents sharing no model with a writer; none when a writer has no definition."""
-    by_name = {agent.name: agent for agent in agents}
-    if any(writer not in by_name for writer in writers):
+def _other_models(agents: list[TeamAgent], ask: Ask) -> list[TeamAgent]:
+    """Compare recorded models across installations, independent of today's agent roster."""
+    judged = judging(ask.stage)[1]
+    written = set(ask.peer_writer_models)
+    written.update(
+        run.model.strip().casefold()
+        for run in ask.runs
+        if run.stage == judged and run.ticket_id == ask.key
+    )
+    if not written:
+        return agents
+    if "" in written:
         return []
-    written = {_model(by_name[writer]) for writer in writers}
-    return [agent for agent in fresh if _model(agent) not in written]
+    return [a for a in agents if a.model.strip() and a.model.strip().casefold() not in written]
 
 
-def _independent(
-    agents: Sequence[TeamAgent], taking: list[TeamAgent], writers: Sequence[str], ask: Ask
-) -> list[TeamAgent]:
+def _independent(taking: list[TeamAgent], writers: Sequence[str], ask: Ask) -> list[TeamAgent]:
     """The agents that did not write what they judge, on another model when that is asked."""
     fresh = [agent for agent in taking if agent.name not in writers]
     if not fresh:
         raise NoAgent(_refusal(ask))
     if ask.other_model:
-        fresh = _other_models(agents, writers, fresh)
+        fresh = _other_models(fresh, ask)
     if not fresh:
         raise NoAgent(NO_OTHER_MODEL)
     return fresh
@@ -193,6 +196,8 @@ def pick(agents: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask) -> Team
     it reviews, is within its caps, is able and holds no other ticket.
     """
     if not agents:
+        if ask.other_model:
+            _default_agent(ask, _writers(ask))
         return None
     worked, column = _column(agents, ask)
     writers = _writers(ask)
@@ -202,7 +207,7 @@ def pick(agents: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask) -> Team
         _default_agent(ask, writers)
         return None
     taking = _paused_ok(column, busy, ask)
-    fresh = _independent(agents, taking, writers, ask)
+    fresh = _independent(taking, writers, ask)
     within = _within_caps(fresh, ask)
     judged = _judged(column, ask)
     return _free(_able(within, judged), busy, judged, agents)

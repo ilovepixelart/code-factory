@@ -162,11 +162,13 @@ code-factory
 │   │   └── checks: run and read the board's checks
 │   ├── background work, started with the served app
 │   ├── tables
+│   │   ├── check_blueprints
 │   │   ├── check_claims
 │   │   ├── check_declines
 │   │   ├── check_main_records
 │   │   ├── check_offers
 │   │   ├── check_runs
+│   │   ├── check_spec_locks
 │   │   └── check_verify_runs
 │   └── routes
 │       ├── POST /api/tickets/{repository}/{ticket_id}/checks

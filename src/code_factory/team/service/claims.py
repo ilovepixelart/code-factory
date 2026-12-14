@@ -85,7 +85,15 @@ class Claims(ServiceBase):
             rules.claim(leases, ticket_id, "", runs, now)
         except rules.ClaimHeld as held:
             raise StaleDispatchError(str(held)) from held
+        judged = rules.judging(stage)[1]
         ask = Ask(
+            peer_writer_models=tuple(
+                run.model.strip().casefold()
+                for run in runs
+                if run.factory_id != self._factory_id
+                and run.ticket_id == ticket_id
+                and run.stage == judged
+            ),
             key=ticket_id,
             stage=stage,
             kind=ask_of.kind,

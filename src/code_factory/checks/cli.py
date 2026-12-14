@@ -18,6 +18,8 @@ EXIT_NO_VERDICT = 2
 
 def _configure(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True)
+    register = actions.add_parser("register-spec", help="pin an owner spec before dispatch")
+    register.add_argument("ticket", help=TICKET_HELP)
     run = actions.add_parser("run", help="run the checks of a ticket here, streaming the log")
     run.add_argument("ticket", help=TICKET_HELP)
     run.add_argument("--scope", choices=[s.value for s in Scope], default=Scope.REACHED.value)
@@ -105,6 +107,9 @@ async def _verify(checks: CheckService, repository: str) -> int:
 async def _run(args: argparse.Namespace, services: Services) -> int:
     checks = services.get(CheckService)
     match args.action:
+        case "register-spec":
+            await checks.register_spec(args.ticket)
+            _write(f"Registered spec for {args.ticket}")
         case "run":
             check_id = await checks.start(args.ticket, Scope(args.scope), by="owner")
             return await _stream(checks, check_id)
