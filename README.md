@@ -2,10 +2,15 @@
 
 [![Code Factory. From coding agents to a software factory.](docs/assets/code-factory.png)](https://ilovepixelart.github.io/code-factory/)
 
-[![Release including prereleases](https://img.shields.io/github/v/release/ilovepixelart/code-factory?include_prereleases&color=ef895e)](https://github.com/ilovepixelart/code-factory/releases)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/ilovepixelart/code-factory/main/pyproject.toml)](https://github.com/ilovepixelart/code-factory/blob/main/pyproject.toml)
 [![License](https://img.shields.io/github/license/ilovepixelart/code-factory)](https://github.com/ilovepixelart/code-factory/blob/main/LICENSE)
-[![Verify](https://github.com/ilovepixelart/code-factory/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/ilovepixelart/code-factory/actions/workflows/verify.yml)
+\
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=coverage)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
+\
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
 
 **Code Factory is a self-hosted delivery board for Claude Code and Codex.** Run agents across
 repositories, follow repairs and review pull requests from one Inbox. Each ticket gets an
@@ -159,17 +164,9 @@ Gate options, check runners and container images are in
 [CONTRIBUTING.md](CONTRIBUTING.md), testing practice in [docs/testing.md](docs/testing.md) and
 the module layout in [docs/architecture.md](docs/architecture.md).
 
-## Project quality
-
-[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/ilovepixelart/code-factory/main/pyproject.toml)](https://github.com/ilovepixelart/code-factory/blob/main/pyproject.toml)
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
-[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ilovepixelart_code-factory&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=ilovepixelart_code-factory)
-
 ## Documentation
 
-[Configuration](#configuration) · [Tech stack](#tech-stack) · [Development](#development) · [Project quality](#project-quality) · [License](#license)
+[Configuration](#configuration) · [Tech stack](#tech-stack) · [Development](#development) · [License](#license)
 
 | Topic | Pages |
 |---|---|
