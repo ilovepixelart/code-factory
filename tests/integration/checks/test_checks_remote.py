@@ -209,3 +209,15 @@ async def test_generic_remote_claim_cannot_pass_a_pinned_blueprint(
     with pytest.raises(ConflictError, match="local owner verifier"):
         await checks.accept("r1", REPO, started.id, pull, report)
     assert await checks.claim_for_runner("r2", [REPO]) is None
+
+
+async def test_remote_offer_cannot_replace_required_quality_checks(
+    checks: CheckService, started: Ticket, pull: str, root: Path
+) -> None:
+    claim = await claimed(checks)
+    write_config(root, "[checks]\ncommand='true'\nlint='false'\n")
+    assert not await checks.left_to_runners(REPO, started.id, pull)
+    report = result(claim)
+    with pytest.raises(ConflictError, match="local verdict"):
+        await checks.accept("r1", REPO, started.id, pull, report)
+    assert await checks.claim_for_runner("r2", [REPO]) is None

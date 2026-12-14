@@ -83,6 +83,21 @@ def last_started_step(log: str) -> str | None:
 def _failing_lines(log: str) -> list[str]:
     lines = log.splitlines()
     found = [line for line in lines if _FAILURE.search(line)]
+    # Linters often emit only a location and a code. Quote the last failing step.
+    context: list[str] | None = None
+    for line in lines:
+        if line.startswith("gate: quality-") and line.endswith(" starts"):
+            context = []
+        elif line.startswith("gate: quality-") and " failed (exit " in line:
+            found.extend((context or [])[-8:])
+            break
+        elif (
+            context is not None
+            and line
+            and not line.startswith("gate: ")
+            and not _FAILURE.search(line)
+        ):
+            context.append(line)
     return found or lines[-1:]
 
 

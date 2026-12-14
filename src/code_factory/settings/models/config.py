@@ -50,6 +50,11 @@ class ChecksTable(Table):
     """`[checks]`: how a pull request is checked."""
 
     command: Text | None = None
+    format: Text | None = None
+    format_check: Text | None = None
+    lint: Text | None = None
+    typecheck: Text | None = None
+    coverage: Text | None = None
     fast: Text | None = None
     main: Text | None = None
     main_tickets: Text | None = None

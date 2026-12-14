@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from code_factory.settings.models.config import RepositoryConfig
 from code_factory.settings.models.problems import Problem
-from code_factory.settings.rules.cross import cross_key_findings
+from code_factory.settings.rules.cross import QUALITY_KEYS, cross_key_findings
 from code_factory.settings.rules.findings import LISTS, Finding
 from code_factory.settings.rules.lines import entry_line, header_line, key_line
 from code_factory.settings.rules.secrets import VALIDATION_HOME, Resolve, collapsed
@@ -152,7 +152,19 @@ def lenient_config(
         return RepositoryConfig()
     raw = copy.deepcopy(raw)
     problems = findings(raw, text, homes, resolve)
+    checks = raw.get("checks")
+    invalid_quality = (
+        isinstance(checks, dict)
+        and checks.keys() & QUALITY_KEYS
+        and any(item.table == "checks" for item in problems)
+    )
     kept = _without(raw, problems)
+    if invalid_quality:
+        # Never turn a malformed required gate into an optional check, or run its writer.
+        kept["checks"] = {
+            "command": "false",
+            "format_check": "echo 'Run code-factory config check.' >&2; exit 1",
+        }
     if any(problem.table == "blueprints" for problem in problems):
         # Preserve an invalid opt-in so a bug cannot silently lose its proof requirement.
         kept["blueprints"] = [{}]

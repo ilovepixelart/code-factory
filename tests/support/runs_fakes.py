@@ -290,6 +290,9 @@ class FakeFlow:
         self.reservations: list[tuple[str, Repair, str]] = []
         self.released: list[tuple[str, str]] = []
 
+    async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
+        pass
+
     async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:  # noqa: ARG002
         return ""
 

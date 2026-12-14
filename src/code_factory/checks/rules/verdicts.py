@@ -31,6 +31,8 @@ def status_for(record: Mapping[str, Any]) -> tuple[str, str] | None:
         if record.get("reason") == CONTAINER_UNAVAILABLE:
             return "pending", "The checks container could not start"
         return "pending", "The board's checks gave no verdict and run again"
+    if record.get("outcome") == "infrastructure":
+        return "failure", "Checks blocked by infrastructure. Restore service and rerun checks."
     exited = "did not run" if code is None else f"exited {code}"
     return "failure", f"The board's checks failed: {exited}"
 
@@ -83,13 +85,17 @@ def checks_record(  # noqa: PLR0913  # the facts of one record, named by the cal
     if slept:
         data["slept"] = True
     data.update(extra or {})
+    if data.get("outcome") == "infrastructure":
+        data["reason"] = (
+            "Infrastructure failure. Check network, registry and disk, then rerun checks."
+        )
     if reading is None:
         data["log_unread"] = True
         return data
     lines = (text or "").splitlines()
     if code == -1 and CONTAINER_NOT_STARTED in lines:
         data["reason"] = CONTAINER_UNAVAILABLE
-    elif code > 0 and reading.failure_reason:
+    elif code > 0 and reading.failure_reason and "reason" not in data:
         data["reason"] = reading.failure_reason
     if reading.flaky_steps:
         data["retried"] = list(reading.flaky_steps)

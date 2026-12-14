@@ -290,3 +290,34 @@ regression = '{python} "{tmp_path}/verifier/gate_spec_lock.py" candidate'
     assert await composed.verdict(tracked.name, ticket.id, before) != "passed"
     write_config(tracked, "[checks]\ncommand = 'true'\n")
     assert await composed.verdict(tracked.name, ticket.id, fixed) == "failed"
+
+
+async def test_formatting_uses_the_owner_command_and_refuses_a_failed_writer(
+    settings: Settings, uow: UnitOfWork, state: Path, started: Ticket, tracked: Path, tmp_path: Path
+) -> None:
+    own = settings.model_copy(update={"state_dir": state})
+    services = build_services(
+        Resources(own, create_engine(own), uow, BackgroundTasks()), IDLE_MODULES
+    )
+    checks = services.get(CheckService)
+    info = await services.get(GitService).start_worktree(started.repository, started.id)
+    tree = Path(info.path)
+    base = git(tree, "rev-parse", "HEAD")
+    original = commit(
+        tree,
+        "Build",
+        **{"work.txt": "raw\n", ".code-factory/config.toml": "[checks]\nformat='exit 0'\n"},
+    )
+    outside = tmp_path / "must-not-write"
+    common = "[checks]\ncommand='true'\nformat_check='grep formatted work.txt'\n"
+    write_config(tracked, common + "format='exit 8'\n")
+    args = (started.repository, info.name, info.branch, base)
+    with pytest.raises(ConflictError, match="formatting failed"):
+        await checks.format_build(*args)
+    assert git(tree, "rev-parse", "HEAD") == original
+    command = f"(touch {shlex.quote(str(outside))} || true) && echo formatted > work.txt"
+    write_config(tracked, common + f"format={json.dumps(command)}\n")
+    await checks.format_build(*args)
+    assert not outside.exists()
+    assert git(tree, "rev-parse", "HEAD^") == original
+    assert git(tree, "show", "HEAD:work.txt") == "formatted"

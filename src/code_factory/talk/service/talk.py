@@ -1,7 +1,7 @@
 """Questions, answers, comments, messages and news, scoped to the ticket."""
 
 import builtins
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, get_args
 
@@ -61,6 +61,7 @@ class TalkService(Reports):
     def __init__(self, uow: UnitOfWork, clock: Callable[[], datetime] = utc_now) -> None:
         self._uow = uow
         self._clock = clock
+        self.context: Callable[[str, str], Awaitable[list[str]]] | None = None
 
     async def ask(  # noqa: PLR0913  # the spec's signature
         self,

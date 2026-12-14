@@ -390,3 +390,29 @@ async def test_review_fix_after_manual_fast_pass_still_gets_required_check(
     assert await checks.queue_head(started.id, head, review_fix=True) is None
     await checks.run_now(required)
     assert await checks.verdict(started.repository, started.id, head) == "failed"
+
+
+@pytest.mark.parametrize("failed", ["format_check", "lint", "typecheck", "command", "coverage"])
+async def test_each_gate_can_block_review_on_the_same_previously_passing_head(
+    checks: CheckService,
+    started: Ticket,
+    root: Path,
+    failed: str,
+) -> None:
+    head = git(root, "rev-parse", started.branch)
+    write_config(root, plain("true"))
+    await run(checks, started)
+    assert await checks.verdict(REPO, started.id, head) == "passed"
+    keys = ["format_check", "lint", "typecheck", "command", "coverage"]
+    entries = [f"{key} = 'echo ran-{key}; exit {int(key == failed)}'" for key in keys]
+    write_config(root, "[checks]\n" + "\n".join(entries) + "\n[agents]\nsandbox=false\n")
+    assert await checks.verdict(REPO, started.id, head) == "missing"
+    row = await checks.get(await run(checks, started))
+    assert row.verdict is Verdict.FAILED
+    assert await checks.verdict(REPO, started.id, head) == "failed"
+    with pytest.raises(ConflictError, match="quality checks"):
+        await checks.blueprint_guidance(started.id, "review", head)
+    log = Path(row.log_path).read_text().splitlines()
+    assert [s for s in log if s.startswith("ran-")] == [
+        f"ran-{k}" for k in keys[: keys.index(failed) + 1]
+    ]

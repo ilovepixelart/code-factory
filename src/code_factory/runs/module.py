@@ -23,6 +23,7 @@ from code_factory.runs.ports import HookCommandSource, RunPorts
 from code_factory.runs.routes import router
 from code_factory.runs.rules.records import state_of
 from code_factory.runs.service import RunService
+from code_factory.runs.service.clarification import context
 from code_factory.runs.service.flow import FlowAdapter
 from code_factory.runs.service.keeper import run_keeper
 from code_factory.runs.service.launching import RunLauncher
@@ -40,6 +41,7 @@ from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.previews import PreviewService
 from code_factory.runs.service.tokens import TokensAdapter
 from code_factory.settings.service import SettingsService
+from code_factory.talk.service import TalkService
 from code_factory.team.service import RunSource, TeamService
 from code_factory.ticket_writes.service import TicketWriteService
 from code_factory.tickets.models import TicketAddress
@@ -266,6 +268,7 @@ def _provide(
         return await runs.has_active_ticket(ticket.repository, ticket.id)
 
     services.get(TicketWriteService).bind_active_runs(active_on_ticket)
+    services.get(TalkService).context = lambda ticket, question: context(services, ticket, question)
     services.add(
         PermissionService,
         PermissionService(resources.uow, ports.config, factory_id=resources.settings.factory_id),

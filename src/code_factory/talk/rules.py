@@ -1,5 +1,7 @@
 """The talk rules: pure functions over the models, with the sentences the owner reads."""
 
+import re
+from collections.abc import Iterable
 from datetime import datetime
 
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
@@ -275,3 +277,51 @@ def news_page(
         through_answer=max((i for _, rank, i, _ in given if rank == 0), default=answer_mark),
         message_ids=whole,
     )
+
+
+MIN_OVERLAP = 2
+REFERENCE_LIMIT = 3
+_STOP = frozenset(
+    [
+        "what",
+        "which",
+        "should",
+        "would",
+        "could",
+        "when",
+        "where",
+        "have",
+        "this",
+        "that",
+        "does",
+        "with",
+        "from",
+        "will",
+        "need",
+        "please",
+        "want",
+        "about",
+    ]
+)
+
+
+def terms(text: str) -> set[str]:
+    """Distinct content words, including identifiers."""
+    return {match[0] for match in re.finditer(r"\w{4,}", text.casefold())} - _STOP
+
+
+def relevant(question: str, sources: Iterable[tuple[str, str]]) -> list[str]:
+    """One short matching passage per source. Limit evidence shown to the run."""
+    wanted = terms(question)
+    found = []
+    for label, body in sources:
+        for line in body.splitlines():
+            if (
+                len(terms(line) & wanted) >= MIN_OVERLAP
+                or line.strip().casefold() == question.strip().casefold()
+            ):
+                found.append(f"{label}: {line.strip()[:240]}")
+                break
+        if len(found) >= REFERENCE_LIMIT:
+            break
+    return found

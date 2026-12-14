@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from code_factory.team.models import AgentLimits, Ask, TeamAgent, TeamRun
 from code_factory.team.rules.caps import at_cap, over_day_cap
+from code_factory.team.rules.history import history, preferred
 
 STOPPED = -15
 NO_REVIEWER = "no reviewer that did not write the code"
@@ -182,10 +183,10 @@ def _free(
     if not free:
         raise NoAgent(f"{able[0].name} working {busy[able[0].name]}")
     if not ask.escalate or not ask.retry_agent or ask.stage not in {"spec", "build", "review"}:
-        return free[0]
+        return preferred(free, ask)
     previous = next((agent for agent in agents if agent.name == ask.retry_agent), None)
     if previous is None:
-        return free[0]
+        return preferred(free, ask)
     return min(free, key=lambda agent: (_model(agent) == _model(previous), agent == previous))
 
 
@@ -250,6 +251,7 @@ class QueueRule:
 
     def __init__(self, team: Team) -> None:
         self._team = team
+        self._history = history(team.runs, team.now)
         self._busy = dict(team.busy)
         by_ticket: dict[str, list[TeamRun]] = defaultdict(list)
         by_agent: dict[str, list[TeamRun]] = defaultdict(list)
@@ -282,6 +284,7 @@ class QueueRule:
             runs=self._runs.get(key, ()),
             now=team.now,
             agent_limits=self._limits,
+            history=self._history,
         )
         try:
             agent = pick(team.agents, self._busy, ask)

@@ -1,5 +1,6 @@
 """Bind repository workflow selection to each ticket and its verified head."""
 
+from code_factory.checks.models import Scope
 from code_factory.checks.rules import verdict_for
 from code_factory.checks.rules.blueprints import Blueprint, regression_command, select_blueprint
 from code_factory.checks.service.concluding import ConcludeMixin
@@ -25,7 +26,7 @@ class BlueprintMixin(ConcludeMixin):
         entries = [
             (e.profile or "", e.label or "", e.regression or "") for e in config.blueprints or ()
         ]
-        command = config.checks.command if config.checks else None
+        command = run_config(config).commands[Scope.REACHED]
         try:
             selected = select_blueprint(ticket.type, ticket.labels, entries, command or "")
         except ValueError as error:
@@ -50,6 +51,11 @@ class BlueprintMixin(ConcludeMixin):
         ticket = await self._ticket(ticket_id)
         selected = await self._blueprint(ticket)
         if selected is None:
+            if (
+                stage not in {"spec", "read", "build"}
+                and (await self._config(ticket.repository)).quality
+            ) and await self.verdict(ticket.repository, ticket_id, head) != "passed":
+                raise ConflictError(f"review requires passing quality checks on {head}")
             return ""
         if stage == "build":
             await self._regression(ticket_id, selected)
@@ -81,6 +87,8 @@ class BlueprintMixin(ConcludeMixin):
                 selected = await self._blueprint(await self._ticket(ticket_id))
             except ConflictError:
                 return "failed"
+            if item.data.get("quality", "") != (await self._config(repository)).quality:
+                return "missing"
             if selected and (
                 item.data.get("blueprint") != selected.revision or item.data.get("commit") != head
             ):
