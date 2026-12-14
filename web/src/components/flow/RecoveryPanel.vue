@@ -117,19 +117,19 @@ function usage(value: string, missing: number, attempts: number) {
           >
             <div>
               <dt class="text-muted-foreground">Unsuccessful runs</dt>
-              <dd class="text-lg font-medium">{{ data.total.unsuccessful_runs }}</dd>
+              <dd class="text-lg font-semibold">{{ data.total.unsuccessful_runs }}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">Missing evidence</dt>
-              <dd class="text-lg font-medium">{{ data.total.missing_evidence }}</dd>
+              <dd class="text-lg font-semibold">{{ data.total.missing_evidence }}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">Median retry time</dt>
-              <dd class="text-lg font-medium">{{ dur(data.total.median_seconds) || '-' }}</dd>
+              <dd class="text-lg font-semibold">{{ dur(data.total.median_seconds) || '-' }}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">p95 retry time</dt>
-              <dd class="text-lg font-medium">{{ dur(data.total.p95_seconds) || '-' }}</dd>
+              <dd class="text-lg font-semibold">{{ dur(data.total.p95_seconds) || '-' }}</dd>
             </div>
           </dl>
           <p v-if="data.total.pending < data.total.attempts" class="text-muted-foreground">
