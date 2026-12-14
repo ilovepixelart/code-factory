@@ -162,13 +162,13 @@ async def _wrappers(
             # srt creates Unix bridge sockets before entering its Linux sandbox. Keep its
             # own OS temp path short; give the command its private scratch once inside.
             command = 'export TMPDIR="$CLAUDE_CODE_TMPDIR"; ' + hook.command
-            argv = [*prefix, command]
+            run = shlex.join([*prefix, command])
+            line = f"exec {run}"
             if isinstance(hook, _Guard):
-                argv = [sys.executable, "-I", guard_output.__file__, *argv]
-            await files.write_atomic(
-                script,
-                f"cd {shlex.quote(str(tree))} || exit 2\nexec {shlex.join(argv)}\n",
-            )
+                # Bash pipefail preserves a blocking exit even when the filter sees no JSON.
+                reader = shlex.join([sys.executable, "-I", guard_output.__file__])
+                line = f"set -o pipefail\n{run} | {reader} || exit 2"
+            await files.write_atomic(script, f"cd {shlex.quote(str(tree))} || exit 2\n{line}\n")
             hooks.append(_entry(hook, script))
         event = "PreToolUse" if isinstance(group, _Shell) else "PostToolUse"
         entries.setdefault(event, []).append({"matcher": group.matcher, "hooks": hooks})
@@ -176,10 +176,11 @@ async def _wrappers(
 
 
 def _entry(hook: _Guard | _Command, script: Path) -> dict[str, Any]:
+    shell = "/bin/bash" if isinstance(hook, _Guard) else "/bin/sh"
     entry: dict[str, Any] = {
         "type": "command",
         "timeout": hook.timeout,
-        "command": shlex.join(["/bin/sh", str(script)]),
+        "command": shlex.join([shell, str(script)]),
     }
     if isinstance(hook, _Guard):
         entry["if"] = hook.condition or "Bash(git commit *)"

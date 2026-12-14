@@ -1,9 +1,8 @@
-"""Run a contained project guard with native stdin but no authority to grant permissions."""
+"""Filter project guard output without granting permissions."""
 
 import json
-import subprocess
 import sys
-import tempfile
+from typing import BinaryIO
 
 MAX_OUTPUT = 64 * 1024
 
@@ -24,22 +23,18 @@ def refusal(output: bytes) -> str:
     return ""
 
 
-def main(argv: list[str]) -> int:
-    """Only the board-generated command line reaches this helper. Never relay JSON to Claude."""
-    with tempfile.TemporaryFile() as captured:
-        result = subprocess.run(argv, stdout=captured, check=False)  # noqa: S603
-        captured.seek(0)
-        output = captured.read(MAX_OUTPUT + 1)
+def main(stream: BinaryIO) -> int:
+    """Read bounded stdout only. The wrapper handles the guard's own exit status."""
+    output = stream.read(MAX_OUTPUT + 1)
     if len(output) > MAX_OUTPUT:
         sys.stderr.write("Project guard output exceeded 64 KiB\n")
         return 2
     reason = refusal(output)
-    if reason or result.returncode:
-        message = reason or output.decode(errors="replace") or "Project guard failed"
-        sys.stderr.write(message + "\n")
+    if reason:
+        sys.stderr.write(reason + "\n")
         return 2
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main(sys.stdin.buffer))

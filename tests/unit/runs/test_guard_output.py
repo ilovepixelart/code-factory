@@ -1,6 +1,6 @@
 """A hook may deny a command, but cannot approve or rewrite one."""
 
-import sys
+from io import BytesIO
 
 import pytest
 
@@ -29,18 +29,18 @@ def test_native_guard_results(body: bytes, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("command", "code"),
+    ("output", "code"),
     [
-        ("print('x' * 70000)", 2),
-        ("raise SystemExit(1)", 2),
-        ("""print('{"decision":"block"}')""", 2),
-        ("""print('{"decision":"approve"}')""", 0),
+        (b"x" * 70000, 2),
+        (b"", 0),
+        (b'{"decision":"block"}', 2),
+        (b'{"decision":"approve"}', 0),
     ],
 )
 def test_no_project_json_reaches_claude(
-    command: str, code: int, capsys: pytest.CaptureFixture[str]
+    output: bytes, code: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main([sys.executable, "-c", command]) == code
+    assert main(BytesIO(output)) == code
     streams = capsys.readouterr()
     assert not streams.out
     assert bool(streams.err) == (code != 0)
