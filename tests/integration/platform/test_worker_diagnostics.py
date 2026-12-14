@@ -215,12 +215,16 @@ async def test_follower_distinguishes_standby_leadership_errors_and_completed_pa
             raise UnavailableError("leadership cannot be read")
         return turn > 1
 
-    async def run_pass() -> FollowerReport:
-        milestones[3].set()
+    passes: list[tuple[str, ...]] = []
+
+    async def run_pass(steps: tuple[str, ...] = ()) -> FollowerReport:
+        passes.append(steps)
+        if steps == ("start_queued",):
+            milestones[3].set()
         return FollowerReport(steps={"observe": "1 observed"})
 
     leader.lead = lead
-    follower.run_pass = run_pass  # ty: ignore[invalid-assignment]  # no arguments from the loop
+    follower.run_pass = run_pass
     services.add(FollowerService, follower)
     services.add(Leader, leader)
     assert follower_module.background is not None
@@ -241,6 +245,9 @@ async def test_follower_distinguishes_standby_leadership_errors_and_completed_pa
 
         follower.wake()
         await milestones[3].wait()
+        assert len(passes) == 2
+        assert passes[0]
+        assert "start_queued" not in passes[0]
         recovered = _workers(await offline_client.get(PATH))["follower"]
         assert recovered["last_success_at"] is not None
         assert recovered["last_failure_at"] == failed["last_failure_at"]

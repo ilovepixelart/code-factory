@@ -22,7 +22,7 @@ node_dist=node-v26.13.1-linux-x64
     tar -xJf "$node_dist.tar.xz" --directory=/opt/factory-tools --strip-components=1 --no-same-owner --no-same-permissions
 )
 node --version
-npm install --global --prefix /opt/factory-tools @anthropic-ai/sandbox-runtime@0.0.83
+npm install --global --prefix /opt/factory-tools @anthropic-ai/sandbox-runtime@0.0.83 pnpm@12.14.0
 useradd -m -s /bin/bash factory
 XDG_RUNTIME_DIR="/run/user/$(id -u factory)"
 export XDG_RUNTIME_DIR
@@ -45,7 +45,7 @@ runuser -u factory -- srt --version
 install -d -m 700 -o factory -g factory /runner-tmp
 export TMPDIR=/runner-tmp
 runuser -u factory -- .venv/bin/python scripts/probe_registries.py || echo "Registry probe unavailable"
-runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/integration/runs/test_run_launching.py tests/integration/git/test_ticket_promotion.py tests/integration/git/test_git_names.py tests/integration/checks/test_checks_composed.py
+runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/integration/runs/test_run_launching.py tests/integration/git/test_ticket_promotion.py tests/integration/git/test_git_names.py tests/integration/checks/test_checks_composed.py tests/integration/checks/test_private_pnpm.py
 runuser -u factory -- .venv/bin/pytest -o addopts= -q tests/e2e/platform/test_shared_factory_dispatch.py
 runuser -u factory -- .venv/bin/pytest -o addopts= -q \
     tests/e2e/platform/test_review_merge.py::test_complete_spec_merges_checked_head_without_owner

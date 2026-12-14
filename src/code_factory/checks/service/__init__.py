@@ -1,12 +1,17 @@
 """The checks module's public API: runs, verdicts, main's checks, verification, runner claims."""
 
+import asyncio
+import logging
 from pathlib import Path
 
+from code_factory.checks.adapters.seed import setup_command
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
 from code_factory.checks.service.spec import SpecMixin
 from code_factory.git.models import HookOutcome
 from code_factory.platform.contained import Work
+from code_factory.platform.deadlines import setup_time
+from code_factory.platform.errors import CodeFactoryError
 
 
 class CheckService(SpecMixin):
@@ -16,7 +21,7 @@ class CheckService(SpecMixin):
     in short units of work. Errors are the platform's classes with the sentences a person reads.
     """
 
-    async def worktree_setup(self, repository: str, tree: Path) -> HookOutcome:
+    async def worktree_setup(self, repository: str, tree: Path, ticket: str) -> HookOutcome:
         """Set up a freshly made agent clone using the main checkout's config."""
         root = await self._deps.repositories.get(repository)
         setup = run_config(await self._deps.settings.load(root)).setup
@@ -24,10 +29,37 @@ class CheckService(SpecMixin):
             return HookOutcome(code=0)
         await self._policy.refresh()
         log = self._opts.state_dir / "hooks" / f"{tree.name}.setup.log"
-        code = await self._runner.run(
-            Work.SETUP, repository, setup.command, tree, log, setup.limit_s
-        )
-        return HookOutcome(code=code, log=log)
+        await self._setup_event(ticket, "started", setup.limit_s)
+        state = "failed"
+        try:
+            async with setup_command(
+                self._opts.state_dir, repository, tree, setup.command, ticket=ticket
+            ) as command:
+                with setup_time(setup.limit_s):
+                    code = await self._runner.run(
+                        Work.SETUP, repository, command, tree, log, setup.limit_s
+                    )
+            if code is None:
+                state = "timed_out"
+            elif code == 0:
+                state = "finished"
+            return HookOutcome(code=code, log=log, limit_s=setup.limit_s)
+        except asyncio.CancelledError:
+            state = "cancelled"
+            raise
+        finally:
+            await self._setup_event(ticket, state, setup.limit_s)
+
+    async def _setup_event(self, ticket: str, state: str, seconds: float) -> None:
+        """Expose progress without disclosing the command, environment or output."""
+        try:
+            await self._deps.tickets.record_activity(
+                ticket, f"setup.{state}", {"timeout_seconds": seconds}, by="board"
+            )
+        except CodeFactoryError:
+            logging.getLogger(__name__).warning(
+                "Could not record setup for %s", ticket, exc_info=True
+            )
 
 
 __all__ = ["CheckDeps", "CheckOptions", "CheckService", "utc_now"]

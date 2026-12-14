@@ -17,6 +17,57 @@ run `sh scripts/start.sh --local` and open its printed sign-in link in the Windo
 For a separate Linux host, run `ssh -N -L 4000:127.0.0.1:4000 user@host` from PowerShell
 and use the board's sign-in link through the tunnel.
 
+For pnpm projects, commit a root `pnpm-lock.yaml` and run `pnpm install --frozen-lockfile`
+in `[agents].setup`. Leave the store path unset in the command. Factory puts downloads in
+a temporary folder inside the clone and saves them in the ticket's local check cache,
+even after a failed install. A retry on the same machine can reuse them. Another ticket,
+a concurrent setup or a pruned cache may start cold. Installed packages are copied so
+edits to `node_modules` cannot change cached files through hard links.
+
+## Install private packages offline
+
+Use the board's Linux account and pnpm 12. First configure the package scopes in
+`pnpm-workspace.yaml` and authenticate pnpm using read-only, registry-scoped
+credentials in the user's own `~/.npmrc`. Keep credentials out of the checkout.
+Use a reviewed default-branch checkout. The preparatory fetch runs as your user,
+outside the sandbox, with the checkout's lockfile and workspace configuration.
+Never point it at agent changes or an unreviewed pull request.
+
+From the Factory checkout, replace `frontend` with the registered repository name.
+Use the same state directory as the board. This example uses the default for
+`sh scripts/start.sh --local`.
+
+```sh
+.venv/bin/python scripts/seed_pnpm.py frontend ~/src/frontend \
+  --state-dir "${XDG_STATE_HOME:-$HOME/.local/state}/code-factory-native"
+```
+
+The command prints the directory containing the packages and registry metadata.
+Protect it like the private source code. The helper copies only the root
+`pnpm-lock.yaml` and optional `pnpm-workspace.yaml` to an empty working directory.
+It ignores pnpmfile hooks and disables lifecycle scripts during fetch. Projects
+requiring local patches, custom fetch hooks or registry mappings only in a project
+`.npmrc` may need additional preparation.
+
+Add these keys to the existing `[agents]` table in the tracked checkout's
+`.code-factory/config.toml`.
+
+```toml
+[agents]
+setup = "pnpm install --offline --frozen-lockfile"
+setup_timeout = 600
+allowed_domains = []
+```
+
+The board copies the matching store and metadata into each setup sandbox, including
+verification, and removes that copy before handing off the tree. Budget disk space for
+a copy per concurrent setup. Run the helper on each worker machine whenever the reviewed
+lockfile changes. A different repository or lockfile cannot reuse this seed. An unseeded
+install with the settings above fails offline. Stop affected runs before removing old
+seed directories or replacing a seed after a pnpm upgrade.
+
+## Configure the project
+
 In the pilot repository's `.code-factory/config.toml`, select the team documents by their
 actual paths. For example:
 
