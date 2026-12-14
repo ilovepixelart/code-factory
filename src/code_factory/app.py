@@ -155,8 +155,8 @@ class _TreeHooks(HooksPort):
         self._services = services
 
     @override
-    async def run_setup(self, repository: str, tree: Path) -> HookOutcome:
-        return await self._services.get(CheckService).worktree_setup(repository, tree)
+    async def run_setup(self, repository: str, tree: Path, ticket: str) -> HookOutcome:
+        return await self._services.get(CheckService).worktree_setup(repository, tree, ticket)
 
 
 def _git_ports(services: Services) -> GitPorts:

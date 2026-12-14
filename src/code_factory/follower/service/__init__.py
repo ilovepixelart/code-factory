@@ -12,6 +12,7 @@ from code_factory.follower.rules import NOT_STARTED, recurring_due
 from code_factory.follower.rules.queue import iter_queue
 from code_factory.platform.background import PassObserver
 from code_factory.platform.db import UnitOfWork, lock_until_commit
+from code_factory.platform.deadlines import dispatch_timeout
 from code_factory.platform.errors import (
     CodeFactoryError,
     DatabaseBusyError,
@@ -31,6 +32,10 @@ STEPS = (
     "file_recurring",
     "file_scorers",
 )
+
+
+DISPATCH = "start_queued"
+MAINTENANCE = tuple(step for step in STEPS if step != DISPATCH)
 
 
 def utc_now() -> datetime:
@@ -106,7 +111,8 @@ class FollowerService:
         """One pass, steps in order; a failing step is logged and the rest run."""
         if self._factory_id:
             async with self._uow() as session:
-                await lock_until_commit(session, "shared-follower-pass")
+                key = "shared-follower-pass" if DISPATCH in steps else "shared-follower-maintenance"
+                await lock_until_commit(session, key)
                 return await self._run_steps(steps)
         return await self._run_steps(steps)
 
@@ -116,11 +122,15 @@ class FollowerService:
         for step in steps:
             work: Callable[[], Awaitable[str]] = getattr(self, f"_{step}")
             try:
-                async with asyncio.timeout(STEP_S):
+                limit = dispatch_timeout if step == DISPATCH else asyncio.timeout
+                async with limit(STEP_S):
                     report[step] = await work()
             except (CodeFactoryError, OSError) as error:
-                logger.warning("follower: step %s failed: %s", step, error)
-                report[step] = f"failed: {error}"
+                reason = str(error) or type(error).__name__
+                if isinstance(error, TimeoutError) and not str(error):
+                    reason = f"{step} timed out (step budget {STEP_S:g}s excluding setup)"
+                logger.warning("follower: step %s failed: %s", step, reason)
+                report[step] = f"failed: {reason}"
                 failed.append(step)
         return PassReport(steps=report, failed_steps=tuple(failed))
 
@@ -225,21 +235,22 @@ class FollowerService:
                 filed += 1
         return f"{filed} filed"
 
-    async def _run_if_leading(
+    async def _is_leader(
         self, lead: Callable[[], Awaitable[bool]], report: PassObserver | None
-    ) -> None:
+    ) -> bool:
         try:
             async with asyncio.timeout(STEP_S):
-                leading = await lead()
+                return await lead()
         except (CodeFactoryError, OSError) as error:
             logger.warning("follower: leadership check failed: %s", error)
             if report is not None:
                 report(("leadership",))
-        else:
-            if leading:
-                outcome = await self.run_pass()
-                if report is not None:
-                    report(outcome.failed_steps)
+            return False
+
+    async def _pass(self, steps: tuple[str, ...], report: PassObserver | None) -> None:
+        outcome = await self.run_pass(steps)
+        if report is not None:
+            report(outcome.failed_steps)
 
     async def run(
         self,
@@ -249,14 +260,34 @@ class FollowerService:
         report: PassObserver | None = None,
     ) -> None:
         """The long task: lead, pass, wait `every` seconds or a wake; never ends on its own."""
-        while True:
-            await self._run_if_leading(lead, report)
-            try:
-                async with asyncio.timeout(max(every, 2.0)):
-                    await self._wake.wait()
-            except TimeoutError:
-                pass
-            self._wake.clear()
+        dispatch: asyncio.Task[None] | None = None
+        try:
+            while True:
+                if dispatch is not None and dispatch.done():
+                    dispatch.result()
+                    dispatch = None
+                if await self._is_leader(lead, report):
+                    await self._pass(MAINTENANCE, report)
+                    if dispatch is None:
+                        dispatch = asyncio.create_task(self._pass((DISPATCH,), report))
+                        await asyncio.sleep(0)
+                elif dispatch is not None:
+                    dispatch.cancel()
+                    await asyncio.gather(dispatch, return_exceptions=True)
+                    dispatch = None
+                await self._wait(every)
+        finally:
+            if dispatch is not None:
+                dispatch.cancel()
+                await asyncio.gather(dispatch, return_exceptions=True)
+
+    async def _wait(self, every: float) -> None:
+        try:
+            async with asyncio.timeout(max(every, 2.0)):
+                await self._wake.wait()
+        except TimeoutError:
+            pass
+        self._wake.clear()
 
 
 __all__ = ["FollowerService", "Leader", "QueueService"]

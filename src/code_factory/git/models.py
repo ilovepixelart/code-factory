@@ -309,4 +309,15 @@ class HookOutcome(Frozen):
     """The setup command's result: its exit code (`None` when it ran out of time) and log."""
 
     code: int | None
+    limit_s: float | None = None
     log: Path | None = None
+
+    def failure_message(self) -> str:
+        """The setup failure, including the enforced time limit and log when known."""
+        if self.code is None:
+            reason = "did not finish in time"
+            if self.limit_s is not None:
+                reason += f" (setup_timeout={self.limit_s:g}s)"
+        else:
+            reason = f"failed with exit code {self.code}"
+        return f"the worktree setup {reason}" + (f"; see {self.log}" if self.log else "")

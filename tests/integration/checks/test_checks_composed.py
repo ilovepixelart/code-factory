@@ -1,10 +1,12 @@
 """A ticket check of the composed app: the real srt, with the settings the app builds."""
 
+import asyncio
 import json
 import shlex
 import shutil
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -142,3 +144,34 @@ async def test_agent_worktree_setup_runs_contained_before_it_is_reused(
     assert (made.made, reused.made, made.path == reused.path) == (True, False, True)
     assert not outside.exists()
     assert not (Path(made.path) / ".git" / "setup-marker").exists()
+
+
+@pytest.mark.parametrize(
+    ("result", "event"),
+    [(0, "finished"), (1, "failed"), (None, "timed_out"), ("cancel", "cancelled")],
+)
+async def test_setup_records_progress_without_exposing_the_command(
+    composed: CheckService,
+    activity: ActivityService,
+    started: Ticket,
+    tracked: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    result: int | str | None,
+    event: str,
+) -> None:
+    write_config(tracked, "[agents]\nsetup='private-command'\nsetup_timeout=301\n")
+    runner = AsyncMock(return_value=result)
+    if result == "cancel":
+        runner.side_effect = asyncio.CancelledError()
+    monkeypatch.setattr(composed._runner, "run", runner)
+    if result == "cancel":
+        with pytest.raises(asyncio.CancelledError):
+            await composed.worktree_setup(started.repository, tracked, started.id)
+    else:
+        outcome = await composed.worktree_setup(started.repository, tracked, started.id)
+        assert outcome.code == result
+    assert runner.await_args is not None
+    assert runner.await_args.args[-1] == 301
+    events = await activity.list_activity(started.id, kinds=["setup.started", f"setup.{event}"])
+    assert sorted(item.kind for item in events.items) == sorted(["setup.started", f"setup.{event}"])
+    assert all(item.data == {"timeout_seconds": 301} for item in events.items)

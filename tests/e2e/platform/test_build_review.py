@@ -88,8 +88,8 @@ def replace_build(repo: Path, config: str) -> str:
     return expected
 
 
-async def scalar_until(conn: asyncpg.Connection, sql: str, *args: str) -> str:
-    async with asyncio.timeout(40):
+async def scalar_until(conn: asyncpg.Connection, sql: str, *args: str, limit_s: float = 40) -> str:
+    async with asyncio.timeout(limit_s):
         while True:
             if (value := await conn.fetchval(sql, *args)) is not None:
                 return str(value)
