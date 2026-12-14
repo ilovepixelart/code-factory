@@ -281,9 +281,14 @@ class QueryMixin(ConcludeMixin):
             active = await store.runs.active()
         return {row.subject: row.commit for row in active if row.subject in wanted}
 
-    async def configured(self, repository: str) -> bool:
-        """Whether the repository has a `[checks] command`."""
-        return (await self._config(repository)).commands[Scope.REACHED] is not None
+    async def configured(self, repository: str, ticket_id: str = "") -> bool:
+        """A registered ticket still requires checks on peers without a local command."""
+        if (await self._config(repository)).commands[Scope.REACHED] is not None:
+            return True
+        if not ticket_id:
+            return False
+        async with self._db() as store:
+            return await store.spec.registered(ticket_id)
 
     async def log_tail(self, ticket_id: str, log: str, lines: int = 40) -> str:
         """The selected attempt's last log lines, restricted to this ticket."""

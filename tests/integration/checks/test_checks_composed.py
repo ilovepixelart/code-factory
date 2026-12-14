@@ -19,6 +19,7 @@ from code_factory.git.service import GitService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
+from code_factory.platform.errors import ConflictError
 from code_factory.platform.module import Resources
 from code_factory.tickets.models import Ticket
 from code_factory.tickets.service import ActivityService
@@ -51,7 +52,13 @@ async def test_a_ticket_check_runs_inside_srt_and_records_its_verdict(
 
 
 async def test_a_prebuild_proof_seals_an_expected_failure_inside_srt(
-    composed: CheckService, started: Ticket, tracked: Path, state: Path, tmp_path: Path
+    composed: CheckService,
+    started: Ticket,
+    tracked: Path,
+    state: Path,
+    tmp_path: Path,
+    settings: Settings,
+    uow: UnitOfWork,
 ) -> None:
     path = "tests/test_contract.py"
     expected = "the contract is missing"
@@ -82,6 +89,19 @@ async def test_a_prebuild_proof_seals_an_expected_failure_inside_srt(
     receipt = json.loads((state / "spec-locks" / name).read_text())
     assert receipt["commit"] == head
     assert set(receipt["files"]) == {path}
+
+    peer_state = tmp_path / "peer-board"
+    own = settings.model_copy(update={"state_dir": peer_state})
+    resources = Resources(own, create_engine(own), uow, BackgroundTasks())
+    peer = build_services(resources, IDLE_MODULES).get(CheckService)
+    with pytest.raises(ConflictError, match=r"request .*missing"):
+        await peer.prepare_build(started.id)
+    shutil.copytree(requests, peer_state / "spec-lock-requests")
+    with pytest.raises(ConflictError, match=r"receipt .*missing"):
+        await peer.verify_build(started.id, head)
+    shutil.copytree(state / "spec-locks", peer_state / "spec-locks")
+    assert not await peer.prepare_build(started.id)
+    await peer.verify_build(started.id, head)
 
 
 async def test_a_ticket_check_cannot_write_outside_its_tree(

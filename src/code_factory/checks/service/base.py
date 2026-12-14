@@ -1,6 +1,8 @@
 """What every part of the check service shares: the services it reads, the adapters, the clock."""
 
 import asyncio
+import hashlib
+import json
 import logging
 import os
 import socket
@@ -29,12 +31,17 @@ from code_factory.checks.models import CheckRun, ChecksView
 from code_factory.checks.ports import ForgePort
 from code_factory.checks.repository import CheckStore
 from code_factory.checks.rules import LOCK_FILE
-from code_factory.checks.rules.spec import receipt_files
+from code_factory.checks.rules.spec import receipt_files, verifier_args
 from code_factory.checks.service.permit import Permit
 from code_factory.git.service import GitService
 from code_factory.platform.contained import ContainedRunner, SandboxSettings
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import BadRequestError, NotFoundError, UnavailableError
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+)
 from code_factory.releases.service import ReleaseService
 from code_factory.repositories.service import RepositoryService
 from code_factory.settings.service import SettingsService
@@ -147,15 +154,60 @@ class CheckBase:
     async def _root(self, repository: str) -> Path:
         return await self._deps.repositories.get(repository)
 
+    async def _pin_spec(self, ticket: str, request: str | None, receipt: str | None) -> None:
+        """Require the same owner files everywhere, including after the agent claim."""
+        expected = hashlib.sha256(request.encode()).hexdigest() if request is not None else ""
+        proof = hashlib.sha256(receipt.encode()).hexdigest() if receipt is not None else ""
+        async with self._db() as store:
+            saved = await store.spec.pin(ticket, expected, proof)
+        if saved is None:
+            return
+        if saved[0] != expected:
+            msg = f"the spec request for {ticket} changed or is missing; restore the owner request"
+            raise ConflictError(msg)
+        if saved[1] and saved[1] != proof:
+            msg = f"the spec receipt for {ticket} changed or is missing; restore the owner receipt"
+            raise ConflictError(msg)
+
+    async def _owner_spec(self, ticket: str) -> tuple[str | None, str | None]:
+        read = self._deps.git.read_text_below
+        try:
+            request = await read(
+                self._spec_state, f"spec-lock-requests/{ticket}.json", SPEC_RECEIPT_BYTES
+            )
+            receipt = await read(self._spec_state, f"spec-locks/{ticket}.json", SPEC_RECEIPT_BYTES)
+        except BadRequestError as error:
+            msg = f"the spec request for {ticket} cannot be read: {error}"
+            raise ConflictError(msg) from error
+        if request is not None:
+            try:
+                verifier_args(request)
+            except ValueError as error:
+                raise ConflictError(str(error)) from error
+        if receipt is not None:
+            try:
+                receipt_files(receipt)
+            except TypeError, ValueError:
+                msg = f"Spec lock could not read the owner receipt for {ticket}."
+                raise ConflictError(msg) from None
+            if (
+                request is not None
+                and json.loads(receipt).get("request_sha256")
+                != hashlib.sha256(request.encode()).hexdigest()
+            ):
+                msg = f"the spec request for {ticket} changed; review its receipt before retrying"
+                raise ConflictError(msg)
+        await self._pin_spec(ticket, request, receipt)
+        return request, receipt
+
     async def _spec_refusal(self, repository: str, ticket: str, head: str) -> str | None:
         """Read only the owner's receipt, then compare its locked files by Git object."""
-        git = self._deps.git
         try:
-            text = await git.read_text_below(
-                self._spec_state, f"spec-locks/{ticket}.json", SPEC_RECEIPT_BYTES
-            )
-        except BadRequestError:
-            return f"Spec lock could not read the owner receipt for {ticket}."
+            request, text = await self._owner_spec(ticket)
+        except ConflictError as error:
+            return str(error)
+        if request is not None and text is None:
+            return f"Spec lock is waiting for the owner receipt for {ticket}."
         if text is None:
             return None
         return await self._sealed_files_refusal(repository, ticket, head, text)

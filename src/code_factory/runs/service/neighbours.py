@@ -351,6 +351,7 @@ def epoch(moment: datetime | None) -> float | None:
 def team_run(run: Run) -> TeamRun:
     """A run as the team module reads it."""
     return TeamRun(
+        model=run.model,
         factory_id=run.factory_id,
         id=run.id,
         ticket_id=run.ticket_key,

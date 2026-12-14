@@ -96,7 +96,7 @@ class MergingMixin(Collaborators):
         ticket = await self._ports.tickets.get(ticket_id)
         repository = ticket.repository
         pull = await self._pull_of(ticket_id)
-        configured = await self._ports.checks.configured(repository)
+        configured = await self._ports.checks.configured(repository, ticket_id)
         checked = "missing"
         if pull is not None and pull.head:
             checked = await self._ports.checks.verdict(repository, ticket_id, pull.head)

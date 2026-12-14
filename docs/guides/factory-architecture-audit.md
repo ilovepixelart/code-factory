@@ -49,6 +49,11 @@ paths must reach the same checks, including manual starts and retries.
 
 ## Two findings that affect team mode
 
+These findings describe the audited revision. The
+[shared database guide](shared-database.md#require-an-independent-reviewer)
+covers the subsequent changes and remaining limits on provider aliases and
+registration before dispatch.
+
 ### 1. A peer build loses the different-model constraint at selection
 
 **Observed at the claim service.** With `review_other_model` enabled, a local

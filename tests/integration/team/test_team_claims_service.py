@@ -326,6 +326,34 @@ async def test_the_flags_of_a_start_reach_the_pick(
     assert await team.start_refusal(ticket.id, "review") is None
 
 
+@pytest.mark.parametrize("model", ["m", ""])
+async def test_peer_writer_requires_a_provably_different_reviewer(
+    team: TeamService, fakes: Fakes, ticket: Ticket, model: str
+) -> None:
+    fakes.runs.runs = [ended("r1", ticket.id, "remote", factory_id="peer", model=model)]
+    fakes.agents.agents = [agent("local", "review", model="m")]
+    assert await team.start_refusal(ticket.id, "review") is None
+    assert await team.start_refusal(ticket.id, "review", other_model=True) is not None
+    with pytest.raises(ConflictError, match="another model"):
+        await team.claim_for_run(ticket.id, "review", other_model=True)
+    fakes.agents.agents = []
+    with pytest.raises(ConflictError, match="another model"):
+        await team.claim_for_run(ticket.id, "review", other_model=True)
+
+
+@pytest.mark.parametrize("stage", ["review", "critique", "qa", "security", "tests", "read"])
+async def test_peer_names_are_local_but_writer_models_are_shared(
+    team: TeamService, fakes: Fakes, ticket: Ticket, stage: str
+) -> None:
+    role = "spec" if stage == "read" else "review"
+    written = "spec" if stage == "read" else "build"
+    fakes.runs.runs = [ended("r1", ticket.id, "same", stage=written, factory_id="peer", model="M")]
+    fakes.agents.agents = [agent("first", role, model="m"), agent("same", role, model="n")]
+    claim = await team.claim_for_run(ticket.id, stage, other_model=True)
+    assert claim.agent is not None
+    assert claim.agent.name == "same"
+
+
 async def test_escalation_passes_the_agent_that_failed_the_stage(
     team: TeamService, fakes: Fakes, ticket: Ticket
 ) -> None:

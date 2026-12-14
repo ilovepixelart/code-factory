@@ -179,7 +179,8 @@ async def test_merge_passes_skip_cached_red_and_check_the_exact_head_after_refre
     ]
     await delivery.record_reading(ticket.id, ticket.repository, URL, reduce_pull(red))
 
-    async def configured_here(_repository: str) -> bool:
+    async def configured_here(_repository: str, ticket_id: str) -> bool:
+        assert ticket_id == ticket.id
         return configured
 
     monkeypatch.setattr(fakes, "configured", configured_here)

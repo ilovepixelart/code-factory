@@ -22,7 +22,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `memory_extras` | Memory beyond storing it: scopes, cites, pairs, budget, deliveries and the Memory page. | `memory` |  |  | `memory_deliveries` |
 | `releases` | Releases: notes drafted from the merged tickets, published, then tagged by the commands module. | `release` |  |  | `release_tickets`<br>`releases` |
 | `stages` | Stages: which column a ticket is in, why a move is refused, and the verdicts a branch head has. | `stage` |  | yes | `evidence_changes`<br>`fix_halts`<br>`fix_rounds`<br>`fix_waits`<br>`review_verdicts`<br>`stage_declarations`<br>`stage_facts` |
-| `checks` | The checks module: runs a repository's checks command and keeps its verdicts. | `checks` |  | yes | `check_claims`<br>`check_declines`<br>`check_main_records`<br>`check_offers`<br>`check_runs`<br>`check_verify_runs` |
+| `checks` | The checks module: runs a repository's checks command and keeps its verdicts. | `checks` |  | yes | `check_claims`<br>`check_declines`<br>`check_main_records`<br>`check_offers`<br>`check_runs`<br>`check_spec_locks`<br>`check_verify_runs` |
 | `metrics` | Flow and time reports: what merged, how long it took, whether it held, and what it cost. | `metrics` |  | yes | `metrics_branch_cuts`<br>`metrics_merges` |
 | `ticket_writes` | Every change the board's app makes to a ticket card, held to the board's rules. |  |  |  | `column_limits` |
 | `sessions` | Agent sessions: the capture hook, the event ledger, derived session views, usage, the stream. | `sessions` |  | yes | `session_events`<br>`session_rejects`<br>`session_run_requests`<br>`session_spool_progress`<br>`session_views` |

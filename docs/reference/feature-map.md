@@ -167,6 +167,7 @@ code-factory
 │   │   ├── check_main_records
 │   │   ├── check_offers
 │   │   ├── check_runs
+│   │   ├── check_spec_locks
 │   │   └── check_verify_runs
 │   └── routes
 │       ├── POST /api/tickets/{repository}/{ticket_id}/checks

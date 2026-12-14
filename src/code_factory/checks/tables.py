@@ -161,3 +161,13 @@ class CheckVerifyRunRow(Base):
     exit_code: Mapped[int] = mapped_column(Integer)
     log_path: Mapped[str] = mapped_column(Text)
     ticket_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+
+
+class CheckSpecLockRow(Base):
+    """Owner file fingerprints shared by installations. Empty receipt means proof pending."""
+
+    __tablename__ = "check_spec_locks"
+
+    ticket: Mapped[str] = mapped_column(Text, primary_key=True)
+    request_digest: Mapped[str] = mapped_column(Text)
+    receipt_digest: Mapped[str] = mapped_column(Text)

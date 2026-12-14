@@ -36,6 +36,39 @@ If a machine disconnects after claiming a ticket and before attaching a run, ano
 
 Check verdicts and queue state are shared. A queued check resumes on its originating installation after restart. Each machine manages its own container slots and check logs.
 
+## Require an independent reviewer
+
+Set `[agents] review_other_model = true` on each participating installation. Factory
+compares the reviewer with the models recorded for this ticket's Build runs across
+all installations. Read uses Spec runs instead. A missing model on either side
+holds the review. Agent names, busy state and capacity stay local.
+
+Use the same explicit model identifiers on each machine. Comparison ignores case
+and surrounding whitespace. Different provider aliases for the same underlying
+model cannot be identified reliably. Changing a connection name alone does not
+qualify a reviewer.
+
+## Require a spec proof before dispatch
+
+Keep the ticket out of the queue while setting up the
+[owner request or receipt](development.md). On the machine holding those files run
+
+```sh
+code-factory checks register-spec CF-42
+```
+
+Replace `CF-42` with the ticket key. Wait for registration to succeed before
+releasing the ticket. The first board to see the files also registers them
+automatically. A peer cannot discover files that have never been registered.
+
+PostgreSQL stores SHA-256 fingerprints. Verifier commands, paths and receipt
+contents stay on the owner's machine. Keep the original files backed up. An
+installation missing a registered file will hold Build and cannot reuse a passing
+check to merge. Run the ticket on the original installation or securely provision
+the same trusted files on another machine. Verify any executable independently
+before allowing it to run. The first accepted receipt fixes the proof for that
+ticket. Restore the originals if lost. For a different contract, use a new ticket.
+
 ## Convert an existing single-machine board
 
 Stop new dispatch and finish active work on the existing board before enabling named installations. Back up the database and state folder. Existing checkout and agent registrations belong to the unnamed installation. Record its agent configuration first, then register each named installation, track its local checkouts, and configure its agents. Historical tickets and runs stay in the shared database. Once a named Factory has registered, an unnamed board cannot start against that database.

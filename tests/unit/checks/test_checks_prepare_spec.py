@@ -1,5 +1,6 @@
 """The Build preflight over a fake verifier and real owner state files."""
 
+import argparse
 import asyncio
 import hashlib
 import json
@@ -14,11 +15,13 @@ import pytest
 from code_factory.checks.adapters.logs import LogFiles
 from code_factory.checks.adapters.spec import publish_receipt
 from code_factory.checks.adapters.workspace import Workspaces
+from code_factory.checks.cli import checks_command
 from code_factory.checks.models import Scope
 from code_factory.checks.service import CheckService, spec
 from code_factory.git.service import GitService
 from code_factory.platform.contained import ContainedRunner, Work
 from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.services import Services
 
 TICKET = "CF-1"
 HEAD = "a" * 40
@@ -87,6 +90,7 @@ def preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[CheckSer
     monkeypatch.setattr(git, "branch_state", AsyncMock(return_value=SimpleNamespace(tip=HEAD)))
     ports = {
         "_spec_state": tmp_path,
+        "_pin_spec": AsyncMock(),
         "_slots": asyncio.Semaphore(1),
         "_group": None,
         "_draining": False,
@@ -439,3 +443,22 @@ async def test_concurrent_publishers_keep_one_complete_receipt(tmp_path: Path) -
     )
     (receipt,) = list((tmp_path / "spec-locks").iterdir())
     assert receipt.read_text() in {"first proof", "second proof"}
+
+
+async def test_register_spec_requires_owner_files_and_never_runs_a_command(
+    preflight: tuple[CheckService, Verifier], capsys: pytest.CaptureFixture[str]
+) -> None:
+    service, verifier = preflight
+    services = Services()
+    services.add(CheckService, service)
+    parser = argparse.ArgumentParser()
+    checks_command.configure(parser)
+    args = parser.parse_args(["register-spec", TICKET])
+    register = checks_command.run_async
+    assert register is not None
+    assert await register(args, services) == 0
+    assert capsys.readouterr().out.strip() == "Registered spec for CF-1"
+    verifier.request.unlink()
+    with pytest.raises(ConflictError, match="provide a spec request or receipt"):
+        await register(args, services)
+    assert verifier.calls == []

@@ -156,7 +156,7 @@ class Fakes:
     async def verdict(self, repository: str, ticket_id: str, head: str) -> str:  # noqa: ARG002
         return self.checks_verdict
 
-    async def configured(self, repository: str) -> bool:  # noqa: ARG002
+    async def configured(self, repository: str, ticket_id: str) -> bool:  # noqa: ARG002
         return self.checks_configured
 
     async def recover_shipped_check(self, repository: str, ticket_id: str, head: str) -> None:

@@ -187,7 +187,7 @@ class LandingMixin(MovesMixin):
             base=job.default,
             title=f"{job.ticket_id}: {ticket.title}",
         )
-        if await ports.checks.configured(repository):
+        if await ports.checks.configured(repository, job.ticket_id):
             verdict = await ports.checks.verdict(repository, job.ticket_id, head)
             if verdict == "failed":
                 return NotMerged(why=f"the board's checks failed on {head}")

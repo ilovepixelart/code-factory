@@ -102,7 +102,7 @@ class ShippingMixin(Collaborators):
     async def _check_hold(self, ticket: Candidate, head: str) -> str:
         """Queue a missing required check before automatically publishing this commit."""
         checks = self._ports.checks
-        if not await checks.configured(ticket.repository):
+        if not await checks.configured(ticket.repository, ticket.id):
             return ""
         verdict = await checks.verdict(ticket.repository, ticket.id, head)
         if verdict == "missing":
