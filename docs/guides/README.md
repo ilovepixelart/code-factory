@@ -2,6 +2,7 @@
 
 | Guide | For |
 |---|---|
+| [factory-architecture-audit.md](factory-architecture-audit.md) | Reuse existing workflows and preserve verification across installations |
 | [adding-a-module.md](adding-a-module.md) | A new domain area: its package, wiring, contracts, table and tests |
 | [writing-an-mcp-tool.md](writing-an-mcp-tool.md) | A tool agents or the owner call over MCP |
 | [operations.md](operations.md) | Running the board: the process, probes, logs, files outside the database, the key broker, troubleshooting |
