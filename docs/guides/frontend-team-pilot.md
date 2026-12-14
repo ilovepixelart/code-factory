@@ -140,3 +140,43 @@ same diagnostic. A registry outage does not fail that workflow.
   Include `registry.npmjs.org:443` and each registry or redirect host the project needs.
   Allowing a domain grants network access only. The sandbox does not import your home
   `.npmrc` or shell tokens. Never put credentials in setup commands or tracked files.
+
+## Run a UI-text guard before Claude commits
+
+Set `project_commit_hooks = true` under `[agents]` separately from edit hooks.
+Commit the guard on the trusted default branch in `.claude/settings.json`.
+For example, a project with a `test:ui-text` script can use this configuration.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit *)",
+            "command": "pnpm test:ui-text",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Factory selects synchronous command hooks with the exact Bash matcher. With no
+`if` filter, it adds `Bash(git commit *)`. Explicit filters may also use
+`Bash(git commit:*)` or `Bash(git commit)`. Unsupported conditions and async
+guards stop launch. Use a Claude Code version that supports
+[hook conditions](https://code.claude.com/docs/en/hooks).
+
+The guard runs offline in the same sandbox as edit hooks. It receives the tool
+event on stdin. A nonzero exit or structured refusal blocks the call and sends
+feedback to Claude. Successful output cannot grant permissions or replace the
+command. Keep stdout below 64 KiB and send actionable failures to stderr.
+Check this by staging a known violation and requesting a commit. Keep a required
+delivery check too, since other runtimes, aliases and indirect Git invocations
+can commit without a matching Claude Bash event.
