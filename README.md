@@ -1,6 +1,6 @@
 # Code Factory
 
-[![Code Factory — From coding agents to a software factory.](docs/assets/code-factory.png)](https://ilovepixelart.github.io/code-factory/)
+[![Code Factory. From coding agents to a software factory.](docs/assets/code-factory.png)](https://ilovepixelart.github.io/code-factory/)
 
 [![Release including prereleases](https://img.shields.io/github/v/release/ilovepixelart/code-factory?include_prereleases&color=ef895e)](https://github.com/ilovepixelart/code-factory/releases)
 [![License](https://img.shields.io/github/license/ilovepixelart/code-factory)](https://github.com/ilovepixelart/code-factory/blob/main/LICENSE)
