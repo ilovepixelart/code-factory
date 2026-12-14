@@ -1,5 +1,6 @@
 """What a repository's configuration says of one run."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,9 @@ class RunConfig:
     verify: str | None
     watch_days: int | None
 
+    formatter: str | None = None
+    quality: str = ""
+
     def command(self, scope: Scope) -> str:
         """The command of `scope`; `BadRequestError` names the key that is missing."""
         found = self.commands[scope]
@@ -55,6 +59,36 @@ def _setup_of(agents: AgentsTable | None) -> Setup | None:
     return Setup(command=agents.setup, limit_s=float(limit))
 
 
+def _step(name: str, command: str) -> str:
+    """A subshell isolates cwd and exit. Preserve the status and the gate log grammar."""
+    return (
+        f"echo 'gate: quality-{name} starts'\n(\n{command}\n)\n"
+        'rc=$?\nif [ "$rc" -ne 0 ]; then\n'
+        f'  echo "gate: quality-{name} failed (exit $rc)"\n'
+        '  exit "$rc"\nfi'
+    )
+
+
+def _gate(config: RepositoryConfig) -> tuple[str | None, str]:
+    checks = config.checks
+    if not checks:
+        return None, ""
+    if not any(
+        (checks.format, checks.format_check, checks.lint, checks.typecheck, checks.coverage)
+    ):
+        return checks.command, ""
+    steps = [
+        ("format", checks.format_check),
+        ("lint", checks.lint),
+        ("typecheck", checks.typecheck),
+        ("tests", checks.command),
+        ("coverage", checks.coverage),
+    ]
+    command = "\n".join(_step(name, cmd) for name, cmd in steps if cmd is not None)
+    revision = hashlib.sha256(f"{checks.format or ''}\0{command}".encode()).hexdigest()
+    return command, revision
+
+
 def run_config(config: RepositoryConfig) -> RunConfig:
     """`config` read for a run."""
     checks, agents, release = config.checks, config.agents, config.release
@@ -64,9 +98,12 @@ def run_config(config: RepositoryConfig) -> RunConfig:
         file=checks.container_file if checks else None,
         mounts=tuple(checks.container_mounts or ()) if checks else (),
     )
+    command, revision = _gate(config)
     return RunConfig(
+        formatter=checks.format if checks else None,
+        quality=revision,
         commands={
-            Scope.REACHED: checks.command if checks else None,
+            Scope.REACHED: command,
             Scope.FAST: checks.fast if checks else None,
             Scope.FULL: checks.main if checks else None,
         },

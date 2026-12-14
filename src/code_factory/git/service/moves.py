@@ -3,6 +3,7 @@
 import contextlib
 import shutil
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from code_factory.git.adapters import transport
@@ -42,6 +43,72 @@ FILTER_SET = "a filter is set in this tree's git config"
 
 class MovesMixin(TreesMixin):
     """Fetch back, save, push, catch up."""
+
+    async def format_candidate(
+        self,
+        repository: str,
+        name: str,
+        branch: str,
+        base: str,
+        write: Callable[[Path], Awaitable[None]],
+    ) -> None:
+        """Only format clean Build clones. Never stage edits outside this Build."""
+        folders = await self._folders(repository, name)
+        if not folders.is_clone or not branch or not is_commit_id(base):
+            return
+        path = Path(folders.worktree)
+        head = await self._format_head(path, branch)
+        if head == base or await self._format_changes(path):
+            return
+        scope = await self._runner.checked(
+            path, ["diff", "--name-only", "-z", base, head, "--"], clone=True
+        )
+        await write(path)
+        if (
+            await self._folders(repository, name) != folders
+            or await self._format_head(path, branch) != head
+        ):
+            raise ConflictError("the formatter changed the Build checkout")
+        changed = await self._format_changes(path)
+        if not changed:
+            return
+        allowed = set(scope.split("\0"))
+        if any(not item.startswith(" M ") or item[3:] not in allowed for item in changed):
+            raise ConflictError("formatter must only modify files changed by the Build")
+        await self._runner.checked(
+            path,
+            [
+                "-c",
+                "user.name=Code Factory",
+                "-c",
+                "user.email=factory@localhost",
+                "commit",
+                "--no-gpg-sign",
+                "-m",
+                "Format Build changes",
+                "--only",
+                "--",
+                *[f":(literal){item[3:]}" for item in changed],
+            ],
+            clone=True,
+        )
+
+    async def _format_head(self, path: Path, branch: str) -> str:
+        run = self._runner
+        if await run.checked(path, ["symbolic-ref", "HEAD"], clone=True) != f"refs/heads/{branch}":
+            raise ConflictError("the Build branch changed before formatting")
+        if (
+            await run.ok(path, ["config", "--local", "--get-regexp", r"^filter\."], clone=True)
+            is not None
+        ):
+            raise ConflictError(FILTER_SET)
+        return await run.checked(path, ["rev-parse", "--verify", "HEAD"], clone=True)
+
+    async def _format_changes(self, path: Path) -> list[str]:
+        status = await self._runner.run(path, ["status", "--porcelain", "-z", "-uall"], clone=True)
+        if not status.ok or status.truncated or "\ufffd" in status.stdout:
+            raise ConflictError("cannot safely identify formatter changes")
+        return [entry for entry in status.stdout.split("\0") if entry]
 
     async def prepare_repair_base(self, repository: str, name: str, branch: str) -> str:
         """Pin the live target from the board's origin in the recorded repair clone."""

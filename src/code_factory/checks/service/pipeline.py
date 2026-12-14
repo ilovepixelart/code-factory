@@ -131,9 +131,11 @@ class PipelineMixin(ReleasingMixin):
                 await self._record(row, attempt, dict(action.record_kill or {}))
                 continue
             extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
+            if config.quality and row.scope is Scope.REACHED:
+                extra["quality"] = config.quality
             if revision:
                 extra["blueprint"] = revision
-            elif attempt.ran.code != 0:
+            elif attempt.ran.code != 0 and not config.quality:
                 extra["command"] = masked(config.command(row.scope))
             await self._conclude(row, attempt, extra)
             if (

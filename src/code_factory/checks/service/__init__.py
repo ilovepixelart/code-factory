@@ -11,7 +11,7 @@ from code_factory.checks.service.spec import SpecMixin
 from code_factory.git.models import HookOutcome
 from code_factory.platform.contained import Work
 from code_factory.platform.deadlines import setup_time
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import CodeFactoryError, ConflictError
 
 
 class CheckService(SpecMixin):
@@ -20,6 +20,30 @@ class CheckService(SpecMixin):
     No transaction is open across a subprocess or a git call: rows are written before and after
     in short units of work. Errors are the platform's classes with the sentences a person reads.
     """
+
+    async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
+        """Run the checkout owner's formatter before fetching the completed Build."""
+        config = await self._config(repository)
+        command = config.formatter
+        if command is None:
+            return
+        await self._policy.refresh()
+
+        async def write(tree: Path) -> None:
+            log = self._opts.state_dir / "hooks" / f"{tree.name}.format.log"
+            code = await self._runner.run(
+                Work.CHECKS,
+                repository,
+                command,
+                tree,
+                log,
+                float(config.timeout or 120),
+                require_sandbox=True,
+            )
+            if code != 0:
+                raise ConflictError(f"Build formatting failed. See {log}")
+
+        await self._deps.git.format_candidate(repository, name, branch, base, write)
 
     async def worktree_setup(self, repository: str, tree: Path, ticket: str) -> HookOutcome:
         """Set up a freshly made agent clone using the main checkout's config."""

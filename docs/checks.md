@@ -27,6 +27,57 @@ Only one local check can occupy a ticket’s slot. When a newer commit ships whi
 busy, a later delivery pass queues the shipped head once the older check ends. The pass reads
 the stored run and pull request, so a board restart can resume this work.
 
+## Format a Build and enforce quality before review
+
+Put the commands your repository already uses in the main checkout's
+`.code-factory/config.toml`. For example, a Python project that installs Ruff, ty, pytest
+and coverage during setup can use the following settings.
+
+```toml
+[checks]
+format = "ruff format src tests"
+format_check = "ruff format --check src tests"
+lint = "ruff check src tests"
+typecheck = "ty check src"
+command = "coverage run -m pytest"
+coverage = "coverage report --fail-under=90"
+
+[agents]
+sandbox = true
+review = true
+fix_rounds = 2
+```
+
+Choose a coverage threshold appropriate for your project. A JavaScript project can use
+Prettier, ESLint, the TypeScript compiler and its own test scripts in the same fields. Each
+command runs from the repository root in a separate shell. Install the tools before Build
+and make them available in the verification snapshot. Use a script for multi-command steps
+and return a nonzero exit status on failure.
+
+**Writing changes.** Only `format` writes to the primary Build clone. It requires the agent
+sandbox, a separate read-only `format_check` and the normal `command`. Factory runs it offline
+after a successful Build that committed changes and left a clean clone. It skips speculative
+attempts and review checkouts. A change to a file touched by that Build gets a follow-up
+commit. A dirty clone, unexpected file, staged edit, deletion or changed branch cannot be
+automatically committed. Start with an already formatted repository or use a formatter script
+that targets the changed files. A failed formatter stops the Build handoff. Check the
+`hooks/<clone>.format.log` file in the board state directory.
+
+**Checking the commit.** Every additional check is optional. When any is set, keep
+`command` as the test step. Factory runs the configured format check, lint, type check,
+tests and coverage in order in the same isolated snapshot. It stops at the first failed
+step. A bug-fix blueprint runs its sealed regression first. The normal check timeout applies
+to the combined gate. The formatter gets its own timeout of 120 seconds unless
+`checks.timeout` is set. The fast and main scopes retain their separate commands.
+
+**Repair and review.** The board uses local checks for these tickets. A generic remote
+runner cannot attest to the configured steps. The next eligible Build repair receives
+the failed step and masked diagnostics, including lint output without an error keyword.
+[Repair limits](agents.md#automatic-repairs) still apply. A changed gate or commit needs
+fresh passing evidence before review. Enable review for an independent review run and
+configure a separate reviewer model if required. Repositories with only `command` keep
+their existing workflow.
+
 ## What runs
 
 | Scope | Command in `config.toml` | Used for |

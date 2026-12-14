@@ -4,12 +4,13 @@ import asyncio
 import signal
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
-from code_factory.platform.errors import NotFoundError
+from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.runs.adapters import files
-from code_factory.runs.models import Run
+from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run
 from code_factory.runs.ports import Given, Limit, LogUsage, TicketFacts
 from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.service import RunService
@@ -350,3 +351,20 @@ async def test_fast_exit_waits_for_pid_registration_before_settlement(
     assert ended.run.exit_code == 0
     assert not ended.run.halted
     assert await runs.collect() == []
+
+
+async def test_formatter_failure_prevents_handoff_and_records_the_reason(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes.agents.script = "exit 0"
+    fakes.trees.heads = ["head0", "head1"]
+    fakes.trees.new_commits = ["head1"]
+    formatter = AsyncMock(side_effect=ConflictError("formatter did not complete"))
+    monkeypatch.setattr(fakes.flow, "format_build", formatter)
+    run = await started(runs, facts)
+    await wait_for_exit(runs, run)
+    (ended,) = await runs.collect()
+    formatter.assert_awaited_once()
+    assert ended.run.exit_code == BUILD_UNVERIFIED_CODE
+    assert ended.run.halted == "formatter did not complete"
+    assert not fakes.flow.calls

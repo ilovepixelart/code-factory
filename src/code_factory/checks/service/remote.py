@@ -29,6 +29,8 @@ class RemoteMixin(QueryMixin):
 
     async def left_to_runners(self, repository: str, subject: str, head: str) -> bool:
         """Whether the board leaves the checks of the head to a runner: a claim or an offer."""
+        if subject != MAIN and (await self._config(repository)).quality:
+            return False
         now = self._now()
         async with self._db() as store:
             if await store.spec.blueprint(subject):
@@ -70,6 +72,8 @@ class RemoteMixin(QueryMixin):
         return None
 
     async def _claim_pull(self, runner: str, repository: str) -> Claim | None:
+        if (await self._config(repository)).quality:
+            return None
         pulls = await self._deps.forge.open_pull_heads(repository)
         async with self._db() as store:
             active = {row.subject for row in await store.runs.active(repository)}
@@ -171,6 +175,9 @@ class RemoteMixin(QueryMixin):
             raise await self._refuse(runner, claimed, "not_yours", give_up=False)
         async with self._db() as store:
             pinned = await store.spec.blueprint(subject)
+        if subject != MAIN and (await self._config(repository)).quality:
+            await self.release(runner, repository, subject, claimed_head)
+            raise ConflictError("quality checks require a local verdict")
         if pinned:
             await self.release(runner, repository, subject, claimed_head)
             msg = "a blueprint requires its local owner verifier"

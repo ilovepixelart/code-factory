@@ -19,12 +19,11 @@ from code_factory.runs.models import (
     Ended,
     Run,
 )
-from code_factory.runs.ports import Tree
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules.budget import limit_until
 from code_factory.runs.rules.endings import ended_event, failure_context
 from code_factory.runs.rules.records import state_of
-from code_factory.runs.service.reading import Reading
+from code_factory.runs.service.build_collection import BuildCollection, tree_of
 from code_factory.stages.models import MissingReviewSubmissionError
 
 logger = logging.getLogger(__name__)
@@ -42,12 +41,7 @@ class _Facts:
     limit: datetime | None
 
 
-def _tree_of(run: Run) -> Tree:
-    path = Path(run.worktree)
-    return Tree(name=path.name, path=path, branch=run.branch)
-
-
-class Ending(Reading):
+class Ending(BuildCollection):
     """Stopping, halting and collecting."""
 
     async def stop(self, run_id: str) -> Run:
@@ -102,7 +96,7 @@ class Ending(Reading):
         A tree the board no longer records is not a reason to leave a killed agent's row active.
         """
         try:
-            return await self._ports.trees.redirection(run.repository, _tree_of(run))
+            return await self._ports.trees.redirection(run.repository, tree_of(run))
         except CodeFactoryError:
             logger.warning("the tree of run %s could not be checked at its stop", run.id)
             return ""
@@ -222,6 +216,7 @@ class Ending(Reading):
             if price is not None:
                 parts = (usage.input_tokens or 0, usage.output_tokens or 0)
                 cost, estimated = StartKit.estimate(price, parts), True
+        code, halted = await self._formatted_exit(run, code, halted)
         refused = await self._fetched_back(run)  # the commits are read in the main repository
         commits, dirty = await self._tree_facts(run)
         limit = None if code == TIMEOUT_CODE else await self._limit(run, now)
@@ -259,35 +254,6 @@ class Ending(Reading):
             limit=limit,
         )
 
-    async def _build_changed(self, run: Run, head: str) -> bool:
-        trees = self._ports.trees
-        try:
-            before = await trees.tree_id(run.repository, run.head)
-            after = await trees.tree_id(run.repository, head)
-        except CodeFactoryError:
-            logger.warning("the changes of build %s could not be verified", run.id, exc_info=True)
-            return False
-        return bool(before and after and before != after)
-
-    async def _tree_facts(self, run: Run) -> tuple[list[str] | None, bool]:
-        """The commits the run made and whether it left changes; unknown when git cannot say.
-
-        The tree may be redirected, or hold commits the main checkout does not have yet: the run
-        still ends, with its commits not recorded.
-        """
-        trees, tree = self._ports.trees, _tree_of(run)
-        try:
-            head = await trees.head(tree) if run.head else ""
-            commits = (
-                []
-                if head in {"", run.head}
-                else await trees.commits(run.repository, run.head, head)
-            )
-            return commits, await trees.uncommitted(run.repository, tree)
-        except CodeFactoryError:
-            logger.warning("the tree of run %s could not be read when it ended", run.id)
-            return None, False
-
     async def _limit(self, run: Run, now: datetime) -> datetime | None:
         text = await files.read_tail(Path(run.log), LOG_WINDOW)
         found = None if text is None else self._ports.agents.usage_limit(text)
@@ -314,7 +280,7 @@ class Ending(Reading):
         if partial_build:
             data["partial_build"] = True
         if run.exit_code == BUILD_UNVERIFIED_CODE:
-            data["reason"] = BUILD_UNVERIFIED_REASON
+            data["reason"] = run.halted or BUILD_UNVERIFIED_REASON
         elif run.halted:
             data["reason"] = run.halted
         elif run.exit_code is not None and run.exit_code != 0 and not stopped:
@@ -343,17 +309,6 @@ class Ending(Reading):
         await ports.teams.end_claim(run.ticket_key, run.id)
         async with self._uow() as session:
             await RunRepository(session).settle(run.id, self._clock())
-
-    async def _fetched_back(self, run: Run) -> str:
-        """Why the run's branch was not fetched back, empty when it was; repeating it is safe.
-
-        A tree that cannot be read is told as a refusal: it must not keep the run from settling.
-        """
-        try:
-            return await self._ports.trees.fetch_back(run.repository, _tree_of(run))
-        except CodeFactoryError as error:
-            logger.warning("the branch of run %s could not be fetched back", run.id, exc_info=True)
-            return str(error)
 
     async def _next_step(self, run: Run, *, fetched: bool) -> None:
         """Hand Spec to Build, fetched Build commits to checks, and Review to its verdict.
@@ -392,7 +347,7 @@ class Ending(Reading):
 
     async def _snapshot(self, run: Run) -> None:
         try:
-            await self._ports.trees.save(run.repository, run.ticket_key, _tree_of(run))
+            await self._ports.trees.save(run.repository, run.ticket_key, tree_of(run))
         except CodeFactoryError:
             logger.warning(
                 "the unfinished work of run %s could not be saved", run.id, exc_info=True

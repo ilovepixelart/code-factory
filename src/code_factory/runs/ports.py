@@ -1,8 +1,4 @@
-"""What the runs service reads and drives in other modules, as protocols over its own shapes.
-
-`adapters/neighbours.py` implements each over the owning module's service. The service sees only
-these, so a test supplies fakes and no module's tables.
-"""
+"""Protocols for run collaborators and the values shared with their adapters."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -324,6 +320,10 @@ class Config(Protocol):
 
 class Flow(Protocol):
     """The steps a run's start and end set off in the modules that own them."""
+
+    async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
+        """Apply configured formatting to the primary Build clone."""
+        ...
 
     async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:
         """Resolve a pinned workflow and enforce admission on the selected head."""

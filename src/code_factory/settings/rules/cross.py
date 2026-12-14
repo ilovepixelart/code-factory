@@ -182,6 +182,21 @@ def _blueprints(raw: dict[str, Any]) -> list[Finding]:
     ]
 
 
+QUALITY_KEYS = frozenset({"format", "format_check", "lint", "typecheck", "coverage"})
+
+
+def _quality(checks: dict[str, Any]) -> list[Finding]:
+    required = []
+    if "format" in checks and not checks.get("format_check"):
+        required.append("format_check")
+    if checks.keys() & QUALITY_KEYS and not checks.get("command"):
+        required.append("command")
+    return [
+        Finding("checks", None, key, f"checks.{key}: required for the configured quality checks")
+        for key in required
+    ]
+
+
 def cross_key_findings(
     raw: dict[str, Any],
     text: str,
@@ -193,8 +208,24 @@ def cross_key_findings(
     found += _blueprints(raw)
     checks = raw.get("checks")
     if isinstance(checks, dict):
-        found += _container_file(checks) + _container_mounts(checks, homes, resolve)
+        found += (
+            _quality(checks) + _container_file(checks) + _container_mounts(checks, homes, resolve)
+        )
     agents = raw.get("agents")
+    if (
+        isinstance(checks, dict)
+        and "format" in checks
+        and isinstance(agents, dict)
+        and agents.get("sandbox") is False
+    ):
+        found.append(
+            Finding(
+                "checks",
+                None,
+                "format",
+                "checks.format: enable the agent sandbox before formatting",
+            )
+        )
     if isinstance(agents, dict):
         found += _judge_sample(agents)
     for table, rule in (("automations", _automation), ("scorers", _scorer)):

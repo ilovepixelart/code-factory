@@ -15,6 +15,10 @@ class FlowAdapter:
     def __init__(self, services: Services) -> None:
         self._services = services
 
+    async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
+        """Apply configured formatting to the primary Build clone."""
+        await self._services.get(CheckService).format_build(repository, name, branch, base)
+
     async def blueprint_guidance(self, ticket_id: str, stage: str, head: str) -> str:
         """Ask checks for the repository-approved workflow on this ticket."""
         return await self._services.get(CheckService).blueprint_guidance(ticket_id, stage, head)
