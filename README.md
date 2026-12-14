@@ -1,8 +1,6 @@
 # Code Factory
 
-<p align="center"><img src="docs/assets/mark.svg" width="96" alt="Code Factory mark: a factory with a sawtooth roof"></p>
-
-<p align="center"><strong>From ticket to merged code, with agents.</strong></p>
+[![Code Factory — From ticket to merged code, with a preview of the sample board](site/web/static/preview.png)](site/web/static/board.png)
 
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/ilovepixelart/code-factory/main/pyproject.toml)](https://github.com/ilovepixelart/code-factory/blob/main/pyproject.toml)
 [![License](https://img.shields.io/github/license/ilovepixelart/code-factory)](https://github.com/ilovepixelart/code-factory/blob/main/LICENSE)
@@ -24,8 +22,6 @@ can share tickets and delivery history through PostgreSQL while each developer r
 on their own machine.
 
 [Get started](#get-started) · [Try the demo](#try-the-demo) · [Project site](https://ilovepixelart.github.io/code-factory/)
-
-![Code Factory showing fictional tickets in Spec, Build, Review and Merged](site/web/static/board.png)
 
 ## Try the demo
 
