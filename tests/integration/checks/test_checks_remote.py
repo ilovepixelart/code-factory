@@ -205,6 +205,7 @@ async def test_generic_remote_claim_cannot_pass_a_pinned_blueprint(
     async with checks._db() as store:
         await store.spec.blueprint(started.id, "pinned", "bug-fix")
     assert not await checks.left_to_runners(REPO, started.id, pull)
+    report = result(claim)
     with pytest.raises(ConflictError, match="local owner verifier"):
-        await checks.accept("r1", REPO, started.id, pull, result(claim))
+        await checks.accept("r1", REPO, started.id, pull, report)
     assert await checks.claim_for_runner("r2", [REPO]) is None

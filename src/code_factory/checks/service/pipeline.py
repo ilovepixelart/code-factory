@@ -127,21 +127,22 @@ class PipelineMixin(ReleasingMixin):
             attempt = await self._attempt(row, root, config, base + attempt_number)
             runs.append(attempt.ran)
             action = kill_policy(runs)
-            if not action.rerun:
-                extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
-                if revision:
-                    extra["blueprint"] = revision
-                if attempt.ran.code != 0 and not revision:
-                    extra["command"] = masked(config.command(row.scope))
-                await self._conclude(row, attempt, extra)
-                if (
-                    row.scope is Scope.FAST
-                    and row.requested_by == FIX_CHECK_REQUEST
-                    and attempt.ran.code == 0
-                ):
-                    await self.queue_head(row.subject, row.commit)
-                return
-            await self._record(row, attempt, dict(action.record_kill or {}))
+            if action.rerun:
+                await self._record(row, attempt, dict(action.record_kill or {}))
+                continue
+            extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
+            if revision:
+                extra["blueprint"] = revision
+            elif attempt.ran.code != 0:
+                extra["command"] = masked(config.command(row.scope))
+            await self._conclude(row, attempt, extra)
+            if (
+                row.scope is Scope.FAST
+                and row.requested_by == FIX_CHECK_REQUEST
+                and attempt.ran.code == 0
+            ):
+                await self.queue_head(row.subject, row.commit)
+            return
 
     async def _attempt(self, row: CheckRun, root: Path, config: RunConfig, second: int) -> Attempt:
         """One snapshot of the head and one run of the command on it."""
