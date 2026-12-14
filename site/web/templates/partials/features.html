@@ -1,0 +1,127 @@
+{% macro feature(modules, name, description) %}
+  <div data-modules="{{ modules }}"><dt>{{ name }}</dt><dd>{{ description }}</dd></div>
+{% endmacro %}
+
+{% macro group(title) %}
+  <details>
+    <summary>{{ title }}</summary>
+    <dl>{{ caller() }}</dl>
+  </details>
+{% endmacro %}
+
+<section id="features" class="scroll-mt-14">
+  <div class="{{ pad }}">
+    {{ heading('Features', 'Built for continuous delivery.', '') }}
+    <div class="highlights">
+      <article data-modules="delivery">
+        <div>
+          <small>01 / Repair</small>
+          <h3>Automatic repair loops</h3>
+          <p>A failed CI check or merge conflict can send a ticket back to an agent for repair. You set the limit. After three rounds by default, the agent stops and the board shows why.</p>
+        </div>
+        <div class="illustration">
+          <svg class="loop-art" viewBox="0 0 440 190" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+               role="img" aria-label="Example repair loop. CI fails, an agent repairs the change and reruns checks. A failed check sends it back to Repair. Checks pass on the second of three allowed rounds.">
+            {% for x, route in [(75, 'start'), (189, 'verify'), (303, 'success')] %}
+              <g transform="translate({{ x }} 84)" class="{{ route }}">
+                <path d="M0 0H60" stroke-dasharray="3 5"/>
+                <path class="trace" pathLength="1" d="M0 0H60"/>
+                <path d="M54-5l6 5-6 5"/>
+              </g>
+            {% endfor %}
+            <g class="loop-back">
+              <path d="M277 58V42Q277 30 265 30H175Q163 30 163 42V54m-5-6 5 6 5-6"/>
+              <path class="trace" pathLength="1" d="M277 58V42Q277 30 265 30H175Q163 30 163 42V54"/>
+              <text x="220" y="19" text-anchor="middle">If failed</text>
+            </g>
+            {% for x, label, path, tone in [
+              (49, 'CI failed', 'M-7-7 7 7M7-7-7 7', 'failed'),
+              (163, 'Repair', 'M-10-2a10 10 0 0 1 18-4L10-3m0-7v7H3M10 2A10 10 0 0 1-8 6L-10 3m0 7V3h7', 'retry'),
+              (277, 'Re-run checks', 'M-11-6l3 3 5-6M1-5h10M-11 6l3 3 5-6M1 7h10', 'verify'),
+              (391, 'Passed', 'M-10 0l7 7L10-7', 'passed')
+            ] %}
+              <g transform="translate({{ x }} 84)" class="{{ tone }}">
+                <rect x="-23" y="-23" width="46" height="46" rx="13"/>
+                <path d="{{ path }}" stroke-width="2.5"/>
+                <text y="50" text-anchor="middle">{{ label }}</text>
+              </g>
+            {% endfor %}
+            <g text-anchor="middle" class="round">
+              <text x="220" y="174">Round 1 of 3</text>
+              <text x="220" y="174">Round 2 of 3</text>
+            </g>
+          </svg>
+        </div>
+      </article>
+      <article data-modules="memory">
+        <div>
+          <small>02 / Memory</small>
+          <h3>Shared memory</h3>
+          <p>Approve a lesson from one run and make it available to the next. Claude Code and Codex can both load the rules and decisions you keep for a repository.</p>
+        </div>
+        <div class="illustration" aria-hidden="true">
+          <div class="note-stack">
+            <div><span>Repository rule</span><b>✓ Approved</b></div>
+            <p>Read the default branch from Git. Don’t assume it’s main.</p>
+            <span>Available to Claude Code and Codex</span>
+          </div>
+        </div>
+      </article>
+      <article data-modules="repositories">
+        <div>
+          <small>03 / Repositories</small>
+          <h3>Multiple repositories, one board</h3>
+          <p>See which tickets are blocked, which agents are working and which pull requests need review. Group work by repository or focus on one checkout.</p>
+        </div>
+        <div class="illustration" aria-hidden="true">
+          <div class="repo-list">
+            <strong>All repositories</strong>
+            {% for repo_name, ticket, state in [('shop-api', 'CF-12', 'Review'), ('checkout', 'CF-15', 'Build'), ('infra', 'CF-08', 'Merged')] %}
+              <div><span>{{ repo_name }}</span><code>{{ ticket }}</code><b>{{ state }}</b></div>
+            {% endfor %}
+          </div>
+        </div>
+      </article>
+    </div>
+    <details class="directory catalog">
+      <summary>Explore all features</summary>
+      {% call group('Planning and ticket history') %}
+        {{ feature('board', 'Board views', 'Save filters, switch between cards and lists, and see column limits and possible file overlaps.') }}
+        {{ feature('delivery', 'Issue intake', 'Import work from configured GitHub, Linear, Jira and Slack sources. Each item is imported once.') }}
+        {{ feature('tickets ticket_writes', 'Ticket editing', 'Store documents, priorities and dependencies on the ticket. Edit multiple cards together.') }}
+        {{ feature('stages', 'Stage tracking', 'Follow Git and pull request activity from Spec to Merged and see why a move is blocked.') }}
+        {{ feature('talk timeline', 'Conversation', 'Read questions, replies, comments and ticket activity in one timeline.') }}
+        {{ feature('undo', 'Undo', 'Reverse supported changes within 30 seconds.') }}
+      {% endcall %}
+      {% call group('Agents, execution and context') %}
+        {{ feature('runs', 'Reusable run logs', 'Revisit the log for each attempt and use the failed command or error message to guide the next run.') }}
+        {{ feature('agents', 'Agent setup', 'Configure roles, check model connections and restore an earlier agent context.') }}
+        {{ feature('team follower', 'Work queue', 'Queue work, inspect agent claims and see why a ticket is waiting.') }}
+        {{ feature('git', 'Parallel work', 'Isolate ticket work in Git worktrees, inspect diffs and save unfinished changes.') }}
+        {{ feature('runs', 'Run controls', 'Stop a run or halt all agents until you resume them.') }}
+        {{ feature('sessions', 'Session history', 'Inspect live sessions, recorded events, subagents and usage on a timeline.') }}
+        {{ feature('memory_extras hooks', 'Memory delivery', 'Scope memory, cite sources and inspect what the session received at startup.') }}
+      {% endcall %}
+      {% call group('Checks, approvals and delivery') %}
+        {{ feature('checks', 'Verification', 'Run repository checks and keep fast and full verdicts tied to the commit.') }}
+        {{ feature('inbox', 'Owner decisions', 'Answer questions, review permissions and find stopped agents in one Inbox.') }}
+        {{ feature('screens runs', 'Visual review', 'Preview ticket work and review light and dark captures before approving UI changes.') }}
+        {{ feature('push', 'Notifications', 'Send Inbox notifications with reply links through ntfy or a webhook.') }}
+        {{ feature('delivery stages', 'Review and merge', 'Track review verdicts, recheck the pull request head and apply repository approval rules.') }}
+        {{ feature('releases', 'Release notes', 'Draft notes from merged tickets, edit them and archive included tickets on publication.') }}
+      {% endcall %}
+      {% call group('Cost, quality and improvement') %}
+        {{ feature('metrics', 'Delivery flow', 'Compare stage times, throughput and how often changes hold after merge.') }}
+        {{ feature('factory', 'Cost per change', 'See priced runs per pull request and include owner time at your recorded rate.') }}
+        {{ feature('evals', 'Evaluation', 'Compare evaluation runs and benchmarks, then trace linked scoring failures to pull requests.') }}
+      {% endcall %}
+      {% call group('Setup and operations') %}
+        {{ feature('settings commands', 'Repository setup', 'Track checkouts, install hooks and validate versioned per-repository settings.') }}
+        {{ feature('auth broker', 'Access', 'Use one-time owner sign-in, revoke MCP tokens and manage run credentials through the key broker.') }}
+        {{ feature('commands hooks', 'Interfaces', 'Use the web app, CLI, HTTP API and MCP tools against the same board.') }}
+        {{ feature('about health', 'Service status', 'Inspect the running version, readiness and worker health through the API.') }}
+        {{ feature('sample', 'Isolated test data', 'Load named fixtures into a test database for repeatable browser checks.') }}
+      {% endcall %}
+    </details>
+  </div>
+</section>

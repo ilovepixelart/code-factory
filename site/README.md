@@ -22,7 +22,10 @@ route, so it works in both renders.
 Every snippet the page shows is in `web/snippets.toml`;
 `tests/integration/site/test_site_snippets.py` holds each one to the board: an MCP call to the tool
 listings in `tests/support/golden/mcp/`, a command line to the `code-factory` parser, a config to
-the rules of `code-factory config check`. The version is read from the project's `pyproject.toml`.
+the rules of `code-factory config check`. Offline builds use the version in the project's `pyproject.toml`.
+Pages uses the most recently published GitHub release, including prereleases. For the same
+metadata locally, run `export SITE_RELEASE="$(sh site/release.sh)"` from the repository root
+before starting the preview or build. This requires gh and jq.
 
 The stylesheet is built with Tailwind's CLI, at the version the web app uses, and committed:
 
@@ -36,5 +39,25 @@ The landing page describes the local board and shows tested command examples. St
 board with `sh scripts/demo.sh` from the repository root to try its interface.
 
 [GitHub Pages](https://ilovepixelart.github.io/code-factory/) deploys the static build when
-the landing page or project version changes on `main`. The workflow uses the committed
+the landing page or project version changes on `main`, or a release is published, edited, unpublished or deleted. The workflow uses the committed
 stylesheet and the base path GitHub Pages reports.
+
+Repository stars, non-bot contributor count and the most recent default branch
+commit date are build-time snapshots from `release.sh`. Missing stats are omitted. The test count
+is a rounded floor verified by the site integration tests.
+
+## GitHub branding
+
+The README banner and social preview share the fonts, mark and board image in
+[brand.html](brand.html). With the web project's Playwright dependencies and Chromium installed,
+run `node site/render-brand.cjs` from the repository root. It writes the README banner to
+`docs/assets/code-factory.png` and the 1200 × 630 social card to `site/web/static/preview.png`.
+The landing page uses the latter for Open Graph. GitHub's repository social preview is a
+separate upload.
+
+### Suggested repository profile
+
+> From coding agents to a software factory. Coordinate Claude Code and Codex across repositories on one self-hosted board with automatic repairs, shared memory and merge approvals.
+
+Keep the project URL at <https://ilovepixelart.github.io/code-factory/>. Add
+`agent-orchestration`, `multi-repo` and `software-delivery` alongside the existing topics.

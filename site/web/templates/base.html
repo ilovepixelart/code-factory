@@ -14,16 +14,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="htmx-config" content='{"selfRequestsOnly": true, "historyCacheSize": 0, "allowEval": false, "allowScriptTags": false}' />
-  {% set summary = "A self-hosted delivery board for Claude Code and Codex. Run agents in separate Git worktrees, verify changes with repository checks, and review GitHub pull requests from one board." %}
-  <title>{% block title %}code-factory: from ticket to merged code{% endblock %}</title>
+  {% set summary = "Coordinate Claude Code and Codex across repositories on one self-hosted board. Automate repairs, share approved lessons and review pull requests before merging." %}
+  <title>{% block title %}Code Factory · Self-hosted delivery for Claude Code and Codex{% endblock %}</title>
   <meta name="description" content="{{ summary }}" />
   <meta property="og:image" content="https://ilovepixelart.github.io/code-factory/assets/preview.png" />
-  <meta property="og:image:alt" content="Code Factory ticket board with fictional work in progress" />
+  <meta property="og:image:alt" content="Code Factory. From coding agents to a software factory. Sample tickets moving through the delivery board." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="code-factory" />
-  <meta property="og:title" content="From ticket to merged code, with agents." />
+  <meta property="og:title" content="From coding agents to a software factory." />
   <meta property="og:description" content="{{ summary }}" />
   {# --background, dark: the page opens dark whatever the OS says. #}
   <meta name="theme-color" content="#0a0a0a" />
@@ -36,14 +37,18 @@
   <script src="{{ root }}/assets/site.js?v={{ v }}" defer></script>
 </head>
 <body class="antialiased selection:bg-foreground/15">
-  <header class="border-b border-border bg-background/70 backdrop-blur sticky top-0 z-20">
-    <div class="{{ pad }} h-14 flex items-center gap-3">
+  <header class="border-b border-border bg-background/70 backdrop-blur sm:sticky top-0 z-20">
+    <div class="{{ pad }} min-h-14 max-sm:pt-3 flex flex-wrap items-center gap-3">
       <img src="{{ root }}/assets/mark.svg" alt="" class="size-6" />
       <span class="font-semibold tracking-tight text-base">code-factory</span>
-      <span class="badge font-mono">{{ version }}</span>
-      <nav class="ml-auto flex items-center gap-4 sm:gap-6 text-sm">
-        <a class="hidden sm:inline text-muted-foreground hover:text-foreground transition-colors" href="#how">How it works</a>
-        <a class="hidden sm:inline text-muted-foreground hover:text-foreground transition-colors" href="#examples">Examples</a>
+      {% if release_tag %}
+        <a class="badge font-mono max-sm:ml-auto" href="{{ repo }}/releases/tag/{{ release_tag }}">v{{ version }}{% if prerelease %} · prerelease{% endif %}</a>
+      {% else %}
+        <span class="badge font-mono max-sm:ml-auto">{{ version }}</span>
+      {% endif %}
+      <nav class="ml-auto flex items-center gap-4 sm:gap-6 max-sm:w-full max-sm:justify-between max-sm:pb-2 text-sm">
+        <a class="text-muted-foreground hover:text-foreground transition-colors" href="#features">Features</a>
+        <a class="text-muted-foreground hover:text-foreground transition-colors" href="#how">How it works</a>
         <a class="text-muted-foreground hover:text-foreground transition-colors" href="#start">Start</a>
         <button type="button" title="Toggle theme" data-theme-toggle class="btn btn-ghost px-2 text-muted-foreground">
           <svg class="size-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -59,17 +64,14 @@
   </header>
   <main>{% block body %}{% endblock %}</main>
   <footer class="border-t border-border">
-    <div class="{{ pad }} {{ band }} grid sm:grid-cols-[minmax(0,1fr)_auto] gap-6 items-start">
-      <div>
-        <p class="text-sm font-medium">code-factory <span class="text-muted-foreground font-normal">&middot; from ticket to merged code</span></p>
-        <p class="mt-1.5 text-sm text-muted-foreground max-w-[56ch]">
-          Open source under the MIT License.
-        </p>
-      </div>
+    <div class="{{ pad }} flex flex-wrap items-center justify-between gap-4 py-8">
+      <p class="signature">code-factory · v{{ version }}</p>
       <nav class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
         <a class="text-muted-foreground hover:text-foreground" href="{{ repo }}">GitHub</a>
         <a class="text-muted-foreground hover:text-foreground" href="{{ repo }}/blob/main/docs/quickstart.md">Setup guide</a>
-        <a class="text-muted-foreground hover:text-foreground" href="{{ repo }}/blob/main/LICENSE">License</a>
+        <a class="text-muted-foreground hover:text-foreground" href="#examples">Code examples</a>
+        <a class="text-muted-foreground hover:text-foreground" href="{{ repo }}/releases">Releases</a>
+        <a class="text-muted-foreground hover:text-foreground" href="{{ repo }}/blob/main/LICENSE">MIT License</a>
       </nav>
     </div>
   </footer>

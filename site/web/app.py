@@ -7,6 +7,9 @@ board refuses.
 """
 
 import hashlib
+import json
+import os
+import re
 import tomllib
 from pathlib import Path
 from typing import cast
@@ -23,10 +26,18 @@ from pygments.lexers.data import JsonLexer
 from pygments.lexers.shell import BashLexer
 
 HERE = Path(__file__).parent
-# The version the page shows, read from the one place the project keeps it.
-VERSION = tomllib.loads((HERE.parent.parent / "pyproject.toml").read_text(encoding="utf-8"))[
-    "project"
-]["version"]
+# Pages supplies public release metadata at build time. Offline builds use the package version.
+_RELEASE = json.loads(os.environ.get("SITE_RELEASE", "{}"))
+_TAG = _RELEASE.get("tag_name") or ""
+if _TAG and not re.fullmatch(r"v?[0-9][0-9A-Za-z.+_-]*", _TAG):
+    raise ValueError("Unexpected release tag")
+
+VERSION = (
+    _TAG.removeprefix("v")
+    or tomllib.loads((HERE.parent.parent / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
+)
 _SNIPPETS = tomllib.loads((HERE / "snippets.toml").read_text(encoding="utf-8"))
 type Snippets = dict[str, dict[str, str]]
 EXAMPLES = cast("Snippets", _SNIPPETS["examples"])
@@ -55,6 +66,7 @@ def configure(env: Environment) -> None:
     """The filters and globals both renders share."""
     env.filters["code"] = highlighted
     # jinja2 types `globals` as the values of its default namespace; any object is a valid global.
+    env.globals.update(project=_RELEASE, release_tag=_TAG, prerelease=_RELEASE.get("prerelease"))
     env.globals.update(asset_v=asset_v, version=VERSION, panes=PANES)  # ty: ignore[invalid-argument-type]
 
 

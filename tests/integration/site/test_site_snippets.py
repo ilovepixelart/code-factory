@@ -108,6 +108,10 @@ def test_every_command_line_is_one_the_tools_accept(name: str) -> None:
         match words:
             case ["code-factory", *rest]:
                 parser.parse_args(rest)  # argparse exits 2 on a line it refuses
+            case ["git", "clone", "https://github.com/ilovepixelart/code-factory.git"]:
+                pass
+            case ["cd", "code-factory"]:
+                pass
             case ["uv", "sync"]:
                 pass
             case ["sh", script, *options]:
@@ -185,3 +189,13 @@ def test_the_test_count_on_the_page_is_the_real_one(request: pytest.FixtureReque
     actual, floor = _collected(request), int(claimed.group(1).replace(",", ""))
     # A floor, not an exact count: every new test would otherwise edit the page.
     assert floor <= actual < floor + 500, f"the page claims {floor}+, pytest collects {actual}"
+
+
+def test_feature_directory_covers_the_generated_feature_map() -> None:
+    inventory = (ROOT / "docs/reference/feature-map.md").read_text(encoding="utf-8")
+    modules = set(re.findall(r"^[├└]── (\w+):", inventory, re.MULTILINE))
+    features = (INDEX.parent / "partials/features.html").read_text(encoding="utf-8")
+    groups = re.findall(r"feature\('([^']+)'", features)
+    groups.extend(re.findall(r'data-modules="([a-z_ ]+)"', features))
+    assert modules
+    assert {module for group in groups for module in group.split()} == modules
