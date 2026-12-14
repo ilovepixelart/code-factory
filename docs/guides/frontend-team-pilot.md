@@ -123,6 +123,31 @@ It exercises a disposable credential round-trip, real Git promotion, launch inte
 and a Windows PowerShell request to the running Factory board through localhost forwarding.
 An authenticated model run and the team's hook commands still require the team's pilot environment.
 
+## Check memory pressure in WSL
+
+The disposable Windows runner caps WSL at 8 GiB using
+[Microsoft's WSL configuration](https://learn.microsoft.com/en-us/windows/wsl/wsl-config).
+It verifies the guest memory limit, starts the board and runs a cold install and production
+build of Factory's frontend while checking board health. Its job log includes board resident
+memory, peak resident memory, guest memory available, free swap and the change in kernel
+OOM kills. The test uses native PostgreSQL and synthetic agents. A large monorepo, Docker
+Desktop and a signed-in coding CLI can have a different footprint.
+
+If the board exits on your workstation, capture the following inside Ubuntu before
+restarting WSL. The kernel report identifies which process was killed. Compare the
+`oom_kill` count before and after the run since it is cumulative.
+
+```sh
+free -h
+awk '$1 == "oom_kill" {print}' /proc/vmstat
+ps -eo pid,comm,rss --sort=-rss | head
+journalctl -k -b --grep='Out of memory|Killed process'
+```
+
+Start with one agent slot and avoid running unrelated builds during the trial.
+Record the install duration and the peak memory of the board and build processes
+separately. An 8 GiB WSL limit applies to the guest as a whole.
+
 ## Diagnose registry access
 
 From the Factory checkout in Ubuntu, run `.venv/bin/python scripts/probe_registries.py`

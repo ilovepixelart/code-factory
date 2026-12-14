@@ -6,7 +6,12 @@ export PATH="/opt/factory-tools/bin:$PATH"
 export CODE_FACTORY_DATABASE_URL=postgresql+asyncpg://pilot:pilot@127.0.0.1:5432/pilot_test
 if [ "${1:-}" = serve ]; then
     export CODE_FACTORY_PORT=4321
+    echo "$$" > /runner-tmp/board.pid
     exec .venv/bin/code-factory serve
+fi
+
+if [ "${1:-}" = workload ]; then
+    exec bash scripts/windows-wsl-memory.sh
 fi
 
 export DEBIAN_FRONTEND=noninteractive
