@@ -71,3 +71,21 @@ The Windows WSL pilot workflow provisions a fresh Ubuntu distribution on a Windo
 It exercises a disposable credential round-trip, real Git promotion, launch integration tests
 and a Windows PowerShell request to the running Factory board through localhost forwarding.
 An authenticated model run and the team's hook commands still require the team's pilot environment.
+
+## Diagnose registry access
+
+From the Factory checkout in Ubuntu, run `.venv/bin/python scripts/probe_registries.py`
+as the board user. It uses a temporary setup sandbox with three explicit HTTPS hosts,
+without your project, npm credentials or package names. The Windows WSL pilot logs the
+same diagnostic. A registry outage does not fail that workflow.
+
+* `CONNECT=200` and a nonzero HTTPS status mean the tunnel and TLS worked. A 401 or
+  405 at the registry root is a response, not proof that a specific package is accessible.
+* A failed CONNECT points to the proxy or its upstream connection. Compare the same
+  request from Ubuntu outside the sandbox with
+  `curl -q -sSI --max-time 12 https://npm.pkg.github.com/ -o /dev/null -w '%{http_code}\n'`.
+  If only the sandbox fails, record the host, status codes and srt version.
+* For actual installation, `[agents].allowed_domains` replaces the default list.
+  Include `registry.npmjs.org:443` and each registry or redirect host the project needs.
+  Allowing a domain grants network access only. The sandbox does not import your home
+  `.npmrc` or shell tokens. Never put credentials in setup commands or tracked files.
