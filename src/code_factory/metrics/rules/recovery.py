@@ -1,6 +1,7 @@
 """Aggregate recorded recoveries without inferring success from a process exit alone."""
 
 from collections.abc import Sequence
+from heapq import nlargest
 from math import fsum
 
 from code_factory.metrics.models.recovery import RecoveryCounts, RecoveryFact, RecoveryReport
@@ -18,6 +19,7 @@ def _counts(rows: Sequence[RecoveryFact]) -> RecoveryCounts:
     failed = [row for row in rows if row.recovered is False]
     unsuccessful = sum(row.unsuccessful_run for row in failed)
     return RecoveryCounts(
+        median_gap_seconds=median([row.trace.gap_seconds for row in rows if row.trace is not None]),
         timed=len(durations),
         median_seconds=median(durations),
         p95_seconds=percentile(durations, 0.95) if durations else None,
@@ -40,6 +42,11 @@ def recovery_report(rows: Sequence[RecoveryFact]) -> RecoveryReport:
     """Keep a stable set of rows even when there are no observations."""
     return RecoveryReport(
         total=_counts(rows),
+        recent_failures=nlargest(
+            10,
+            (row.trace for row in rows if row.recovered is False and row.trace is not None),
+            key=lambda trace: (trace.started, trace.run),
+        ),
         by_agent={
             key: _counts([row for row in rows if row.cohort == key])
             for key in ("same", "switched", "remote")
