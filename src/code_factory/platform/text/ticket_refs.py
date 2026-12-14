@@ -4,7 +4,7 @@ import re
 
 from code_factory.platform.text.numbers import positive_bigint
 
-_BRANCH = re.compile(r"cf-([0-9]+)(?=$|[-_.])", re.ASCII | re.IGNORECASE)
+_BRANCH = re.compile(r"cf-(\d+)(?=$|[-_.])", re.ASCII | re.IGNORECASE)
 
 
 def ticket_of(branch: str) -> str | None:
