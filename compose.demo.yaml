@@ -1,0 +1,52 @@
+name: code-factory-demo
+services:
+  database:
+    image: postgres:18-bookworm
+    # Only the two demo containers share this loopback interface.
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_DB: factory_demo_test
+      POSTGRES_USER: factory
+      POSTGRES_PASSWORD: ${FACTORY_DEMO_PASSWORD:?Run sh scripts/try-demo.sh}
+    tmpfs:
+      - /var/lib/postgresql
+    ports:
+      - "127.0.0.1:${CODE_FACTORY_DEMO_PORT:-4321}:${CODE_FACTORY_DEMO_PORT:-4321}"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "factory", "-d", "factory_demo_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+
+  board:
+    build: .
+    init: true
+    network_mode: service:database
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      CODE_FACTORY_DATABASE_URL: postgresql+asyncpg://factory:${FACTORY_DEMO_PASSWORD:?Run sh scripts/try-demo.sh}@127.0.0.1:5432/factory_demo_test
+      CODE_FACTORY_DB_SCHEMA: demo
+      CODE_FACTORY_HOST: 0.0.0.0
+      CODE_FACTORY_PORT: "${CODE_FACTORY_DEMO_PORT:-4321}"
+      CODE_FACTORY_STATE_DIR: /tmp/demo/state
+      CODE_FACTORY_RUN_DIR: /tmp/demo/run
+      CODE_FACTORY_RELEASES_DIR: /tmp/demo/releases
+    tmpfs:
+      - /tmp
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        code-factory sample-prepare
+        code-factory sample-load demo
+        exec code-factory serve --no-open
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['CODE_FACTORY_PORT'] + '/api/health', timeout=3).close()"
+      interval: 5s
+      timeout: 5s
+      retries: 36

@@ -74,7 +74,20 @@
       </div>
     </div>
 
-    {{ codepane('quickstart') }}
+    <a href="#demo" class="block min-w-0">
+      <img src="{{ root }}/assets/board.png" width="1440" height="900" class="rounded-lg border shadow-lg"
+           alt="Try the sample board with tickets moving from Spec through Build and Review to Merged" />
+    </a>
+  </div>
+</section>
+
+<section id="demo" class="{{ pad }} pb-14 scroll-mt-14">
+  <h2 class="font-display text-2xl font-semibold">Explore a sample board</h2>
+  <p class="mt-2 text-muted-foreground">From a cloned checkout with Docker running, start a temporary board.
+    Open Tickets, find Gift cards and choose an expiry policy in the Inbox. No agent account required.</p>
+  <div class="mt-5 flex flex-wrap items-center gap-2">
+    {{ install('sh scripts/try-demo.sh', 'demo') }}
+    <a class="btn btn-outline" href="{{ repo }}/blob/main/docs/quickstart.md#sample-boards">Demo walkthrough</a>
   </div>
 </section>
 

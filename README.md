@@ -23,7 +23,23 @@ checks. Your local board shows which tickets are moving and which decisions need
 can share tickets and delivery history through PostgreSQL while each developer runs agents
 on their own machine.
 
-[Get started](#get-started) · [Explore the sample board](docs/quickstart.md#sample-boards) · [Project site](https://ilovepixelart.github.io/code-factory/)
+[Get started](#get-started) · [Try the demo](#try-the-demo) · [Project site](https://ilovepixelart.github.io/code-factory/)
+
+![Code Factory showing fictional tickets in Spec, Build, Review and Merged](site/web/static/board.png)
+
+## Try the demo
+
+From a clone of this repository, with Docker Compose running, use a terminal on macOS,
+Linux or WSL 2 and run the following command.
+
+```sh
+sh scripts/try-demo.sh
+```
+
+Open the private sign-in link. Find **Gift cards** in **Tickets**, then open **Inbox**
+to see which decisions the agent needs. The demo uses fictional work and its own temporary
+database. No model account or GitHub token is needed. Stop it with
+`sh scripts/try-demo.sh stop`. [Demo walkthrough](docs/quickstart.md#sample-boards)
 
 ## Contents
 

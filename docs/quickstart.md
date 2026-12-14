@@ -238,6 +238,35 @@ uv run code-factory db check      # "database is at head"
 
 ## Sample boards
 
+### Explore the board with Docker
+
+[Get the source](#get-the-source) and start Docker with Compose v2 or later. In a shell
+with curl on macOS, Linux or WSL 2, run the command below. The first build downloads
+dependencies and can take several minutes.
+
+```sh
+sh scripts/try-demo.sh
+```
+
+Open the printed sign-in link in a private browser window. Keep that link out of screenshots
+and shared logs. The demo uses port 4321 on loopback. If it is busy, start with
+`CODE_FACTORY_DEMO_PORT=4322 sh scripts/try-demo.sh`.
+
+1. Open **Tickets** and find **Gift cards** in Spec. Read the questions on the ticket.
+2. Open **Inbox** and choose an expiry policy. The sample records your answer.
+3. In **Sessions**, inspect the search ranking work to see the tools a run used.
+4. In **Analytics**, choose the last 30 days. The numbers illustrate the fictional history.
+
+The demo runs a private PostgreSQL instance inside Docker and mounts no host repositories,
+credentials or database volumes. Agents start stopped. Recorded runs and pull requests
+are examples. Live delivery requires a configured board. You may see deferred GitHub
+operations in the container logs because the demo has no GitHub CLI or credentials.
+
+Stop the demo with `sh scripts/try-demo.sh stop`. Stopping or starting it again discards
+demo changes. The Docker build cache stays available for the next launch.
+
+### Developer demo on macOS
+
 To look at the web app and polish a page, use the demo board: a board in use, with data on every
 page, served on its own port.
 
