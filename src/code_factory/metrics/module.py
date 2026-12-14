@@ -107,10 +107,20 @@ def _cohort(previous: Run, retry: Run) -> Cohort:
     return "same" if previous.agent == retry.agent else "switched"
 
 
+def _unsuccessful(run: Run) -> bool:
+    return run.exit_code != 0 or bool(run.halted) or run.limited_until is not None
+
+
+def _duration(run: Run) -> float | None:
+    if run.ended_at is None or run.ended_at < run.started_at:
+        return None
+    return (run.ended_at - run.started_at).total_seconds()
+
+
 def _outcome(run: Run, evidence: set[tuple[str, str]]) -> bool | None:
     if run.settled_at is None:
         return None
-    if run.exit_code != 0 or run.halted or run.limited_until is not None:
+    if _unsuccessful(run):
         return False
     if run.stage == "review":
         return ("review_submitted", f"run:{run.id}") in evidence
@@ -171,6 +181,8 @@ def _observations(
                 stage=retry.stage,
                 cohort=_cohort(previous, retry),
                 recovered=_outcome(retry, evidence[ticket]),
+                unsuccessful_run=_unsuccessful(retry),
+                duration_seconds=_duration(retry),
                 owner_input=index < len(times) and times[index] <= (retry.ended_at or until),
                 tokens=retry.tokens,
                 cost=retry.cost,

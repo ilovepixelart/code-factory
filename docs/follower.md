@@ -99,6 +99,12 @@ Use **Compare stages** to see where retries helped. The default comparison group
 by the same agent, a different agent on that factory, or another factory. Different groups
 can receive different kinds of tickets, so differences in outcomes do not establish causation.
 
+**Retry time** measures the retry itself from start to exit, excluding queue time. The
+median and nearest-rank p95 use settled attempts with valid timestamps, including failures.
+A small sample can make p95 equal the longest attempt. An unsuccessful run exited with an
+error, was halted or limited, or has no recorded exit code. A clean exit without the required
+stage result counts separately as missing evidence. Neither category includes pending runs.
+
 The report counts each automatic retry with a recorded predecessor once. It uses the start
 event in the selected range, even when the original run started earlier. Older runs without
 a link and ordinary manual restarts are excluded. Pending attempts contribute recorded usage

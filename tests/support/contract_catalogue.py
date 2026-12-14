@@ -227,7 +227,10 @@ def _hand(spec: Any) -> Callable[[], Shape]:  # noqa: ANN401
 
 
 _RECOVERY = {
-    "attempts": int, "pending": int, "recovered": int, "owner_input": int,
+    "attempts": int, "pending": int, "recovered": int,
+    "unsuccessful_runs": int, "missing_evidence": int,
+    "timed": int, "median_seconds": float | None, "p95_seconds": float | None,
+    "owner_input": int,
     "recovered_without_input": int, "tokens": int, "tokens_missing": int,
     "cost": float, "cost_missing": int, "estimated": bool,
 }  # fmt: skip

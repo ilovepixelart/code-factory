@@ -4,10 +4,25 @@ from collections.abc import Sequence
 from math import fsum
 
 from code_factory.metrics.models.recovery import RecoveryCounts, RecoveryFact, RecoveryReport
+from code_factory.metrics.rules.stats import median, percentile
 
 
 def _counts(rows: Sequence[RecoveryFact]) -> RecoveryCounts:
+    durations = [
+        row.duration_seconds
+        for row in rows
+        if row.recovered is not None
+        and row.duration_seconds is not None
+        and row.duration_seconds >= 0
+    ]
+    failed = [row for row in rows if row.recovered is False]
+    unsuccessful = sum(row.unsuccessful_run for row in failed)
     return RecoveryCounts(
+        timed=len(durations),
+        median_seconds=median(durations),
+        p95_seconds=percentile(durations, 0.95) if durations else None,
+        unsuccessful_runs=unsuccessful,
+        missing_evidence=len(failed) - unsuccessful,
         attempts=len(rows),
         pending=sum(row.recovered is None for row in rows),
         recovered=sum(row.recovered is True for row in rows),

@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { ask } from '../../lib/actions'
 import type { RangeKey } from '../../lib/analytics'
-import { cost, count } from '../../lib/format'
+import { cost, count, dur } from '../../lib/format'
 import { refusalText } from '../../lib/notice'
 import SectionCard from '../SectionCard.vue'
 import DataTable from '../data-table/DataTable.vue'
@@ -18,6 +18,11 @@ import { NUMBER } from '../data-table/look'
 interface Counts {
   attempts: number
   pending: number
+  unsuccessful_runs: number
+  missing_evidence: number
+  timed: number
+  median_seconds: number | null
+  p95_seconds: number | null
   recovered: number
   owner_input: number
   recovered_without_input: number
@@ -61,6 +66,8 @@ const columns: DataTableColumn<Row>[] = [
   { accessorKey: 'recovered', header: 'Recovered', meta: NUMBER },
   { accessorKey: 'pending', header: 'Pending', meta: NUMBER },
   { accessorKey: 'owner_input', header: 'Owner input', meta: NUMBER },
+  { accessorKey: 'median_seconds', header: 'Median', meta: NUMBER },
+  { accessorKey: 'p95_seconds', header: 'p95', meta: NUMBER },
   { accessorKey: 'tokens', header: 'Tokens', meta: NUMBER },
   { accessorKey: 'cost', header: 'Cost', meta: NUMBER },
 ]
@@ -104,6 +111,32 @@ function usage(value: string, missing: number, attempts: number) {
             retries recovered. {{ data.total.recovered_without_input }} recovered without recorded
             owner input.
           </p>
+          <dl
+            v-if="data.total.pending < data.total.attempts"
+            class="grid grid-cols-2 gap-3 rounded-lg border p-3 tabular-nums sm:grid-cols-4"
+          >
+            <div>
+              <dt class="text-muted-foreground">Unsuccessful runs</dt>
+              <dd class="text-lg font-semibold">{{ data.total.unsuccessful_runs }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">Missing evidence</dt>
+              <dd class="text-lg font-semibold">{{ data.total.missing_evidence }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">Median retry time</dt>
+              <dd class="text-lg font-semibold">{{ dur(data.total.median_seconds) || '-' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">p95 retry time</dt>
+              <dd class="text-lg font-semibold">{{ dur(data.total.p95_seconds) || '-' }}</dd>
+            </div>
+          </dl>
+          <p v-if="data.total.pending < data.total.attempts" class="text-muted-foreground">
+            Timings cover {{ data.total.timed }} of
+            {{ data.total.attempts - data.total.pending }} settled retries, including failures.
+            Queue time is excluded.
+          </p>
           <p class="text-muted-foreground">
             Retry usage ·
             {{ usage(count(data.total.tokens), data.total.tokens_missing, data.total.attempts) }}
@@ -136,6 +169,8 @@ function usage(value: string, missing: number, attempts: number) {
                 ? row.recovered + ' of ' + (row.attempts - row.pending)
                 : '-'
             }}</template>
+            <template #cell-median_seconds="{ row }">{{ dur(row.median_seconds) || '-' }}</template>
+            <template #cell-p95_seconds="{ row }">{{ dur(row.p95_seconds) || '-' }}</template>
             <template #cell-tokens="{ row }">{{
               usage(count(row.tokens), row.tokens_missing, row.attempts)
             }}</template>
@@ -145,8 +180,9 @@ function usage(value: string, missing: number, attempts: number) {
           </DataTable>
           <p class="text-muted-foreground">
             Recovery means a saved Spec document or commit, a verified Build change, or a submitted
-            Review verdict. Owner input counts retries with recorded edits, comments, messages or
-            answers. Groups may differ in difficulty.
+            Review verdict. Missing evidence means a clean exit without that result. Owner input
+            counts retries with recorded edits, comments, messages or answers. Groups may differ in
+            difficulty.
           </p>
         </template>
       </CollapsibleContent>

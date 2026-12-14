@@ -582,6 +582,11 @@ test.each(['data', 'empty', 'error'] as const)(
     const empty = {
       attempts: 0,
       pending: 0,
+      unsuccessful_runs: 0,
+      missing_evidence: 0,
+      timed: 0,
+      median_seconds: null,
+      p95_seconds: null,
       recovered: 0,
       owner_input: 0,
       recovered_without_input: 0,
@@ -595,6 +600,10 @@ test.each(['data', 'empty', 'error'] as const)(
       ...empty,
       attempts: 3,
       pending: 1,
+      missing_evidence: 1,
+      timed: 1,
+      median_seconds: 90,
+      p95_seconds: 90,
       recovered: 1,
       owner_input: 1,
       recovered_without_input: 1,
@@ -624,11 +633,16 @@ test.each(['data', 'empty', 'error'] as const)(
       expect(panel.text()).toContain(expected)
     })
     if (state !== 'data') return
+    expect(panel.text()).toContain('Timings cover 1 of 2 settled retries')
+    expect(panel.get('dl').text()).toContain('Missing evidence1')
+    expect(rows('recovery-heading')[0]?.slice(4, 6)).toEqual(['-', '-'])
     expect(rows('recovery-heading')[1]).toEqual([
       'Different agent',
       '1 of 2',
       '1',
       '1',
+      '1m 30s',
+      '1m 30s',
       '1.2k (partial)',
       '-',
     ])
