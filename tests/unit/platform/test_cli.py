@@ -47,7 +47,7 @@ def test_a_missing_database_url_is_one_sentence_and_exit_1(
     assert run(*command) == 1
     err = capsys.readouterr().err
     assert err.startswith("code-factory: CODE_FACTORY_DATABASE_URL is not set.")
-    assert "security find-generic-password" in err
+    assert "sh scripts/start.sh --local" in err
     assert err.count("\n") == 1
     assert "Traceback" not in err
 

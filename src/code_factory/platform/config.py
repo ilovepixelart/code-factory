@@ -19,10 +19,8 @@ ENV_NAME_VARIABLE = "CODE_FACTORY_ENV"
 _DATABASE_SCHEME = "postgresql+asyncpg"
 _ENV_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _URL_HINT = (
-    f"Set {DATABASE_URL_VARIABLE} to a postgresql+asyncpg:// URL, for example: "
-    f'export {DATABASE_URL_VARIABLE}="postgresql+asyncpg://code_factory:'
-    "$(security find-generic-password -a code_factory -s code-factory-postgres -w)"
-    '@127.0.0.1:5432/code_factory"'
+    f"Set {DATABASE_URL_VARIABLE} to a postgresql+asyncpg:// URL for your database. "
+    "For a local board with Docker, run sh scripts/start.sh --local from the Factory checkout."
 )
 
 

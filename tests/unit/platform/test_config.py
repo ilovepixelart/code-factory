@@ -26,12 +26,14 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV_NAME_VARIABLE, raising=False)
 
 
-def test_missing_database_url_names_the_variable_and_the_keychain_command() -> None:
+def test_missing_database_url_explains_both_database_modes() -> None:
     with pytest.raises(SettingsError) as raised:
         load_settings()
     message = str(raised.value)
     assert "CODE_FACTORY_DATABASE_URL is not set" in message
-    assert "security find-generic-password -a code_factory -s code-factory-postgres -w" in message
+    assert "postgresql+asyncpg://" in message
+    assert "sh scripts/start.sh --local" in message
+    assert "security find-generic-password" not in message
 
 
 def test_a_url_with_the_wrong_scheme_is_refused_without_echoing_the_password(
