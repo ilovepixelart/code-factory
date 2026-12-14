@@ -17,6 +17,13 @@ run `sh scripts/start.sh --local` and open its printed sign-in link in the Windo
 For a separate Linux host, run `ssh -N -L 4000:127.0.0.1:4000 user@host` from PowerShell
 and use the board's sign-in link through the tunnel.
 
+For pnpm projects, commit a root `pnpm-lock.yaml` and run `pnpm install --frozen-lockfile`
+in `[agents].setup`. Leave the store path unset in the command. Factory puts downloads in
+a temporary folder inside the clone and saves them in the ticket's local check cache,
+even after a failed install. A retry on the same machine can reuse them. Another ticket,
+a concurrent setup or a pruned cache may start cold. Installed packages are copied so
+edits to `node_modules` cannot change cached files through hard links.
+
 In the pilot repository's `.code-factory/config.toml`, select the team documents by their
 actual paths. For example:
 

@@ -8,7 +8,6 @@ board's trees it would stand for the checkout, whose files a checks container do
 
 import hashlib
 import math
-import shlex
 import shutil
 import tempfile
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -19,7 +18,7 @@ from pathlib import Path
 import anyio
 import anyio.to_thread
 
-from code_factory.checks.adapters import cache
+from code_factory.checks.adapters import cache, pnpm
 from code_factory.checks.rules import cache_key
 from code_factory.git.service import GitService
 from code_factory.platform.contained import ContainedRunner, Work
@@ -138,13 +137,8 @@ class Workspaces:
     ) -> None:
         if setup is None:
             return
-        env = ""
-        if store is not None:
-            quoted = shlex.quote(str(store))
-            env = f"pnpm_config_store_dir={quoted}; export pnpm_config_store_dir; "
-        code = await self._runner.run(
-            Work.SETUP, repository, f"{env}{setup.command}", tree, log, setup.limit_s
-        )
+        command = setup.command if store is None else pnpm.with_store(setup.command, store)
+        code = await self._runner.run(Work.SETUP, repository, command, tree, log, setup.limit_s)
         if code != 0:
             how = "did not finish in time" if code is None else f"failed with exit code {code}"
             msg = f"the snapshot's setup {how}; see {log}"
