@@ -1,6 +1,6 @@
 # Code Factory
 
-[![Code Factory — From ticket to merged code, with a preview of the sample board](site/web/static/preview.png)](site/web/static/board.png)
+[![Code Factory, from ticket to merged code, with a preview of the sample board](site/web/static/preview.png)](site/web/static/board.png)
 
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/ilovepixelart/code-factory/main/pyproject.toml)](https://github.com/ilovepixelart/code-factory/blob/main/pyproject.toml)
 [![License](https://img.shields.io/github/license/ilovepixelart/code-factory)](https://github.com/ilovepixelart/code-factory/blob/main/LICENSE)
