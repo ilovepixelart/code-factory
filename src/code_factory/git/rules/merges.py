@@ -1,13 +1,12 @@
 """Merged pull requests of the default branch, merge-tree answers and path patterns."""
 
-import re
 from fnmatch import fnmatchcase
 
 from code_factory.git.models import LogEntry, Merge
+from code_factory.platform.text.ticket_refs import ticket_of
 
 FILING = "tickets/"
 WALK_LIMIT = 10_000
-_TICKET = re.compile(r"([A-Za-z]+)-(\d+)", re.ASCII)
 _PULL_PREFIX = "Merge pull request #"
 
 
@@ -24,13 +23,6 @@ def merged_from(subject: str) -> tuple[int | None, str] | None:
     branch = source.partition("/")[2] if "/" in source else source
     pull: int | None = int(number) if number.isdigit() else None
     return pull, branch.strip()
-
-
-def ticket_of(branch: str) -> str | None:
-    """The ticket a branch names in its last part: `ticket/cf-12` is `CF-12`."""
-    last = branch.rsplit("/", 1)[-1]
-    found = _TICKET.match(last)
-    return f"{found[1].upper()}-{found[2]}" if found else None
 
 
 def _commits(log: str) -> tuple[list[str], dict[str, tuple[list[str], float, str]]]:

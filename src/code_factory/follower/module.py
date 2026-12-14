@@ -7,10 +7,10 @@ from code_factory.follower import tables  # noqa: F401  # puts the tables on Bas
 from code_factory.follower.cli import follower_command
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.service import FollowerService, Leader, QueueService
+from code_factory.follower.service.card_queue import QueueAdapter
 from code_factory.follower.service.neighbours import (
     BoardAdapter,
     FilingAdapter,
-    QueueAdapter,
     WorkAdapter,
 )
 from code_factory.platform.background import BackgroundTasks

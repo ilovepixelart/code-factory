@@ -17,6 +17,57 @@ run `sh scripts/start.sh --local` and open its printed sign-in link in the Windo
 For a separate Linux host, run `ssh -N -L 4000:127.0.0.1:4000 user@host` from PowerShell
 and use the board's sign-in link through the tunnel.
 
+For pnpm projects, commit a root `pnpm-lock.yaml` and run `pnpm install --frozen-lockfile`
+in `[agents].setup`. Leave the store path unset in the command. Factory puts downloads in
+a temporary folder inside the clone and saves them in the ticket's local check cache,
+even after a failed install. A retry on the same machine can reuse them. Another ticket,
+a concurrent setup or a pruned cache may start cold. Installed packages are copied so
+edits to `node_modules` cannot change cached files through hard links.
+
+## Install private packages offline
+
+Use the board's Linux account and pnpm 12. First configure the package scopes in
+`pnpm-workspace.yaml` and authenticate pnpm using read-only, registry-scoped
+credentials in the user's own `~/.npmrc`. Keep credentials out of the checkout.
+Use a reviewed default-branch checkout. The preparatory fetch runs as your user,
+outside the sandbox, with the checkout's lockfile and workspace configuration.
+Never point it at agent changes or an unreviewed pull request.
+
+From the Factory checkout, replace `frontend` with the registered repository name.
+Use the same state directory as the board. This example uses the default for
+`sh scripts/start.sh --local`.
+
+```sh
+.venv/bin/python scripts/seed_pnpm.py frontend ~/src/frontend \
+  --state-dir "${XDG_STATE_HOME:-$HOME/.local/state}/code-factory-native"
+```
+
+The command prints the directory containing the packages and registry metadata.
+Protect it like the private source code. The helper copies only the root
+`pnpm-lock.yaml` and optional `pnpm-workspace.yaml` to an empty working directory.
+It ignores pnpmfile hooks and disables lifecycle scripts during fetch. Projects
+requiring local patches, custom fetch hooks or registry mappings only in a project
+`.npmrc` may need additional preparation.
+
+Add these keys to the existing `[agents]` table in the tracked checkout's
+`.code-factory/config.toml`.
+
+```toml
+[agents]
+setup = "pnpm install --offline --frozen-lockfile"
+setup_timeout = 600
+allowed_domains = []
+```
+
+The board copies the matching store and metadata into each setup sandbox, including
+verification, and removes that copy before handing off the tree. Budget disk space for
+a copy per concurrent setup. Run the helper on each worker machine whenever the reviewed
+lockfile changes. A different repository or lockfile cannot reuse this seed. An unseeded
+install with the settings above fails offline. Stop affected runs before removing old
+seed directories or replacing a seed after a pnpm upgrade.
+
+## Configure the project
+
 In the pilot repository's `.code-factory/config.toml`, select the team documents by their
 actual paths. For example:
 
@@ -49,6 +100,23 @@ See [Claude's PostToolUse reference](https://code.claude.com/docs/en/hooks#postt
 
 A new ticket such as FE-12 titled “Fix menu focus” gets `factory/FE-12-fix-menu-focus`.
 Jira browse URLs and Linear issue URLs supply their issue key. Other sources use the Factory ticket ID. Set `[tickets] prefix` to choose its prefix.
+## Start the ticket
+
+In **Agents**, create an agent for Spec and Build. New agents have those two
+columns selected. Assign Review separately for an independent reviewer. If the
+board says agents are stopped, resume them before expecting work to start.
+
+In **New ticket**, choose **Track repository** and enter the absolute Linux path
+to the checkout, such as `/home/dev/src/frontend`. The board selects the new
+repository and keeps your draft. Paste the complete issue URL in **Source**,
+for example `https://example.atlassian.net/browse/DEMO-42`. A ticket titled
+`Search` with the prefix above gets the branch `factory/DEMO-42-search`. A source
+link provides the tracker key. Include the requirements and expected checks
+in the ticket itself. Open a short link such as `/tickets/CF-1` to navigate to
+the ticket in its repository.
+
+## Verify the draft and promote it
+
 The first draft targets the repository's detected default branch. Review it and mark it
 ready using the forge. For GitHub, after merge, run `sh scripts/promote-ticket.sh 123 test`
 from the tracked repository, substituting the merged PR number. Install the script from
@@ -72,6 +140,31 @@ It exercises a disposable credential round-trip, real Git promotion, launch inte
 and a Windows PowerShell request to the running Factory board through localhost forwarding.
 An authenticated model run and the team's hook commands still require the team's pilot environment.
 
+## Check memory pressure in WSL
+
+The disposable Windows runner caps WSL at 8 GiB using
+[Microsoft's WSL configuration](https://learn.microsoft.com/en-us/windows/wsl/wsl-config).
+It verifies the guest memory limit, starts the board and runs a cold install and production
+build of Factory's frontend while checking board health. Its job log includes board resident
+memory, peak resident memory, guest memory available, free swap and the change in kernel
+OOM kills. The test uses native PostgreSQL and synthetic agents. A large monorepo, Docker
+Desktop and a signed-in coding CLI can have a different footprint.
+
+If the board exits on your workstation, capture the following inside Ubuntu before
+restarting WSL. The kernel report identifies which process was killed. Compare the
+`oom_kill` count before and after the run since it is cumulative.
+
+```sh
+free -h
+awk '$1 == "oom_kill" {print}' /proc/vmstat
+ps -eo pid,comm,rss --sort=-rss | head
+journalctl -k -b --grep='Out of memory|Killed process'
+```
+
+Start with one agent slot and avoid running unrelated builds during the trial.
+Record the install duration and the peak memory of the board and build processes
+separately. An 8 GiB WSL limit applies to the guest as a whole.
+
 ## Diagnose registry access
 
 From the Factory checkout in Ubuntu, run `.venv/bin/python scripts/probe_registries.py`
@@ -89,3 +182,43 @@ same diagnostic. A registry outage does not fail that workflow.
   Include `registry.npmjs.org:443` and each registry or redirect host the project needs.
   Allowing a domain grants network access only. The sandbox does not import your home
   `.npmrc` or shell tokens. Never put credentials in setup commands or tracked files.
+
+## Run a UI-text guard before Claude commits
+
+Set `project_commit_hooks = true` under `[agents]` separately from edit hooks.
+Commit the guard on the trusted default branch in `.claude/settings.json`.
+For example, a project with a `test:ui-text` script can use this configuration.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit *)",
+            "command": "pnpm test:ui-text",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Factory selects synchronous command hooks with the exact Bash matcher. With no
+`if` filter, it adds `Bash(git commit *)`. Explicit filters may also use
+`Bash(git commit:*)` or `Bash(git commit)`. Unsupported conditions and async
+guards stop launch. Use a Claude Code version that supports
+[hook conditions](https://code.claude.com/docs/en/hooks).
+
+The guard runs offline in the same sandbox as edit hooks. It receives the tool
+event on stdin. A nonzero exit or structured refusal blocks the call and sends
+feedback to Claude. Successful output cannot grant permissions or replace the
+command. Keep stdout below 64 KiB and send actionable failures to stderr.
+Check this by staging a known violation and requesting a commit. Keep a required
+delivery check too, since other runtimes, aliases and indirect Git invocations
+can commit without a matching Claude Bash event.

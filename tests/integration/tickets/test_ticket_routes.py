@@ -383,3 +383,13 @@ async def test_an_edit_against_a_page_changed_since_is_refused_and_changes_nothi
         f"{ids['Specs written']} changed since it was read: read it again and redo the edit"
     )
     assert (await client.get(path)).json()["ticket"]["title"] == "Specs written"
+
+
+async def test_short_ticket_address_resolves_by_global_id(
+    client: httpx.AsyncClient, ids: dict[str, str]
+) -> None:
+    resolved = await client.get(f"/api/tickets/{ids['Specs written']}")
+    assert resolved.status_code == 200
+    assert resolved.json() == {"repository": "sample"}
+    missing = await client.get("/api/tickets/CF-9223372036854775807")
+    assert missing.status_code == 404

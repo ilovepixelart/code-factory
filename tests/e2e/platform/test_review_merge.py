@@ -1,6 +1,7 @@
 """The owner approves a displayed SHA through the served board, including after a crash."""
 
 import asyncio
+import os
 import shlex
 import sys
 from contextlib import ExitStack
@@ -205,12 +206,19 @@ async def verified_merge(conn: asyncpg.Connection, repo: Path, initial: str) -> 
     return head
 
 
-@pytest.mark.timeout(120)
+@pytest.mark.timeout(420)
 @pytest.mark.usefixtures("fixed_checkout")
 async def test_complete_spec_merges_checked_head_without_owner(
     serve_env: dict[str, str], tmp_path: Path, settings: Settings
 ) -> None:
     repo = setup_project(tmp_path, automatic=True)
+    cold = os.environ.get("CODE_FACTORY_TEST_COLD_SETUP") == "1"
+    if cold:
+        path = repo / ".code-factory/config.toml"
+        path.write_text(
+            path.read_text()
+            + 'setup_timeout = 340\nsetup = "if test ! -f work.txt; then sleep 300; fi"\n'
+        )
     initial = git(repo, "rev-parse", "main")
     port = free_port()
     env = board_env(serve_env, tmp_path, port)
@@ -221,6 +229,12 @@ async def test_complete_spec_merges_checked_head_without_owner(
     try:
         await seed_complete_spec(conn, repo)
         with board(env, port):
+            if cold:
+                await scalar_until(conn, "select id from runs limit 1", limit_s=355)
+                events = await conn.fetch(
+                    "select kind from ticket_activity where kind like 'setup.%' order by id"
+                )
+                assert [r["kind"] for r in events] == ["setup.started", "setup.finished"]
             await verified_merge(conn, repo, initial)
             rows = await conn.fetch("select stage,exit_code from runs order by started_at")
             assert [tuple(row) for row in rows] == [("build", 0), ("review", 0)]

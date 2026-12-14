@@ -185,8 +185,8 @@ async def test_a_failed_setup_removes_the_tree_and_the_row(
         await service.start_worktree("sample", "CF-1")
     assert not tree_of(root).exists()
     assert await service.list_trees("sample") == []
-    fakes.setup = HookOutcome(code=None)
-    with pytest.raises(UnavailableError, match="did not finish in time"):
+    fakes.setup = HookOutcome(code=None, limit_s=340)
+    with pytest.raises(UnavailableError, match=r"did not finish in time .*setup_timeout=340s"):
         await service.start_worktree("sample", "CF-1")
 
 

@@ -92,6 +92,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `POST /api/tickets/{repository}/{ticket_id}/coordinator-undo`
 - `GET /api/tickets/{repository}/{ticket_id}/mock/{name}`
 - `GET /api/tickets/{repository}/{ticket_id}/diff`
+- `GET /api/tickets/{ticket_id}`
 
 ## memory_extras
 

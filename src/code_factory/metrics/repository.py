@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.metrics.models import Autonomy, ChecksVerdict, MergeFact
 from code_factory.metrics.tables import BranchCutRow, MergeRow
+from code_factory.platform.text.ticket_refs import ledger_ticket
 
 
 def _fact(row: MergeRow) -> MergeFact:
@@ -18,7 +19,7 @@ def _fact(row: MergeRow) -> MergeFact:
         head=row.head,
         pull=row.pull,
         branch=row.branch,
-        ticket=row.ticket_id,
+        ticket=ledger_ticket(row.ticket_id),
         at=row.merged_at.timestamp(),
         started=row.started_at.timestamp(),
         reverted=row.reverted,

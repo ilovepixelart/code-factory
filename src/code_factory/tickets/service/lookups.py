@@ -193,6 +193,12 @@ class TicketLookups:
         async with self._uow() as session:
             return frozenset(await TicketRepository(session).sources_of(repository))
 
+    async def branch_ids(self, repository: str, branches: list[str]) -> dict[str, str]:
+        """Look up recorded Git branches without interpreting external tracker keys."""
+        async with self._uow() as session:
+            numbers = await TicketRepository(session).branch_numbers(repository, branches)
+        return {branch: ticket_id(number) for branch, number in numbers.items()}
+
     async def find_by_branch(self, repository: str, branch: str) -> Ticket | None:
         """The ticket of `repository` that holds `branch`, or `None`."""
         async with self._uow() as session:
