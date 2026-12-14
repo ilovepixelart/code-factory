@@ -99,6 +99,19 @@ Use **Compare stages** to see where retries helped. The default comparison group
 by the same agent, a different agent on that factory, or another factory. Different groups
 can receive different kinds of tickets, so differences in outcomes do not establish causation.
 
+**Waiting for capacity now** lists up to five of the oldest unclaimed tickets waiting
+for capacity on the current board. The clock starts at the recorded queue decision.
+This live list is independent of the selected date range.
+
+**Median gap between attempts** runs from the previous attempt's exit to the retry's start,
+including retries still running. This gap can include owner input and other work. Use
+the live capacity list to investigate current scheduling delays.
+
+Expand **Recent failed retries** to inspect up to ten settled failures, newest start first.
+Each entry links to the ticket and includes the run IDs, timing and observed failure.
+A missing review verdict, for example, tells you what evidence was absent. Check the
+ticket activity for the reason and any later recovery. The report excludes raw logs.
+
 **Retry time** measures the retry itself from start to exit, excluding queue time. The
 median and nearest-rank p95 use settled attempts with valid timestamps, including failures.
 A small sample can make p95 equal the longest attempt. An unsuccessful run exited with an
