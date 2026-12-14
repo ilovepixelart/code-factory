@@ -47,6 +47,11 @@ export const router = createRouter({
     { path: '/tickets', component: TicketsPage, meta: { title: 'Tickets', list: false } },
     { path: '/tickets/list', component: TicketsPage, meta: { title: 'Tickets', list: true } },
     {
+      path: '/tickets/:id(CF-[1-9][0-9]*)',
+      component: () => import('./pages/TicketShortcut.vue'),
+      meta: { title: 'Ticket' },
+    },
+    {
       path: '/tickets/:repository/:id',
       component: TicketPage,
       meta: { title: '' },

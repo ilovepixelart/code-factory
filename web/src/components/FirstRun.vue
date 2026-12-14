@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Folder01Icon, PlugSocketIcon, Rocket01Icon } from '@hugeicons/core-free-icons'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, inject, ref, useId } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { computed, inject, ref } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { FieldError } from '@/components/ui/field'
+import TrackRepository from './TrackRepository.vue'
 import { ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
-import { Spinner } from '@/components/ui/spinner'
+
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import FirstRunStep from './FirstRunStep.vue'
 import SectionCard from './SectionCard.vue'
@@ -16,11 +16,9 @@ import type { ConnectionList } from '../lib/connections'
 import { NEW_TICKET } from '../lib/openTicket'
 import { keys } from '../lib/queryKeys'
 
-const uid = useId()
-
 // An empty board's way to a working one: track a repository, connect a model, file the first
 // ticket. Each step reads whether it is done from the board, so it ticks however it was done.
-const client = useQueryClient()
+
 const openNew = inject(NEW_TICKET, () => undefined)
 const repositories = useQuery({
   queryKey: keys.repositories,
@@ -58,26 +56,6 @@ const connected = computed(() => (connections.data.value?.connections ?? []).len
 // A provider connection is optional for locally authenticated harnesses.
 const stepsDone = computed(() => Number(tracked.value))
 const next = computed(() => (tracked.value ? 'file' : 'track'))
-
-const path = ref('')
-const refusal = ref('')
-const sending = ref(false)
-
-async function track(): Promise<void> {
-  if (!path.value.trim() || sending.value) return
-  sending.value = true
-  refusal.value = ''
-  try {
-    await post('/api/repositories', { path: path.value.trim() })
-    path.value = ''
-    await client.invalidateQueries({ queryKey: keys.repositories })
-    await client.invalidateQueries({ queryKey: keys.board })
-  } catch (error) {
-    refusal.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    sending.value = false
-  }
-}
 </script>
 
 <template>
@@ -100,24 +78,7 @@ async function track(): Promise<void> {
         <output v-else-if="repositories.isPending.value" aria-label="Repository loading status"
           >Loading repositories…</output
         >
-        <form v-else class="mt-2 grid max-w-lg gap-4" @submit.prevent="track()">
-          <Field :data-invalid="refusal ? true : undefined">
-            <FieldLabel :for="`${uid}-repository`">Repository folder</FieldLabel>
-            <Input
-              :id="`${uid}-repository`"
-              :model-value="path"
-              placeholder="Local repository path"
-              autocomplete="off"
-              :aria-invalid="refusal ? true : undefined"
-              :aria-describedby="refusal ? `${uid}-repository-error` : undefined"
-              @update:model-value="path = String($event)"
-            />
-            <FieldError v-if="refusal" :id="`${uid}-repository-error`">{{ refusal }}</FieldError>
-          </Field>
-          <Button class="justify-self-start" type="submit" :disabled="sending || !path.trim()">
-            <Spinner v-if="sending" data-icon="inline-start" />Track
-          </Button>
-        </form>
+        <TrackRepository v-else />
         <RepositorySetupCheck
           v-for="repository in repositories.data.value"
           :key="repository"

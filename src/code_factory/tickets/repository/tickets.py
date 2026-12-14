@@ -120,6 +120,16 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
         )
         return list(rows)
 
+    async def branch_numbers(self, repository: str, branches: list[str]) -> dict[str, int]:
+        """Only attribute a branch when it identifies one ticket in this repository."""
+        rows = await self._session.execute(
+            select(TicketRow.branch, func.min(TicketRow.number))
+            .where(TicketRow.repository == repository, TicketRow.branch.in_(branches), VISIBLE)
+            .group_by(TicketRow.branch)
+            .having(func.count() == 1)
+        )
+        return dict(rows.all())
+
     async def find_by_branch(self, repository: str, branch: str) -> TicketRow | None:
         """The ticket of `repository` that holds `branch`."""
         return await self._session.scalar(

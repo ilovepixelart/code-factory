@@ -170,8 +170,22 @@ Set `[agents] setup` and optionally `setup_timeout` in the main checkout's
 default time limit is 600 seconds. It uses the repository's agent sandbox policy and its permitted
 package hosts. It must exit successfully before the clone can be used. On failure Factory removes
 the incomplete clone and keeps the setup log. An owner's linked worktree is prepared by the owner.
-The follower budgets two minutes for a scheduling step, including the starts it attempts in that
-step. Use a short setup for repositories the follower starts automatically. The `[agents] teardown`
+
+Each clone gets its own setup budget. The follower still bounds scheduling work to two minutes,
+excluding time spent running setup up to the configured limit. Only one automatic dispatch pass
+runs at a time. Boards sharing a database serialize starts to respect shared capacity. Collection,
+lease maintenance and ticket observation continue while setup runs. Losing leadership cancels
+the pending start.
+
+Look for `setup.started` followed by `setup.finished`, `setup.failed`, `setup.timed_out` or
+`setup.cancelled` in ticket activity. These events include the time limit and omit commands
+and credentials. A setup timeout includes the configured limit and setup log path.
+
+To exercise the old two-minute boundary in a disposable local test database, run
+`CODE_FACTORY_TEST_COLD_SETUP=1 uv run pytest --no-cov tests/e2e/platform/test_review_merge.py -k complete_spec`.
+This trial waits five minutes in setup before a simulated builder and reviewer deliver the ticket.
+
+The `[agents] teardown`
 key is reserved. Clone removal does not execute it.
 
 ## Ticket previews

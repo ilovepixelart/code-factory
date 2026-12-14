@@ -94,6 +94,7 @@ class AgentsTable(Table):
     escalate: Flag | None = None
     review_rounds: Count | None = None
     project_edit_hooks: Flag | None = None
+    project_commit_hooks: Flag | None = None
     project_guidance: Texts | None = None
     review_roles: Texts | None = None
     ship: Flag | None = None

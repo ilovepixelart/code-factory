@@ -209,16 +209,12 @@ class TreesMixin(PlainMixin):
         checked = validate_tree(snapshot, record)
         if isinstance(checked, Redirected):
             raise TreeRedirectedError(checked.reason)
-        outcome = await self._ports.hooks.run_setup(record.repository, Path(checked.worktree))
+        outcome = await self._ports.hooks.run_setup(
+            record.repository, Path(checked.worktree), record.ticket_id
+        )
         if outcome.code == 0:
             return
-        said = (
-            "did not finish in time"
-            if outcome.code is None
-            else f"failed with exit code {outcome.code}"
-        )
-        msg = f"the worktree setup {said}" + (f"; see {outcome.log}" if outcome.log else "")
-        raise UnavailableError(msg)
+        raise UnavailableError(outcome.failure_message())
 
     async def _remove_folder(self, repository: str, tree: Path) -> None:
         root = await self._root(repository)

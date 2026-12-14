@@ -1,10 +1,12 @@
 """A ticket check of the composed app: the real srt, with the settings the app builds."""
 
+import asyncio
 import json
 import shlex
 import shutil
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -142,3 +144,53 @@ async def test_agent_worktree_setup_runs_contained_before_it_is_reused(
     assert (made.made, reused.made, made.path == reused.path) == (True, False, True)
     assert not outside.exists()
     assert not (Path(made.path) / ".git" / "setup-marker").exists()
+
+
+@pytest.mark.parametrize(
+    ("result", "event"),
+    [(0, "finished"), (1, "failed"), (None, "timed_out"), ("cancel", "cancelled")],
+)
+async def test_setup_records_progress_without_exposing_the_command(
+    composed: CheckService,
+    activity: ActivityService,
+    started: Ticket,
+    tracked: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    result: int | str | None,
+    event: str,
+) -> None:
+    write_config(tracked, "[agents]\nsetup='private-command'\nsetup_timeout=301\n")
+    runner = AsyncMock(return_value=result)
+    if result == "cancel":
+        runner.side_effect = asyncio.CancelledError()
+    monkeypatch.setattr(composed._runner, "run", runner)
+    if result == "cancel":
+        with pytest.raises(asyncio.CancelledError):
+            await composed.worktree_setup(started.repository, tracked, started.id)
+    else:
+        outcome = await composed.worktree_setup(started.repository, tracked, started.id)
+        assert outcome.code == result
+    assert runner.await_args is not None
+    assert runner.await_args.args[-1] == 301
+    events = await activity.list_activity(started.id, kinds=["setup.started", f"setup.{event}"])
+    assert sorted(item.kind for item in events.items) == sorted(["setup.started", f"setup.{event}"])
+    assert all(item.data == {"timeout_seconds": 301} for item in events.items)
+
+
+async def test_failed_setup_warms_a_fresh_clone_for_the_same_ticket(
+    composed: CheckService, started: Ticket, tracked: Path, tmp_path: Path
+) -> None:
+    command = (
+        'store="$pnpm_config_store_dir"; test -n "$store" || exit 9; '
+        'test "$store" = "$npm_config_store_dir" || exit 8; '
+        'if test ! -f "$store/package"; then mkdir -p "$store" && touch "$store/package"; '
+        "exit 7; fi"
+    )
+    write_config(tracked, f"[agents]\nsetup = {json.dumps(command)}\n")
+    for attempt, expected in enumerate((7, 0)):
+        tree = tmp_path / f"clone {attempt}"
+        tree.mkdir()
+        (tree / "pnpm-lock.yaml").touch()
+        result = await composed.worktree_setup(started.repository, tree, started.id)
+        assert result.code == expected
+        assert not list(tree.glob(".factory-pnpm-*"))

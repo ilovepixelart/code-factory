@@ -198,8 +198,11 @@ class _InboxRead:
             for e in entries
         ]
 
-    async def _add_owner_actions(self, items: dict[str, Item]) -> None:
+    async def _add_owner_actions(self, items: dict[str, Item], *, held: bool) -> None:
         for ticket, reason in (await self._services.get(QueueService).owner_actions()).items():
+            # The last dispatch may predate resume. Do not mask a separate run failure.
+            if not held and reason == HALTED:
+                continue
             item = items.get(ticket)
             if item is None:
                 items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
@@ -220,7 +223,7 @@ class _InboxRead:
             for ticket, (ended, halted) in latest.items()
             if halted and (held or halted != HALTED)
         }
-        await self._add_owner_actions(items)
+        await self._add_owner_actions(items, held=held)
         if items:
             for ticket in await runs.active_ticket_keys():
                 items.pop(ticket, None)

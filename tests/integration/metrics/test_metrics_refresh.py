@@ -25,6 +25,7 @@ from metrics_support import (
     commit_at,
     pull_request,
     run_facts,
+    ticket,
     when,
 )
 
@@ -78,6 +79,21 @@ async def test_a_pass_records_each_merge_with_its_reverted_flag_and_checks_verdi
         (3, False, "none", "unknown"),
         (4, False, "none", "unknown"),
     ]
+
+
+async def test_tracker_keys_never_become_factory_ids(
+    metrics: MetricsService, world: World, root: Path, db_session: AsyncSession
+) -> None:
+    branch = "factory/DEMO-42-search"
+    world.tickets.facts["sample"] = [ticket("CF-23", FIRST, branch=branch)]
+    pull_request(root, 1, "fix/TASK-123", FIRST + HOUR)
+    pull_request(root, 2, branch, FIRST + 2 * HOUR)
+    await metrics.refresh()
+    ids = await db_session.scalars(text("select ticket_id from metrics_merges order by pull"))
+    assert list(ids) == [None, "CF-23"]
+    await db_session.execute(text("update metrics_merges set ticket_id='TASK-123' where pull=1"))
+    await metrics.flow()
+    assert all("TASK-123" not in (ids or []) for _, ids, _ in world.tickets.calls)
 
 
 async def test_a_second_pass_changes_nothing(

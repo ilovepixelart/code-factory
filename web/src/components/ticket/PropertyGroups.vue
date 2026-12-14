@@ -67,7 +67,7 @@ const PRIORITY_NAMES = Object.fromEntries(PRIORITIES.map((p) => [p, sentence(p)]
 >
 
 // What a new ticket needs, drawn out front of the fold: where it goes and what it is.
-const FRONT = ['repository', 'type', 'priority', 'labels']
+const FRONT = ['repository', 'type', 'priority', 'labels', 'source']
 // One row, drawn the same out front and in its group.
 const [DefineRow, PropertyRow] = createReusableTemplate<{ row: Row }>()
 
@@ -89,7 +89,7 @@ const groups = computed(() =>
         { fold: true, open: tucked.some((row) => model.value[row.key]), rows: tucked },
       ].filter((chunk) => chunk.rows.length),
     }
-  }),
+  }).filter((group) => group.chunks.length > 0),
 )
 // Out front, in FRONT's order, the rows a folded form draws before its fold.
 const front = computed(() =>
@@ -112,6 +112,7 @@ const foldOpen = computed(() =>
 )
 
 const placeholderOf = (row: Row): string => {
+  if (row.key === 'source' && mode === 'create') return 'Jira or Linear issue URL'
   if (row.key === 'branch') return branch
   if (row.key === 'budget') return budget
   return row.placeholder ?? ''

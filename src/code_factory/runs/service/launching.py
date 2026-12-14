@@ -14,7 +14,6 @@ import secrets
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 from code_factory.agents.models import PromptParts
 from code_factory.agents.service import AgentService, CommandParts
@@ -29,7 +28,7 @@ from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
 from code_factory.runs.service.permissions import PermissionService
-from code_factory.runs.service.project_hooks import project_edit_hooks
+from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
 from code_factory.settings.service import SettingsService
 from code_factory.talk.service import TalkService
@@ -92,7 +91,7 @@ class RunLauncher:
         given = plan.given
         if (refusal := self.launch_refusal(given)) is not None:
             raise UnavailableError(refusal)
-        guidance, edit_hooks = await self._project_inputs(plan)
+        guidance, imported_hooks = await self._project_inputs(plan)
         prompt = await self._prompt(plan, guidance)
         if given.runtime == "codex":
             return await self._codex.launch(plan, prompt)
@@ -104,7 +103,7 @@ class RunLauncher:
                 prompt=prompt,
                 permissions=plan.permissions,
                 remaining=plan.remaining,
-                settings=await self._run_settings(edit_hooks),
+                settings=await self._run_settings(imported_hooks),
                 model=given.model,
                 mcp=kit.mcp_http_config(self._mcp_url()),
                 local=given.local,
@@ -154,31 +153,31 @@ class RunLauncher:
             prompt += PENDING_DECISION
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
 
-    async def _project_inputs(self, plan: LaunchPlan) -> tuple[str, list[dict[str, Any]]]:
+    async def _project_inputs(self, plan: LaunchPlan) -> tuple[str, ProjectHooks]:
         """Read enabled project inputs from the same committed revision."""
         repository = plan.ticket.repository
         try:
             root = await self._services.get(RepositoryService).get(repository)
         except NotFoundError:
-            return "", []
+            return "", {}
         config = await self._services.get(SettingsService).load(root)
         agents = config.agents
         paths = agents.project_guidance or [] if agents else []
-        edits = (
-            plan.given.runtime == "claude"
-            and agents is not None
-            and agents.project_edit_hooks is True
-        )
-        if not paths and not edits:
-            return "", []
+        claude = plan.given.runtime == "claude"
+        edits = claude and agents is not None and agents.project_edit_hooks is True
+        commits = claude and agents is not None and agents.project_commit_hooks is True
+        if not paths and not edits and not commits:
+            return "", {}
         commit = await self._services.get(GitService).base_tip(repository)
         if commit is None:
             raise UnavailableError("Project guidance needs a committed default branch")
         guidance = await self._project_guidance(repository, paths, commit) if paths else ""
         hooks = (
-            await project_edit_hooks(self._services, Path(self._home), root, plan, commit)
-            if edits
-            else []
+            await project_hooks(
+                self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits
+            )
+            if edits or commits
+            else {}
         )
         return guidance, hooks
 
@@ -265,7 +264,7 @@ class RunLauncher:
         ]
         return "\n\n".join(note for note in notes if note)
 
-    async def _run_settings(self, edit_hooks: list[dict[str, Any]]) -> str:
+    async def _run_settings(self, imported_hooks: ProjectHooks) -> str:
         kit = self._services.get(AgentService).kit
         hooks = self._hooks.run_hooks()
         capture = self._services.get(SessionService).capture_hook()
@@ -273,7 +272,8 @@ class RunLauncher:
         settings = kit.with_permission_hook(rules, approval=True, command=hooks.permission)
         settings = kit.with_capture_hooks(settings, capture.command, hooks.recall)
         settings = kit.with_rewrite_guard(kit.with_tell_hook(settings, hooks.tell), hooks.rewrite)
-        settings["hooks"]["PostToolUse"].extend(edit_hooks)
+        for event, groups in imported_hooks.items():
+            settings["hooks"][event].extend(groups)
         return kit.run_settings(
             state=kit.state_forms(self._home, self._resolved),
             hooks=settings,

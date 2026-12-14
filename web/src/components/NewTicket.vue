@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import TrackRepository from './TrackRepository.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -43,6 +44,13 @@ const open = useOverlay()
 const title = useTemplateRef<InstanceType<typeof Input>>('title')
 const focusField = (): void => (title.value?.$el as HTMLInputElement | undefined)?.focus()
 const repositories = ref<string[]>([])
+const tracking = ref(false)
+
+function tracked(name: string): void {
+  if (!repositories.value.includes(name)) repositories.value.push(name)
+  ticket.repository = name
+  tracking.value = false
+}
 const { busy, error, send } = useAction()
 const { handleSubmit, resetForm, setFieldError, values } = useForm<{ title: string }>({
   validationSchema: {
@@ -108,6 +116,7 @@ async function show(preset: { repository?: string; parent?: string } = {}): Prom
   if (!kept) discard(preset.parent)
   error.value = ''
   setFieldError('title', undefined)
+  tracking.value = false
   open.value = true
   // A read the board does not answer, or answers with anything but a list, leaves the list empty
   // and the form open.
@@ -216,6 +225,14 @@ defineExpose({ open: show })
             @update:model-value="ticket.description = String($event)"
           />
         </Field>
+        <Collapsible v-model:open="tracking">
+          <CollapsibleTrigger as-child>
+            <Button type="button" variant="outline">Track repository</Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <TrackRepository inline @tracked="tracked($event)" />
+          </CollapsibleContent>
+        </Collapsible>
         <section aria-label="Properties">
           <PropertyGroups
             :model-value="ticket"

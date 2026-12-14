@@ -577,3 +577,50 @@ async def test_two_installs_dispatch_from_fresh_capacity_in_serial_order(
                     {"numbers": list(numbers)},
                 )
         await engine.dispose()
+
+
+async def test_timeout_reports_which_step_failed_and_continues(
+    follower: FollowerService, fakes: Fakes
+) -> None:
+    fakes.observe = AsyncMock(side_effect=TimeoutError())
+    report = await follower.run_pass(("observe", "file_recurring"))
+    assert "observe timed out" in report.steps["observe"]
+    assert report.steps["file_recurring"] == "0 filed"
+
+
+async def test_slow_start_allows_maintenance_and_losing_leadership_cancels_it(
+    follower: FollowerService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+    attempts = 0
+
+    async def waiting(*_args: object, **_kwargs: object) -> None:
+        nonlocal attempts
+        attempts += 1
+        entered.set()
+        follower.wake()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    keep = AsyncMock(return_value=0)
+    monkeypatch.setattr(fakes, "start", waiting)
+    monkeypatch.setattr(fakes, "keep", keep)
+    calls = 0
+
+    async def lead() -> bool:
+        nonlocal calls
+        calls += 1
+        if calls > 3:
+            raise asyncio.CancelledError
+        follower.wake()
+        return calls < 3
+
+    with pytest.raises(asyncio.CancelledError):
+        await follower.run(2, lead)
+    assert attempts == 1
+    assert entered.is_set()
+    assert cancelled.is_set()
+    assert keep.await_count == 2

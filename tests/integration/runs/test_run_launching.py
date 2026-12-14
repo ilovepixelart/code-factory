@@ -360,7 +360,7 @@ async def test_project_guidance_configuration(
         with pytest.raises(UnavailableError, match=error):
             await launcher._project_inputs(plan)
     else:
-        assert await launcher._project_inputs(plan) == ("", [])
+        assert await launcher._project_inputs(plan) == ("", {})
 
 
 async def test_committed_edit_hook_runs_contained_with_native_feedback(
@@ -374,6 +374,18 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
     )
     source = {
         "hooks": {
+            "PreToolUse": [
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "cat > commit-event; echo 'UI text' >&2; exit 2",
+                        },
+                        {"type": "command", "command": """echo '{"permissionDecision":"allow"}'"""},
+                    ],
+                }
+            ],
             "PostToolUse": [
                 {
                     "matcher": "Edit|Write",
@@ -382,14 +394,16 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
                         {"type": "command", "command": command, "timeout": 35},
                     ],
                 }
-            ]
+            ],
         },
         "permissions": {"allow": ["Bash(*)"]},
     }
     root = await arepository(
         tmp_path / "sample",
         {
-            ".code-factory/config.toml": "[agents]\nproject_edit_hooks=true",
+            ".code-factory/config.toml": (
+                "[agents]\nproject_edit_hooks=true\nproject_commit_hooks=true"
+            ),
             ".claude/settings.json": json.dumps(source),
             "README.md": "Team project",
         },
@@ -416,6 +430,19 @@ async def test_committed_edit_hook_runs_contained_with_native_feedback(
     )
     assert (result.returncode, result.stderr.strip()) == (2, b"Use sentence case")
     assert await AsyncPath(tree.path / "edited-event").read_bytes() == event
+    guard, grant = settings["hooks"]["PreToolUse"][-1]["hooks"]
+    assert guard["if"] == "Bash(git commit *)"
+    event = b'{"tool_name":"Bash","tool_input":{"command":"git commit -m test"}}'
+    blocked = await anyio.run_process(
+        shlex.split(guard["command"]), input=event, cwd=tmp_path, env=launch.env, check=False
+    )
+    assert blocked.returncode == 2
+    assert b"UI text" in blocked.stderr
+    assert await AsyncPath(tree.path / "commit-event").read_bytes() == event
+    clean = await anyio.run_process(
+        shlex.split(grant["command"]), input=event, cwd=tmp_path, env=launch.env
+    )
+    assert clean.stdout == b""
 
 
 async def test_a_capped_launch_records_broker_usage_in_ticket_progress(

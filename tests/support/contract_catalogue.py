@@ -294,6 +294,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/about", "about", _hand({"name": str, "version": str}), "/api/about"),
     Route("GET", "/api/board", "board", _board, "/api/board"),
     Route("GET", "/api/tickets", "board", _tickets, "/api/tickets"),
+    Route("GET", "/api/tickets/{id}", "tickets", _hand({"repository": str}), "/api/tickets/CF-1"),
     Route("GET", _ticket(), "board", _ticket_page, _SAMPLE),
     Route("GET", "/api/archive", "board", _archive, "/api/archive"),
     Route("GET", "/api/repositories", "board", _hand([str]), "/api/repositories"),

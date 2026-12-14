@@ -51,7 +51,13 @@ class _Log:
 async def _rows(deps: Deps, repo: TrackedRepo, seen: _Log) -> list[MergeFact]:
     """The ledger rows of the merges: a new or still unsettled row is classed, the rest kept."""
     merges, reverted, known, now = seen.merges, seen.reverted, seen.known, seen.now
-    needy = [m for m in merges if m.commit not in known or _unsettled(known[m.commit], now)]
+    needy = [
+        m
+        for m in merges
+        if m.commit not in known
+        or known[m.commit].ticket != m.ticket
+        or _unsettled(known[m.commit], now)
+    ]
     runs = await deps.ports.runs.since(instant(now - WINDOW_S - LOG_BEFORE_S)) if needy else []
     tickets = sorted({m.ticket for m in needy if m.ticket is not None})
     records = await deps.ports.checks.records(repo.name, tickets) if tickets else []
@@ -109,6 +115,13 @@ async def refresh_repository(deps: Deps, repo: TrackedRepo) -> RefreshResult:
         log = await deps.git.log(repo.path, base, window_start - LOG_BEFORE_S)
         origin = hosted_repository(await deps.git.origin_web(repo.path) or "")
         merges = await asyncio.to_thread(parse_merges, log, window_start, origin)
+        branches_seen = sorted({m.branch for m in merges if m.branch})
+        if branches_seen:
+            owners = await deps.ports.tickets.branch_ids(repo.name, branches_seen)
+            merges = [
+                m.model_copy(update={"ticket": owners[m.branch]}) if m.branch in owners else m
+                for m in merges
+            ]
         reverted = await asyncio.to_thread(reverted_commits, log)
         async with deps.uow() as session:
             store = MetricsRepository(session)

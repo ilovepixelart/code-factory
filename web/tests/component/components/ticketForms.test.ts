@@ -105,8 +105,8 @@ describe('the groups of both forms', () => {
     await (await opened()).get('#new-type').setValue('bug')
     const edit = layout(properties({ type: 'bug' }).wrapper)
 
-    expect(Object.keys(create)).toEqual(['Planning', 'Relations', 'Code', 'Agent', 'Origin'])
-    expect(Object.keys(edit)).toEqual(Object.keys(create))
+    expect(Object.keys(create)).toEqual(['Planning', 'Relations', 'Code', 'Agent'])
+    expect(Object.keys(edit)).toEqual([...Object.keys(create), 'Origin'])
     expect(edit).toEqual({ ...GROUPS, Planning: ['Stage', ...GROUPS.Planning] })
   })
 
@@ -120,9 +120,11 @@ describe('the groups of both forms', () => {
     const front = wrapper
       .findAll('[data-properties-front] [data-slot="field-label"]')
       .map((label) => label.text())
-    expect(front).toEqual(['Repository', 'Type', 'Priority', 'Labels'])
+    expect(front).toEqual(['Repository', 'Type', 'Priority', 'Labels', 'Source'])
     expect(layout(wrapper)).toEqual({
-      ...GROUPS,
+      Relations: GROUPS.Relations,
+      Code: GROUPS.Code,
+      Agent: GROUPS.Agent,
       Planning: GROUPS.Planning.filter((row) => !front.includes(row)),
     })
     expect(wrapper.find('select[name="stage"]').exists()).toBe(false)

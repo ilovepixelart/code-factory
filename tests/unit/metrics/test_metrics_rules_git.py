@@ -130,6 +130,10 @@ def test_only_the_first_parent_line_counts() -> None:
     ("branch", "expected"),
     [
         ("ticket/cf-12", "CF-12"),
+        ("fix/TASK-123", None),
+        ("factory/DEMO-42-search", None),
+        ("fix/CF-0", None),
+        ("fix/CF-9223372036854775808", None),
         ("cf-12-code", "CF-12"),
         ("feat/CF-1", "CF-1"),
         ("process/clean-slate", None),
