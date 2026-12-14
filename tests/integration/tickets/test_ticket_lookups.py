@@ -117,6 +117,8 @@ async def test_a_branch_finds_its_ticket(tickets: TicketService) -> None:
     assert (await tickets.find_by_branch(REPO, "ticket/cf-77")) is not None
     assert await tickets.find_by_branch(REPO, "ticket/cf-78") is None
     assert await tickets.find_by_branch("elsewhere", "ticket/cf-77") is None
+    assert await tickets.branch_ids(REPO, ["ticket/cf-77", "other"]) == {"ticket/cf-77": made.id}
+    assert await tickets.branch_ids("elsewhere", ["ticket/cf-77"]) == {}
 
 
 async def test_merged_names_the_given_tickets_whose_work_is_merged(tickets: TicketService) -> None:

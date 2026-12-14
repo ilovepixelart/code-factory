@@ -65,6 +65,10 @@ class TicketsAdapter:
     def __init__(self, tickets: TicketService) -> None:
         self._tickets = tickets
 
+    async def branch_ids(self, repository: str, branches: list[str]) -> dict[str, str]:
+        """Native tickets associated with these exact branches."""
+        return await self._tickets.branch_ids(repository, branches)
+
     async def flow_facts(
         self,
         repository: str,

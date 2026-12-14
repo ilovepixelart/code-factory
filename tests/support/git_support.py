@@ -137,7 +137,7 @@ class Fakes:
         self.screened.append((branch, new))
         return self.held_
 
-    async def run_setup(self, repository: str, tree: Path) -> HookOutcome:  # noqa: ARG002
+    async def run_setup(self, repository: str, tree: Path, ticket: str) -> HookOutcome:  # noqa: ARG002
         return self.setup or HookOutcome(code=0)
 
 

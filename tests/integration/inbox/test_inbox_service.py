@@ -265,10 +265,13 @@ async def test_a_run_refused_by_the_hold_is_stopped_while_agents_are_held(
 async def test_a_run_refused_by_the_hold_leaves_the_stopped_agents_once_they_resume(
     app: FastAPI, uow: UnitOfWork
 ) -> None:
-    await _refused_by_the_halt(app, uow, HALTED)
+    ticket = await _refused_by_the_halt(app, uow, HALTED)
     other = await _refused_by_the_halt(app, uow, "agent failed (exit 1)")
     runs = app.state.services.get(RunService)
     await runs.stop_all("owner:owner")
+    await app.state.services.get(QueueService).write(
+        {ticket: HALTED, other: HALTED}, datetime.now(UTC), owner={ticket, other}
+    )
     await runs.resume()
 
     page = await app.state.services.get(InboxService).page()
