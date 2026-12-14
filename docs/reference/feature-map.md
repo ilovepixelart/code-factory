@@ -106,7 +106,8 @@ code-factory
 │       ├── POST /api/tickets/{repository}/{ticket_id}/findings/{finding}
 │       ├── POST /api/tickets/{repository}/{ticket_id}/coordinator-undo
 │       ├── GET /api/tickets/{repository}/{ticket_id}/mock/{name}
-│       └── GET /api/tickets/{repository}/{ticket_id}/diff
+│       ├── GET /api/tickets/{repository}/{ticket_id}/diff
+│       └── GET /api/tickets/{ticket_id}
 ├── timeline: A ticket's merged timeline: its history and its talk as one feed.
 ├── git: Git: facts, diffs, run clones, worktrees, saving and landing, behind one runner.
 │   ├── commands

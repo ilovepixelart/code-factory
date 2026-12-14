@@ -29,6 +29,7 @@ export const keys = {
   halt: ['agents', 'halt'] as const,
   memory: (address: string, repository = '') => ['memory', address, repository] as const,
   preview: (repository: string, ticket: string) => ['preview', repository, ticket] as const,
+  ticketAddress: (id: string) => ['ticket-address', id] as const,
   ticket: (repository: string, id: string) => ['tickets', repository, id] as const,
   /** Under the ticket's key, so invalidating a ticket reaches its findings too. */
   findings: (repository: string, id: string) => ['tickets', repository, id, 'findings'] as const,
