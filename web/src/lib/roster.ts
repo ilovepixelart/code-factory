@@ -58,7 +58,7 @@ export function draftOf(agent: AgentDefinition | null, runtime = 'claude'): Agen
       runtime,
       connection: '',
       model: '',
-      roles: ['build'],
+      roles: ['spec', 'build'],
       types: [],
       labels: '',
       tokens: '',

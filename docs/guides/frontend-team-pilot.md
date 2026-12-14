@@ -100,6 +100,23 @@ See [Claude's PostToolUse reference](https://code.claude.com/docs/en/hooks#postt
 
 A new ticket such as FE-12 titled “Fix menu focus” gets `factory/FE-12-fix-menu-focus`.
 Jira browse URLs and Linear issue URLs supply their issue key. Other sources use the Factory ticket ID. Set `[tickets] prefix` to choose its prefix.
+## Start the ticket
+
+In **Agents**, create an agent for Spec and Build. New agents have those two
+columns selected. Assign Review separately for an independent reviewer. If the
+board says agents are stopped, resume them before expecting work to start.
+
+In **New ticket**, choose **Track repository** and enter the absolute Linux path
+to the checkout, such as `/home/alex/src/frontend`. The board selects the new
+repository and keeps your draft. Paste the complete issue URL in **Source**,
+for example `https://example.atlassian.net/browse/PT-666`. A ticket titled
+`Sentry` with the prefix above gets the branch `factory/PT-666-sentry`. A source
+link provides the tracker key. Include the requirements and expected checks
+in the ticket itself. Open a short link such as `/tickets/CF-1` to navigate to
+the ticket in its repository.
+
+## Verify the draft and promote it
+
 The first draft targets the repository's detected default branch. Review it and mark it
 ready using the forge. For GitHub, after merge, run `sh scripts/promote-ticket.sh 123 test`
 from the tracked repository, substituting the merged PR number. Install the script from

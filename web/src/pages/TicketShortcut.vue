@@ -39,7 +39,7 @@ watch(
   <div v-else class="page-wide">
     <div v-if="lookup.isError.value" role="alert" class="grid justify-items-start gap-3">
       <p>Could not load {{ id }}.</p>
-      <Button variant="secondary" @click="lookup.refetch()">Retry</Button>
+      <Button type="button" variant="secondary" @click="lookup.refetch()">Retry</Button>
     </div>
     <output v-else aria-label="Ticket loading status">Opening {{ id }}…</output>
   </div>
