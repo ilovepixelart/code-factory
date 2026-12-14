@@ -217,7 +217,7 @@ async def test_complete_spec_merges_checked_head_without_owner(
         path = repo / ".code-factory/config.toml"
         path.write_text(
             path.read_text()
-            + 'setup_timeout = 340\nsetup = "if test -d .git; then sleep 300; fi"\n'
+            + 'setup_timeout = 340\nsetup = "if test ! -f work.txt; then sleep 300; fi"\n'
         )
     initial = git(repo, "rev-parse", "main")
     port = free_port()
