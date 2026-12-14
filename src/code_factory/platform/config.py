@@ -2,6 +2,7 @@
 
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 from typing import Annotated
@@ -22,6 +23,15 @@ _URL_HINT = (
     f"Set {DATABASE_URL_VARIABLE} to a postgresql+asyncpg:// URL for your database. "
     "For a local board with Docker, run sh scripts/start.sh --local from the Factory checkout."
 )
+
+
+def _url_hint() -> str:
+    if sys.platform == "darwin":
+        return (
+            f"{_URL_HINT} To check the macOS Keychain entry, run "
+            "security find-generic-password -a code_factory -s code-factory-postgres."
+        )
+    return _URL_HINT
 
 
 # `load_settings(database=False)` only: nothing reads it, and the unit of work it leads to refuses
@@ -195,9 +205,9 @@ def load_settings(*, database: bool = True) -> Settings:
         for item in error.errors(include_input=False, include_url=False):
             name = str(item["loc"][0]) if item["loc"] else "settings"
             if name == "database_url" and item["type"] == "missing":
-                problems.append(f"{DATABASE_URL_VARIABLE} is not set. {_URL_HINT}")
+                problems.append(f"{DATABASE_URL_VARIABLE} is not set. {_url_hint()}")
             elif name == "database_url":
-                problems.append(f"{DATABASE_URL_VARIABLE} is invalid: {item['msg']}. {_URL_HINT}")
+                problems.append(f"{DATABASE_URL_VARIABLE} is invalid: {item['msg']}. {_url_hint()}")
             elif item["type"] == "extra_forbidden":
                 problems.append(f"CODE_FACTORY_{name.upper()} is not a setting")
             else:
