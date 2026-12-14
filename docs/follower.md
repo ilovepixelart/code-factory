@@ -69,6 +69,10 @@ ticket_seconds = 3600
 ticket_retries = 3
 ```
 
+If Review is held for owner action, the ticket shows when checks already passed on
+the current commit. Resolve the recorded hold before starting more work. A passing
+check does not replace the independent review.
+
 All three limits use the ticket's full run history in PostgreSQL, including manual runs,
 failed attempts and runs on other factories. Keep the same configuration in each checkout.
 Each factory reads its own checkout when deciding whether to start work.

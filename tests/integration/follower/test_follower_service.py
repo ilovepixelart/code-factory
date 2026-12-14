@@ -12,7 +12,7 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from code_factory.follower.models import ActiveRunFact, Card
+from code_factory.follower.models import ActiveRunFact, Card, Planned
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader
 from code_factory.follower.rules.queue import Rule
@@ -149,6 +149,24 @@ async def test_the_first_planned_ticket_starts_and_the_rest_wait_on_the_slot(
     assert report.steps["start_queued"] == "1 started of 2 planned"
     assert fakes.started == [(ids[0], "build")]
     assert await QueueService(uow).plan() == {ids[0]: "", ids[1]: "sample 1 of 1"}
+
+
+async def test_owner_action_is_visible_without_parsing_the_hold_text(
+    uow: UnitOfWork,
+    ids: list[str],
+    client: httpx.AsyncClient,
+    repositories: RepositoryService,
+    tmp_path: Path,
+) -> None:
+    checkout = tmp_path / "sample"
+    checkout.mkdir()
+    await repositories.track(checkout)
+    ticket = ids[0]
+    path = f"/api/tickets/sample/{ticket}"
+    hold = Planned(id=ticket, reason="Owner input needed", requires_owner=True)
+    await QueueService(uow).write_decisions({ticket: hold}, NOW)
+    held = (await client.get(path)).json()["card"]
+    assert (held["queue_reason"], held["queue"]) == ("requires_owner", "Owner input needed")
 
 
 @pytest.mark.parametrize("untrack", [False, True], ids=["slot-released", "checkout-untracked"])

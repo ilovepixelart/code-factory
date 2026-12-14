@@ -111,7 +111,10 @@ def queue_fields(
         if decision.planned_at:
             fields["queue_decided_at"] = decision.planned_at
         reason = decision.note
-        if decision.waiting_for_capacity:
+        if decision.requires_owner and reason:
+            fields["queue_reason"] = "requires_owner"
+            fields["queue"] = reason
+        elif decision.waiting_for_capacity:
             fields["queue_reason"] = "waiting_for_capacity"
             fields["queue"] = reason
         elif not reason and overlap is not None:
