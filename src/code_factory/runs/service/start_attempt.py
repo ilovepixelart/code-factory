@@ -3,10 +3,14 @@
 import logging
 from dataclasses import dataclass, field
 
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import CodeFactoryError, ConflictError
 from code_factory.runs.adapters.processes import Spawned
 from code_factory.runs.models import Run, StartOptions
 from code_factory.runs.ports import Given, RunPorts, Settings, TicketFacts, Tree
+from code_factory.runs.repository import RunRepository
+from code_factory.runs.rules.budget import ticket_allowance
+from code_factory.runs.rules.recovery import EMPTY_BUILD_LIMIT, empty_build_head
 
 logger = logging.getLogger(__name__)
 
@@ -24,12 +28,30 @@ class StartAttempt:
     nudge: str | None = None
     remaining: float | None = None
     ticket_timeout: int | None = None
+    empty_build_head: str = ""
+    diagnostic_retry: bool = False
     run: Run | None = None
     spawned: Spawned | None = None
     attached: bool = False
     reserving_repair: bool = False
     lease_id: int | None = None
     count: int = 1
+
+    async def prepare_history(self, uow: UnitOfWork, count: int) -> None:
+        """Read shared history once after claiming, before any attempt makes a tree."""
+        limits = self.settings.ticket_limits
+        retry = self.options.retry_run if self.stage == "build" else ""
+        if not limits.enabled and not retry:
+            return
+        async with uow() as session:
+            history = await RunRepository(session).for_ticket(
+                self.facts.number, limit=None if limits.enabled else EMPTY_BUILD_LIMIT
+            )
+        self.empty_build_head = empty_build_head(history, retry)
+        allowance = ticket_allowance(history, limits, self.stage, count)
+        if allowance.refusal:
+            raise ConflictError(allowance.refusal)
+        self.ticket_timeout = allowance.timeout
 
     def made(self) -> tuple[Run, Tree, Given]:
         """The run, its tree and its setup, once `_begin` made them."""
@@ -64,8 +86,17 @@ class StartAttempt:
             logger.warning("the tree of a failed start of %s stays", facts.id, exc_info=True)
 
 
-def recovery_handoff(stage: str) -> str:
+def recovery_handoff(stage: str, *, diagnostic: bool = False) -> str:
     """Use only recorded outcomes, never another agent's private output."""
+    if stage == "build" and diagnostic:
+        return (
+            "Build recovery. Two consecutive attempts on this commit recorded no commits "
+            "or pending edits. Check current work, requirements and discussion first. "
+            "Reproduce the smallest unmet acceptance criterion with a focused check before "
+            "editing. If it fails, fix the demonstrated gap, rerun the check and commit. "
+            "If it already passes, report the evidence instead of making an empty commit. "
+            "Ask only for a missing decision that blocks progress, once."
+        )
     if stage == "build":
         return (
             "Build recovery. The previous run produced no verifiable committed change. "

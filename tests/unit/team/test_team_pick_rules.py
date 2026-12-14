@@ -405,3 +405,16 @@ def test_review_recovery_excludes_the_author_and_respects_other_model() -> None:
     )
     assert pick([author, same, first, second], {}, retry) is second
     assert pick([author, same, first, second], {"second": "CF-2"}, retry) is first
+
+
+def test_retry_after_every_builder_failed_still_prefers_a_free_alternative() -> None:
+    first = agent("first", "build")
+    second = agent("second", "build")
+    runs = (
+        ended("r1", agent="second", exit_code=-257, started=NOW - 300),
+        ended("r2", agent="first", exit_code=-257, started=NOW - 200),
+    )
+    retry = ask(*runs, stage="build", retry_agent="first", escalate=True)
+    assert pick([first, second], {}, retry) is second
+    assert pick([first, second], {"second": "CF-2"}, retry) is first
+    assert pick([first, second], {}, ask(*runs, stage="build", retry_agent="first")) is first
