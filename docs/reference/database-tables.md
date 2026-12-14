@@ -674,6 +674,16 @@ Owner file fingerprints shared by installations. Empty receipt means proof pendi
 | `request_digest` | `TEXT` | no |  |  |
 | `receipt_digest` | `TEXT` | no |  |  |
 
+### check_blueprints
+
+First selection for a ticket. Commands remain in repository settings.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `ticket` | `TEXT` | no |  | primary key |
+| `revision` | `TEXT` | no |  |  |
+| `reason` | `TEXT` | no |  |  |
+
 ## metrics
 
 ### metrics_merges

@@ -21,8 +21,8 @@ from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.module import Resources
-from code_factory.tickets.models import Ticket
-from code_factory.tickets.service import ActivityService
+from code_factory.tickets.models import NewTicket, Ticket
+from code_factory.tickets.service import ActivityService, TicketService
 from git_support import commit, git
 
 
@@ -214,3 +214,79 @@ async def test_failed_setup_warms_a_fresh_clone_for_the_same_ticket(
         result = await composed.worktree_setup(started.repository, tree, started.id)
         assert result.code == expected
         assert not list(tree.glob(".factory-pnpm-*"))
+
+
+async def test_bug_blueprint_runs_the_original_case_and_binds_the_pass_to_the_head(
+    composed: CheckService,
+    tickets: TicketService,
+    tracked: Path,
+    state: Path,
+    tmp_path: Path,
+    settings: Settings,
+    uow: UnitOfWork,
+) -> None:
+    ticket = await tickets.create(
+        NewTicket(repository=tracked.name, title="Wrong total", type="bug", labels=["ui"]),
+        by="owner",
+    )
+    ticket = await tickets.set_branch(ticket.id, "ticket/defect", by="owner")
+    git(tracked, "switch", "-c", ticket.branch)
+    path = "tests/test_total.py"
+    expected = "total should be 15"
+    before = commit(
+        tracked,
+        "Reproduce",
+        **{
+            path: "from pathlib import Path\ndef test_total():\n"
+            "    page = Path('checkout.html').read_text()\n"
+            f"    assert '<output>15</output>' in page, {expected!r}\n",
+            "checkout.html": "<output>40</output>",
+        },
+    )
+    git(tracked, "switch", "main")
+    python = shlex.quote(sys.executable)
+    config = f"""[checks]
+command = 'echo suite'
+[[blueprints]]
+profile = 'bug-fix'
+label = 'ui'
+regression = '{python} "{tmp_path}/verifier/gate_spec_lock.py" candidate'
+"""
+    write_config(tracked, config)
+    assert "reproduction" in await composed.blueprint_guidance(ticket.id, "spec", before)
+    with pytest.raises(ConflictError, match="expected-failure request"):
+        await composed.blueprint_guidance(ticket.id, "build", before)
+    owner = tmp_path / "verifier"
+    owner.mkdir()
+    for filename in ("gate_spec_lock.py", "gate_delta.py"):
+        shutil.copyfile(
+            Path(__file__).resolve().parents[3] / "scripts" / filename, owner / filename
+        )
+    executable = script(owner / "verify", f'exec {python} "{owner}/gate_spec_lock.py" prove "$@"')
+    requests = state / "blueprint-requests"
+    requests.mkdir(parents=True)
+    (requests / f"{tracked.name}.json").write_text(
+        json.dumps({"argv": [str(executable), "--check", f"{path}::test_total", expected]})
+    )
+    assert await composed.prepare_build(ticket.id)
+    await composed.verify_build(ticket.id, before)
+    assert "sealed" in await composed.blueprint_guidance(ticket.id, "build", before)
+    red = await composed.run_now(await composed.start(ticket.id))
+    assert red.verdict is Verdict.FAILED, Path(red.log_path).read_text()
+    with pytest.raises(ConflictError, match="passing regression"):
+        await composed.blueprint_guidance(ticket.id, "review", before)
+    git(tracked, "switch", ticket.branch)
+    fixed = commit(tracked, "Correct total", **{"checkout.html": "<output>15</output>"})
+    git(tracked, "switch", "main")
+    write_config(tracked, config)
+    green = await composed.run_now(await composed.start(ticket.id))
+    assert green.verdict is Verdict.PASSED, Path(green.log_path).read_text()
+    assert "suite" in Path(green.log_path).read_text()
+    own = settings.model_copy(update={"state_dir": state})
+    resources = Resources(own, create_engine(own), uow, BackgroundTasks())
+    restarted = build_services(resources, IDLE_MODULES).get(CheckService)
+    assert "original reproduction" in await restarted.blueprint_guidance(ticket.id, "review", fixed)
+    assert await composed.verdict(tracked.name, ticket.id, fixed) == "passed"
+    assert await composed.verdict(tracked.name, ticket.id, before) != "passed"
+    write_config(tracked, "[checks]\ncommand = 'true'\n")
+    assert await composed.verdict(tracked.name, ticket.id, fixed) == "failed"

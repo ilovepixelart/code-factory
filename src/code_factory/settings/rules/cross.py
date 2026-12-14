@@ -173,6 +173,15 @@ def _entries(raw: dict[str, Any], table: str) -> list[dict[str, Any]] | None:
     return None
 
 
+def _blueprints(raw: dict[str, Any]) -> list[Finding]:
+    return [
+        Finding("blueprints", index, key, f"blueprints.{key}: required", whole_entry=True)
+        for index, entry in enumerate(_entries(raw, "blueprints") or [])
+        for key in ("profile", "label", "regression")
+        if key not in entry
+    ]
+
+
 def cross_key_findings(
     raw: dict[str, Any],
     text: str,
@@ -181,6 +190,7 @@ def cross_key_findings(
 ) -> list[Finding]:
     """Findings across keys of a parsed config.toml, over the values as written."""
     found: list[Finding] = []
+    found += _blueprints(raw)
     checks = raw.get("checks")
     if isinstance(checks, dict):
         found += _container_file(checks) + _container_mounts(checks, homes, resolve)

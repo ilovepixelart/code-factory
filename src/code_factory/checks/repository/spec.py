@@ -1,10 +1,10 @@
 """First registration wins. Only a matching request can complete a pending lock."""
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from code_factory.checks.tables import CheckSpecLockRow
+from code_factory.checks.tables import CheckBlueprintRow, CheckSpecLockRow
 
 
 class SpecStore:
@@ -36,3 +36,19 @@ class SpecStore:
             )
         saved = await self._session.get(row, ticket)
         return (saved.request_digest, saved.receipt_digest) if saved else None
+
+    async def blueprint(self, ticket: str, revision: str = "", reason: str = "") -> str:
+        """A conflicting registration cannot replace a previously chosen workflow."""
+        if revision:
+            await self._session.execute(
+                insert(CheckBlueprintRow)
+                .values(ticket=ticket, revision=revision, reason=reason)
+                .on_conflict_do_nothing()
+            )
+        saved = await self._session.get(CheckBlueprintRow, ticket)
+        return saved.revision if saved else ""
+
+    async def local_only(self, tickets: list[str]) -> set[str]:
+        """A generic remote result cannot prove the owner regression cases."""
+        field = CheckBlueprintRow.ticket
+        return set(await self._session.scalars(select(field).where(field.in_(tickets))))

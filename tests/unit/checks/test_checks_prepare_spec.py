@@ -91,6 +91,7 @@ def preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[CheckSer
     ports = {
         "_spec_state": tmp_path,
         "_pin_spec": AsyncMock(),
+        "_blueprint": AsyncMock(return_value=None),
         "_slots": asyncio.Semaphore(1),
         "_group": None,
         "_draining": False,

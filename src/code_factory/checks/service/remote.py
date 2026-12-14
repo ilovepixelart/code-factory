@@ -31,6 +31,8 @@ class RemoteMixin(QueryMixin):
         """Whether the board leaves the checks of the head to a runner: a claim or an offer."""
         now = self._now()
         async with self._db() as store:
+            if await store.spec.blueprint(subject):
+                return False
             if await store.remote.declined(repository, subject, head, now):
                 return False
             if await store.remote.claimed(repository, subject, head, now):
@@ -68,10 +70,12 @@ class RemoteMixin(QueryMixin):
         return None
 
     async def _claim_pull(self, runner: str, repository: str) -> Claim | None:
+        pulls = await self._deps.forge.open_pull_heads(repository)
         async with self._db() as store:
             active = {row.subject for row in await store.runs.active(repository)}
-        for pull in await self._deps.forge.open_pull_heads(repository):
-            if pull.ticket_id in active:
+            local = await store.spec.local_only([pull.ticket_id for pull in pulls])
+        for pull in pulls:
+            if pull.ticket_id in active or pull.ticket_id in local:
                 continue
             state = await self._deps.stages.checks_state(pull.ticket_id, pull.head, self._now())
             if state.settled:
@@ -165,6 +169,12 @@ class RemoteMixin(QueryMixin):
         claimed = (repository, subject, claimed_head)
         if not await self.beat(runner, repository, subject, claimed_head):
             raise await self._refuse(runner, claimed, "not_yours", give_up=False)
+        async with self._db() as store:
+            pinned = await store.spec.blueprint(subject)
+        if pinned:
+            await self.release(runner, repository, subject, claimed_head)
+            msg = "a blueprint requires its local owner verifier"
+            raise ConflictError(msg)
         if await self._head_moved(repository, subject, claimed_head):
             raise await self._refuse(runner, claimed, "head_moved")
         if result.head != claimed_head:

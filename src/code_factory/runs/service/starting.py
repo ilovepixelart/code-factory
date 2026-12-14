@@ -247,7 +247,9 @@ class Starting(Reading):
             raise StaleDispatchError("the review head changed before the retry could start")
         if begin.stage == "build":
             await self._ports.flow.verify_build(facts.id, head)
-        begin.nudge = await self._launch_nudge(begin, tree)
+        guidance = await self._ports.flow.blueprint_guidance(facts.id, begin.stage, head)
+        nudge = await self._launch_nudge(begin, tree)
+        begin.nudge = "\n\n".join(filter(None, (guidance, nudge))) or None
         run_id = secrets.token_hex(6)
         now = self._clock()
         run = Run(

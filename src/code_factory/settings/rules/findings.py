@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-LISTS = ("recurring", "automations", "scorers")
+LISTS = ("blueprints", "recurring", "automations", "scorers")
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ from code_factory.checks.service.command import Attempt, Place
 from code_factory.checks.service.config import RunConfig, run_config
 from code_factory.checks.service.permit import Permit
 from code_factory.checks.service.releasing import ReleasingMixin
-from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.errors import CodeFactoryError, ConflictError
 from code_factory.platform.text import masked
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,31 @@ class PipelineMixin(ReleasingMixin):
             await self._run_ticket(row, root, config)
 
     async def _run_ticket(self, row: CheckRun, root: Path, config: RunConfig) -> None:
+        try:
+            config, revision = await self._ticket_command(row, config)
+        except ConflictError as error:
+            log = self._logs.path_for(row.repository, row.subject, time.time_ns())
+            await self._logs.write(log, f"gate: blueprint failed: {error}\n")
+            judged = Judged(head=row.commit, tree="", tree_id=row.tree_id)
+            await self._conclude(row, await self._attempt_of(judged, 1, log, slept=False), {})
+            return
+        await self._run_attempts(row, root, config, revision)
+
+    async def _ticket_command(self, row: CheckRun, config: RunConfig) -> tuple[RunConfig, str]:
+        selected = await self._blueprint(await self._ticket(row.subject))
+        if selected is None or row.scope is not Scope.REACHED:
+            return config, ""
+        if not config.sandboxed or config.command(row.scope) != selected.command:
+            msg = "the blueprint check configuration changed before execution"
+            raise ConflictError(msg)
+        regression = await self._regression(row.subject, selected)
+        command = f"(\n{regression}\n) && (\n{selected.command}\n)"
+        commands = {**config.commands, row.scope: command}
+        return replace(config, commands=commands), selected.revision
+
+    async def _run_attempts(
+        self, row: CheckRun, root: Path, config: RunConfig, revision: str
+    ) -> None:
         runs: list[Ran] = []
         base = time.time_ns()
         for attempt_number in range(ATTEMPTS):
@@ -103,7 +129,9 @@ class PipelineMixin(ReleasingMixin):
             action = kill_policy(runs)
             if not action.rerun:
                 extra: dict[str, Any] = {"kills": action.kills} if action.kills else {}
-                if attempt.ran.code != 0:
+                if revision:
+                    extra["blueprint"] = revision
+                if attempt.ran.code != 0 and not revision:
                     extra["command"] = masked(config.command(row.scope))
                 await self._conclude(row, attempt, extra)
                 if (

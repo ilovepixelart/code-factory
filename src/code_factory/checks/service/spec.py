@@ -9,7 +9,7 @@ import time
 from typing import cast
 
 from code_factory.checks.adapters.environment import base_environment
-from code_factory.checks.adapters.spec import publish_receipt
+from code_factory.checks.adapters.spec import publish_receipt, publish_request
 from code_factory.checks.models import Scope
 from code_factory.checks.rules.spec import receipt_files, verifier_args
 from code_factory.checks.service.base import SPEC_RECEIPT_BYTES
@@ -65,8 +65,35 @@ class SpecMixin(UpkeepMixin):
             raise ConflictError(msg)
         return ticket, request, receipt
 
+    async def _prepare_blueprint(self, ticket_id: str) -> None:
+        ticket = await self._ticket(ticket_id)
+        if await self._blueprint(ticket) is None:
+            return
+        read = self._deps.git.read_text_below
+        name = f"{ticket.id}.json"
+        if (
+            await read(self._spec_state, f"spec-lock-requests/{name}", SPEC_RECEIPT_BYTES)
+            is not None
+        ):
+            return
+        default = await read(
+            self._spec_state, f"blueprint-requests/{ticket.repository}.json", SPEC_RECEIPT_BYTES
+        )
+        if default is None:
+            msg = (
+                f"register an owner expected-failure request for {ticket.id} or {ticket.repository}"
+            )
+            raise ConflictError(msg)
+        try:
+            verifier_args(default)
+            await publish_request(self._spec_state, name, default)
+        except ValueError, OSError:
+            msg = f"cannot install the owner verifier request for {ticket.id}"
+            raise ConflictError(msg) from None
+
     async def prepare_build(self, ticket_id: str) -> bool:
         """Prove expected failures without holding a short-lived agent claim."""
+        await self._prepare_blueprint(ticket_id)
         requested = await self._spec_request(ticket_id)
         if requested is None:
             return False

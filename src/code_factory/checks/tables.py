@@ -171,3 +171,13 @@ class CheckSpecLockRow(Base):
     ticket: Mapped[str] = mapped_column(Text, primary_key=True)
     request_digest: Mapped[str] = mapped_column(Text)
     receipt_digest: Mapped[str] = mapped_column(Text)
+
+
+class CheckBlueprintRow(Base):
+    """First selection for a ticket. Commands remain in repository settings."""
+
+    __tablename__ = "check_blueprints"
+
+    ticket: Mapped[str] = mapped_column(Text, primary_key=True)
+    revision: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)

@@ -162,6 +162,7 @@ code-factory
 │   │   └── checks: run and read the board's checks
 │   ├── background work, started with the served app
 │   ├── tables
+│   │   ├── check_blueprints
 │   │   ├── check_claims
 │   │   ├── check_declines
 │   │   ├── check_main_records

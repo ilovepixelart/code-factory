@@ -18,18 +18,15 @@ from code_factory.checks.models import (
     Verdict,
     ViewState,
 )
-from code_factory.checks.rules import failed_step, log_tail, verdict_for
-from code_factory.checks.service.concluding import ConcludeMixin
-from code_factory.checks.service.config import RunConfig, run_config
+from code_factory.checks.rules import failed_step, log_tail
+from code_factory.checks.service.blueprints import BlueprintMixin
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
-    NotFoundError,
 )
 from code_factory.tickets.models import Ticket
 
 logger = logging.getLogger(__name__)
-NO_SUCH_TICKET = "no such ticket"
 NO_BRANCH = "the ticket has no branch"
 NO_COMMIT = "the ticket's branch holds no commit"
 RECORDS_READ = 50
@@ -75,17 +72,8 @@ def _record(ticket_id: str, at: datetime, data: Mapping[str, Any]) -> CheckRecor
     )
 
 
-class QueryMixin(ConcludeMixin):
+class QueryMixin(BlueprintMixin):
     """Start a check; read the newest verdicts, logs and runs."""
-
-    async def _ticket(self, ticket_id: str) -> Ticket:
-        try:
-            return await self._deps.tickets.get(ticket_id)
-        except NotFoundError:
-            raise NotFoundError(NO_SUCH_TICKET) from None
-
-    async def _config(self, repository: str) -> RunConfig:
-        return run_config(await self._deps.settings.load(await self._root(repository)))
 
     async def _insert(
         self, repository: str, subject: str, commit: str, details: tuple[Scope, Containment, str]
@@ -288,7 +276,15 @@ class QueryMixin(ConcludeMixin):
         if not ticket_id:
             return False
         async with self._db() as store:
-            return await store.spec.registered(ticket_id)
+            if await store.spec.registered(ticket_id) or await store.spec.blueprint(ticket_id):
+                return True
+        config = await self._deps.settings.load(await self._root(repository))
+        if config.blueprints is None:
+            return False
+        try:
+            return await self._blueprint(await self._ticket(ticket_id)) is not None
+        except ConflictError:
+            return True
 
     async def log_tail(self, ticket_id: str, log: str, lines: int = 40) -> str:
         """The selected attempt's last log lines, restricted to this ticket."""
@@ -296,18 +292,6 @@ class QueryMixin(ConcludeMixin):
         path = await self._logs.within(ticket.repository, ticket.id, log)
         text = None if path is None else await self._logs.text_of(path)
         return "" if text is None else log_tail(text, lines)
-
-    async def verdict(self, repository: str, ticket_id: str, head: str) -> str:
-        """`passed`, `failed` or `missing` for `head`, on the tree it names."""
-        tree_id = await self._deps.git.tree_id(repository, head)
-        item = await self._deps.activity.latest_gate_check(ticket_id, head)
-        verdict = verdict_for([item.data] if item is not None else [], head, tree_id)
-        if (
-            verdict == "passed"
-            and (await self._spec_refusal(repository, ticket_id, head)) is not None
-        ):
-            return "failed"
-        return verdict
 
     async def latest(
         self, ticket_id: str, log_offset: int = 0, log_chars: int = 4000
