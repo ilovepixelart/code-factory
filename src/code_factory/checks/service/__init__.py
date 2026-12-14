@@ -4,7 +4,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from code_factory.checks.adapters.pnpm import setup_store
+from code_factory.checks.adapters.seed import setup_command
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
 from code_factory.checks.service.spec import SpecMixin
@@ -32,7 +32,9 @@ class CheckService(SpecMixin):
         await self._setup_event(ticket, "started", setup.limit_s)
         state = "failed"
         try:
-            async with setup_store(self._opts.state_dir, ticket, tree, setup.command) as command:
+            async with setup_command(
+                self._opts.state_dir, repository, tree, setup.command, ticket=ticket
+            ) as command:
                 with setup_time(setup.limit_s):
                     code = await self._runner.run(
                         Work.SETUP, repository, command, tree, log, setup.limit_s

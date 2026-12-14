@@ -18,7 +18,7 @@ from pathlib import Path
 import anyio
 import anyio.to_thread
 
-from code_factory.checks.adapters import cache, pnpm
+from code_factory.checks.adapters import cache, seed
 from code_factory.checks.rules import cache_key
 from code_factory.git.service import GitService
 from code_factory.platform.contained import ContainedRunner, Work
@@ -137,8 +137,10 @@ class Workspaces:
     ) -> None:
         if setup is None:
             return
-        command = setup.command if store is None else pnpm.with_store(setup.command, store)
-        code = await self._runner.run(Work.SETUP, repository, command, tree, log, setup.limit_s)
+        async with seed.setup_command(
+            self._state, repository, tree, setup.command, store=store
+        ) as command:
+            code = await self._runner.run(Work.SETUP, repository, command, tree, log, setup.limit_s)
         if code != 0:
             how = "did not finish in time" if code is None else f"failed with exit code {code}"
             msg = f"the snapshot's setup {how}; see {log}"

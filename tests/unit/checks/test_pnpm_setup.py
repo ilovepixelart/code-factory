@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from code_factory.checks.adapters.pnpm import setup_store
+from code_factory.checks.adapters.seed import seed_path, setup_command
 
 
 def _store(command: str) -> Path:
@@ -53,3 +54,29 @@ async def test_redirected_store_is_never_saved(tmp_path: Path) -> None:
         _store(command).symlink_to(tmp_path)
     assert not state.exists()
     assert list(tmp_path.iterdir()) == [tmp_path / "pnpm-lock.yaml"]
+
+
+async def test_offline_seed_is_scoped_by_repository_and_exact_lockfile(tmp_path: Path) -> None:
+
+    tree, state = tmp_path / "clone", tmp_path / "state"
+    tree.mkdir()
+    lock = tree / "pnpm-lock.yaml"
+    lock.write_text("original")
+    trusted = seed_path(state, "trial", tree)
+    trusted.mkdir(parents=True)
+    (trusted / "package").write_text("trusted")
+    async with setup_command(state, "other", tree, "install") as unrelated:
+        assert unrelated == "install"
+    async with setup_command(state, "trial", tree, "install") as seeded:
+        assert "pnpm_config_offline=true" in seeded
+        [copy] = tree.glob(".factory-offline-*/data/package")
+        copy.write_text("changed")
+    assert (trusted / "package").read_text() == "trusted"
+    assert not copy.exists()
+    lock.write_text("changed")
+    async with setup_command(state, "trial", tree, "install") as different:
+        assert different == "install"
+    lock.unlink()
+    lock.symlink_to(trusted / "package")
+    async with setup_command(state, "trial", tree, "install") as linked:
+        assert linked == "install"
