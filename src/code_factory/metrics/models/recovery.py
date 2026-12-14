@@ -13,6 +13,8 @@ class RecoveryFact(Dto):
     cohort: Cohort
     stage: str
     recovered: bool | None
+    duration_seconds: float | None = None
+    unsuccessful_run: bool = False
     owner_input: bool
     tokens: int | None
     cost: float | None
@@ -25,6 +27,11 @@ class RecoveryCounts(Dto):
     attempts: int
     pending: int
     recovered: int
+    unsuccessful_runs: int
+    missing_evidence: int
+    timed: int
+    median_seconds: float | None
+    p95_seconds: float | None
     owner_input: int
     recovered_without_input: int
     tokens: int

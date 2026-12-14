@@ -32,3 +32,35 @@ def test_pending_attempts_and_partial_usage_stay_visible() -> None:
     assert report.by_agent["remote"].pending == 1
     assert report.by_agent["switched"].attempts == 0
     assert report.by_stage["build"].tokens_missing == 0
+
+
+def test_duration_and_outcomes_exclude_pending_and_keep_zero_seconds() -> None:
+    retry = RecoveryFact(
+        stage="build",
+        cohort="same",
+        recovered=True,
+        owner_input=False,
+        tokens=None,
+        cost=None,
+        estimated=False,
+    )
+    samples = [retry.model_copy(update={"duration_seconds": float(i)}) for i in range(19)]
+    samples.extend(
+        [
+            retry.model_copy(
+                update={"recovered": False, "duration_seconds": 99.0, "unsuccessful_run": True}
+            ),
+            retry.model_copy(update={"recovered": False, "duration_seconds": -1.0}),
+            retry.model_copy(
+                update={"recovered": None, "duration_seconds": 900.0, "unsuccessful_run": True}
+            ),
+            retry,
+        ]
+    )
+    report = recovery_report(samples)
+    total = report.total
+    assert (total.timed, total.median_seconds, total.p95_seconds) == (20, 9.5, 18)
+    assert (total.unsuccessful_runs, total.missing_evidence, total.pending) == (1, 1, 1)
+    assert report.by_stage["build"] == report.by_agent["same"] == total
+    assert report.by_stage["spec"].median_seconds is None
+    assert report.by_stage["spec"].p95_seconds is None

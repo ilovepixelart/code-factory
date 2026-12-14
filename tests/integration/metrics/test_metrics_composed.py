@@ -266,6 +266,8 @@ async def test_recoveries_require_stage_evidence_and_count_owner_input(  # noqa:
     row = report.total
     assert row == report.by_agent["switched"] == report.by_stage[stage]
     assert (row.attempts, row.pending, row.recovered) == (1, 0, expected)
+    assert (row.timed, row.median_seconds, row.p95_seconds) == (1, 600, 600)
+    assert (row.unsuccessful_runs, row.missing_evidence) == (0, 1 - expected)
     assert (row.owner_input, row.recovered_without_input) == (1, 0)
     assert (row.tokens, row.cost, row.cost_missing) == (1200, 0.25, 0)
 
@@ -343,3 +345,8 @@ async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
     assert report.by_agent["remote"].pending == 1
     assert report.total.recovered == 0
     assert report.total.cost_missing == 2
+    assert report.total.unsuccessful_runs == 1
+    assert report.total.missing_evidence == 0
+    assert report.total.timed == 1
+    assert report.total.median_seconds == 0
+    assert report.by_agent["remote"].p95_seconds is None
