@@ -1,8 +1,6 @@
 # Code Factory
 
-<p align="center"><img src="docs/assets/mark.svg" width="96" alt="Code Factory mark: a factory with a sawtooth roof"></p>
-
-<p align="center"><strong>From ticket to merged code, with agents.</strong></p>
+[![Code Factory, from ticket to merged code, with a preview of the sample board](site/web/static/preview.png)](site/web/static/board.png)
 
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/ilovepixelart/code-factory/main/pyproject.toml)](https://github.com/ilovepixelart/code-factory/blob/main/pyproject.toml)
 [![License](https://img.shields.io/github/license/ilovepixelart/code-factory)](https://github.com/ilovepixelart/code-factory/blob/main/LICENSE)
@@ -23,7 +21,21 @@ checks. Your local board shows which tickets are moving and which decisions need
 can share tickets and delivery history through PostgreSQL while each developer runs agents
 on their own machine.
 
-[Get started](#get-started) · [Explore the sample board](docs/quickstart.md#sample-boards) · [Project site](https://ilovepixelart.github.io/code-factory/)
+[Get started](#get-started) · [Try the demo](#try-the-demo) · [Project site](https://ilovepixelart.github.io/code-factory/)
+
+## Try the demo
+
+From a clone of this repository, with Docker Compose running, use a terminal on macOS,
+Linux or WSL 2 and run the following command.
+
+```sh
+sh scripts/try-demo.sh
+```
+
+Open the private sign-in link. Find **Gift cards** in **Tickets**, then open **Inbox**
+to see which decisions the agent needs. The demo uses fictional work and its own temporary
+database. No model account or GitHub token is needed. Stop it with
+`sh scripts/try-demo.sh stop`. [Demo walkthrough](docs/quickstart.md#sample-boards)
 
 ## Contents
 

@@ -256,6 +256,13 @@ jobs:
         run: docker compose build factory
       - name: Verify startup, crash recovery and persistence
         run: python3 scripts/check_compose.py
+      - name: Open the disposable demo and read a sample ticket
+        run: |
+          trap 'sh scripts/try-demo.sh stop' EXIT
+          link=$(sh scripts/try-demo.sh | sed -n 's/^sign in: //p')
+          test -n "$link"
+          curl -fsSL -c "$RUNNER_TEMP/demo.cookies" "$link" >/dev/null
+          curl -fsS -b "$RUNNER_TEMP/demo.cookies" http://127.0.0.1:4321/api/tickets/shop-api/CF-11 | grep -F 'Gift cards' >/dev/null
 
   coverage:
     name: Coverage and SonarCloud
