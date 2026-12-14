@@ -55,6 +55,9 @@ class FakeTickets:
     )
     cause_calls: list[tuple[str, Sequence[str]]] = field(default_factory=list)
 
+    async def branch_ids(self, repository: str, branches: list[str]) -> dict[str, str]:
+        return {t.branch: t.id for t in self.facts.get(repository, []) if t.branch in branches}
+
     async def flow_facts(
         self,
         repository: str,

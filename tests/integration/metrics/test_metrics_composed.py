@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app_lifespan import IDLE_MODULES
 from code_factory.app import build_services
 from code_factory.checks.service import CheckService
+from code_factory.follower.service import FollowerService
 from code_factory.metrics.models import CheckRecord
 from code_factory.metrics.module import ChecksAdapter, RunsAdapter
 from code_factory.metrics.service import MetricsService
@@ -118,6 +119,28 @@ async def test_an_imported_repository_keeps_merges_whose_tickets_are_missing_fro
         )
     )
     assert rows.all() == [(historical, "CF-900001", "none"), (current, ticket.id, "passed")]
+
+
+async def test_failure_filing_accepts_mixed_tracker_history(
+    services: Services,
+    tickets: TicketService,
+    ticket: Ticket,
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    await services.get(RepositoryService).track(root)
+    now = datetime.now(UTC).timestamp()
+    branch = "factory/PT-666-sentry"
+    await tickets.set_branch(ticket.id, branch, by="owner")
+    pull_request(root, 1, "fix/BUG-3080", now - 7200)
+    pull_request(root, 2, branch, now - 3600)
+    await services.get(MetricsService).refresh("sample")
+    rows = await db_session.scalars(text("select ticket_id from metrics_merges order by pull"))
+    assert list(rows) == [None, ticket.id]
+    await db_session.execute(text("update metrics_merges set ticket_id='BUG-3080' where pull=1"))
+    report = await services.get(FollowerService).run_pass(("file_failures",))
+    assert report.failed_steps == (), report.steps
 
 
 async def test_check_history_ignores_nonlocal_issue_refs_and_oversized_ticket_ids(

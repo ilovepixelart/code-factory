@@ -35,6 +35,10 @@ class RepositoriesPort(Protocol):
 class TicketsPort(Protocol):
     """The tickets' stages and moves."""
 
+    async def branch_ids(self, repository: str, branches: list[str]) -> dict[str, str]:
+        """Native tickets associated with these exact branches."""
+        ...
+
     async def flow_facts(
         self,
         repository: str,
