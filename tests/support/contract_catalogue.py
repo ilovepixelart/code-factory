@@ -229,6 +229,7 @@ def _hand(spec: Any) -> Callable[[], Shape]:  # noqa: ANN401
 _RECOVERY = {
     "attempts": int, "pending": int, "recovered": int,
     "unsuccessful_runs": int, "missing_evidence": int,
+    "median_gap_seconds": float | None,
     "timed": int, "median_seconds": float | None, "p95_seconds": float | None,
     "owner_input": int,
     "recovered_without_input": int, "tokens": int, "tokens_missing": int,
@@ -425,6 +426,20 @@ ROUTES: tuple[Route, ...] = (
                 "total": _RECOVERY,
                 "by_agent": dict.fromkeys(("same", "switched", "remote"), _RECOVERY),
                 "by_stage": dict.fromkeys(("spec", "build", "review"), _RECOVERY),
+                "recent_failures": [
+                    {
+                        "ticket": str,
+                        "repository": str,
+                        "stage": str,
+                        "previous_run": str,
+                        "run": str,
+                        "started": float,
+                        "gap_seconds": float,
+                        "duration_seconds": float | None,
+                        "exit_code": int | None,
+                        "finding": str,
+                    }
+                ],
             }
         ),
         "/api/recoveries",

@@ -25,7 +25,7 @@ from code_factory.metrics.models import (
     TicketFlow,
     TrackedRepo,
 )
-from code_factory.metrics.models.recovery import Cohort, RecoveryFact
+from code_factory.metrics.models.recovery import Cohort, RecoveryFact, RetryTrace
 from code_factory.metrics.ports import MetricsPorts
 from code_factory.metrics.routes import router
 from code_factory.metrics.service import MetricsService
@@ -129,6 +129,37 @@ def _outcome(run: Run, evidence: set[tuple[str, str]]) -> bool | None:
     return bool(run.commits) and not run.uncommitted
 
 
+def _finding(run: Run) -> str:
+    if run.halted:
+        return "Run halted"
+    if run.limited_until is not None:
+        return "Agent usage limit reached"
+    if run.exit_code != 0:
+        return (
+            "No exit recorded" if run.exit_code is None else f"Run exited with code {run.exit_code}"
+        )
+    if run.stage == "review":
+        return "No review verdict submitted"
+    if run.uncommitted:
+        return "Changes left uncommitted"
+    return "No saved document or commit" if run.stage == "spec" else "No verified commit"
+
+
+def _trace(previous_id: str, retry: Run, recovered: bool | None, ended: datetime) -> RetryTrace:
+    return RetryTrace(
+        ticket=retry.ticket_key,
+        repository=retry.repository,
+        stage=retry.stage,
+        previous_run=previous_id,
+        run=retry.id,
+        started=retry.started_at.timestamp(),
+        gap_seconds=(retry.started_at - ended).total_seconds(),
+        duration_seconds=_duration(retry),
+        exit_code=retry.exit_code,
+        finding=_finding(retry) if recovered is False else "",
+    )
+
+
 def _retries(
     entries: dict[str, list[ActivityEntry]],
 ) -> dict[str, tuple[str, str]]:
@@ -149,8 +180,6 @@ def _valid_link(ticket: str, previous: Run, retry: Run) -> bool:
         and previous.repository == retry.repository
         and previous.stage == retry.stage
         and retry.stage in {"spec", "build", "review"}
-        and previous.ended_at is not None
-        and previous.ended_at <= retry.started_at
     )
 
 
@@ -172,17 +201,26 @@ def _observations(
         times.sort()
     for run_id, (ticket, prior) in links.items():
         retry, previous = runs.get(run_id), runs.get(prior)
-        if retry is None or previous is None or not _valid_link(ticket, previous, retry):
+        if (
+            retry is None
+            or previous is None
+            or previous.ended_at is None
+            or previous.ended_at > retry.started_at
+            or not _valid_link(ticket, previous, retry)
+        ):
             continue
         times = inputs[ticket]
         index = bisect_left(times, retry.started_at)
+        recovered = _outcome(retry, evidence[ticket])
+        trace = _trace(previous.id, retry, recovered, previous.ended_at)
         facts.append(
             RecoveryFact(
+                trace=trace,
                 stage=retry.stage,
                 cohort=_cohort(previous, retry),
-                recovered=_outcome(retry, evidence[ticket]),
+                recovered=recovered,
                 unsuccessful_run=_unsuccessful(retry),
-                duration_seconds=_duration(retry),
+                duration_seconds=trace.duration_seconds,
                 owner_input=index < len(times) and times[index] <= (retry.ended_at or until),
                 tokens=retry.tokens,
                 cost=retry.cost,
