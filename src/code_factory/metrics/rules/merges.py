@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from code_factory.metrics.models import Autonomy, CheckRecord, ChecksVerdict, Merge
 from code_factory.platform.text.git_host import GitHost, HostedRepository
 from code_factory.platform.text.github import github_web  # noqa: F401  # Public rules export.
+from code_factory.platform.text.ticket_refs import ticket_of
 
 FIELD = "\x1f"
 RECORD = "\x1e"
@@ -17,7 +18,6 @@ LOG_FORMAT = "--format=%H%x1f%P%x1f%ct%x1f%B%x1e"
 WALK_LIMIT = 10_000
 FILING = "tickets/"  # a branch that only files tickets ships no work
 _SUBJECT = re.compile(r"Merge pull request #(?P<pull>[^ ]*) from (?P<from>.+)")
-_TICKET = re.compile(r"(?P<prefix>[A-Za-z]+)-(?P<digits>\d+)", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -62,12 +62,6 @@ def first_parent_line(order: Sequence[str], commits: dict[str, Commit]) -> list[
         parents = commits[at].parents
         at = parents[0] if parents else None
     return line
-
-
-def ticket_of(branch: str) -> str | None:
-    """The ticket the last part of a branch names: `ticket/cf-12` and `cf-12-code` are `CF-12`."""
-    found = _TICKET.match(branch.rsplit("/", 1)[-1])
-    return f"{found['prefix'].upper()}-{found['digits']}" if found else None
 
 
 def _merged_from(subject: str) -> tuple[int | None, str] | None:
