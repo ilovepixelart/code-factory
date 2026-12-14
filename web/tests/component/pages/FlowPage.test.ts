@@ -603,6 +603,7 @@ test.each(['data', 'empty', 'error'] as const)(
       missing_evidence: 1,
       timed: 1,
       median_seconds: 90,
+      median_gap_seconds: 120,
       p95_seconds: 90,
       recovered: 1,
       owner_input: 1,
@@ -617,6 +618,19 @@ test.each(['data', 'empty', 'error'] as const)(
       if (state === 'error') return answer({ detail: 'Retries unavailable' }, 503)
       return answer({
         total: state === 'empty' ? empty : total,
+        recent_failures: [
+          {
+            ticket: 'CF-8',
+            repository: 'sample',
+            stage: 'review',
+            run: 'retry123',
+            previous_run: 'prior123',
+            started: 1000,
+            gap_seconds: 120,
+            duration_seconds: 90,
+            finding: 'No review verdict submitted',
+          },
+        ],
         by_agent: { same: empty, switched: total, remote: empty },
         by_stage: { spec: empty, build: total, review: empty },
       })
@@ -634,6 +648,13 @@ test.each(['data', 'empty', 'error'] as const)(
     })
     if (state !== 'data') return
     expect(panel.text()).toContain('Timings cover 1 of 2 settled retries')
+    expect(panel.text()).toContain('Median gap between attempts 2m 0s')
+    await panel
+      .findAll('button')
+      .find((b) => b.text() === 'Recent failed retries (1)')
+      ?.trigger('click')
+    expect(panel.get('ol').text()).toContain('No review verdict submitted')
+    expect(panel.get('ol a').text()).toContain('CF-8')
     expect(panel.get('dl').text()).toContain('Missing evidence1')
     expect(rows('recovery-heading')[0]?.slice(4, 6)).toEqual(['-', '-'])
     expect(rows('recovery-heading')[1]).toEqual([

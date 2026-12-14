@@ -248,7 +248,9 @@ async def test_zero_retries_holds_the_ticket_across_all_boards(
                         assert len(_launches(tmp_path)) <= 1
                         held = await conn.fetchval(
                             """select count(*) from follower_queue_plan where ticket_number=1
-                               and requires_owner and note like 'ticket retry budget exceeded%'"""
+                               and requires_owner
+                               and note like 'ticket retry budget exceeded for Spec %'
+                               and note like '%ticket_retries to at least 1 %'"""
                         )
                         if held == len(NAMES):
                             break

@@ -69,6 +69,10 @@ ticket_seconds = 3600
 ticket_retries = 3
 ```
 
+If Review is held for owner action, the ticket shows when checks already passed on
+the current commit. Resolve the recorded hold before starting more work. A passing
+check does not replace the independent review.
+
 All three limits use the ticket's full run history in PostgreSQL, including manual runs,
 failed attempts and runs on other factories. Keep the same configuration in each checkout.
 Each factory reads its own checkout when deciding whether to start work.
@@ -82,6 +86,10 @@ Each factory reads its own checkout when deciding whether to start work.
 - **Retries** count every run after the first in each stage against a single ticket allowance.
   For example, the first Spec and first Build use no retries. A second Spec and two more
   parallel Build attempts use three. Set this to zero to allow one attempt per stage.
+  If Review requests changes, the next Build and the next Review each cost one retry.
+  With a limit of one, a passing rebuild can still wait for Review. The hold names the
+  waiting stage and the minimum `ticket_retries` value for that start. Raising this setting
+  changes the limit for every ticket in the repository. Keep all checkouts in sync.
   A fresh comment clears an empty Spec pause but does not reset these counters.
 
 The queue shows the reason for a hold and leaves the slot available to other tickets.
@@ -94,6 +102,19 @@ Open **Analytics → Flow → Automatic retries** and select **Show recovery res
 Use **Compare stages** to see where retries helped. The default comparison groups attempts
 by the same agent, a different agent on that factory, or another factory. Different groups
 can receive different kinds of tickets, so differences in outcomes do not establish causation.
+
+**Waiting for capacity now** lists up to five of the oldest unclaimed tickets waiting
+for capacity on the current board. The clock starts at the recorded queue decision.
+This live list is independent of the selected date range.
+
+**Median gap between attempts** runs from the previous attempt's exit to the retry's start,
+including retries still running. This gap can include owner input and other work. Use
+the live capacity list to investigate current scheduling delays.
+
+Expand **Recent failed retries** to inspect up to ten settled failures, newest start first.
+Each entry links to the ticket and includes the run IDs, timing and observed failure.
+A missing review verdict, for example, tells you what evidence was absent. Check the
+ticket activity for the reason and any later recovery. The report excludes raw logs.
 
 **Retry time** measures the retry itself from start to exit, excluding queue time. The
 median and nearest-rank p95 use settled attempts with valid timestamps, including failures.
