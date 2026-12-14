@@ -2,6 +2,7 @@
 
 import asyncio
 import shlex
+import shutil
 from pathlib import Path
 
 import asyncpg
@@ -13,6 +14,7 @@ from test_serve import free_port
 
 from code_factory.platform.config import Settings
 from code_factory.platform.db.engine import connection_url
+from code_factory.platform.programs import find_path
 from git_support import commit, git
 from private_registry import fetch
 
@@ -24,6 +26,9 @@ async def test_jira_ticket_builds_with_private_packages_and_opens_a_draft(
     serve_env: dict[str, str], tmp_path: Path, settings: Settings
 ) -> None:
     repo, config = project(tmp_path)
+    trusted = await find_path((repo, tmp_path / "state"))
+    assert trusted
+    assert shutil.which("pnpm", path=trusted) is not None, "pnpm unavailable on setup PATH"
     await asyncio.to_thread(fetch, tmp_path, repo, tmp_path / "state")
     config = config.replace("sandbox = false", "sandbox = true").replace(
         'command = "verify"',
@@ -83,9 +88,7 @@ esac
             "https://example.atlassian.net/browse/PT-666",
         )
         with board(env, port):
-            head = await scalar_until(
-                conn, "select head from delivery_events where kind='pull_request'", limit_s=65
-            )
+            head = await draft_head(conn, tmp_path)
             assert (
                 await conn.fetchval('select verdict from check_runs where "commit"=$1', head)
                 == "passed"
@@ -104,3 +107,19 @@ esac
             assert git(origin, "rev-parse", "main") == initial
     finally:
         await conn.close()
+
+
+async def draft_head(conn: asyncpg.Connection, root: Path) -> str:
+    try:
+        return await scalar_until(
+            conn, "select head from delivery_events where kind='pull_request'", limit_s=65
+        )
+    except TimeoutError:
+        events = await conn.fetch("select kind from ticket_activity order by id desc limit 8")
+        runs = await conn.fetch("select stage, exit_code from runs order by started_at")
+        checks = await conn.fetch("select verdict from check_runs")
+        logs = [
+            (path.name, path.read_text(errors="replace")[-500:])
+            for path in (root / "state" / "hooks").glob("*.setup.log")
+        ]
+        pytest.fail(f"No draft. Events {events}, runs {runs}, checks {checks}, setup {logs}")

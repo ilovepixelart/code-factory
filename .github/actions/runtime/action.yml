@@ -27,7 +27,10 @@ runs:
         runtime_tools="$HOME/.local/code-factory-ci"
         install -d -m 700 "$runtime_tools/bin"
         install -m 755 "$(command -v node)" "$runtime_tools/bin/node"
-        npm install --global --prefix "$runtime_tools" @anthropic-ai/sandbox-runtime@0.0.83
+        # The hosted tool cache can be excluded by the board's PATH checks.
+        # Install pnpm next to the trusted Node copy used for contained setup.
+        npm install --global --prefix "$runtime_tools" @anthropic-ai/sandbox-runtime@0.0.83 pnpm@12.14.0
+        PATH="$runtime_tools/bin:/usr/bin:/bin" pnpm --version
         echo "$runtime_tools/bin" >> "$GITHUB_PATH"
     - name: Start an isolated test database
       shell: bash
