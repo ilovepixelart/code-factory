@@ -199,6 +199,8 @@ async def test_unavailable_check_history_still_surfaces_its_database_error(
         ("review", "review_submitted", 1),
         ("review", "document", 0),
         ("build", "none", 0),
+        ("spec", "none", 0),
+        ("build", "dirty", 0),
     ],
 )
 async def test_recoveries_require_stage_evidence_and_count_owner_input(  # noqa: PLR0913
@@ -236,7 +238,8 @@ async def test_recoveries_require_stage_evidence_and_count_owner_input(  # noqa:
             ended_at=now,
             settled_at=now,
             exit_code=0,
-            commits=[COMMIT] if evidence == "commit" else [],
+            commits=[COMMIT] if evidence in {"commit", "dirty"} else [],
+            uncommitted=evidence == "dirty",
             tokens=1200,
             cost=0.25,
         )
@@ -266,6 +269,9 @@ async def test_recoveries_require_stage_evidence_and_count_owner_input(  # noqa:
     row = report.total
     assert row == report.by_agent["switched"] == report.by_stage[stage]
     assert (row.attempts, row.pending, row.recovered) == (1, 0, expected)
+    assert len(report.recent_failures) == 1 - expected
+    if evidence == "dirty":
+        assert report.recent_failures[0].finding == "Changes left uncommitted"
     assert (row.timed, row.median_seconds, row.p95_seconds) == (1, 600, 600)
     assert (row.unsuccessful_runs, row.missing_evidence) == (0, 1 - expected)
     assert (row.owner_input, row.recovered_without_input) == (1, 0)
@@ -300,8 +306,17 @@ async def test_recovery_ignores_unlinked_starts_and_foreign_actors(
     assert report.total.attempts == 0
 
 
+@pytest.mark.parametrize(
+    ("failure", "finding"),
+    [
+        ("exit", "Run exited with code 1"),
+        ("halt", "Run halted"),
+        ("limit", "Agent usage limit reached"),
+        ("missing", "No exit recorded"),
+    ],
+)
 async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
-    services: Services, db_session: AsyncSession, ticket: Ticket
+    services: Services, db_session: AsyncSession, ticket: Ticket, failure: str, finding: str
 ) -> None:
     now = datetime.now(UTC) - timedelta(minutes=1)
     earlier = now - timedelta(hours=1)
@@ -316,11 +331,22 @@ async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
             started_at=now,
             ended_at=now,
             settled_at=now,
-            exit_code=1,
+            exit_code=None if failure == "missing" else 1,
+            halted="private reason" if failure == "halt" else "",
+            limited_until=now if failure == "limit" else None,
             commits=[COMMIT],
         )
     )
-    await store.insert(a_run(ticket.number, "cccccccccccc", started_at=now, factory_id="remote"))
+    await store.insert(
+        a_run(
+            ticket.number,
+            "cccccccccccc",
+            started_at=now,
+            ended_at=now,
+            exit_code=0,
+            factory_id="remote",
+        )
+    )
     links = [
         ("bbbbbbbbbbbb", "aaaaaaaaaaaa"),
         ("bbbbbbbbbbbb", "aaaaaaaaaaaa"),
@@ -345,6 +371,12 @@ async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
     assert report.by_agent["remote"].pending == 1
     assert report.total.recovered == 0
     assert report.total.cost_missing == 2
+    assert report.total.median_gap_seconds == 1800
+    assert report.by_agent["remote"].median_gap_seconds == 0
+    (incident,) = report.recent_failures
+    assert (incident.ticket, incident.stage, incident.gap_seconds) == (ticket.id, "build", 3600)
+    assert (incident.previous_run, incident.run) == ("aaaaaaaaaaaa", "bbbbbbbbbbbb")
+    assert incident.finding == finding
     assert report.total.unsuccessful_runs == 1
     assert report.total.missing_evidence == 0
     assert report.total.timed == 1

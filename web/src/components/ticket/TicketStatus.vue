@@ -7,7 +7,7 @@ import { span } from '../../lib/format'
 import type { TicketView } from '../../lib/ticket'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import SchedulerPass from './SchedulerPass.vue'
+import TicketQueue from './TicketQueue.vue'
 import DeliveryStatus from '../DeliveryStatus.vue'
 import StageGlyph from '../StageGlyph.vue'
 import PullSize from '../PullSize.vue'
@@ -178,31 +178,7 @@ const lastEvent = computed(() =>
       class="justify-self-start text-sm underline underline-offset-4"
       >View open questions</a
     >
-    <template
-      v-if="
-        card &&
-        !card.runs.length &&
-        !card.holder &&
-        (card.queue || card.links?.open_blockers.length)
-      "
-    >
-      <p v-if="card.links?.open_blockers.length" class="text-muted-foreground text-sm">
-        Waiting for {{ card.links.open_blockers.join(', ') }} to land.
-      </p>
-      <p
-        v-else-if="card.queue_reason === 'waiting_for_capacity'"
-        class="text-muted-foreground text-sm"
-      >
-        Waiting for a slot. The scheduler retries automatically when capacity is available.
-      </p>
-      <p v-if="card.queue_decided_at" class="text-muted-foreground text-sm">
-        Queue decision recorded
-        <time :datetime="card.queue_decided_at">{{
-          new Date(card.queue_decided_at).toLocaleString()
-        }}</time>
-      </p>
-      <SchedulerPass />
-    </template>
+    <TicketQueue :view="view" />
     <p
       v-if="card"
       class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted-foreground"

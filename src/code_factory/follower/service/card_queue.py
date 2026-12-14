@@ -26,7 +26,10 @@ class QueueAdapter(CardQueue):
             return {ticket: QueueNote(note="agents are stopped") for ticket in decisions}
         return {
             ticket: QueueNote(
-                note=d.reason, waiting_for_capacity=d.waiting_for_capacity, planned_at=d.planned_at
+                note=d.reason,
+                requires_owner=d.requires_owner,
+                waiting_for_capacity=d.waiting_for_capacity,
+                planned_at=d.planned_at,
             )
             for ticket, d in decisions.items()
             if d.reason.removeprefix(NOT_STARTED) != HALTED

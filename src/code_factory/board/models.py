@@ -178,9 +178,10 @@ class RunRecord(_Fact):
 
 
 class QueueNote(_Fact):
-    """The scheduler explanation and whether it is waiting for execution capacity."""
+    """The scheduler explanation and whether the ticket needs an owner or capacity."""
 
     note: str
+    requires_owner: bool = False
     waiting_for_capacity: bool = False
     planned_at: str = ""
 

@@ -127,3 +127,25 @@ Local scripts stand in for the agent and forge. This measures dispatch and
 recovery behavior on one scripted failure. It cannot estimate model quality,
 production merge rates or the benefit of moving work across machines.
 Token use, cost and cost per merge are unknown. Keep escalation optional.
+
+## Compare retry limits after a review return
+
+With the test database configured, run both cases and save the evidence outside the checkout.
+
+```sh
+uv run --no-sync pytest --no-cov tests/e2e/platform/test_retry_budget_experiment.py \
+  --junitxml=/tmp/retry-budget.xml
+```
+
+Check that both cases passed and both JUnit `initial` properties match. Each starts
+from the same specification. A scripted reviewer requests a change, the builder
+repairs it and checks pass on both commits. Only `agents.ticket_retries` varies.
+
+| Retry limit | Reviews | Expected outcome |
+| --- | --- | --- |
+| 1 | 1 | The repaired commit waits for the owner. Main stays unchanged. |
+| 2 | 2 | A fresh review approves the repaired commit. The local forge merges that exact commit. |
+
+The repair Build and repeat Review each consume a retry. This experiment exercises
+the board, MCP, Git and database with scripted agents. It demonstrates the policy
+boundary on one ticket and cannot predict the cost or success rate for other work.
