@@ -86,6 +86,10 @@ Each factory reads its own checkout when deciding whether to start work.
 - **Retries** count every run after the first in each stage against a single ticket allowance.
   For example, the first Spec and first Build use no retries. A second Spec and two more
   parallel Build attempts use three. Set this to zero to allow one attempt per stage.
+  If Review requests changes, the next Build and the next Review each cost one retry.
+  With a limit of one, a passing rebuild can still wait for Review. The hold names the
+  waiting stage and the minimum `ticket_retries` value for that start. Raising this setting
+  changes the limit for every ticket in the repository. Keep all checkouts in sync.
   A fresh comment clears an empty Spec pause but does not reset these counters.
 
 The queue shows the reason for a hold and leaves the slot available to other tickets.

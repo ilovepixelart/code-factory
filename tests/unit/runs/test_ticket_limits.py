@@ -35,3 +35,13 @@ def test_missing_tokens_are_distinct_from_zero() -> None:
     limits = TicketLimits(tokens=10)
     assert "unknown" in ticket_allowance([a_run(1)], limits, "spec", 1).refusal
     assert ticket_allowance([a_run(1, tokens=0)], limits, "spec", 1) == Allowance()
+
+
+def test_rebuilt_ticket_names_the_blocked_review_and_shared_limit() -> None:
+    history = [a_run(1, "b"), a_run(1, "r", stage="review"), a_run(1, "b2")]
+    held = ticket_allowance(history, TicketLimits(retries=1), "review", 1)
+    assert held.refusal == (
+        "ticket retry budget exceeded for Review (2 needed, 1 allowed). "
+        "To continue, set ticket_retries to at least 2 under [agents]."
+    )
+    assert ticket_allowance(history, TicketLimits(retries=2), "review", 1) == Allowance()
