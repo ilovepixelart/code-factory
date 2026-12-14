@@ -524,3 +524,50 @@ test('idle build links to agent options and the last user-facing activity', asyn
   expect(page.find('#agent-heading').exists()).toBe(true)
   page.unmount()
 })
+
+describe('checks on a review held for owner action', () => {
+  const head = '0123456789abcdef'
+  const card = {
+    ...golden.card,
+    head,
+    stage: 'review',
+    runs: [],
+    holder: undefined,
+    pull: null,
+    queue: 'Owner input needed',
+    queue_reason: 'requires_owner',
+    links: null,
+    check: { passed: true, commit: head },
+  }
+  test.each([
+    ['current commit', {}, {}, true],
+    ['older commit', { check: { passed: true, commit: 'old' } }, {}, false],
+    ['failed check', { check: { passed: false, commit: head } }, {}, false],
+    ['unknown commit', { head: '' }, {}, false],
+    ['active checks', {}, { checking: true }, false],
+    ['reviewed', {}, { merge_receipt: { reviewed: head } }, false],
+    [
+      'changed pull',
+      {
+        pull: { state: 'open', head: 'new', url: 'https://github.com/o/r/pull/7', ci: '', at: '' },
+      },
+      {},
+      false,
+    ],
+    ['build', {}, { current_stage: 'build' }, false],
+    ['ordinary queue', { queue_reason: undefined }, {}, false],
+    ['claimed', { holder: 'Ada' }, {}, false],
+  ] as const)('shows matching evidence only for %s', async (_, change, extra, visible) => {
+    const { page } = await form(
+      standing({
+        current_stage: 'review',
+        checking: false,
+        merge_receipt: undefined,
+        card: { ...card, ...change },
+        ...extra,
+      }),
+    )
+    expect(page.text().includes('Checks passed on 01234567')).toBe(visible)
+    page.unmount()
+  })
+})
