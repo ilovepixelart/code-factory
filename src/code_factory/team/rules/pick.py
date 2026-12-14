@@ -211,7 +211,8 @@ def pick(agents: Sequence[TeamAgent], busy: Mapping[str, str], ask: Ask) -> Team
     fresh = _independent(taking, writers, ask)
     within = _within_caps(fresh, ask)
     judged = _judged(column, ask)
-    return _free(_able(within, judged), busy, judged, agents)
+    # Relax exclusion when everyone failed, but still prefer a different retry agent.
+    return _free(_able(within, judged), busy, ask, agents)
 
 
 def passed_over(agents: Sequence[TeamAgent], taken: TeamAgent | None, ask: Ask) -> list[str]:

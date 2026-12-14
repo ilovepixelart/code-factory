@@ -194,9 +194,10 @@ class Starting(Reading):
             begin = copy(first)
             begin.options = options.model_copy(update={"attempt": attempt})
             try:
-                if not runs and first.settings.ticket_limits.enabled:
-                    first.ticket_timeout = await self._ticket_timeout(first, len(attempts))
-                    begin.ticket_timeout = first.ticket_timeout
+                if not runs:
+                    await begin.prepare_history(self._uow, len(attempts))
+                    first.ticket_timeout = begin.ticket_timeout
+                    first.empty_build_head = begin.empty_build_head
                 await self._begin(begin, agent)
                 runs.append(await self._launch(begin))
             except BaseException as failure:
@@ -205,17 +206,6 @@ class Starting(Reading):
                 raise
             first.given = begin.given  # one probe for every attempt
         return runs
-
-    async def _ticket_timeout(self, first: StartAttempt, count: int) -> int | None:
-        """Read shared history once after claiming, before any attempt makes a tree."""
-        async with self._uow() as session:
-            history = await RunRepository(session).for_ticket(first.facts.number)
-        allowance = budget_rules.ticket_allowance(
-            history, first.settings.ticket_limits, first.stage, count
-        )
-        if allowance.refusal:
-            raise ConflictError(allowance.refusal)
-        return allowance.timeout
 
     async def _begin(self, begin: StartAttempt, agent: str) -> None:
         facts, options = begin.facts, begin.options
@@ -248,6 +238,7 @@ class Starting(Reading):
         if begin.stage == "build":
             await self._ports.flow.verify_build(facts.id, head)
         guidance = await self._ports.flow.blueprint_guidance(facts.id, begin.stage, head)
+        begin.diagnostic_retry = bool(head and head == begin.empty_build_head)
         nudge = await self._launch_nudge(begin, tree)
         begin.nudge = "\n\n".join(filter(None, (guidance, nudge))) or None
         run_id = secrets.token_hex(6)
@@ -280,7 +271,7 @@ class Starting(Reading):
     async def _launch_nudge(self, begin: StartAttempt, tree: Tree) -> str | None:
         repair = begin.options.repair
         if begin.options.retry_run:
-            handoff = recovery_handoff(begin.stage)
+            handoff = recovery_handoff(begin.stage, diagnostic=begin.diagnostic_retry)
             return "\n\n".join(filter(None, (begin.options.nudge, handoff)))
         if repair is None:
             return begin.options.nudge
@@ -346,6 +337,7 @@ class Starting(Reading):
                 "model": run.model,
                 "harness": given.runtime,
                 "head": run.head,
+                **({"recovery_strategy": "diagnose"} if begin.diagnostic_retry else {}),
                 **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
             },
             self._clock(),
