@@ -8,8 +8,14 @@ runs:
     - name: Install Ubuntu runtime libraries
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y postgresql bubblewrap socat ripgrep libatomic1 gh
+        # These packages come from Ubuntu. An unrelated vendor feed on a hosted
+        # runner can reject apt update before any integration tests execute.
+        sources=()
+        if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+          sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+        fi
+        sudo apt-get "${sources[@]}" update
+        sudo apt-get "${sources[@]}" install -y postgresql bubblewrap socat ripgrep libatomic1 gh
         if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
           # Hosted test VMs need capability-bearing namespaces for srt's nested seccomp filter.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
