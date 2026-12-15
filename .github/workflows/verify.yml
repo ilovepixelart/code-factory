@@ -133,6 +133,18 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-web
       - uses: ./.github/actions/runtime
+      - name: Prepare trusted npm and Go for onboarding checks
+        run: |
+          # The hosted tool cache can be excluded from the checks runner's PATH.
+          sudo apt-get install -y golang-go
+          npm install --global --prefix "$HOME/.local/code-factory-ci" "npm@$(npm --version)"
+          uv run --no-sync python - <<'PYTHON'
+          from code_factory.platform.programs import trusted_program
+
+          for tool in ("node", "npm", "go", "cargo", "rustc", "pytest", "srt"):
+              if trusted_program(tool, ()) is None:
+                  raise SystemExit(f"Missing trusted onboarding tool: {tool}")
+          PYTHON
       - name: Run the backend-e2e tests
         run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part backend-e2e
       - name: Verify core workflows in Chromium
