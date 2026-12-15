@@ -11,7 +11,6 @@ import logging
 import os
 import secrets
 import sys
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -96,7 +95,7 @@ class RunLauncher:
         guidance, imported_hooks = await self._project_inputs(plan)
         prompt = await self._prompt(plan, guidance.text)
         if given.runtime == "codex":
-            return replace(await self._codex.launch(plan, prompt), skills=guidance.skills)
+            return await self._codex.launch(plan, prompt, skills=guidance.skills)
         kit = self._services.get(AgentService).kit
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(

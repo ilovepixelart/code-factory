@@ -5,8 +5,10 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from code_factory.runs.rules.guidance import SKILL
+
 _PIN = re.compile(
-    r"""(?:^|[;&|]\s*|-[lc]+\s+['"])git\s+show\s+['"]?([a-f0-9]{7,64}):(\.(?:agents|claude)/skills/[\w-]+/SKILL\.md)(?=$|[\s;&|'"])"""
+    r"""(?:^|[;&|]\s*|-[lc]+\s+['"])git\s+show\s+['"]?([a-f0-9]{7,64}):([^\s;&|'"]+)"""
 )
 _MAX_REQUESTS = 64
 _MAX_LENGTH = 400
@@ -38,6 +40,12 @@ def _commands(record: dict[str, Any]) -> Iterator[str]:
             yield from _claude_commands(blocks)
 
 
+def _pinned_paths(command: str) -> Iterator[str]:
+    for match in _PIN.finditer(command):
+        if SKILL.fullmatch(match[2]):
+            yield f"{match[1]}:{match[2]}"
+
+
 def _requests(text: str) -> Iterator[str]:
     if "/SKILL.md" not in text:
         return
@@ -50,8 +58,7 @@ def _requests(text: str) -> Iterator[str]:
             continue
         if isinstance(record, dict):
             for command in _commands(record):
-                for match in _PIN.finditer(command):
-                    yield f"{match[1]}:{match[2]}"
+                yield from _pinned_paths(command)
 
 
 def skill_requests(text: str) -> list[str]:

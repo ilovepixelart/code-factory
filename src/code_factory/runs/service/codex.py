@@ -22,6 +22,7 @@ from code_factory.platform.served import Served
 from code_factory.platform.services import Services
 from code_factory.runs.adapters import files
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
+from code_factory.runs.models import SkillOffer
 from code_factory.runs.ports import Launch, LaunchPlan
 
 MCP_TOKEN = "CODE_FACTORY_MCP_TOKEN"  # noqa: S105  # variable name
@@ -59,7 +60,7 @@ class CodexLauncher:
         self._state = state
         self._resolved = state.resolve()
 
-    async def launch(self, plan: LaunchPlan, prompt: str) -> Launch:
+    async def launch(self, plan: LaunchPlan, prompt: str, *, skills: SkillOffer | None) -> Launch:
         """Build the supervised command inside an outer sandbox."""
         agents = self._services.get(AgentService)
         connection = await agents.connection_definition(plan.given.connection)
@@ -121,7 +122,7 @@ class CodexLauncher:
             "--timeout-seconds", str(plan.timeout_s), "--",
             *agents.kit.contained(str(srt), str(sandbox), command),
         )  # fmt: skip
-        return Launch(argv=argv, env=env, digest=agents.kit.digest(prompt))
+        return Launch(argv=argv, env=env, digest=agents.kit.digest(prompt), skills=skills)
 
     async def _provider(
         self, plan: LaunchPlan, connection: ConnectionDefinition
