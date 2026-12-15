@@ -9,6 +9,7 @@ RULE = re.compile(r"\.claude/rules/(?:[\w-]+/)*[\w.-]+\.md")
 INLINE_BYTES = 48_000
 MAX_CANDIDATES = 64
 INDEX_BYTES = 16_000
+HEADER_CHARS = 16_384
 
 
 def allowed(path: str) -> bool:
@@ -18,6 +19,8 @@ def allowed(path: str) -> bool:
 
 def metadata(text: str) -> dict[str, object] | None:
     """Skip malformed metadata so discovery cannot override an unreadable opt-out."""
+    if len(text) > HEADER_CHARS:
+        return None
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError, ValueError, RecursionError:
@@ -27,19 +30,19 @@ def metadata(text: str) -> dict[str, object] | None:
     return {} if data is None else None
 
 
+def _allows_implicit(policy: str) -> bool:
+    settings = metadata(policy)
+    if settings is None:
+        return False
+    options = settings.get("policy", {})
+    return isinstance(options, dict) and options.get("allow_implicit_invocation", True) is True
+
+
 def description(content: str, policy: str | None) -> str | None:
     """Return a single-line hint, or None for a manual-only skill."""
-    if policy is not None:
-        settings = metadata(policy)
-        if settings is None:
-            return None
-        options = settings.get("policy", {})
-        if (
-            not isinstance(options, dict)
-            or options.get("allow_implicit_invocation", True) is not True
-        ):
-            return None
-    lines = content[:16384].removeprefix("\ufeff").splitlines()
+    if policy is not None and not _allows_implicit(policy):
+        return None
+    lines = content[:HEADER_CHARS].removeprefix("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return ""
     if "---" not in lines[1:]:
@@ -48,7 +51,11 @@ def description(content: str, policy: str | None) -> str | None:
     if fields is None or fields.get("disable-model-invocation", False) is not False:
         return None
     hint = fields.get("description")
-    return " ".join(hint.split())[:240] if isinstance(hint, str) else ""
+    if not isinstance(hint, str):
+        return ""
+    # YAML escapes can produce NUL or lone surrogates that cannot be passed to exec.
+    printable = "".join(char if char.isprintable() else " " for char in hint)
+    return " ".join(printable.split())[:240]
 
 
 def complete_header(prefix: str) -> bool:
@@ -59,7 +66,7 @@ def complete_header(prefix: str) -> bool:
 
 def _hint(prefix: str) -> str:
     """Rank by the description only. The YAML parser validates selected entries."""
-    lines = prefix[:16384].removeprefix("\ufeff").splitlines()
+    lines = prefix[:HEADER_CHARS].removeprefix("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return ""
     parts = []

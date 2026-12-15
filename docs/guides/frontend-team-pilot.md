@@ -107,8 +107,9 @@ Factory prioritizes skill directory names that share words with the ticket title
 labels and stage. To break ties it looks for matching description words in the first
 16 lines of each file, then sorts by path. If the bulk Git read exceeds its output
 limit, ordering falls back to names and paths. Factory validates up to 64 candidates
-and includes up to
-16,000 bytes of entries. A partial index is marked in the prompt.
+and includes up to 16,000 bytes of entries. A partial index is marked in the prompt.
+Factory skips skills with malformed metadata or a front matter block or invocation
+policy longer than 16,384 characters.
 
 Keep the explicit list above to select only those files. It also supports `AGENTS.md`
 and `.agents/skills/<name>/SKILL.md`. Root instructions and Claude rules require explicit

@@ -80,3 +80,9 @@ def test_description_promotes_last_of_two_thousand_skills() -> None:
     prefixes = {target: "---\nname: zzz\ndescription: Implement runtime_probe.py answers.\n---"}
     assert candidates(files, task, {})[-1] == target
     assert candidates(files, task, prefixes)[0] == target
+
+
+def test_escaped_control_characters_cannot_break_launch() -> None:
+    content = '---\ndescription: "Check\\0forms\\uD800now"\n---'
+    assert description(content, None) == "Check forms now"
+    assert description("body", "#" * 20_000) is None
