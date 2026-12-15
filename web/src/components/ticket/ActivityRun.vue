@@ -7,6 +7,7 @@ import type { ActivityEntry } from '../../lib/ticket'
 import { statusWord } from '../../lib/status_tone'
 import StageGlyph from '../StageGlyph.vue'
 import RunMemory from './RunMemory.vue'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 
 // One run in a ticket's activity (CF-1075): who ran it on what, how it ended, what it took.
@@ -65,15 +66,23 @@ const meta = computed(() =>
         >{{ span(now - entry.at) }} ago</span
       >
     </span>
-    <details v-if="entry.skills" class="w-full text-sm">
-      <summary class="text-muted-foreground cursor-pointer">
-        Project skills · {{ entry.skills.offered.length }} of {{ entry.skills.candidates }} offered
-        <template v-if="entry.skills.requested.length">
-          · {{ entry.skills.requested.length }}
-          {{ entry.skills.requested.length === 1 ? 'read request' : 'read requests' }}</template
+    <Collapsible v-if="entry.skills" data-skills class="w-full text-sm">
+      <CollapsibleTrigger as-child
+        ><Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          class="h-auto max-w-full whitespace-normal text-left"
         >
-      </summary>
-      <div class="mt-2 space-y-1 border-l pl-3">
+          Project skills · {{ entry.skills.offered.length }} of
+          {{ entry.skills.candidates }} offered
+          <template v-if="entry.skills.requested.length">
+            · {{ entry.skills.requested.length }}
+            {{ entry.skills.requested.length === 1 ? 'read request' : 'read requests' }}</template
+          >
+        </Button></CollapsibleTrigger
+      >
+      <CollapsibleContent class="mt-2 flex flex-col gap-1 border-l pl-3">
         <p class="text-muted-foreground">
           {{ entry.skills.explicit ? 'Configured selection' : 'Automatic discovery' }} at
           <code :title="entry.skills.revision">{{ entry.skills.revision.slice(0, 8) }}</code>
@@ -87,8 +96,8 @@ const meta = computed(() =>
           After the run ends, Factory checks the last MiB of its log for Git read requests. A
           request alone cannot confirm that the agent followed the instructions.
         </p>
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
     <RunMemory :memory="entry.memory" :context-at="entry.context_at ?? null" :now="now" />
   </div>
 </template>

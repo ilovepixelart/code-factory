@@ -181,8 +181,12 @@ test('shows offered skills and recorded read requests separately', async () => {
       },
     },
   ])
-  const detail = items[0]?.find('details')
-  expect(detail?.find('summary').text()).toContain('1 of 20 offered')
+  const detail = items[0]?.find('[data-skills]')
+  const trigger = detail?.find('button')
+  expect(trigger?.text()).toContain('1 of 20 offered')
+  expect(trigger?.attributes('aria-expanded')).toBe('false')
+  await trigger?.trigger('click')
+  expect(trigger?.attributes('aria-expanded')).toBe('true')
   expect(detail?.text()).toContain(path)
   expect(detail?.text()).toContain('Read requested')
   expect(detail?.text()).toContain('abcdef12')
