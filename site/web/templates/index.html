@@ -27,6 +27,8 @@
     <span class="size-2.5 rounded-full bg-muted-foreground/40"></span>
     <span class="size-2.5 rounded-full bg-muted-foreground/40"></span>
     <span class="ml-2 font-mono text-xs text-muted-foreground truncate">{{ label }}</span>
+    <span data-copy-status role="status" class="ml-auto text-xs"></span>
+    <button type="button" data-copy hidden aria-label="Copy TOML" class="btn btn-sm btn-outline">Copy</button>
   </div>
 {% endmacro %}
 
@@ -34,9 +36,9 @@
   {# min-w-0: a grid item is min-content wide by default, so a wide <pre> would stretch its
      track instead of scrolling inside it. #}
   {% set pane = panes[key] %}
-  <div class="card min-w-0">
+  <div data-snippet class="card min-w-0">
     {{ chrome(pane.label) }}
-    <pre class="code min-w-0 p-4 font-mono text-sm leading-relaxed overflow-x-auto"><code>{{ pane | code | safe }}</code></pre>
+    <pre class="code min-w-0 p-4 font-mono text-sm leading-relaxed overflow-x-auto"><code data-install>{{ pane | code | safe }}</code></pre>
   </div>
 {% endmacro %}
 
@@ -153,17 +155,29 @@
         </div>
       </dl>
     </div>
-    <div class="directory reference">
-      <details>
-        <summary>Repository checks and merge rules</summary>
-        <div class="policy-config">
+    <section id="config" class="policy-config scroll-mt-20 border-t border-border {{ band }} items-start">
+      <div>
+        {{ heading('Repository configuration', 'Set the rules for your agents', '') }}
+        <p>Commit <code>.code-factory/config.toml</code> to your default branch. This Python example assumes a committed <code>uv.lock</code>, a <code>src/</code> layout and development dependencies for pytest, Ruff and ty.</p>
+        <dl class="mt-6 space-y-5">
           <div>
-            <p>Set checks, review roles and repair limits in <code>.code-factory/config.toml</code>. To allow automatic merges, set <code>merge_approval = false</code> under <code>[agents]</code>.</p>
-            <a class="btn btn-outline mt-6" href="{{ repo }}/blob/main/docs/reference/config.md">Configuration reference ↗</a>
+            <dt class="font-semibold">Repository checks</dt>
+            <dd class="text-muted-foreground mt-1">Install dependencies during setup so checks can run offline. Ruff and ty check ticket changes before pytest runs. The <code>main</code> command runs pytest on the default branch.</dd>
           </div>
-          {{ codepane('config') }}
-        </div>
-      </details>
+          <div>
+            <dt class="font-semibold">Review and repairs</dt>
+            <dd class="text-muted-foreground mt-1">Assign a separate reviewer. Changes requested in review have their own limit, so they don’t use up attempts to fix CI failures or merge conflicts.</dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Pull requests and merges</dt>
+            <dd class="text-muted-foreground mt-1">Start with automatic pushes off. Set <code>ship = true</code> when you’re ready to open pull requests automatically. Keep <code>merge_approval</code> on to decide when to merge.</dd>
+          </div>
+        </dl>
+        <a class="btn btn-outline mt-6" href="{{ repo }}/blob/main/docs/reference/config.md">All configuration options ↗</a>
+      </div>
+      {{ codepane('config') }}
+    </section>
+    <div class="directory reference">
       <details>
         <summary>CLI commands and MCP examples</summary>
         <div id="examples" class="card scroll-mt-14">

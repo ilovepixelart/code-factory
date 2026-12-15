@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
-from web.app import EXAMPLES, configure, context
+from web.app import EXAMPLES, PUBLIC_URL, configure, context
 
 HERE = Path(__file__).parent
 DIST = HERE / "dist"
@@ -32,6 +32,12 @@ def build(base: str) -> list[str]:
     env.globals.update(static=True, base=base)  # ty: ignore[invalid-argument-type]  # see configure
     (DIST / "index.html").write_text(
         env.get_template("index.html").render(**context()), encoding="utf-8"
+    )
+    (DIST / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{PUBLIC_URL}</loc></url>\n</urlset>\n",
+        encoding="utf-8",
     )
     for key in EXAMPLES:
         html = env.get_template("partials/example.html").render(**context(key))

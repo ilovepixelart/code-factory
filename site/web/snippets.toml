@@ -40,15 +40,32 @@ label = ".code-factory/config.toml"
 lang = "toml"
 source = '''
 [checks]
-command = "sh scripts/gate.sh --force --secrets"
-fast = "sh scripts/gate.sh --fast --force --secrets"
-timeout = 1200                   # seconds a checks run may take
+# Lint the Python source and tests with Ruff.
+lint = "uv run --no-sync ruff check src tests"
+# Check types with ty.
+typecheck = "uv run --no-sync ty check src"
+# Run pytest on ticket changes.
+command = "uv run --no-sync pytest -q"
+# Run the same tests on the default branch.
+main = "uv run --no-sync pytest -q"
+# Allow 10 minutes per check run.
+timeout = 600
 
 [agents]
-sensitive_paths = ["alembic/**", ".github/**"]
-large_change = 400
-fix_rounds = 3                   # automatic CI or conflict repairs
-review_rounds = 3                # separate cap for review returns
+# Install locked dependencies in each worktree.
+setup = "uv sync --locked"
+# Allow one hour per agent run, in seconds.
+run_timeout = 3600
+# Send changes to an agent for review.
+review = true
+# Limit returns from Review to Build.
+review_rounds = 3
+# Limit CI and merge conflict repairs per ticket.
+fix_rounds = 3
+# Keep automatic pushes and PRs off at first.
+ship = false
+# Require human approval before merging.
+merge_approval = true
 '''
 
 # The example browser, in the order its sidebar lists them.
@@ -167,11 +184,15 @@ title = "Repository config"
 lang = "toml"
 source = '''
 [checks]
+# Run the full set of repository checks.
 command = "sh scripts/gate.sh"
+# Run a quicker check for early feedback.
 fast = "uv run pytest -x -q"
 
 [agents]
+# Keep these paths under manual review.
 sensitive_paths = ["alembic/**"]
+# Require a manual merge above 400 lines changed.
 large_change = 400
 '''
 

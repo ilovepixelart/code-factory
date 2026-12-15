@@ -62,11 +62,19 @@ def asset_v() -> str:
     return digest.hexdigest()
 
 
+PUBLIC_URL = "https://ilovepixelart.github.io/code-factory/"
+
+
 def configure(env: Environment) -> None:
     """The filters and globals both renders share."""
     env.filters["code"] = highlighted
     # jinja2 types `globals` as the values of its default namespace; any object is a valid global.
-    env.globals.update(project=_RELEASE, release_tag=_TAG, prerelease=_RELEASE.get("prerelease"))
+    env.globals.update(
+        public_url=PUBLIC_URL,
+        project=_RELEASE,
+        release_tag=_TAG,
+        prerelease=_RELEASE.get("prerelease"),
+    )
     env.globals.update(asset_v=asset_v, version=VERSION, panes=PANES)  # ty: ignore[invalid-argument-type]
 
 
