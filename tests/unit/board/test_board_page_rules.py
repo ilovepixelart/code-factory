@@ -253,3 +253,11 @@ def test_a_later_request_for_changes_supersedes_capture_approval_in_evidence() -
         entry("capture_changes", 3, tree="t1", reason="wrong screen"),
     ]
     assert evidence_summary(entries, "", "")["capture"] == {"tree": "t1", "approved": False}
+
+
+def test_review_only_rows_are_visible_in_the_spec_tasks_single_table() -> None:
+    requirements = (
+        "## Requirements\n| ID | Requirement | Named check |\n|---|---|---|\n"
+        "| R1 | Legible on mobile | `Review` |\n| R2 | Saves | test_save |\n"
+    )
+    assert evidence_summary([], "", requirements)["not_proven"] == ["R1: Legible on mobile"]

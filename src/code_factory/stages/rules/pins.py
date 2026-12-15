@@ -2,11 +2,10 @@
 
 from collections.abc import Collection, Sequence
 
-from code_factory.platform.text import defined_functions, python_nodes, section_rows
+from code_factory.platform.text import criterion_rows, defined_functions, python_nodes
 
 _SCRIPTS = ("ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs")
 _FOLDERS = frozenset({"tests", "test", "__tests__", "e2e", "spec"})
-_ACCEPTANCE = "## Acceptance criteria"
 _REVIEW = "review"
 
 
@@ -45,7 +44,7 @@ def check_nodes(path: str, text: str) -> list[tuple[str, str]]:
 def named_checks(requirements: str) -> list[tuple[str, list[str]]]:
     """Each acceptance criterion's id with the checks its last column names."""
     found = []
-    for row in section_rows(requirements, _ACCEPTANCE):
+    for row in criterion_rows(requirements):
         if len(row.cells) < 2:  # noqa: PLR2004  # an id and a named-check column
             continue
         names = [cell.strip().strip("`") for cell in row.cells[-1].split(",")]

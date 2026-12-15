@@ -99,3 +99,22 @@ def line_prefixes(text: str, ident: str) -> bool:
             if not _digit(after):
                 return True
     return False
+
+
+_REQUIREMENT_COLUMNS = 3
+
+
+def criterion_rows(document: str) -> list[Row]:
+    """Read the dedicated acceptance table or the spec task's ID, requirement, check rows.
+
+    Earlier requirements tables had two columns or ended in a rationale. Neither names
+    a check. Prefer the separate acceptance section when a document supplies both.
+    """
+    rows = section_rows(document, "## Acceptance criteria")
+    if rows:
+        return rows
+    return [
+        row
+        for row in section_rows(document, "## Requirements")
+        if len(row.cells) == _REQUIREMENT_COLUMNS
+    ]

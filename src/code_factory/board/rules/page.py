@@ -3,11 +3,10 @@
 from datetime import datetime
 from typing import Any
 
-from code_factory.platform.text import section_rows
+from code_factory.platform.text import criterion_rows
 from code_factory.tickets.models import ActivityEntry
 
 PAGE_COLUMNS = ("spec", "build", "review")
-ACCEPTANCE = "## Acceptance criteria"
 REVIEW_CHECK = "review"
 _CRITERION_CELLS = 3
 
@@ -149,8 +148,8 @@ def conflict_of(entries: list[ActivityEntry], tip: str) -> dict[str, str]:
 def _not_proven(requirements: str) -> list[str]:
     return [
         f"{row.cells[0]}: {row.cells[1]}"
-        for row in section_rows(requirements, ACCEPTANCE)
-        if len(row.cells) >= _CRITERION_CELLS and row.cells[-1].strip("`") == REVIEW_CHECK
+        for row in criterion_rows(requirements)
+        if len(row.cells) >= _CRITERION_CELLS and row.cells[-1].strip("`").lower() == REVIEW_CHECK
     ]
 
 

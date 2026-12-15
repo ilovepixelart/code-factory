@@ -245,12 +245,16 @@ class Reviewing(Assessing):
             for name in pair
         }
         missing = [f"no file matches {pattern}" for pattern in sources.unmatched]
-        try:
-            document = await self._ports.documents.get_document(found.id, DocumentName.REQUIREMENTS)
-            requirements = rules.named_checks(document.body)
-        except NotFoundError:
-            requirements = []
+        requirements = await self.requirement_checks(found.id)
         return [*missing, *rules.unresolved_checks(requirements, defined)]
+
+    async def requirement_checks(self, ticket: str) -> list[tuple[str, list[str]]]:
+        """What the current requirements name, without inferring execution or success."""
+        try:
+            document = await self._ports.documents.get_document(ticket, DocumentName.REQUIREMENTS)
+        except NotFoundError:
+            return []
+        return rules.named_checks(document.body)
 
     async def capture_state(self, ticket: str, tree: str) -> Record | None:
         """The capture the owner's approval waits on: it shows `tree` and is neither answered."""

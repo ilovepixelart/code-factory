@@ -31,8 +31,9 @@ from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
 from code_factory.settings.service import SettingsService
+from code_factory.stages.service import StageService
 from code_factory.talk.service import TalkService
-from code_factory.tickets.service import TicketService
+from code_factory.tickets.service import ReviewService, TicketService
 
 PENDING_DECISION = (
     "\n\nAn owner decision is pending on this ticket. Check `list_questions` before asking. "
@@ -145,6 +146,10 @@ class RunLauncher:
                 )
             )
         prompt += guidance
+        if plan.stage == "build":
+            prompt += await self._review_feedback(plan.ticket.id)
+        elif plan.stage == "review":
+            prompt += await self._review_criteria(plan.ticket.id)
         decisions = await self._owner_decisions(plan.ticket.id)
         if decisions:
             prompt += decisions
@@ -202,6 +207,36 @@ class RunLauncher:
             f"\n\nRepository guidance from {commit}. Apply path-scoped rules only to matching "
             "files and skills only to matching tasks. Factory permissions still apply."
             + "".join(sections)
+        )
+
+    async def _review_feedback(self, ticket: str) -> str:
+        """Give both runtimes the same open blockers, even on a custom build prompt."""
+        findings = await self._services.get(ReviewService).blocking_findings(ticket)
+        if not findings:
+            return ""
+        entries = []
+        for finding in findings:
+            location = finding.requirement or f"{finding.file}:{finding.line}"
+            entries.append(f"{finding.id} [{finding.severity}] {location}: {finding.text}")
+        return self._services.get(AgentService).kit.evidence_block(
+            f"Open review findings for {ticket}",
+            "Check against the current requirements and diff. Read ticket activity with "
+            "`list_activity` for the full history, including any omitted findings.",
+            entries,
+            secrets.token_hex(NONCE_BYTES),
+        )
+
+    async def _review_criteria(self, ticket: str) -> str:
+        checks = await self._services.get(StageService).requirement_checks(ticket)
+        if not checks:
+            return ""
+        entries = [f"{key}: {', '.join(names) or 'no named check'}" for key, names in checks]
+        return self._services.get(AgentService).kit.evidence_block(
+            f"Checks named by the requirements of {ticket}",
+            "Names alone do not prove a check ran or passed. Read the full requirements "
+            "with `read_document` and verify each result against the revision under review.",
+            entries,
+            secrets.token_hex(NONCE_BYTES),
         )
 
     async def _owner_decisions(self, ticket: str) -> str:

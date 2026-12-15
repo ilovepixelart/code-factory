@@ -102,6 +102,7 @@ class StartKit:
     code_map = staticmethod(codemap.code_map)
     stage_task = staticmethod(tasks.stage_task)
     build_prompt = staticmethod(prompt.build_prompt)
+    evidence_block = staticmethod(prompt.evidence_block)
     is_outside = staticmethod(prompt.is_outside)
     unfenced = staticmethod(prompt.unfenced)
     harness = staticmethod(harness_rules.harness)

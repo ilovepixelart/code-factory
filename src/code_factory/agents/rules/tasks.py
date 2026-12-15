@@ -29,8 +29,10 @@ _TEST_LAYOUT = (
 
 _SPEC = (
     "Write the ticket's documents in this order, each with `write_document`: `requirements`, "
-    "the problem and a Requirements table with one row per requirement ({id}-R1, {id}-R2, ...), "
-    "each stating the observable result and naming the test that checks it. For a rule with "
+    "the problem and a `## Requirements` table with columns ID, Requirement and Named check. "
+    "Use one row per requirement ({id}-R1, {id}-R2, ...), preserving explicit acceptance "
+    "criteria and source IDs in the description. State the observable result and name its test. "
+    "For a rule with "
     "more than one plausible interpretation, include a worked example in the requirement. "
     "State the general rule first, then give an input and its expected result. For example, "
     "keep the text before the first underscore and lowercase it, so IMPORT_HISTORY becomes "
@@ -73,7 +75,10 @@ _REVIEW = (
     "`read_document` and inspect the branch diff. Where a worked example is given, "
     "verify the rule beyond the example using a different input. "
     + _REVIEW_BASE
-    + "Call `submit_review` once with your summary and verdict: pass with no findings, or changes "
+    + "For each requirement, match the claimed behavior to evidence on this revision. "
+    "Report missing evidence separately from an observed failure. Never infer a pass from "
+    "an unavailable check or a prior revision. "
+    "Call `submit_review` once with your summary and verdict: pass with no findings, or changes "
     "with one structured finding per missing, untested or wrong requirement. Give each finding "
     "a severity (blocker, major, minor or nit), text, and a requirement_id or path and line. "
     "Optionally set `rule` to a stable name of at most 40 characters, using lowercase words "

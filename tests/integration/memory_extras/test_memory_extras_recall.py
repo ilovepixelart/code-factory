@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from code_factory.memory.models import NewMemory
 from code_factory.memory_extras.models import Delivery, TicketContext
 from code_factory.memory_extras.repository import DeliveryRepository
 from code_factory.platform.db import UnitOfWork
@@ -199,3 +200,29 @@ async def test_delivering_to_an_unknown_repository_is_refused_and_stores_nothing
         await bench.service.deliver("run-9", "CF-1", "nowhere", TicketContext(), now=NOW)
     async with uow() as session:
         assert await DeliveryRepository(session).of_run("run-9") == []
+
+
+async def test_replacing_then_retiring_a_rule_cannot_change_another_repository(
+    bench: Bench,
+) -> None:
+    ctx = TicketContext(stage="build")
+    old = await bench.seed("2026-10-01-build", "Use the old task")
+    await bench.seed(old, "Use the other task", repository="second")
+    other = await bench.service.rules_for("second", ctx)
+    change = NewMemory(
+        repository="sample",
+        kind="rule",
+        statement="Use the new task",
+        source="chat",
+        supersedes=[old],
+    )
+    new = await bench.memory.propose(change, by="run-7")
+    assert (await bench.service.rules_for("sample", ctx)).received == (old,)
+    await bench.memory.approve("sample", new.id)
+    current = await bench.service.rules_for("sample", ctx)
+    assert current.received == (new.id,)
+    assert other.received == (old,)
+    assert current.digest != other.digest
+    await bench.memory.retire("sample", new.id, "Task removed")
+    assert not (await bench.service.rules_for("sample", ctx)).received
+    assert await bench.service.rules_for("second", ctx) == other

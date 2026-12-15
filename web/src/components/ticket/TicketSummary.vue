@@ -28,11 +28,8 @@ const lines = computed(() => {
     <ul class="grid gap-1">
       <li v-for="line in lines" :key="line">{{ line }}</li>
     </ul>
-    <p v-if="summary.not_proven.length === 0" class="text-muted-foreground mt-1.5">
-      Not proven: nothing, every criterion names a test.
-    </p>
-    <template v-else>
-      <p class="mt-1.5 font-medium">Not proven, checked by review only</p>
+    <template v-if="summary.not_proven.length">
+      <p class="mt-1.5 font-medium">Criteria assigned to review only</p>
       <ul class="text-muted-foreground grid gap-0.5">
         <li v-for="criterion in summary.not_proven" :key="criterion">{{ criterion }}</li>
       </ul>
