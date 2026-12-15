@@ -18,6 +18,17 @@ plus 5 temporary overflow connections per engine. Six boards can therefore use u
 CLI commands, other services, tests and PostgreSQL reserved slots. Separate schemas
 on one PostgreSQL server still share its connection limit.
 
+Before adding another board, run `code-factory db check --capacity` from a configured
+installation. It checks the schema first, then counts clients across all databases on
+that server, including idle connections. It excludes its own connection and subtracts
+both kinds of reserved slots. If your login cannot classify every backend, the free
+slot estimate is an upper bound. No session names or queries are printed.
+
+Compare the estimate with the new board's pool limit and allow room for listeners
+and other clients. This snapshot cannot predict peak demand or account for per-role,
+database or external pooler limits. The command needs a free connection to run.
+A low estimate does not change the schema check's exit status.
+
 If PostgreSQL reports a connection limit, check how many clients are connected,
 including idle clients. Run these queries using an account with monitoring access.
 

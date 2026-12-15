@@ -22,6 +22,7 @@ from code_factory.platform.commands import OPENER_ARGUMENT, OpenServices
 from code_factory.platform.config import Settings, load_settings
 from code_factory.platform.db import EXPECTED_REVISION, check_database
 from code_factory.platform.db.migrate import upgrade
+from code_factory.platform.db.schema import inspect_database
 from code_factory.platform.errors import CodeFactoryError, ConflictError
 from code_factory.platform.logging import setup_logging
 from code_factory.platform.module import Command, Module
@@ -175,11 +176,30 @@ def _db_upgrade() -> int:
     return EXIT_OK
 
 
-def _db_check() -> int:
-    state = asyncio.run(check_database(load_settings()))
+def _db_check_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--capacity",
+        action="store_true",
+        help="show PostgreSQL connection headroom and local pool limits",
+    )
+
+
+def _db_check(args: argparse.Namespace) -> int:
+    settings = load_settings()
+    state, capacity = asyncio.run(inspect_database(settings, capacity=args.capacity))
     sys.stdout.write(
         f"database is at head (revision {state.revision}, data format {state.data_format})\n"
     )
+    if capacity is not None:
+        bound = "at most " if capacity.unknown else ""
+        sys.stdout.write(
+            f"PostgreSQL: {capacity.maximum} slots, {capacity.reserved} reserved, "
+            f"{capacity.clients} visible clients excluding this check, "
+            f"{capacity.unknown} unclassified backends\n"
+            f"Estimated ordinary slots free: {bound}{capacity.headroom}\n"
+            f"Local pool per engine: {settings.db_pool_size} + {settings.db_max_overflow} overflow "
+            f"= {settings.db_pool_size + settings.db_max_overflow} maximum\n"
+        )
     return EXIT_OK
 
 
@@ -259,7 +279,10 @@ def _parser(
     for command in (
         Command("upgrade", "migrate the database to the head revision", lambda _a: _db_upgrade()),
         Command(
-            "check", "report whether the database is at the head revision", lambda _a: _db_check()
+            "check",
+            "report whether the database is at the head revision",
+            _db_check,
+            configure=_db_check_options,
         ),
     ):
         _add(database, command, open_services)

@@ -19,6 +19,7 @@ from code_factory.platform.db import (
     unavailable,
 )
 from code_factory.platform.db import schema as schema_module
+from code_factory.platform.db.capacity import read_capacity
 from code_factory.platform.errors import (
     DatabaseBusyError,
     SchemaMismatchError,
@@ -109,3 +110,42 @@ async def test_postgres_connection_limit_survives_driver_translation(
     message = str(unavailable(settings, caught.value))
     assert "connection limit was reached" in message
     assert "driver detail" not in message
+
+
+async def test_capacity_counts_idle_clients_but_excludes_this_backend(
+    settings: Settings, db_session: AsyncSession
+) -> None:
+    engine = create_engine(settings)
+    try:
+        async with engine.connect() as idle:
+            await idle.execute(text("select 1"))
+            await idle.commit()
+            # The statistics snapshot lasts for the transaction, even with other tests running.
+            snapshot = await read_capacity(db_session)
+            clients = await db_session.scalar(
+                text("select count(*) from pg_stat_activity where backend_type = 'client backend'")
+            )
+            assert snapshot.clients >= 1
+            assert snapshot.clients + 1 == clients
+            assert snapshot.maximum == int(await db_session.scalar(text("show max_connections")))
+            reserved = await db_session.scalar(
+                text(
+                    "select sum(setting::int) from pg_settings "
+                    "where name in ('superuser_reserved_connections', 'reserved_connections')"
+                )
+            )
+            assert snapshot.reserved == reserved
+    finally:
+        await engine.dispose()
+
+
+async def test_startup_does_not_query_server_capacity(
+    settings: Settings,
+    migrated: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def unexpected(_session: AsyncSession) -> None:
+        pytest.fail("the default database check queried capacity")
+
+    monkeypatch.setattr(schema_module, "read_capacity", unexpected)
+    assert (await check_database(settings)).revision == EXPECTED_REVISION
