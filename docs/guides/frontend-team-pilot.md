@@ -103,7 +103,8 @@ The agent decides which skills match and reads those bodies with `git show` at t
 recorded revision. This requires shell access and the commit in the agent checkout.
 Factory skips manual-only skills marked with `disable-model-invocation: true` or
 `policy.allow_implicit_invocation: false` in the skill's `agents/openai.yaml`.
-Discovery checks the first 64 candidate paths in sorted order and includes up to
+Factory prioritizes skill directory names that share words with the ticket title,
+labels and stage. Ties sort by path. Discovery checks up to 64 candidates and includes up to
 16,000 bytes of entries. A partial index is marked in the prompt.
 
 Keep the explicit list above to select only those files. It also supports `AGENTS.md`

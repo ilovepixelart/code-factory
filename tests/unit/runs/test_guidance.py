@@ -2,7 +2,7 @@
 
 import pytest
 
-from code_factory.runs.rules.guidance import allowed, description, prompt
+from code_factory.runs.rules.guidance import allowed, candidates, description, prompt
 
 
 @pytest.mark.parametrize(
@@ -14,7 +14,12 @@ def test_unusable_or_manual_policy(policy: str) -> None:
 
 @pytest.mark.parametrize(
     "header",
-    ["---\nno closing delimiter", "---\n[]\n---", "---\ndisable-model-invocation: true\n---"],
+    [
+        "\ufeff---\r\ndisable-model-invocation: true\r\n---",
+        "---\nno closing delimiter",
+        "---\n[]\n---",
+        "---\ndisable-model-invocation: true\n---",
+    ],
 )
 def test_skip_invalid_or_manual_skill(header: str) -> None:
     assert description(header, None) is None
@@ -37,3 +42,12 @@ def test_paths() -> None:
     assert allowed(".agents/skills/orders/SKILL.md")
     assert not allowed(".agents/skills/../SKILL.md")
     assert not allowed(".claude/settings.json")
+
+
+def test_priority_uses_words_and_stable_path_order() -> None:
+    unrelated = ".agents/skills/preorders/SKILL.md"
+    one = ".agents/skills/orders/SKILL.md"
+    other = ".claude/skills/orders/SKILL.md"
+    both = ".claude/skills/orders_review/SKILL.md"
+    files = {unrelated, one, other, both, "AGENTS.md"}
+    assert candidates(files, "Orders-review orders") == [both, one, other, unrelated]

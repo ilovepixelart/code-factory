@@ -178,7 +178,7 @@ class RunLauncher:
             if paths is None and not edits and not commits:
                 return "", {}
             raise UnavailableError("Project guidance needs a committed default branch")
-        guidance = await self._project_guidance(repository, paths, commit) if paths != [] else ""
+        guidance = await self._project_guidance(plan, paths, commit) if paths != [] else ""
         hooks = (
             await project_hooks(
                 self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits
@@ -201,12 +201,13 @@ class RunLauncher:
         content = await git.read_file_at(repository, commit, path)
         return project.description(content, settings) if content is not None else None
 
-    async def _skill_index(self, repository: str, commit: str, files: set[str]) -> str:
+    async def _skill_index(self, plan: LaunchPlan, commit: str, files: set[str]) -> str:
         references = []
-        candidates = project.candidates(files)
+        task = " ".join((plan.ticket.title, *plan.ticket.labels, plan.stage))
+        candidates = project.candidates(files, task)
         remaining = project.INDEX_BYTES
         for path in candidates[: project.MAX_CANDIDATES]:
-            hint = await self._skill_hint(repository, commit, path, files)
+            hint = await self._skill_hint(plan.ticket.repository, commit, path, files)
             if hint is not None:
                 entry = f"- {path}  {hint}".rstrip()
                 remaining -= len(entry.encode()) + 1
@@ -214,14 +215,17 @@ class RunLauncher:
                     break
                 references.append(entry)
         if remaining < 0 or len(candidates) > project.MAX_CANDIDATES:
-            references.append("Partial skill index. Set project_guidance to select skills.")
+            references.append("Partial skill index. Additional skills may exist.")
         return project.prompt(commit, [], references)
 
-    async def _project_guidance(self, repository: str, paths: list[str] | None, commit: str) -> str:
+    async def _project_guidance(
+        self, plan: LaunchPlan, paths: list[str] | None, commit: str
+    ) -> str:
         git = self._services.get(GitService)
+        repository = plan.ticket.repository
         files = await git.guidance_files(repository, commit)
         if paths is None:
-            return await self._skill_index(repository, commit, files)
+            return await self._skill_index(plan, commit, files)
         sections = []
         references = []
         remaining = project.INLINE_BYTES

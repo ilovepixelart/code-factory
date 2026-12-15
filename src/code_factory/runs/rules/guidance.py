@@ -39,7 +39,7 @@ def description(content: str, policy: str | None) -> str | None:
             or options.get("allow_implicit_invocation", True) is not True
         ):
             return None
-    lines = content[:16384].splitlines()
+    lines = content[:16384].removeprefix("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return ""
     if "---" not in lines[1:]:
@@ -51,9 +51,19 @@ def description(content: str, policy: str | None) -> str | None:
     return " ".join(hint.split())[:240] if isinstance(hint, str) else ""
 
 
-def candidates(files: set[str]) -> list[str]:
-    """Use a stable order across runtimes and checkouts."""
-    return sorted(filter(SKILL.fullmatch, files))
+def _terms(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def candidates(files: set[str], task: str) -> list[str]:
+    """Prioritize names matching the task before applying discovery limits."""
+    terms = _terms(task)
+
+    def priority(path: str) -> tuple[int, str]:
+        name = path.split("/")[2]
+        return -len(_terms(name) & terms), path
+
+    return sorted(filter(SKILL.fullmatch, files), key=priority)
 
 
 def prompt(commit: str, sections: list[str], references: list[str]) -> str:

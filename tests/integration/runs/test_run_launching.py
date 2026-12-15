@@ -488,9 +488,14 @@ async def test_partial_skill_index(app: FastAPI, tmp_path: Path) -> None:
             for n in range(65)
         },
     )
+    relevant = ".claude/skills/paint-fence/SKILL.md"
+    await AsyncPath(root / relevant).parent.mkdir(parents=True)
+    await AsyncPath(root / relevant).write_text("Use a brush")
+    await agit(root, "add", relevant)
     await agit(root, "commit", "-m", "Large skill catalog")
     await app.state.services.get(RepositoryService).track(root)
     prompt, _ = await _launcher(app)._project_inputs(await _plan(app, tmp_path))
+    assert relevant in prompt
     assert "Partial skill index" in prompt
     assert "order-00" in prompt
     assert "order-64" not in prompt
