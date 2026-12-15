@@ -8,7 +8,7 @@ import pytest
 from checks_support import REPO, Clock, write_config
 from code_factory.checks.models import ApplySetup
 from code_factory.checks.routes import apply_setup, setup_report, setup_result, verify_setup
-from code_factory.checks.service import CheckService
+from code_factory.checks.service import CheckService, environment
 from code_factory.git.service import GitService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
@@ -235,8 +235,9 @@ async def test_setup_report_without_default_branch(
 
 
 async def test_apply_requires_exact_reviewed_tip_and_preserves_owner_files(
-    checks: CheckService, root: Path
+    checks: CheckService, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(environment, "find_program", AsyncMock(return_value=Path("/tools")))
     tip = merge_feature(root, "starter", **{"go.mod": "module demo", "main.go": "package main"})
     report = await setup_report(REPO, checks)
     assert report.recommendation is not None
@@ -272,3 +273,72 @@ async def test_config_created_after_preview_is_preserved(root: Path, uow: UnitOf
     with pytest.raises(ConflictError, match="Could not create"):
         await settings.create_config(root, "replacement")
     assert (root / ".code-factory/config.toml").read_text() == MAIN_ONLY
+
+
+async def test_missing_tool_stops_apply_before_writing_and_rechecks_the_preview(
+    checks: CheckService, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tip = merge_feature(
+        root, "python", **{"pyproject.toml": "[tool.pytest.ini_options]", "app.py": "pass"}
+    )
+    missing: set[str] = set()
+
+    async def lookup(name: str, *_args: object, **_kwargs: object) -> Path | None:
+        return None if name in missing else Path("/tools") / name
+
+    monkeypatch.setattr(environment, "find_program", lookup)
+    preview = await setup_report(REPO, checks)
+    assert preview.recommendation is not None
+    assert "pytest" in preview.environment.found
+    missing.add("pytest")
+    request = ApplySetup(commit=tip, config=preview.recommendation.config)
+    with pytest.raises(ConflictError, match="pytest"):
+        await apply_setup(REPO, request, checks)
+    assert not (root / ".code-factory/config.toml").exists()
+    assert not await checks.recent_runs(subject="main")
+    missing.clear()
+    assert (await apply_setup(REPO, request, checks)).commit == tip
+
+
+async def test_environment_checks_no_registry_or_custom_script_contents(
+    checks: CheckService, root: Path
+) -> None:
+    merge_feature(
+        root,
+        "node",
+        **{
+            "package.json": '{"dependencies":{"private":"1"}}',
+            ".npmrc": "registry=https://private.invalid",
+            ".nvmrc": "unavailable",
+        },
+    )
+    write_config(root, "[checks]\nmain = 'npm test && ./custom hidden-argument'\n")
+    report = await setup_report(REPO, checks)
+    messages = " ".join(report.environment.advice)
+    assert "private packages" in messages
+    assert "Custom commands" in messages
+    assert "Node packages" in messages
+    assert ".nvmrc" in messages
+    assert "private.invalid" not in report.model_dump_json()
+    assert "hidden-argument" not in report.model_dump_json()
+
+
+async def test_only_host_setup_and_engine_are_checked_for_container(
+    checks: CheckService, root: Path
+) -> None:
+    write_config(
+        root,
+        """[checks]
+main = 'pytest'
+container = 'python'
+container_engine = 'uninstalled-fixture-engine'
+[agents]
+setup = 'npm ci'
+""",
+    )
+    result = (await setup_report(REPO, checks)).environment
+    assert "container engine" in result.missing
+    tools = set(result.missing + result.found)
+    assert "pytest" not in tools
+    assert {"srt", "node", "npm"} <= tools
+    assert "uninstalled-fixture-engine" not in result.model_dump_json()

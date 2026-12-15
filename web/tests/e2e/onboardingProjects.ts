@@ -41,6 +41,17 @@ const python = {
 }
 export const projects = {
   javascript: nodeProject('test.js', 'console.log("ok")'),
+  preflight: {
+    'package.json': JSON.stringify({
+      private: true,
+      scripts: { test: 'node test.js' },
+      devDependencies: { vitest: '4.0.0' },
+    }),
+    'test.js': 'console.log("ok")',
+    '.npmrc': 'registry=https://registry.npmjs.org/\n',
+    '.code-factory/config.toml':
+      '[checks]\ncontainer = "sample"\ncontainer_engine = "unavailable-playground-engine"\n',
+  },
   broken: nodeProject('test.js', 'throw new Error("fixture failure")'),
   python,
   typescript,

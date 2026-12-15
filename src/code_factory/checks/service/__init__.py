@@ -9,6 +9,7 @@ from code_factory.checks.models import ApplySetup, Scope, SetupCheck, SetupRepor
 from code_factory.checks.rules import discovery, recommendations
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
+from code_factory.checks.service.environment import inspect_environment, requirements
 from code_factory.checks.service.spec import SpecMixin
 from code_factory.git.models import HookOutcome
 from code_factory.platform.contained import Work
@@ -41,10 +42,19 @@ class CheckService(SpecMixin):
                 text = await git.read_file_at(repository, commit, name)
             projects.append(discovery.inspect_project(name, text, files))
         language = discovery.primary_language(files)
+        proposal = recommendations.recommend(tuple(projects), files, language)
+        can_create = await self._deps.settings.can_create_config(await self._root(repository))
+        environment = await inspect_environment(
+            repository,
+            self._policy,
+            self._opts.program,
+            requirements(config, proposal if can_create else None, tuple(projects), files),
+        )
         return SetupReport(
+            environment=environment,
             language=language,
-            recommendation=recommendations.recommend(tuple(projects), files, language),
-            can_create=await self._deps.settings.can_create_config(await self._root(repository)),
+            recommendation=proposal,
+            can_create=can_create,
             commit=commit,
             projects=tuple(projects),
             omitted=len(names) - len(projects),
@@ -67,6 +77,11 @@ class CheckService(SpecMixin):
             or proposal.config != request.config
         ):
             raise ConflictError("Setup changed. Scan again and review the settings.")
+        if report.environment.missing:
+            missing = ", ".join(report.environment.missing)
+            raise ConflictError(
+                f"Missing from the trusted Factory PATH: {missing}. Scan again after installation."
+            )
         await self._deps.settings.create_config(await self._root(repository), proposal.config)
         check_id = await self.start_main(repository, request.commit)
         return await self.setup_check(repository, check_id)

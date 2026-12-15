@@ -89,7 +89,7 @@ test('e2e_onboarding_playground_starts_fresh_on_reset', async ({ page }) => {
     <title>Code Factory playground</title>
     <main style="font:16px system-ui;max-width:36rem;margin:14vh auto;padding:2rem;color:#142036">
       <h1>Code Factory playground</h1>
-      <p role="status">Preparing nine disposable Git repositories and a private test board…</p>
+      <p role="status">Preparing ${String(Object.keys(projects).length)} disposable Git repositories and a private test board…</p>
       <progress aria-label="Preparing the playground"></progress>
       <p>Once the board opens, choose a project and try <b>Apply and verify</b>.
       Use <b>Reset playground</b> for a fresh round or <b>Finish playground</b> to clean up.</p>

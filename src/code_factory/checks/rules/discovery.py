@@ -97,13 +97,16 @@ def _node(path: PurePosixPath, text: str, files: dict[str, int]) -> ProjectTools
         manifest=str(path),
         stack=("Node.js", *stack),
         manager=manager,
+        declares_packages=bool(dependencies),
         commands=commands,
         warning=warning,
     )
 
 
 def _python(path: PurePosixPath, text: str, files: dict[str, int]) -> ProjectTools:
-    tools = tomllib.loads(text).get("tool", {})
+    package = tomllib.loads(text)
+    tools = package.get("tool", {})
+    project = package.get("project", {})
     if not isinstance(tools, dict):
         raise TypeError
     uv = str(path.with_name("uv.lock")) in files
@@ -114,7 +117,11 @@ def _python(path: PurePosixPath, text: str, files: dict[str, int]) -> ProjectToo
         if key in tools
     )
     return ProjectTools(
-        manifest=str(path), stack=("Python",), manager="uv" if uv else "", commands=commands
+        manifest=str(path),
+        stack=("Python",),
+        manager="uv" if uv else "",
+        commands=commands,
+        declares_packages=isinstance(project, dict) and bool(project.get("dependencies")),
     )
 
 

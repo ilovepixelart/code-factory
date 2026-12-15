@@ -49,13 +49,21 @@ def _proposal(project: ProjectTools, files: dict[str, int]) -> Recommendation | 
     prefix = "" if path.parent == PurePosixPath(".") else f"cd ./{path.parent} && "
     ticket, main = commands
     config = f'[checks]\ncommand = "{prefix}{ticket}"\nmain = "{prefix}{main}"\n'
+    setup = None
     reason = f"Detected {ticket} in {path.name}."
     for lock, install in _INSTALL.items():
         if str(path.with_name(lock)) in files and install.split()[0] == project.manager:
-            config += f'\n[agents]\nsetup = "{prefix}{install}"\n'
+            setup = prefix + install
+            config += f'\n[agents]\nsetup = "{setup}"\n'
             reason += f" Use {lock} for a reproducible install."
             break
-    return Recommendation(manifest=project.manifest, reason=reason, config=config)
+    return Recommendation(
+        manifest=project.manifest,
+        reason=reason,
+        config=config,
+        main_command=prefix + main,
+        setup_command=setup,
+    )
 
 
 def recommend(

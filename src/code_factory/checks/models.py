@@ -293,6 +293,7 @@ class ProjectTools(_Value):
     manager: str = ""
     commands: tuple[str, ...] = ()
     warning: str = ""
+    declares_packages: bool = False
 
 
 class Recommendation(_Value):
@@ -301,6 +302,8 @@ class Recommendation(_Value):
     manifest: str
     reason: str
     config: str
+    main_command: str = Field(exclude=True)
+    setup_command: str | None = Field(exclude=True)
 
 
 class ApplySetup(_Value):
@@ -310,6 +313,14 @@ class ApplySetup(_Value):
 
     commit: str
     config: str
+
+
+class EnvironmentReport(_Value):
+    """Executable names and advice only. Never expose commands or host paths."""
+
+    found: tuple[str, ...]
+    missing: tuple[str, ...]
+    advice: tuple[str, ...]
 
 
 class SetupReport(_Value):
@@ -327,3 +338,4 @@ class SetupReport(_Value):
     language: str | None
     recommendation: Recommendation | None
     can_create: bool
+    environment: EnvironmentReport

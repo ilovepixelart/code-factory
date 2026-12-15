@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { captureDesign, expect, git, serve, test } from './fixtures'
 import { createProject, projects } from './onboardingProjects'
 
@@ -46,3 +46,30 @@ for (const [name, language, manifest, command] of stacks) {
     }
   })
 }
+
+test('e2e_onboarding_rescans_host_requirements_after_config_repair', async ({ page }, info) => {
+  const { served, stop } = await serve('empty')
+  try {
+    const root = info.outputPath('preflight')
+    const config = createProject(root, projects.preflight)
+    served.command(['track', root])
+    await page.goto(served.url + '/tickets')
+    const missing = page.getByText(/Missing tools · container engine/)
+    await expect(missing).toBeVisible()
+    await expect(page.getByText(/Node packages are declared/)).toBeVisible()
+    await expect(page.getByText(/private packages/)).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText('unavailable-playground-engine')
+    await captureDesign(page, 'environment-warning')
+    writeFileSync(config, '[checks]\nmain = "node test.js"\n')
+    await page.getByRole('button', { name: 'Scan again' }).click()
+    await expect(page.getByText(/Found on Factory’s trusted PATH .*node/)).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await captureDesign(page, 'environment-recovered')
+    await page.getByRole('button', { name: 'Verify preflight checks' }).click()
+    await expect(page.getByLabel('Repository setup result')).toContainText('passed', {
+      timeout: checkTimeout,
+    })
+  } finally {
+    await stop()
+  }
+})
