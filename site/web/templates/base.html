@@ -14,17 +14,39 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="htmx-config" content='{"selfRequestsOnly": true, "historyCacheSize": 0, "allowEval": false, "allowScriptTags": false}' />
-  {% set summary = "Coordinate Claude Code and Codex across repositories on one self-hosted board. Automate repairs, share approved lessons and review pull requests before merging." %}
-  <title>{% block title %}Code Factory · Self-hosted delivery for Claude Code and Codex{% endblock %}</title>
+  {% set summary = "Run Claude Code and Codex across repositories on one self-hosted board. Repair CI failures, share agent memory and review pull requests before merging." %}
+  {% set title = "Code Factory | Self-hosted orchestration for Claude Code and Codex" %}
+  {% set preview = public_url ~ "assets/preview.png" %}
+  <title>{{ title }}</title>
+  <link rel="canonical" href="{{ public_url }}" />
+  <meta name="robots" content="max-image-preview:large" />
+  <meta property="og:url" content="{{ public_url }}" />
+  <meta name="twitter:title" content="{{ title }}" />
+  <meta name="twitter:description" content="{{ summary }}" />
+  <meta name="twitter:image" content="{{ preview }}" />
+  <meta name="twitter:image:alt" content="Code Factory board showing sample tickets moving through delivery." />
+  <script type="application/ld+json">
+    {{ {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Code Factory",
+      "applicationCategory": "DeveloperApplication",
+      "url": public_url,
+      "description": summary,
+      "image": preview,
+      "license": repo ~ "/blob/main/LICENSE",
+      "isAccessibleForFree": true
+    } | tojson }}
+  </script>
   <meta name="description" content="{{ summary }}" />
-  <meta property="og:image" content="https://ilovepixelart.github.io/code-factory/assets/preview.png" />
+  <meta property="og:image" content="{{ preview }}" />
   <meta property="og:image:alt" content="Code Factory. From coding agents to a software factory. Sample tickets moving through the delivery board." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="code-factory" />
-  <meta property="og:title" content="From coding agents to a software factory." />
+  <meta property="og:site_name" content="Code Factory" />
+  <meta property="og:title" content="{{ title }}" />
   <meta property="og:description" content="{{ summary }}" />
   {# --background, dark: the page opens dark whatever the OS says. #}
   <meta name="theme-color" content="#0a0a0a" />
@@ -46,9 +68,10 @@
       {% else %}
         <span class="badge font-mono max-sm:ml-auto">{{ version }}</span>
       {% endif %}
-      <nav class="ml-auto flex items-center gap-4 sm:gap-6 max-sm:w-full max-sm:justify-between max-sm:pb-2 text-sm">
+      <nav class="ml-auto flex items-center gap-1 sm:gap-5 max-sm:w-full max-sm:justify-between max-sm:pb-2 text-sm">
         <a class="text-muted-foreground hover:text-foreground transition-colors" href="#features">Features</a>
         <a class="text-muted-foreground hover:text-foreground transition-colors" href="#how">How it works</a>
+        <a class="text-muted-foreground hover:text-foreground transition-colors" href="#config">Config</a>
         <a class="text-muted-foreground hover:text-foreground transition-colors" href="#start">Start</a>
         <button type="button" title="Toggle theme" data-theme-toggle class="btn btn-ghost px-2 text-muted-foreground">
           <svg class="size-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
