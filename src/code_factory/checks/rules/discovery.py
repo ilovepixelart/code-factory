@@ -122,7 +122,9 @@ def inspect_project(name: str, text: str | None, files: dict[str, int]) -> Proje
     """Malformed and oversized manifests stay visible without blocking other projects."""
     path = PurePosixPath(name)
     if path.name == "go.mod":
-        return ProjectTools(manifest=name, stack=("Go",), commands=("go test ./...",))
+        return ProjectTools(
+            manifest=name, stack=("Go",), commands=("GOCACHE=$PWD/.cache/go-build go test ./...",)
+        )
     if path.name == "Cargo.toml":
         return ProjectTools(
             manifest=name, stack=("Rust",), manager="Cargo", commands=("cargo test",)

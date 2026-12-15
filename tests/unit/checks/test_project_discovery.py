@@ -34,7 +34,9 @@ def test_project_order_and_evidence() -> None:
     assert skill_count(files) == 1
     assert ci_systems(files) == ("GitLab CI", "Azure Pipelines")
     assert inspect_project("Cargo.toml", None, files).commands == ("cargo test",)
-    assert inspect_project("a/b/go.mod", None, files).commands == ("go test ./...",)
+    assert inspect_project("a/b/go.mod", None, files).commands == (
+        "GOCACHE=$PWD/.cache/go-build go test ./...",
+    )
 
 
 def test_only_known_script_names_are_suggested() -> None:
