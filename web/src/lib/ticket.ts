@@ -248,6 +248,14 @@ interface TicketStatus {
 }
 
 export interface ActivityEntry {
+  skills?: {
+    revision: string
+    candidates: number
+    offered: string[]
+    inline: string[]
+    requested: string[]
+    explicit: boolean
+  }
   head?: string
   at: number
   sentence: string

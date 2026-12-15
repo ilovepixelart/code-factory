@@ -8,7 +8,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from code_factory.runs.models import Repair, RunHooks, TicketLimits
+from code_factory.runs.models import Repair, RunHooks, SkillOffer, TicketLimits
 
 
 class _Frozen(BaseModel):
@@ -146,16 +146,13 @@ class LaunchPlan:
 
 @dataclass(frozen=True)
 class Launch:
-    """The process of one run: the wrapper's command line and environment.
-
-    `files` are what the run wrote outside its worktree and the end removes; `digest` names the
-    task the run was given.
-    """
+    """The wrapped command, cleanup paths, prompt digest and skill activity for one run."""
 
     argv: tuple[str, ...]
     env: dict[str, str] = field(repr=False)
     digest: str = ""
     files: tuple[Path, ...] = ()
+    skills: SkillOffer | None = None
 
 
 class Tickets(Protocol):

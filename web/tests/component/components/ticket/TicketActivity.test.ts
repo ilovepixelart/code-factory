@@ -165,3 +165,26 @@ test('a_message_shows_in_the_activity_with_where_it_went', async () => {
   expect(items[0]?.text()).toContain('Use files')
   page.unmount()
 })
+
+test('shows offered skills and recorded read requests separately', async () => {
+  const path = '.agents/skills/forms/SKILL.md'
+  const { page, items } = await activity([
+    {
+      ...RUN,
+      skills: {
+        revision: 'abcdef1234',
+        candidates: 20,
+        offered: [path],
+        requested: [path],
+        inline: [],
+        explicit: false,
+      },
+    },
+  ])
+  const detail = items[0]?.find('details')
+  expect(detail?.find('summary').text()).toContain('1 of 20 offered')
+  expect(detail?.text()).toContain(path)
+  expect(detail?.text()).toContain('Read requested')
+  expect(detail?.text()).toContain('abcdef12')
+  page.unmount()
+})

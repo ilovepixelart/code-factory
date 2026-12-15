@@ -65,6 +65,30 @@ const meta = computed(() =>
         >{{ span(now - entry.at) }} ago</span
       >
     </span>
+    <details v-if="entry.skills" class="w-full text-sm">
+      <summary class="text-muted-foreground cursor-pointer">
+        Project skills · {{ entry.skills.offered.length }} of {{ entry.skills.candidates }} offered
+        <template v-if="entry.skills.requested.length">
+          · {{ entry.skills.requested.length }}
+          {{ entry.skills.requested.length === 1 ? 'read request' : 'read requests' }}</template
+        >
+      </summary>
+      <div class="mt-2 space-y-1 border-l pl-3">
+        <p class="text-muted-foreground">
+          {{ entry.skills.explicit ? 'Configured selection' : 'Automatic discovery' }} at
+          <code :title="entry.skills.revision">{{ entry.skills.revision.slice(0, 8) }}</code>
+        </p>
+        <p v-for="path in entry.skills.offered" :key="path" class="break-all">
+          <code>{{ path }}</code>
+          <span v-if="entry.skills.inline.includes(path)"> · Included in prompt</span>
+          <span v-if="entry.skills.requested.includes(path)"> · Read requested</span>
+        </p>
+        <p class="text-muted-foreground">
+          After the run ends, Factory checks the last MiB of its log for Git read requests. A
+          request alone cannot confirm that the agent followed the instructions.
+        </p>
+      </div>
+    </details>
     <RunMemory :memory="entry.memory" :context-at="entry.context_at ?? null" :now="now" />
   </div>
 </template>

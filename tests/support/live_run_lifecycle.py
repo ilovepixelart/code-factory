@@ -16,6 +16,7 @@ from anyio.to_thread import run_sync
 from code_factory.agents.models import AgentChange, ConnectionChange
 from code_factory.agents.service import AgentService
 from code_factory.app import create_app
+from code_factory.board.service import BoardService
 from code_factory.checks.service import CheckService
 from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
@@ -150,6 +151,15 @@ async def _run(services: Services, repository: str, runtime: str) -> None:
         while (verdict := await checks.verdict(repository, ticket.id, head)) == "missing":  # noqa: ASYNC110
             await asyncio.sleep(0.3)
     assert verdict == "passed", f"{runtime} > configured check"
+    page = await services.get(BoardService).ticket_page(repository, ticket.id)
+    activity = next(
+        item for item in page["activity"] if item.get("run") == run.id and item["kind"] == "run"
+    )
+    skills = activity["skills"]
+    assert skills["candidates"] == 2000
+    assert skills["revision"] == revision
+    assert skills["offered"][0] == ".claude/skills/zzz/SKILL.md"
+    assert skills["requested"] == [".claude/skills/zzz/SKILL.md"]
 
 
 @pytest.mark.timeout(125)

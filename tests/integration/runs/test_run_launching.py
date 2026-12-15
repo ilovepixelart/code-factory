@@ -28,6 +28,7 @@ from code_factory.runs.models import RunHooks
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
 from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import RunService, codex
+from code_factory.runs.service.guidance import Guidance
 from code_factory.runs.service.launching import NOT_SERVED, RunLauncher
 from code_factory.talk.models import Choice, QuestionFilter, Reply
 from code_factory.talk.service import TalkService
@@ -442,11 +443,11 @@ async def test_project_guidance_configuration(
             await launcher._project_inputs(plan)
     elif committed:
         guidance, hooks = await launcher._project_inputs(plan)
-        assert ".claude/skills/large/SKILL.md" in guidance
-        assert len(guidance) < 1000
+        assert ".claude/skills/large/SKILL.md" in guidance.text
+        assert len(guidance.text) < 1000
         assert not hooks
     else:
-        assert await launcher._project_inputs(plan) == ("", {})
+        assert await launcher._project_inputs(plan) == (Guidance(), {})
 
 
 @pytest.mark.parametrize("runtime", ["claude", "codex"])
@@ -469,7 +470,11 @@ async def test_discover_committed_skills(app: FastAPI, tmp_path: Path, runtime: 
     await app.state.services.get(RepositoryService).track(root)
     await AsyncPath(root / path).write_text("Local change")
     plan = await _plan(app, tmp_path, runtime=runtime)
-    prompt, hooks = await _launcher(app)._project_inputs(plan)
+    resolved, hooks = await _launcher(app)._project_inputs(plan)
+    prompt = resolved.text
+    assert resolved.skills is not None
+    assert resolved.skills.candidates == 4
+    assert set(resolved.skills.offered) == {path, ".claude/skills/orders/SKILL.md"}
     assert not hooks
     assert f"git show {commit}:" in prompt
     assert "Private body" in await agit(root, "show", f"{commit}:{path}")
@@ -497,7 +502,11 @@ async def test_partial_skill_index(app: FastAPI, tmp_path: Path) -> None:
     await agit(root, "add", relevant, generic)
     await agit(root, "commit", "-m", "Large skill catalog")
     await app.state.services.get(RepositoryService).track(root)
-    prompt, _ = await _launcher(app)._project_inputs(await _plan(app, tmp_path))
+    resolved, _ = await _launcher(app)._project_inputs(await _plan(app, tmp_path))
+    prompt = resolved.text
+    assert resolved.skills is not None
+    assert resolved.skills.candidates == 67
+    assert generic in resolved.skills.offered
     assert relevant in prompt
     assert generic in prompt
     assert "Partial skill index" in prompt
@@ -516,7 +525,7 @@ async def test_disable_skill_index(app: FastAPI, tmp_path: Path) -> None:
     )
     await agit(root, "commit", "-m", "Disable discovery")
     await app.state.services.get(RepositoryService).track(root)
-    assert await _launcher(app)._project_inputs(await _plan(app, tmp_path)) == ("", {})
+    assert await _launcher(app)._project_inputs(await _plan(app, tmp_path)) == (Guidance(), {})
 
 
 async def test_committed_edit_hook_runs_contained_with_native_feedback(
