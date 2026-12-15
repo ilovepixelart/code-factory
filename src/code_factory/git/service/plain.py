@@ -79,6 +79,19 @@ class PlainMixin(ReadsMixin):
         done = await self._runner.run(root, ["-c", "core.quotePath=false", *args])
         return [name for name in done.stdout.split("\0") if name] if done.ok else []
 
+    async def guidance_files(self, repository: str, commit: str) -> set[str]:
+        """List regular guidance candidates without following links or reading the checkout."""
+        root = await self._root(repository)
+        paths = ["AGENTS.md", "CLAUDE.md", ".claude/rules", ".claude/skills", ".agents/skills"]
+        result = await self._runner.run(root, ["ls-tree", "-rz", commit, "--", *paths])
+        if not result.ok or result.truncated:
+            raise UnavailableError("Cannot enumerate committed project guidance")
+        return {
+            entry.partition("\t")[2]
+            for entry in result.stdout.split("\0")
+            if entry.startswith(("100644 blob ", "100755 blob "))
+        }
+
     async def read_file_at(self, repository: str, commit: str, path: str) -> str | None:
         """The text of `path` as `commit` holds it; `None` when it does not."""
         root = await self._root(repository)

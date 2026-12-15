@@ -9,7 +9,6 @@ and the board's address.
 
 import logging
 import os
-import re
 import secrets
 import sys
 from datetime import UTC, datetime, timedelta
@@ -26,6 +25,7 @@ from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
+from code_factory.runs.rules import guidance as project
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
 from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
@@ -167,16 +167,18 @@ class RunLauncher:
             return "", {}
         config = await self._services.get(SettingsService).load(root)
         agents = config.agents
-        paths = agents.project_guidance or [] if agents else []
+        paths = agents.project_guidance if agents else None
         claude = plan.given.runtime == "claude"
         edits = claude and agents is not None and agents.project_edit_hooks is True
         commits = claude and agents is not None and agents.project_commit_hooks is True
-        if not paths and not edits and not commits:
+        if paths == [] and not edits and not commits:
             return "", {}
         commit = await self._services.get(GitService).base_tip(repository)
         if commit is None:
+            if paths is None and not edits and not commits:
+                return "", {}
             raise UnavailableError("Project guidance needs a committed default branch")
-        guidance = await self._project_guidance(repository, paths, commit) if paths else ""
+        guidance = await self._project_guidance(repository, paths, commit) if paths != [] else ""
         hooks = (
             await project_hooks(
                 self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits
@@ -186,28 +188,57 @@ class RunLauncher:
         )
         return guidance, hooks
 
-    async def _project_guidance(self, repository: str, paths: list[str], commit: str) -> str:
+    async def _skill_hint(
+        self, repository: str, commit: str, path: str, files: set[str]
+    ) -> str | None:
         git = self._services.get(GitService)
+        policy = path.removesuffix("SKILL.md") + "agents/openai.yaml"
+        settings = None
+        if policy in files:
+            settings = await git.read_file_at(repository, commit, policy)
+            if settings is None:
+                return None
+        content = await git.read_file_at(repository, commit, path)
+        return project.description(content, settings) if content is not None else None
+
+    async def _skill_index(self, repository: str, commit: str, files: set[str]) -> str:
+        references = []
+        candidates = project.candidates(files)
+        remaining = project.INDEX_BYTES
+        for path in candidates[: project.MAX_CANDIDATES]:
+            hint = await self._skill_hint(repository, commit, path, files)
+            if hint is not None:
+                entry = f"- {path}  {hint}".rstrip()
+                remaining -= len(entry.encode()) + 1
+                if remaining < 0:
+                    break
+                references.append(entry)
+        if remaining < 0 or len(candidates) > project.MAX_CANDIDATES:
+            references.append("Partial skill index. Set project_guidance to select skills.")
+        return project.prompt(commit, [], references)
+
+    async def _project_guidance(self, repository: str, paths: list[str] | None, commit: str) -> str:
+        git = self._services.get(GitService)
+        files = await git.guidance_files(repository, commit)
+        if paths is None:
+            return await self._skill_index(repository, commit, files)
         sections = []
-        remaining = 48_000
+        references = []
+        remaining = project.INLINE_BYTES
         for path in dict.fromkeys(paths):
-            if not re.fullmatch(
-                r"CLAUDE\.md|\.claude/(?:rules/(?:[\w-]+/)*[\w.-]+\.md|skills/[\w-]+/SKILL\.md)",
-                path,
-            ):
+            if not project.allowed(path):
                 raise UnavailableError(f"Invalid project guidance path {path}")
-            content = await git.read_file_at(repository, commit, path)
+            content = await git.read_file_at(repository, commit, path) if path in files else None
             if content is None:
                 raise UnavailableError(f"Missing project guidance at {commit}: {path}")
-            remaining -= len(content.encode()) + len(path.encode())
-            if remaining < 0:
-                raise UnavailableError("Project guidance exceeds 48000 bytes")
-            sections.append(f"\n\n{path}\n{content}")
-        return (
-            f"\n\nRepository guidance from {commit}. Apply path-scoped rules only to matching "
-            "files and skills only to matching tasks. Factory permissions still apply."
-            + "".join(sections)
-        )
+            section = f"\n\n{path}\n{content}"
+            size = len(section.encode())
+            if size > remaining:
+                references.append(f"- {path}")
+            else:
+                remaining -= size
+                sections.append(section)
+        return project.prompt(commit, sections, references)
 
     async def _review_feedback(self, ticket: str) -> str:
         """Give both runtimes the same open blockers, even on a custom build prompt."""
