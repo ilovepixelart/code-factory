@@ -10,7 +10,14 @@ from code_factory.checks.models import ApplySetup
 from code_factory.checks.routes import apply_setup, setup_report, setup_result, verify_setup
 from code_factory.checks.service import CheckService
 from code_factory.git.service import GitService
-from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
+from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+)
+from code_factory.settings.service import SettingsService
 from code_factory.tickets.models import Ticket
 from git_support import commit, git
 
@@ -250,3 +257,18 @@ async def test_apply_requires_exact_reviewed_tip_and_preserves_owner_files(
     with pytest.raises(ConflictError, match="Scan again"):
         await apply_setup(REPO, request, checks)
     assert target.read_text() == MAIN_ONLY
+
+
+@pytest.mark.usefixtures("tracked")
+async def test_unreadable_project_tree_is_not_treated_as_empty(git_service: GitService) -> None:
+    with pytest.raises(UnavailableError, match="complete repository tree"):
+        await git_service.regular_file_sizes(REPO, "missing-revision")
+
+
+async def test_config_created_after_preview_is_preserved(root: Path, uow: UnitOfWork) -> None:
+    settings = SettingsService(uow)
+    assert await settings.can_create_config(root)
+    write_config(root, MAIN_ONLY)
+    with pytest.raises(ConflictError, match="Could not create"):
+        await settings.create_config(root, "replacement")
+    assert (root / ".code-factory/config.toml").read_text() == MAIN_ONLY

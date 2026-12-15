@@ -1,6 +1,7 @@
 """An onboarding preview never authorizes replacing an existing config."""
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -34,3 +35,14 @@ def test_neither_a_directory_link_nor_a_dangling_file_link_is_available(tmp_path
     with pytest.raises(FileExistsError):
         starter.create(tmp_path, "replacement")
     assert not list(other.iterdir())
+
+
+def test_only_a_confirmed_missing_file_is_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".code-factory").mkdir()
+    assert starter.available(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(starter.os, "stat", Mock(side_effect=PermissionError))
+        available = starter.available(tmp_path)
+    assert not available
