@@ -38,7 +38,7 @@ import LocalHarnesses from '../components/LocalHarnesses.vue'
 import AgentsTabs from '../components/AgentsTabs.vue'
 
 // The agents and the connections defined on this machine, added, changed and removed in place;
-// the agents are read again every 3 seconds, a change of what one is doing said in the status
+// live updates announce what each agent is doing in the status
 // region; the connections are checked when the page opens and on Check, the cards keeping the
 // order of the last finished check while one runs, so a pressed Check does not move away. Only
 // the latest check applies its answer; a refused one says why and leaves the last answer shown.
@@ -206,18 +206,6 @@ async function add(draft: AgentDraft): Promise<void> {
     />
     <FieldError v-if="list?.problem" key="problem">{{ list.problem }}</FieldError>
     <FieldError v-if="checkRefusal" key="check">{{ checkFailed }}</FieldError>
-    <LocalHarnesses
-      v-if="!onConnections && list"
-      v-model:adding="adding"
-      :list="list"
-      :connections="connections?.connections ?? []"
-      :models="models"
-      :busy="addBusy"
-      :error="addError"
-      @prepare="open()"
-      @edit="editConfigured($event)"
-      @save="add($event)"
-    />
     <SectionCard
       v-if="!onConnections && list"
       heading="agents-heading"
@@ -286,6 +274,18 @@ async function add(draft: AgentDraft): Promise<void> {
         </p>
       </template>
     </SectionCard>
+    <LocalHarnesses
+      v-if="!onConnections && list"
+      v-model:adding="adding"
+      :list="list"
+      :connections="connections?.connections ?? []"
+      :models="models"
+      :busy="addBusy"
+      :error="addError"
+      @prepare="open()"
+      @edit="editConfigured($event)"
+      @save="add($event)"
+    />
     <ScorersSection v-if="!onConnections && scorers.length" :scorers="scorers" />
     <RunOrderSection
       v-if="!onConnections && list?.agents.length"
