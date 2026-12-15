@@ -1,13 +1,23 @@
 """Runs of `[checks] main` on the default branch: when one is due, its record, the merge search."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
 from checks_support import REPO, Clock, write_config
-from code_factory.checks.routes import setup_result, verify_setup
+from code_factory.checks.models import ApplySetup
+from code_factory.checks.routes import apply_setup, setup_report, setup_result, verify_setup
 from code_factory.checks.service import CheckService
-from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
+from code_factory.git.service import GitService
+from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+)
+from code_factory.settings.service import SettingsService
 from code_factory.tickets.models import Ticket
 from git_support import commit, git
 
@@ -178,3 +188,87 @@ main = 'test -f package.json || { echo "missing root package.json"; exit 1; }'
     assert passed.diagnostic == ""
     original = await setup_result(REPO, queued.id, checks)
     assert original.diagnostic == failed.diagnostic
+
+
+async def test_setup_report_reads_only_committed_regular_manifests(
+    checks: CheckService, root: Path
+) -> None:
+    (root / "package.json").symlink_to("web/package.json")
+    tip = merge_feature(
+        root,
+        "frontend",
+        **{
+            "web/package.json": '{"scripts":{"test":"touch marker"},"dependencies":{"vue":"3"}}',
+            "web/pnpm-lock.yaml": "",
+            "pyproject.toml": " " * 262145,
+            ".agents/skills/ui/SKILL.md": "example",
+            ".github/workflows/test.yml": "",
+            **{f"z{i}/go.mod": "" for i in range(8)},
+        },
+    )
+    (root / "web/package.json").write_text("{}")
+    write_config(root, MAIN_ONLY)
+    report = await setup_report(REPO, checks)
+    assert report.commit == tip
+    assert report.main_check
+    assert not report.ticket_check
+    assert report.skills == 1
+    assert report.ci == ("GitHub Actions",)
+    assert len(report.projects) == 8
+    assert report.omitted == 2
+    assert report.projects[0].warning
+    assert report.projects[1].commands == ("pnpm run test",)
+    assert "marker" not in report.model_dump_json()
+    assert not (root / "web/marker").exists()
+
+
+async def test_setup_report_without_default_branch(
+    checks: CheckService, git_service: GitService, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(root, "[checks]\ncommand = 'true'\n")
+    monkeypatch.setattr(git_service, "base_tip", AsyncMock(return_value=None))
+    report = await setup_report(REPO, checks)
+    assert report.commit is None
+    assert report.projects == ()
+    assert report.ticket_check
+    assert not report.main_check
+
+
+async def test_apply_requires_exact_reviewed_tip_and_preserves_owner_files(
+    checks: CheckService, root: Path
+) -> None:
+    tip = merge_feature(root, "starter", **{"go.mod": "module demo", "main.go": "package main"})
+    report = await setup_report(REPO, checks)
+    assert report.recommendation is not None
+    text = report.recommendation.config
+    request = ApplySetup(commit=tip, config=text)
+    for changed in (
+        ApplySetup(commit="stale", config=text),
+        ApplySetup(commit=tip, config="custom"),
+    ):
+        with pytest.raises(ConflictError, match="Scan again"):
+            await apply_setup(REPO, changed, checks)
+    target = root / ".code-factory/config.toml"
+    assert not target.exists()
+    queued = await apply_setup(REPO, request, checks)
+    assert queued.commit == tip
+    assert target.read_text() == text
+    write_config(root, MAIN_ONLY)
+    with pytest.raises(ConflictError, match="Scan again"):
+        await apply_setup(REPO, request, checks)
+    assert target.read_text() == MAIN_ONLY
+
+
+@pytest.mark.usefixtures("tracked")
+async def test_unreadable_project_tree_is_not_treated_as_empty(git_service: GitService) -> None:
+    with pytest.raises(UnavailableError, match="complete repository tree"):
+        await git_service.regular_file_sizes(REPO, "missing-revision")
+
+
+async def test_config_created_after_preview_is_preserved(root: Path, uow: UnitOfWork) -> None:
+    settings = SettingsService(uow)
+    assert await settings.can_create_config(root)
+    write_config(root, MAIN_ONLY)
+    with pytest.raises(ConflictError, match="Could not create"):
+        await settings.create_config(root, "replacement")
+    assert (root / ".code-factory/config.toml").read_text() == MAIN_ONLY

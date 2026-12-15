@@ -19,6 +19,11 @@ import { keys } from '../lib/queryKeys'
 // An empty board's way to a working one: track a repository, connect a model, file the first
 // ticket. Each step reads whether it is done from the board, so it ticks however it was done.
 
+const emit = defineEmits<{ verifying: []; leave: [] }>()
+function fileTicket(): void {
+  emit('leave')
+  openNew()
+}
 const openNew = inject(NEW_TICKET, () => undefined)
 const repositories = useQuery({
   queryKey: keys.repositories,
@@ -51,6 +56,11 @@ async function verifyHarness(runtime: string): Promise<void> {
     probing.value = false
   }
 }
+const selected = ref('')
+const active = computed(() => {
+  const names = repositories.data.value ?? []
+  return names.includes(selected.value) ? selected.value : names[0]
+})
 const tracked = computed(() => (repositories.data.value ?? []).length > 0)
 const connected = computed(() => (connections.data.value?.connections ?? []).length > 0)
 // A provider connection is optional for locally authenticated harnesses.
@@ -70,7 +80,18 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
     <ItemGroup class="gap-3" aria-label="Steps to get started">
       <FirstRunStep step="track" :done="tracked" :current="next === 'track'" :icon="Folder01Icon">
         <ItemTitle>Track a repository</ItemTitle>
-        <ItemDescription v-if="tracked">{{ repositories.data.value?.join(', ') }}</ItemDescription>
+        <div v-if="tracked" class="flex flex-wrap gap-2">
+          <Button
+            v-for="name in repositories.data.value"
+            :key="name"
+            type="button"
+            size="sm"
+            :variant="active === name ? 'secondary' : 'outline'"
+            :aria-pressed="active === name"
+            @click="selected = name"
+            >{{ name }}</Button
+          >
+        </div>
         <div v-else-if="repositories.isError.value" class="grid justify-items-start gap-2">
           <FieldError>Factory could not load the repository list.</FieldError>
           <Button type="button" variant="secondary" @click="repositories.refetch()">Retry</Button>
@@ -81,8 +102,10 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
         <TrackRepository v-else />
         <RepositorySetupCheck
           v-for="repository in repositories.data.value"
+          v-show="active === repository"
           :key="repository"
           :repository="repository"
+          @verifying="emit('verifying')"
         />
       </FirstRunStep>
       <FirstRunStep step="file" :done="false" :current="next === 'file'" :icon="Rocket01Icon">
@@ -93,7 +116,7 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
           :variant="next === 'file' ? 'default' : 'secondary'"
           class="mt-2 self-start"
           :disabled="!tracked"
-          @click="openNew()"
+          @click="fileTicket()"
           >New ticket</Button
         >
       </FirstRunStep>

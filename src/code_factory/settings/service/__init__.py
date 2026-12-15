@@ -12,13 +12,14 @@ from typing import Literal
 import anyio
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import BadRequestError
+from code_factory.platform.errors import BadRequestError, ConflictError
 from code_factory.settings.adapters import (
     ConfigCache,
     Files,
     FileTimedOut,
     GitFacts,
     in_thread,
+    starter,
 )
 from code_factory.settings.adapters.scanning import home_folder
 from code_factory.settings.models.config import RepositoryConfig
@@ -97,6 +98,19 @@ class SettingsService:
         """
         self._tickets = facts
         self._checks.bind_ticket_facts(facts)
+
+    async def can_create_config(self, root: Path) -> bool:
+        """Tell onboarding whether the destination is free."""
+        return await in_thread(starter.available, root) is True
+
+    async def create_config(self, root: Path, text: str) -> None:
+        """Create a reviewed starter file without replacing owner settings."""
+        try:
+            await anyio.to_thread.run_sync(starter.create, root, text)
+        except OSError as error:
+            raise ConflictError(
+                "Could not create config.toml. Check existing files and permissions."
+            ) from error
 
     async def load(self, root: Path) -> RepositoryConfig:
         """The lenient typed config of the repository at `root`.

@@ -289,3 +289,54 @@ describe('the first run checklist', () => {
     page.unmount()
   })
 })
+
+test('setup can be revisited on a populated board, switched, applied and left', async () => {
+  const config = '[checks]\nmain = "npm run test"'
+  const commit = '12345678abcd'
+  let applied = false
+  stubFetch((url, init) => {
+    if (url === '/api/repositories') return answer(['alpha', 'beta'])
+    if (url === '/api/connections') return answer({ connections: [] })
+    if (url.endsWith('/setup-report'))
+      return answer({
+        commit,
+        projects: [],
+        ci: [],
+        skills: 0,
+        language: 'JavaScript',
+        containment: 'srt',
+        can_create: !applied,
+        main_check: applied,
+        recommendation: { manifest: 'package.json', reason: 'Detected npm', config },
+      })
+    if (url === '/api/repositories/beta/apply-setup') {
+      applied = init?.method === 'POST' && init.body === JSON.stringify({ commit, config })
+      return answer({ id: 5, commit, state: 'queued' })
+    }
+    if (url.endsWith('/setup-checks/5'))
+      return answer({ id: 5, commit, state: 'finished', verdict: 'passed' })
+    return answer([])
+  })
+  const { page, router } = await pageAt('/tickets')
+  await router.push('/tickets#setup')
+  await flushPromises()
+  const click = async (label: string) => {
+    const button = page.findAll('button').find((item) => item.text() === label)
+    if (!button) throw new Error('Missing button ' + label)
+    await button.trigger('click')
+    await flushPromises()
+  }
+  await click('beta')
+  await click('Apply and verify beta')
+  expect(applied).toBe(true)
+  expect(page.get('[aria-label="Repository setup result"]').text()).toContain('passed')
+  await click('View incoming tickets')
+  expect(page.find('[data-step="track"]').exists()).toBe(false)
+  await router.push('/tickets')
+  await router.push('/tickets#setup')
+  await flushPromises()
+  await page.get('[data-step="file"] button').trigger('click')
+  await flushPromises()
+  expect(page.find('[data-step="track"]').exists()).toBe(false)
+  page.unmount()
+})

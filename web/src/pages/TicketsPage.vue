@@ -87,7 +87,17 @@ const paged = usePaged(() => (isList.value && columns.value ? rows.value : null)
 const boardEmpty = computed(
   () => columns.value !== null && STAGES.every((s) => !columns.value?.[s].length),
 )
-const firstRun = computed(() => boardEmpty.value && !query.value.length && !needle.value)
+// A failed check can file a ticket before the owner has read the result or retried.
+const reviewingSetup = ref(route.hash === '#setup')
+watch(
+  () => route.hash,
+  (hash) => {
+    reviewingSetup.value = hash === '#setup'
+  },
+)
+const firstRun = computed(
+  () => (boardEmpty.value || reviewingSetup.value) && !query.value.length && !needle.value,
+)
 
 const choices = ref<Choices>({})
 // A saved fold follows the cards the board holds, not those a filter leaves.
@@ -204,7 +214,17 @@ const { panStart } = useBoardGestures({
       :class="{ 'pb-20 max-md:pb-32': selection.chosen.size }"
     >
       <template v-if="board && columns">
-        <FirstRun v-if="firstRun" />
+        <template v-if="firstRun">
+          <Button
+            v-if="!boardEmpty"
+            type="button"
+            variant="outline"
+            class="self-start"
+            @click="reviewingSetup = false"
+            >View incoming tickets</Button
+          >
+          <FirstRun @verifying="reviewingSetup = true" @leave="reviewingSetup = false" />
+        </template>
         <SectionCard v-else-if="boardEmpty" heading="tickets-heading" title="Tickets" empty>
           <template #empty>
             <Empty>
