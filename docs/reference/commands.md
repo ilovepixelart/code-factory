@@ -451,3 +451,5 @@ migrate the database to the head revision
 ## code-factory db check
 
 report whether the database is at the head revision
+
+- `--capacity`: show PostgreSQL connection headroom and local pool limits

@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from code_factory.platform.config import Settings
+from code_factory.platform.db.capacity import ConnectionCapacity, read_capacity
 from code_factory.platform.db.engine import (
     DATABASE_ERRORS,
     create_engine,
@@ -106,27 +107,37 @@ async def check_engine(engine: AsyncEngine, settings: Settings) -> SchemaState:
     raises `SchemaMismatchError`. The whole read is bounded by `schema_check_timeout_s`: a lock
     held on `schema_info` (a migration running) raises `DatabaseBusyError` instead of waiting.
     """
-    try:
-        async with asyncio.timeout(settings.schema_check_timeout_s):
-            state = await _read_state(engine, settings)
-    except TimeoutError:
-        raise _check_timed_out(settings) from None
-    verify_schema(state)
+    state, _ = await _inspect(engine, settings, capacity=False)
     return state
 
 
-async def _read_state(engine: AsyncEngine, settings: Settings) -> SchemaState:
+async def _inspect(
+    engine: AsyncEngine, settings: Settings, *, capacity: bool
+) -> tuple[SchemaState, ConnectionCapacity | None]:
+    deadline = asyncio.timeout(settings.schema_check_timeout_s)
     try:
-        async with create_session_factory(engine)() as session:
-            return await read_schema_state(session)
+        async with deadline, create_session_factory(engine)() as session:
+            state = await read_schema_state(session)
+            verify_schema(state)
+            return state, await read_capacity(session) if capacity else None
     except DATABASE_ERRORS as error:
+        if deadline.expired():
+            raise _check_timed_out(settings) from None
         raise unavailable(settings, error) from error
 
 
-async def check_database(settings: Settings) -> SchemaState:
-    """`check_engine` with a fresh engine that is disposed again."""
+async def inspect_database(
+    settings: Settings, *, capacity: bool
+) -> tuple[SchemaState, ConnectionCapacity | None]:
+    """Check the schema and optionally read server capacity on the same connection."""
     engine = create_engine(settings)
     try:
-        return await check_engine(engine, settings)
+        return await _inspect(engine, settings, capacity=capacity)
     finally:
         await engine.dispose()
+
+
+async def check_database(settings: Settings) -> SchemaState:
+    """Verify the schema without asking for server statistics."""
+    state, _ = await inspect_database(settings, capacity=False)
+    return state

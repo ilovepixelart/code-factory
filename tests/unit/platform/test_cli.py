@@ -38,7 +38,10 @@ def test_an_unknown_command_is_a_usage_error(capsys: pytest.CaptureFixture[str])
     assert "invalid choice" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", [["serve"], ["mcp"], ["db", "check"], ["db", "upgrade"]])
+@pytest.mark.parametrize(
+    "command",
+    [["serve"], ["mcp"], ["db", "check"], ["db", "check", "--capacity"], ["db", "upgrade"]],
+)
 def test_a_missing_database_url_is_one_sentence_and_exit_1(
     command: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -52,7 +55,9 @@ def test_a_missing_database_url_is_one_sentence_and_exit_1(
     assert "Traceback" not in err
 
 
-@pytest.mark.parametrize("command", [["serve"], ["db", "check"], ["db", "upgrade"]])
+@pytest.mark.parametrize(
+    "command", [["serve"], ["db", "check"], ["db", "check", "--capacity"], ["db", "upgrade"]]
+)
 def test_an_unreachable_database_is_one_sentence_and_exit_1(
     command: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

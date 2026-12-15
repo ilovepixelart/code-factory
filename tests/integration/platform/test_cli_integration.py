@@ -12,6 +12,7 @@ from code_factory.app import MCP_TOKEN_VARIABLE
 from code_factory.platform import cli
 from code_factory.platform.db import EXPECTED_REVISION, UnitOfWork
 from code_factory.platform.db import schema as schema_module
+from code_factory.platform.db.capacity import ConnectionCapacity
 from code_factory.platform.module import Command, Module, Resources
 from code_factory.platform.services import Services
 
@@ -124,3 +125,34 @@ def test_a_module_command_with_services_stops_on_a_database_it_cannot_read(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "code-factory db upgrade" in captured.err
+
+
+def test_capacity_is_opt_in_and_reports_the_configured_pool(
+    migrated: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_POOL_SIZE", "5")
+    monkeypatch.setenv("CODE_FACTORY_DB_MAX_OVERFLOW", "2")
+    assert run("db", "check", "--capacity") == 0
+    schema, server, estimate, local = capsys.readouterr().out.splitlines()
+    assert schema == f"database is at head (revision {EXPECTED_REVISION}, data format 1)"
+    assert server.startswith("PostgreSQL: ")
+    assert "visible clients excluding this check" in server
+    assert estimate.startswith("Estimated ordinary slots free: ")
+    assert local == "Local pool per engine: 5 + 2 overflow = 7 maximum"
+
+
+def test_capacity_reports_only_an_upper_bound_if_visibility_is_limited(
+    migrated: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def partial_visibility(_session: object) -> ConnectionCapacity:
+        return ConnectionCapacity(maximum=100, reserved=5, clients=80, unknown=7)
+
+    monkeypatch.setattr(schema_module, "read_capacity", partial_visibility)
+    assert run("db", "check", "--capacity") == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].endswith("7 unclassified backends")
+    assert lines[2] == "Estimated ordinary slots free: at most 15"
