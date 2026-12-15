@@ -32,11 +32,10 @@ const figures = computed(() =>
       <CardTitle><h2>Merge quality</h2></CardTitle>
       <CardDescription>Across all tracked repositories</CardDescription>
     </CardHeader>
-    <div class="mx-6 grid flex-1 divide-y">
-      <div
+    <ul class="mx-6 grid flex-1 divide-y">
+      <li
         v-for="f in figures"
         :key="f.key"
-        role="group"
         :aria-label="f.title"
         class="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 py-3"
       >
@@ -61,7 +60,7 @@ const figures = computed(() =>
           </CardFooter>
         </div>
         <TileFigure :value="count(f.count)" />
-      </div>
-    </div>
+      </li>
+    </ul>
   </Card>
 </template>
