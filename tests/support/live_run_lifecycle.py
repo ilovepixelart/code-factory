@@ -1,6 +1,7 @@
 """An opt-in Build and configured check using each installed, signed-in CLI."""
 
 import asyncio
+import secrets
 import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -14,6 +15,7 @@ from code_factory.agents.models import AgentChange, ConnectionChange
 from code_factory.agents.service import AgentService
 from code_factory.app import create_app
 from code_factory.checks.service import CheckService
+from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
 from code_factory.platform.served import Served
 from code_factory.platform.services import Services
@@ -27,18 +29,35 @@ from git_support import commit, git
 CONFIG = """[agents]
 sandbox = true
 [checks]
-command = \"\"\"python3 -B -c 'import runtime_probe; assert runtime_probe.answer() == 42'\"\"\"
+command = \"\"\"python3 -B verify.py\"\"\"
 """
 PROMPT = (
     "This is a disposable fixture. Create runtime_probe.py with a function answer() "
-    "that returns the integer 42. Commit only that file. Do not use the network."
+    "that returns the integer specified by the matching project skill and its reference. "
+    "Commit only that file. Do not use the network."
 )
 
 
 def _repository(root: Path) -> Path:
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
-    commit(root, "Start fixture", **{".code-factory/config.toml": CONFIG})
+    skill = ".agents/skills/runtime"
+    files = {
+        ".code-factory/config.toml": CONFIG,
+        "verify.py": (
+            "from pathlib import Path\nfrom runtime_probe import answer\n"
+            f"assert answer() == int(Path('{skill}/references/answer.md').read_text())\n"
+        ),
+        f"{skill}/SKILL.md": (
+            "---\nname: runtime\ndescription: Implement runtime_probe.py answers.\n---\n"
+            "Return the integer in references/answer.md from this skill directory.\n"
+        ),
+        f"{skill}/references/answer.md": str(secrets.randbelow(900_000) + 100_000),
+        ".claude/skills/typography/SKILL.md": (
+            "---\nname: typography\ndescription: Choose print fonts.\n---\n" + "Example. " * 5500
+        ),
+    }
+    commit(root, "Start fixture", **files)
     return root
 
 
@@ -78,6 +97,8 @@ async def live_board(
 
 
 async def _run(services: Services, repository: str, runtime: str) -> None:
+    revision = await services.get(GitService).base_tip(repository)
+    assert revision is not None
     ticket = await services.get(TicketService).create(
         NewTicket(repository=repository, title=f"{runtime} runtime trial", labels=[runtime]),
         by="owner",
@@ -97,6 +118,11 @@ async def _run(services: Services, repository: str, runtime: str) -> None:
     assert run.commits is not None
     checks = services.get(CheckService)
     head = run.commits[0]
+    log = await run_sync(Path(run.log).read_text)
+    skill = f"{revision}:.agents/skills/runtime"
+    assert f"{skill}/SKILL.md" in log, f"{runtime} > pinned skill"
+    assert f"{skill}/references/answer.md" in log, f"{runtime} > pinned reference"
+    assert f"{revision}:.claude/skills/typography/SKILL.md" not in log
     async with asyncio.timeout(25):
         while (verdict := await checks.verdict(repository, ticket.id, head)) == "missing":  # noqa: ASYNC110
             await asyncio.sleep(0.3)
