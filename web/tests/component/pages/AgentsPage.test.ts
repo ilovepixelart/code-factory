@@ -209,6 +209,21 @@ test('the_agents_page_lists_each_agent', async () => {
   })
 })
 
+test('harness setup opens the new agent form with the selected runtime', async () => {
+  stubFetch((url) =>
+    url === '/api/harnesses' ? answer({ claude: true, opencode: true }) : served(url, [writer]),
+  )
+  const wrapper = await shown()
+
+  await button(wrapper, 'Set up opencode agent').trigger('click')
+  const form = wrapper.get('form[aria-label="New agent"]')
+  expect((labelled(form, 'Harness').element as HTMLSelectElement).value).toBe('opencode')
+
+  await button(form, 'Cancel').trigger('click')
+  expect(wrapper.find('form[aria-label="New agent"]').exists()).toBe(false)
+  expect(button(wrapper, 'Set up opencode agent').isVisible()).toBe(true)
+})
+
 test('a harness opens the configured agent editor across roster pages', async () => {
   const roster = Array.from({ length: 12 }, (_, index) => ({
     ...writer,
