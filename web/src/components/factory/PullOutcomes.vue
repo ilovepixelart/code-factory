@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import type { Dashboard } from '../../lib/factory'
 import { share } from '../../lib/factory'
 import { span } from '../../lib/format'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import ContentCard from '../ContentCard.vue'
+import { CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 
 const { prs, cycle } = defineProps<Pick<Dashboard, 'prs' | 'cycle'>>()
@@ -25,7 +26,7 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
 
 <template>
   <div v-if="prs.opened" class="grid gap-4 lg:grid-cols-2">
-    <Card role="region" aria-labelledby="pr-outcomes-heading">
+    <ContentCard padded role="region" aria-labelledby="pr-outcomes-heading">
       <CardHeader>
         <CardTitle><h2 id="pr-outcomes-heading">Pull request outcomes</h2></CardTitle>
         <CardDescription>PRs opened in this range</CardDescription>
@@ -56,8 +57,8 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
           {{ percent.format(prs.closed / completed) }} of completed PRs closed unmerged
         </p>
       </CardContent>
-    </Card>
-    <Card role="region" aria-labelledby="cycle-heading">
+    </ContentCard>
+    <ContentCard padded role="region" aria-labelledby="cycle-heading">
       <CardHeader>
         <CardTitle><h2 id="cycle-heading">Time to merge</h2></CardTitle>
         <CardDescription>Median durations for merged PRs opened in this range</CardDescription>
@@ -90,6 +91,6 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
           >
         </p>
       </CardContent>
-    </Card>
+    </ContentCard>
   </div>
 </template>

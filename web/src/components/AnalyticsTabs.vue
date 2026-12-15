@@ -19,7 +19,7 @@ const options = computed(() =>
   <Teleport to="#header-controls">
     <nav aria-label="Analytics pages" class="min-w-0 max-w-full">
       <Tabs :model-value="page" activation-mode="manual">
-        <TabsList class="max-sm:w-full max-sm:flex-wrap max-sm:group-data-horizontal/tabs:h-auto">
+        <TabsList class="max-sm:w-full max-sm:flex-wrap max-sm:h-auto!">
           <TabsTrigger
             v-for="option in options"
             :key="option.path"
