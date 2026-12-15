@@ -100,9 +100,12 @@ def test_recommendations_follow_stack_and_project_lock() -> None:
 
 
 def test_no_arbitrary_path_or_ambiguous_project_selected() -> None:
-    projects = tuple(inspect_project(f"{name}/go.mod", None, {}) for name in ("a", "b", "x;echo"))
+    projects = tuple(
+        inspect_project(f"{name}/go.mod", None, {}) for name in ("a", "b", "x;echo", "café")
+    )
     assert recommend(projects, {}, "Go") is None
-    assert recommend(projects[2:], {}, "Go") is None
+    assert recommend(projects[2:3], {}, "Go") is None
+    assert recommend(projects[3:], {}, "Go") is None
     assert recommend(projects[:1], {}, "Go") is not None
     assert recommend((inspect_project("pyproject.toml", "", {}),), {}, None) is None
     assert recommend((inspect_project("package.json", "{}", {}),), {}, None) is None

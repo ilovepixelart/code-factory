@@ -12,6 +12,7 @@ from code_factory.git.rules import merges as merge_rules
 from code_factory.git.service.reads import ReadsMixin
 from code_factory.platform.errors import BadRequestError, NotFoundError, UnavailableError
 
+_REGULAR_BLOBS = ("100644 blob ", "100755 blob ")
 PROBE_MINIMUM = "git 2.38 or later (merge-tree --write-tree)"
 
 
@@ -89,7 +90,7 @@ class PlainMixin(ReadsMixin):
             path: int(info.split()[-1])
             for entry in result.stdout.split("\0")
             for info, _, path in [entry.partition("\t")]
-            if info.startswith(("100644 blob ", "100755 blob "))
+            if info.startswith(_REGULAR_BLOBS)
         }
 
     async def guidance_files(self, repository: str, commit: str) -> set[str]:
@@ -102,7 +103,7 @@ class PlainMixin(ReadsMixin):
         return {
             entry.partition("\t")[2]
             for entry in result.stdout.split("\0")
-            if entry.startswith(("100644 blob ", "100755 blob "))
+            if entry.startswith(_REGULAR_BLOBS)
         }
 
     async def skill_prefixes(self, repository: str, commit: str) -> dict[str, str]:
@@ -164,7 +165,7 @@ class PlainMixin(ReadsMixin):
             found = {}
             for line in done.stdout.split("\0"):
                 entry, _, path = line.partition("\t")
-                if entry.startswith(("100644 blob ", "100755 blob ")):
+                if entry.startswith(_REGULAR_BLOBS):
                     found[path] = entry
             return found
 

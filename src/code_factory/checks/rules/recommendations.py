@@ -43,7 +43,7 @@ def _proposal(project: ProjectTools, files: dict[str, int]) -> Recommendation | 
     path = PurePosixPath(project.manifest)
     commands = _commands(project)
     if not commands or not all(
-        re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", part) for part in path.parent.parts
+        re.fullmatch(r"\w[\w.-]*", part, re.ASCII) for part in path.parent.parts
     ):
         return None
     prefix = "" if path.parent == PurePosixPath(".") else f"cd ./{path.parent} && "

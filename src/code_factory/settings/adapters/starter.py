@@ -5,13 +5,14 @@ from contextlib import suppress
 from pathlib import Path
 from secrets import token_hex
 
+_FOLDER = ".code-factory"
 _FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def available(root: Path) -> bool:
     """A missing file is eligible. A link, including a dangling one, is occupied."""
     try:
-        folder = os.open(root / ".code-factory", _FLAGS)
+        folder = os.open(root / _FOLDER, _FLAGS)
     except FileNotFoundError:
         return True
     except OSError:
@@ -32,8 +33,8 @@ def create(root: Path, text: str) -> None:
     parent = os.open(root, _FLAGS)
     try:
         with suppress(FileExistsError):
-            os.mkdir(".code-factory", mode=0o755, dir_fd=parent)
-        folder = os.open(".code-factory", _FLAGS, dir_fd=parent)
+            os.mkdir(_FOLDER, mode=0o755, dir_fd=parent)
+        folder = os.open(_FOLDER, _FLAGS, dir_fd=parent)
     finally:
         os.close(parent)
     try:
