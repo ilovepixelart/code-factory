@@ -1,6 +1,7 @@
 """An opt-in Build and configured check using each installed, signed-in CLI."""
 
 import asyncio
+import hashlib
 import secrets
 import socket
 from collections.abc import AsyncIterator
@@ -41,22 +42,31 @@ PROMPT = (
 def _repository(root: Path) -> Path:
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
-    skill = ".agents/skills/runtime"
+    skill = ".claude/skills/zzz"
+    answer = str(secrets.randbits(96))
+    digest = hashlib.sha256(answer.encode()).hexdigest()
     files = {
         ".code-factory/config.toml": CONFIG,
         "verify.py": (
-            "from pathlib import Path\nfrom runtime_probe import answer\n"
-            f"assert answer() == int(Path('{skill}/references/answer.md').read_text())\n"
+            "import hashlib\nfrom runtime_probe import answer\n"
+            "result = answer()\nassert type(result) is int\n"
+            f"assert hashlib.sha256(str(result).encode()).hexdigest() == '{digest}'\n"
         ),
         f"{skill}/SKILL.md": (
-            "---\nname: runtime\ndescription: Implement runtime_probe.py answers.\n---\n"
+            "---\nname: zzz\ndescription: Implement runtime_probe.py answers.\n---\n"
             "Return the integer in references/answer.md from this skill directory.\n"
         ),
-        f"{skill}/references/answer.md": str(secrets.randbelow(900_000) + 100_000),
+        f"{skill}/references/answer.md": answer,
         ".claude/skills/typography/SKILL.md": (
             "---\nname: typography\ndescription: Choose print fonts.\n---\n" + "Example. " * 5500
         ),
     }
+    for number in range(1998):
+        name = f"example-{number:04}"
+        files[f".claude/skills/{name}/SKILL.md"] = (
+            f"---\nname: {name}\ndescription: Select print colors for sample {number}.\n---\n"
+            "Use blue.\n"
+        )
     commit(root, "Start fixture", **files)
     return root
 
@@ -119,10 +129,11 @@ async def _run(services: Services, repository: str, runtime: str) -> None:
     checks = services.get(CheckService)
     head = run.commits[0]
     log = await run_sync(Path(run.log).read_text)
-    skill = f"{revision}:.agents/skills/runtime"
+    skill = f"{revision}:.claude/skills/zzz"
     assert f"{skill}/SKILL.md" in log, f"{runtime} > pinned skill"
     assert f"{skill}/references/answer.md" in log, f"{runtime} > pinned reference"
     assert f"{revision}:.claude/skills/typography/SKILL.md" not in log
+    assert f"{revision}:.claude/skills/example-" not in log
     async with asyncio.timeout(25):
         while (verdict := await checks.verdict(repository, ticket.id, head)) == "missing":  # noqa: ASYNC110
             await asyncio.sleep(0.3)

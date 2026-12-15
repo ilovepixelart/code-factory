@@ -2,7 +2,13 @@
 
 import pytest
 
-from code_factory.runs.rules.guidance import allowed, candidates, description, prompt
+from code_factory.runs.rules.guidance import (
+    allowed,
+    candidates,
+    complete_header,
+    description,
+    prompt,
+)
 
 
 @pytest.mark.parametrize(
@@ -50,4 +56,27 @@ def test_priority_uses_words_and_stable_path_order() -> None:
     other = ".claude/skills/orders/SKILL.md"
     both = ".claude/skills/orders_review/SKILL.md"
     files = {unrelated, one, other, both, "AGENTS.md"}
-    assert candidates(files, "Orders-review orders") == [both, one, other, unrelated]
+    assert candidates(files, "Orders-review orders", {}) == [both, one, other, unrelated]
+
+
+def test_rank_by_front_matter_without_matching_examples() -> None:
+    first = ".agents/skills/a/SKILL.md"
+    last = ".agents/skills/z/SKILL.md"
+    prefixes = {
+        first: "---\nname: a\n---\ndescription: order form",
+        last: "---\nname: z\ndescription: >\n  order form\n---",
+    }
+    assert candidates(set(prefixes), "order form", prefixes) == [last, first]
+    assert complete_header(prefixes[last])
+    assert not complete_header("---\nname: z\n")
+    assert not complete_header("")
+
+
+def test_description_promotes_last_of_two_thousand_skills() -> None:
+    target = ".claude/skills/zzz/SKILL.md"
+    files = {f".claude/skills/example-{number:04}/SKILL.md" for number in range(1999)}
+    files.add(target)
+    task = "runtime trial"
+    prefixes = {target: "---\nname: zzz\ndescription: Implement runtime_probe.py answers.\n---"}
+    assert candidates(files, task, {})[-1] == target
+    assert candidates(files, task, prefixes)[0] == target

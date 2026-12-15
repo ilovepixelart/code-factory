@@ -92,6 +92,33 @@ class PlainMixin(ReadsMixin):
             if entry.startswith(("100644 blob ", "100755 blob "))
         }
 
+    async def skill_prefixes(self, repository: str, commit: str) -> dict[str, str]:
+        """Read up to sixteen lines per skill in one bounded process."""
+        root = await self._root(repository)
+        words = [
+            "grep",
+            "--no-textconv",
+            "-I",
+            "-z",
+            "-H",
+            "--no-color",
+            "--no-heading",
+            "--no-break",
+            "--no-line-number",
+            "--no-column",
+            "--max-count=16",
+            "-e",
+            "^",
+            commit,
+            "--",
+            ":(glob).agents/skills/*/SKILL.md",
+            ":(glob).claude/skills/*/SKILL.md",
+        ]
+        result = await self._runner.run(root, words)
+        if not result.ok or result.truncated:
+            return {}
+        return fact_rules.file_prefixes(result.stdout, commit)
+
     async def read_file_at(self, repository: str, commit: str, path: str) -> str | None:
         """The text of `path` as `commit` holds it; `None` when it does not."""
         root = await self._root(repository)

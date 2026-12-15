@@ -25,8 +25,8 @@ from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
-from code_factory.runs.rules import guidance as project
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
+from code_factory.runs.service.guidance import ProjectGuidance
 from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
@@ -173,12 +173,13 @@ class RunLauncher:
         commits = claude and agents is not None and agents.project_commit_hooks is True
         if paths == [] and not edits and not commits:
             return "", {}
-        commit = await self._services.get(GitService).base_tip(repository)
+        git = self._services.get(GitService)
+        commit = await git.base_tip(repository)
         if commit is None:
             if paths is None and not edits and not commits:
                 return "", {}
             raise UnavailableError("Project guidance needs a committed default branch")
-        guidance = await self._project_guidance(plan, paths, commit) if paths != [] else ""
+        guidance = await ProjectGuidance(git).resolve(plan, paths, commit) if paths != [] else ""
         hooks = (
             await project_hooks(
                 self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits
@@ -187,62 +188,6 @@ class RunLauncher:
             else {}
         )
         return guidance, hooks
-
-    async def _skill_hint(
-        self, repository: str, commit: str, path: str, files: set[str]
-    ) -> str | None:
-        git = self._services.get(GitService)
-        policy = path.removesuffix("SKILL.md") + "agents/openai.yaml"
-        settings = None
-        if policy in files:
-            settings = await git.read_file_at(repository, commit, policy)
-            if settings is None:
-                return None
-        content = await git.read_file_at(repository, commit, path)
-        return project.description(content, settings) if content is not None else None
-
-    async def _skill_index(self, plan: LaunchPlan, commit: str, files: set[str]) -> str:
-        references = []
-        task = " ".join((plan.ticket.title, *plan.ticket.labels, plan.stage))
-        candidates = project.candidates(files, task)
-        remaining = project.INDEX_BYTES
-        for path in candidates[: project.MAX_CANDIDATES]:
-            hint = await self._skill_hint(plan.ticket.repository, commit, path, files)
-            if hint is not None:
-                entry = f"- {path}  {hint}".rstrip()
-                remaining -= len(entry.encode()) + 1
-                if remaining < 0:
-                    break
-                references.append(entry)
-        if remaining < 0 or len(candidates) > project.MAX_CANDIDATES:
-            references.append("Partial skill index. Additional skills may exist.")
-        return project.prompt(commit, [], references)
-
-    async def _project_guidance(
-        self, plan: LaunchPlan, paths: list[str] | None, commit: str
-    ) -> str:
-        git = self._services.get(GitService)
-        repository = plan.ticket.repository
-        files = await git.guidance_files(repository, commit)
-        if paths is None:
-            return await self._skill_index(plan, commit, files)
-        sections = []
-        references = []
-        remaining = project.INLINE_BYTES
-        for path in dict.fromkeys(paths):
-            if not project.allowed(path):
-                raise UnavailableError(f"Invalid project guidance path {path}")
-            content = await git.read_file_at(repository, commit, path) if path in files else None
-            if content is None:
-                raise UnavailableError(f"Missing project guidance at {commit}: {path}")
-            section = f"\n\n{path}\n{content}"
-            size = len(section.encode())
-            if size > remaining:
-                references.append(f"- {path}")
-            else:
-                remaining -= size
-                sections.append(section)
-        return project.prompt(commit, sections, references)
 
     async def _review_feedback(self, ticket: str) -> str:
         """Give both runtimes the same open blockers, even on a custom build prompt."""

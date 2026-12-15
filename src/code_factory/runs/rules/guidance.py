@@ -51,17 +51,39 @@ def description(content: str, policy: str | None) -> str | None:
     return " ".join(hint.split())[:240] if isinstance(hint, str) else ""
 
 
+def complete_header(prefix: str) -> bool:
+    """A partial front matter block may be missing an invocation restriction."""
+    lines = prefix.removeprefix("\ufeff").splitlines()
+    return bool(lines) and (lines[0].strip() != "---" or "---" in lines[1:])
+
+
+def _hint(prefix: str) -> str:
+    """Rank by the description only. The YAML parser validates selected entries."""
+    lines = prefix[:16384].removeprefix("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return ""
+    parts = []
+    for line in lines[1:]:
+        if line.startswith("description:"):
+            parts.append(line.removeprefix("description:"))
+        elif parts and line.startswith((" ", "\t")):
+            parts.append(line)
+        elif parts or line == "---":
+            break
+    return " ".join(parts)
+
+
 def _terms(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", text.casefold()))
 
 
-def candidates(files: set[str], task: str) -> list[str]:
+def candidates(files: set[str], task: str, prefixes: dict[str, str]) -> list[str]:
     """Prioritize names matching the task before applying discovery limits."""
     terms = _terms(task)
 
-    def priority(path: str) -> tuple[int, str]:
+    def priority(path: str) -> tuple[int, int, str]:
         name = path.split("/")[2]
-        return -len(_terms(name) & terms), path
+        return -len(_terms(name) & terms), -len(_terms(_hint(prefixes.get(path, ""))) & terms), path
 
     return sorted(filter(SKILL.fullmatch, files), key=priority)
 

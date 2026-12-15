@@ -72,9 +72,10 @@ the first mismatching checkpoint. A setup error or skipped case invalidates the 
 
 Add `--live` before merging a runtime change to run a real Build with each signed-in CLI on a
 temporary Factory board. Each Build must make one commit and pass the fixture repository's
-configured check. The fixture generates a fresh answer in a skill reference. The test
+configured check. The fixture generates a fresh answer in the last of 2,000 skills.
+Only the description matches the task. The repository check compares a hash of the answer. The test
 checks both run logs for reads of the skill and reference at the default branch revision
-and rejects a pinned read of the unrelated typography skill. The live trial uses model quota. It runs only when selected explicitly.
+and rejects pinned reads of the unrelated skills. The live trial uses model quota. It runs only when selected explicitly.
 
 When a review uncovers a recurring runtime failure, propose a memory entry for the reason behind
 the correction and add a fixture that exercises the behavior. Use the scenario and checkpoint
