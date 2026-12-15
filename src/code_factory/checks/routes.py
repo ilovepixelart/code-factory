@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from code_factory.checks.models import Scope, SetupCheck
+from code_factory.checks.models import Scope, SetupCheck, SetupReport
 from code_factory.checks.service import CheckService
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
@@ -33,6 +33,12 @@ async def start_checks(
     ticket = await tickets.locate(repository, ticket_id)
     await checks.start(str(ticket.id), Scope.REACHED, by="owner:owner")
     return Changed(notice="", undo=None)
+
+
+@router.get("/repositories/{repository}/setup-report")
+async def setup_report(repository: str, checks: ChecksDep) -> SetupReport:
+    """Show committed project tools and local check configuration without executing commands."""
+    return await checks.setup_report(repository)
 
 
 @router.post("/repositories/{repository}/setup-checks", status_code=201)

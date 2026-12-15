@@ -79,6 +79,19 @@ class PlainMixin(ReadsMixin):
         done = await self._runner.run(root, ["-c", "core.quotePath=false", *args])
         return [name for name in done.stdout.split("\0") if name] if done.ok else []
 
+    async def regular_file_sizes(self, repository: str, commit: str) -> dict[str, int]:
+        """Read the committed tree without following symlinks or descending into submodules."""
+        root = await self._root(repository)
+        result = await self._runner.run(root, ["ls-tree", "-rlz", commit])
+        if not result.ok or result.truncated:
+            raise UnavailableError("Cannot inspect the complete repository tree")
+        return {
+            path: int(info.split()[-1])
+            for entry in result.stdout.split("\0")
+            for info, _, path in [entry.partition("\t")]
+            if info.startswith(("100644 blob ", "100755 blob "))
+        }
+
     async def guidance_files(self, repository: str, commit: str) -> set[str]:
         """List regular guidance candidates without following links or reading the checkout."""
         root = await self._root(repository)

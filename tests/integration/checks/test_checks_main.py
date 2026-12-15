@@ -1,12 +1,14 @@
 """Runs of `[checks] main` on the default branch: when one is due, its record, the merge search."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
 from checks_support import REPO, Clock, write_config
-from code_factory.checks.routes import setup_result, verify_setup
+from code_factory.checks.routes import setup_report, setup_result, verify_setup
 from code_factory.checks.service import CheckService
+from code_factory.git.service import GitService
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
 from code_factory.tickets.models import Ticket
 from git_support import commit, git
@@ -178,3 +180,47 @@ main = 'test -f package.json || { echo "missing root package.json"; exit 1; }'
     assert passed.diagnostic == ""
     original = await setup_result(REPO, queued.id, checks)
     assert original.diagnostic == failed.diagnostic
+
+
+async def test_setup_report_reads_only_committed_regular_manifests(
+    checks: CheckService, root: Path
+) -> None:
+    (root / "package.json").symlink_to("web/package.json")
+    tip = merge_feature(
+        root,
+        "frontend",
+        **{
+            "web/package.json": '{"scripts":{"test":"touch marker"},"dependencies":{"vue":"3"}}',
+            "web/pnpm-lock.yaml": "",
+            "pyproject.toml": " " * 262145,
+            ".agents/skills/ui/SKILL.md": "example",
+            ".github/workflows/test.yml": "",
+            **{f"z{i}/go.mod": "" for i in range(8)},
+        },
+    )
+    (root / "web/package.json").write_text("{}")
+    write_config(root, MAIN_ONLY)
+    report = await setup_report(REPO, checks)
+    assert report.commit == tip
+    assert report.main_check
+    assert not report.ticket_check
+    assert report.skills == 1
+    assert report.ci == ("GitHub Actions",)
+    assert len(report.projects) == 8
+    assert report.omitted == 2
+    assert report.projects[0].warning
+    assert report.projects[1].commands == ("pnpm run test",)
+    assert "marker" not in report.model_dump_json()
+    assert not (root / "web/marker").exists()
+
+
+async def test_setup_report_without_default_branch(
+    checks: CheckService, git_service: GitService, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(root, "[checks]\ncommand = 'true'\n")
+    monkeypatch.setattr(git_service, "base_tip", AsyncMock(return_value=None))
+    report = await setup_report(REPO, checks)
+    assert report.commit is None
+    assert report.projects == ()
+    assert report.ticket_check
+    assert not report.main_check

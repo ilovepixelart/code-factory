@@ -1,0 +1,55 @@
+"""Read-only project suggestions depend on local evidence."""
+
+import pytest
+
+from code_factory.checks.rules.discovery import ci_systems, inspect_project, manifests, skill_count
+
+
+def test_project_order_and_evidence() -> None:
+    files = dict.fromkeys(
+        (
+            "a/b/go.mod",
+            "vendor/go.mod",
+            "web/static/lib/package.json",
+            "Cargo.toml",
+            "web/package.json",
+            "node_modules/package.json",
+            ".gitlab-ci.yml",
+            "azure-pipelines.yaml",
+            ".claude/skills/frontend/SKILL.md",
+            "other/SKILL.md",
+        ),
+        1,
+    )
+    assert manifests(files) == ["Cargo.toml", "web/package.json", "a/b/go.mod"]
+    assert skill_count(files) == 1
+    assert ci_systems(files) == ("GitLab CI", "Azure Pipelines")
+    assert inspect_project("Cargo.toml", None, files).commands == ("cargo test",)
+    assert inspect_project("a/b/go.mod", None, files).commands == ("go test ./...",)
+
+
+def test_only_known_script_names_are_suggested() -> None:
+    text = '{"packageManager":"pnpm@10","devDependencies":{"vue":"3","vitest":"4"},'
+    text += '"scripts":{"test":"private","lint":"","deploy":"secret"}}'
+    project = inspect_project("web/package.json", text, {"yarn.lock": 1})
+    assert project.stack == ("Node.js", "Vue", "Vitest")
+    assert project.commands == ("pnpm run test",)
+    assert not project.warning
+
+
+@pytest.mark.parametrize(
+    "text", ["[]", "{", None, '{"packageManager":"unknown"}', '{"packageManager":"npm"}']
+)
+def test_uncertain_manager_never_suggests_commands(text: str | None) -> None:
+    project = inspect_project("package.json", text, {"yarn.lock": 1})
+    assert project.warning
+    assert not project.commands
+
+
+def test_missing_lock_and_python_config() -> None:
+    assert inspect_project("package.json", "{}", {}).warning
+    assert inspect_project("pyproject.toml", "tool=1", {}).warning
+    project = inspect_project(
+        "pyproject.toml", "[tool.ruff]\n[tool.pytest.ini_options]", {"uv.lock": 1}
+    )
+    assert project.commands == ("uv run --frozen ruff check .", "uv run --frozen pytest")

@@ -283,3 +283,27 @@ class BugDraft(_Value):
     priority: str
     caused_by: list[str]
     description: str
+
+
+class ProjectTools(_Value):
+    """Evidence from a committed project manifest, with unexecuted verification suggestions."""
+
+    manifest: str
+    stack: tuple[str, ...]
+    manager: str = ""
+    commands: tuple[str, ...] = ()
+    warning: str = ""
+
+
+class SetupReport(_Value):
+    """Default-branch evidence and effective local settings for one tracked repository."""
+
+    commit: str | None
+    projects: tuple[ProjectTools, ...]
+    omitted: int
+    ci: tuple[str, ...]
+    skills: int
+    setup: bool
+    ticket_check: bool
+    main_check: bool
+    containment: Containment

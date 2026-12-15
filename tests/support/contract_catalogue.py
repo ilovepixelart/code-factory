@@ -383,6 +383,7 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", _ticket("/runs"), "runs", _hand(CHANGED)),
     Route("POST", _ticket("/reviews"), "runs", _hand(CHANGED)),
     Route("POST", _ticket("/split"), "runs", _hand(CHANGED)),
+    Route("GET", "/api/repositories/{repository}/setup-report", "checks"),
     Route("POST", "/api/repositories/{repository}/setup-checks", "checks"),
     Route("GET", "/api/repositories/{repository}/setup-checks/{check_id}", "checks"),
     Route(

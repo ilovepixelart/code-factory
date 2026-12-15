@@ -5,6 +5,8 @@ import logging
 from pathlib import Path
 
 from code_factory.checks.adapters.seed import setup_command
+from code_factory.checks.models import Scope, SetupReport
+from code_factory.checks.rules import discovery
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
 from code_factory.checks.service.spec import SpecMixin
@@ -20,6 +22,35 @@ class CheckService(SpecMixin):
     No transaction is open across a subprocess or a git call: rows are written before and after
     in short units of work. Errors are the platform's classes with the sentences a person reads.
     """
+
+    async def setup_report(self, repository: str) -> SetupReport:
+        """Inspect the last fetched default branch without running repository code."""
+        config = await self._config(repository)
+        git = self._deps.git
+        commit = await git.base_tip(repository)
+        files = await git.regular_file_sizes(repository, commit) if commit is not None else {}
+        names = discovery.manifests(files)
+        projects = []
+        for name in names[: discovery.MAX_PROJECTS]:
+            text = None
+            if (
+                commit is not None
+                and files[name] <= discovery.MAX_MANIFEST
+                and name.endswith(("package.json", "pyproject.toml"))
+            ):
+                text = await git.read_file_at(repository, commit, name)
+            projects.append(discovery.inspect_project(name, text, files))
+        return SetupReport(
+            commit=commit,
+            projects=tuple(projects),
+            omitted=len(names) - len(projects),
+            ci=discovery.ci_systems(files),
+            skills=discovery.skill_count(files),
+            setup=config.setup is not None,
+            ticket_check=config.commands[Scope.REACHED] is not None,
+            main_check=config.commands[Scope.FULL] is not None,
+            containment=config.containment(),
+        )
 
     async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
         """Run the checkout owner's formatter before fetching the completed Build."""

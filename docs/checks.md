@@ -1,7 +1,23 @@
 # Checks
 
 Before filing a ticket, choose **Verify repository setup** in the new-ticket dialog, or use
-**Verify checks** under the tracked repository during setup. Factory queues the configured
+the setup report under the tracked repository during onboarding. Factory reads the last fetched
+default branch (or the local default branch when no remote branch is tracked). The report
+shows up to eight Node.js, Python, Go and Rust manifests, starting at the root. It also lists
+recognized CI files, counts candidate skill files and shows your local check and sandbox settings.
+Scanning does not install dependencies, execute scripts or change your configuration.
+
+Review any suggested commands in their project directory. For example, if the report shows
+`pnpm run test` for `web/package.json`, you can set this in `.code-factory/config.toml`
+once dependencies are available in a clean checkout.
+
+```toml
+[checks]
+main = "cd web && pnpm run test"
+```
+
+Choose **Scan again** after editing your settings or fetching new commits.
+When you click **Verify**, Factory queues the configured
 `[checks] main` command against the default-branch tip in a clean checkout. The result shows
 the commit, verdict, and diagnostic output for that attempt. For a project in a subdirectory,
 set the command to enter that directory before invoking the test runner. Retry after correcting
