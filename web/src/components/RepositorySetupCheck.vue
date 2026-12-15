@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask, post } from '../lib/actions'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { FieldError } from '@/components/ui/field'
 
 const { repository } = defineProps<{ repository: string }>()
@@ -81,11 +80,7 @@ async function verify(): Promise<void> {
           Default branch · <code>{{ report.commit.slice(0, 8) }}</code> · {{ report.skills }} skill
           files · {{ report.ci.join(', ') || 'No recognized CI files' }}
         </p>
-        <Empty v-if="!report.projects.length">
-          <EmptyHeader>
-            <EmptyDescription>No recognized project manifests.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <p class="text-sm">Recognized manifests · {{ report.projects.length + report.omitted }}</p>
         <div v-for="project in report.projects" :key="project.manifest" class="grid gap-1 text-sm">
           <code class="break-all">{{ project.manifest }}</code>
           <p>{{ [...project.stack, project.manager].filter(Boolean).join(' · ') }}</p>
