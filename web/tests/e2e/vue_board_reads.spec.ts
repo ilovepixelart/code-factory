@@ -65,8 +65,13 @@ for (const [name, path] of Object.entries(SHOWING)) {
 }
 
 test('e2e_opening_the_tickets_page_reads_the_board', async ({ api, page }) => {
+  // Tickets reuses in-flight reads. Wait for the ready refresh of the unchanged sample.
+  const refreshed = page.waitForResponse(
+    (response) => response.url().endsWith('/api/board') && response.status() === 304,
+  )
   await page.goto(`${api.url}/team`)
   await expect(header(page).getByText('live', { exact: true })).toBeVisible()
+  await refreshed
   const reads = boardReads(page)
 
   await page.getByRole('link', { name: 'Tickets', exact: true }).click()
