@@ -307,9 +307,8 @@ test('e2e_a_card_says_whether_its_connection_answers', async ({ page }) => {
     expect(order).toStrictEqual(['bonsai', 'gemma', 'granite', 'qwen', 'muse'])
 
     await closed(studio.server)
-    await card('qwen').evaluate((el) => {
-      el.scrollIntoView({ block: 'center' })
-    })
+    // Harness discovery inserts a section above the cards and moves an open menu's trigger.
+    await expect(page.getByRole('region', { name: 'Local harnesses' })).toBeVisible()
     await card('qwen').getByLabel('More actions for qwen').click()
     await page.getByRole('menuitem', { name: 'Check qwen' }).click()
     await expect(card('qwen').getByText('Does not answer', { exact: true })).toBeVisible({
