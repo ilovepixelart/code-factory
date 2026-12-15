@@ -3,6 +3,7 @@
 | Guide | For |
 |---|---|
 | [factory-architecture-audit.md](factory-architecture-audit.md) | Reuse existing workflows and preserve verification across installations |
+| [agent-evidence.md](agent-evidence.md) | Trace a requirement through review, diagnose a hold and compare agent setups |
 | [bug-fix-blueprints.md](bug-fix-blueprints.md) | Require a reproducible defect and a passing regression case before merge |
 | [adding-a-module.md](adding-a-module.md) | A new domain area: its package, wiring, contracts, table and tests |
 | [writing-an-mcp-tool.md](writing-an-mcp-tool.md) | A tool agents or the owner call over MCP |

@@ -2,7 +2,8 @@ from code_factory.platform import text
 
 DOCUMENTED = {
     "DEFAULT_SIZE", "Finding", "INLINE_LIMIT", "Kind", "MAX_SIZE", "PAGE_REFUSED", "Paged",
-    "Paging", "REDACTED", "Row", "SIZE_REFUSED", "Style", "day_minute", "day_text",
+    "Paging", "REDACTED", "Row", "SIZE_REFUSED", "Style", "criterion_rows", "day_minute",
+    "day_text",
     "defined_functions", "epoch_day", "is_iso_date", "is_valid_pattern", "iso_date_days",
     "line_prefixes", "masked", "mentions", "name_matches", "one_line", "page_of", "python_nodes",
     "quoted_list", "remote_host", "render", "render_markdown", "rust_tests", "scalar_text",

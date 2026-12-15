@@ -23,5 +23,12 @@ test('a_ticket_page_shows_its_evidence_summary', () => {
     'Capture not approved, tree t1',
     'CF-1-R2: Given the page, then it reads well',
   ])
-  expect(view.text()).toContain('Not proven, checked by review only')
+  expect(view.text()).toContain('Criteria assigned to review only')
+})
+
+test('an empty evidence record makes no claim about test coverage', () => {
+  const view = mount(TicketSummary, {
+    props: { summary: { gate: null, verdict: '', capture: null, not_proven: [] } },
+  })
+  expect(view.text()).toBe('Gate not run')
 })

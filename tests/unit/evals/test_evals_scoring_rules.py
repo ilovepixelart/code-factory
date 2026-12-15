@@ -197,3 +197,35 @@ def test_an_unreadable_closed_ticket_timestamp_does_not_stop_the_scorer() -> Non
     rows = [_answer("a", Answer.NO, 1)]
     closed = Filed(source="scorer:s@1e999", open=False, id="CF-9")
     assert due(scorer, rows, [closed]) == due(scorer, rows, [])
+
+
+def test_one_success_cannot_outscore_three_attempts_at_a_different_k() -> None:
+    base = _record(Setup(model="a"), {"x": [True, True, False]})
+    candidate = _record(Setup(model="b"), {"x": [True]}, runs=1)
+    result = compare([base, candidate])
+    assert result.loses
+    assert "unequal trial counts" in result.lines[0]
+
+
+def test_comparison_discloses_tasks_dropped_from_each_side() -> None:
+    base = _record(Setup(model="a"), {"x": [True], "y": [False]})
+    candidate = _record(Setup(model="b"), {"x": [True], "z": [True], "w": [True]})
+    result = compare([base, candidate])
+    assert not result.loses
+    assert "1 baseline only, 2 candidate only" in result.lines[-2]
+
+
+@pytest.mark.parametrize(
+    ("revision", "k", "refused"), [("a", 3, False), ("a", 1, True), ("b", 3, True)]
+)
+def test_benchmark_comparison_requires_the_same_manifest_and_k(
+    revision: str, k: int, refused: bool
+) -> None:
+    tasks = {"same-name": [True] * 3}
+    manifest = {"revision": "sha256:" + "a" * 64, "runner": "local", "status": "completed", "k": 3}
+    base = _record(Setup(model="a"), tasks, receipt="first", benchmark=manifest)
+    other = manifest | {"revision": "sha256:" + revision * 64, "k": k}
+    candidate = _record(Setup(model="b"), tasks, receipt="second", benchmark=other)
+    assert compare([base, candidate]).loses is refused
+    legacy = _record(Setup(model="b"), tasks)
+    assert compare([base, legacy]).loses

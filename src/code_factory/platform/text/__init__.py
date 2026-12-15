@@ -5,6 +5,7 @@ from code_factory.platform.text.markdown import INLINE_LIMIT
 from code_factory.platform.text.markdown import render as render_markdown
 from code_factory.platform.text.markdown_tables import (
     Row,
+    criterion_rows,
     line_prefixes,
     mentions,
     section,
@@ -50,6 +51,7 @@ __all__ = [
     "Paging",
     "Row",
     "Style",
+    "criterion_rows",
     "day_minute",
     "day_text",
     "defined_functions",

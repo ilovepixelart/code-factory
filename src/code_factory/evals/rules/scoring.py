@@ -104,8 +104,8 @@ def pick_pair(
     return earlier[-1], candidate
 
 
-def _shares(record: EvalRecord, tasks: set[str]) -> tuple[Fraction, Fraction]:
-    passes = [p for t, p in _passes(record).items() if t in tasks]
+def _shares(results: Mapping[str, list[bool]], tasks: set[str]) -> tuple[Fraction, Fraction]:
+    passes = [results[t] for t in tasks]
     weight = Fraction(100, len(passes))
     return (
         sum(Fraction(sum(p), len(p)) for p in passes) * weight,
@@ -119,22 +119,44 @@ def _points(delta: Fraction) -> str:
     return f"{round(delta):+d}"
 
 
+def _benchmark_key(record: EvalRecord) -> tuple[str, int | None] | None:
+    """The immutable task and scoring manifest, with its declared repetition count."""
+    return (record.benchmark.revision, record.benchmark.k) if record.benchmark else None
+
+
 def compare(records: Sequence[EvalRecord], agents: Sequence[str] = ()) -> Comparison:
     """Whether the candidate loses to the baseline on the tasks both ran."""
     pair = pick_pair(records, agents)
     if isinstance(pair, str):
         return Comparison(lines=(f"nothing to compare: {pair}",), loses=True)
     baseline, candidate = pair
-    tasks = set(_passes(baseline)) & set(_passes(candidate))
+    if _benchmark_key(baseline) != _benchmark_key(candidate):
+        return Comparison(
+            lines=("cannot compare: benchmark revision or repetition count differs or is missing",),
+            loses=True,
+        )
+    before, after = _passes(baseline), _passes(candidate)
+    tasks = before.keys() & after.keys()
     if not tasks:
         return Comparison(lines=("nothing to compare: share no task",), loses=True)
-    b1, bk = _shares(baseline, tasks)
-    c1, ck = _shares(candidate, tasks)
+    unequal = sum(len(before[t]) != len(after[t]) for t in tasks)
+    if unequal:
+        return Comparison(
+            lines=(f"cannot compare pass^k: unequal trial counts on shared tasks ({unequal})",),
+            loses=True,
+        )
+    b1, bk = _shares(before, tasks)
+    c1, ck = _shares(after, tasks)
     over = f"over {len(tasks)} tasks"
     lines = [
         f"baseline: {setup_name(baseline.setup)}: pass@1 {b1:.0f}%, pass^k {bk:.0f}% {over}",
         f"candidate: {setup_name(candidate.setup)}: pass@1 {c1:.0f}%, pass^k {ck:.0f}% {over}",
     ]
+    if before.keys() != after.keys():
+        lines.append(
+            f"Excluded tasks outside the shared set: {len(before) - len(tasks)} baseline only, "
+            f"{len(after) - len(tasks)} candidate only"
+        )
     if c1 >= b1 and ck >= bk:
         lines.append(
             f"does not lose: pass@1 {_points(c1 - b1)} points, pass^k {_points(ck - bk)} points"
