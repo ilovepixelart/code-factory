@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { FieldLabel } from '@/components/ui/field'
 import DataTable from './data-table/DataTable.vue'
@@ -47,45 +45,57 @@ const comparison = useQuery({
 </script>
 
 <template>
-  <Collapsible>
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="outline">Compare two runs</Button></CollapsibleTrigger
-    ><CollapsibleContent>
-      <div class="flex flex-wrap gap-3 py-2">
-        <div v-for="side in ['Baseline', 'Candidate'] as const" :key="side">
-          <FieldLabel :for="fieldId + side"> {{ side }}</FieldLabel>
-          <NativeSelect
-            :id="fieldId + side"
-            :model-value="side === 'Baseline' ? baseline : candidate"
-            @update:model-value="selectRun(side, $event)"
+  <div data-comparison class="grid gap-4 rounded-xl bg-card p-4 text-sm ring-1 ring-foreground/10">
+    <h4 class="font-medium">Compare two runs</h4>
+    <div class="grid gap-4 md:grid-cols-2">
+      <div
+        v-for="side in ['Baseline', 'Candidate'] as const"
+        :key="side"
+        class="grid min-w-0 gap-2"
+      >
+        <FieldLabel :for="fieldId + side"> {{ side }}</FieldLabel>
+        <NativeSelect
+          :id="fieldId + side"
+          class="w-full min-w-0"
+          :model-value="side === 'Baseline' ? baseline : candidate"
+          @update:model-value="selectRun(side, $event)"
+        >
+          <NativeSelectOption :value="0">Select run</NativeSelectOption>
+          <NativeSelectOption
+            v-for="run in runs"
+            :key="run.id"
+            :value="run.id"
+            :disabled="run.id === (side === 'Baseline' ? candidate : baseline)"
           >
-            <NativeSelectOption :value="0">Select run</NativeSelectOption>
-            <NativeSelectOption
-              v-for="run in runs"
-              :key="run.id"
-              :value="run.id"
-              :disabled="run.id === (side === 'Baseline' ? candidate : baseline)"
-            >
-              #{{ run.id }} · {{ new Date(run.recorded_at).toLocaleString() }}
-            </NativeSelectOption>
-          </NativeSelect>
-        </div>
+            {{
+              [
+                run.setup.agent,
+                run.setup.model,
+                '#' + String(run.id),
+                new Date(run.recorded_at).toLocaleString(),
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }}
+          </NativeSelectOption>
+        </NativeSelect>
       </div>
-      <div v-if="ready" aria-live="polite">
-        <p v-if="comparison.error.value">{{ refusalText(comparison.error.value) }}</p>
-        <p v-else-if="comparison.isPending.value">Loading task evidence…</p>
-        <p v-else-if="comparison.data.value?.length === 0">
-          Task evidence is missing from one or both runs.
-        </p>
-        <DataTable
-          v-else
-          :columns="columns"
-          :data="comparison.data.value ?? []"
-          :row-id="(row: Compared) => row.key"
-          caption="Recorded task outcomes by attempt"
-          prefix="benchmark_tasks_"
-          stacked="labelled"
-        />
-      </div> </CollapsibleContent
-  ></Collapsible>
+    </div>
+    <div v-if="ready" aria-live="polite">
+      <p v-if="comparison.error.value">{{ refusalText(comparison.error.value) }}</p>
+      <p v-else-if="comparison.isPending.value">Loading task evidence…</p>
+      <p v-else-if="comparison.data.value?.length === 0">
+        Task evidence is missing from one or both runs.
+      </p>
+      <DataTable
+        v-else
+        :columns="columns"
+        :data="comparison.data.value ?? []"
+        :row-id="(row: Compared) => row.key"
+        caption="Recorded task outcomes by attempt"
+        prefix="benchmark_tasks_"
+        stacked="labelled"
+      />
+    </div>
+  </div>
 </template>

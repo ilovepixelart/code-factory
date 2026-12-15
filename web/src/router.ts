@@ -10,6 +10,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { createRouter, createWebHistory } from 'vue-router'
 import { freshLoad, UPDATED } from './lib/build'
+import { installRepositoryScope } from './lib/repositoryScope'
 import { failed } from './lib/notice'
 // Each page is its own chunk, read the first time it is shown (router.vuejs.org lazy loading).
 const AgentsPage = () => import('./pages/AgentsPage.vue')
@@ -109,6 +110,7 @@ export function reloadForStaleChunk(error: unknown, to: { fullPath: string }): v
   window.location.assign(to.fullPath)
 }
 router.onError(reloadForStaleChunk)
+installRepositoryScope(router)
 
 // A tab whose build the board has left (CF-1298) loads the next address afresh, never reloads by itself.
 router.beforeEach((to) => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Progress } from '@/components/ui/progress'
 import { ref } from 'vue'
 import { share, type Runs } from '../../lib/factory'
 import DataTable from '../data-table/DataTable.vue'
@@ -48,7 +49,17 @@ const COLUMNS: DataTableColumn<Row>[] = [
       caption="Runs"
       prefix="runs_"
     >
-      <template #cell-share="{ row }">{{ share(row.runs, runs.total) }}</template>
+      <template #cell-share="{ row }">
+        <div class="flex items-center justify-end gap-3">
+          <Progress
+            v-if="runs.total"
+            aria-hidden="true"
+            :model-value="(100 * row.runs) / runs.total"
+            class="hidden sm:flex w-28 [&>[data-slot=progress-indicator]]:bg-chart-1"
+          />
+          <span class="w-10 text-right">{{ share(row.runs, runs.total) }}</span>
+        </div></template
+      >
     </DataTable>
   </div>
 </template>

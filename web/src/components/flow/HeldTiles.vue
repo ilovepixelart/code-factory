@@ -4,12 +4,12 @@ import { useRoute } from 'vue-router'
 import { count } from '../../lib/format'
 import type { Merged } from '../../lib/metrics'
 import { HELD, heldList, notHeld, share } from '../../lib/shipped'
+import { HugeiconsIcon } from '@hugeicons/vue'
 import TileFigure from '../TileFigure.vue'
-import { Card, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 
 // Whether what shipped held (CF-1215): for each way a merge did not, how many of the range's
-// merges and their share, linked to Recently merged narrowed to them. Its own row of three, so
-// neither it nor the figures above leave a hole in a row.
+// merges and their share, linked to Recently merged narrowed to them. A merge can count in more than one row.
 const { merged } = defineProps<{ merged: Merged[] }>()
 
 const route = useRoute()
@@ -27,32 +27,40 @@ const figures = computed(() =>
 </script>
 
 <template>
-  <section aria-label="Whether it held" class="grid grid-cols-1 gap-4 md:grid-cols-3">
-    <Card
-      v-for="f in figures"
-      :key="f.key"
-      class="@container/card"
-      size="sm"
-      role="group"
-      :aria-label="f.title"
-    >
-      <CardHeader>
-        <CardDescription>{{ f.title }}</CardDescription>
+  <Card role="region" aria-label="Whether it held" class="gap-2">
+    <CardHeader>
+      <CardTitle><h2>Merge quality</h2></CardTitle>
+      <CardDescription>Across all tracked repositories</CardDescription>
+    </CardHeader>
+    <ul class="mx-6 grid flex-1 divide-y">
+      <li
+        v-for="f in figures"
+        :key="f.key"
+        :aria-label="f.title"
+        class="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 py-3"
+      >
+        <span
+          class="rounded-lg bg-muted p-2"
+          :class="f.count ? 'text-warning' : 'text-muted-foreground'"
+        >
+          <HugeiconsIcon :icon="f.icon" class="size-4" aria-hidden="true" />
+        </span>
+        <div>
+          <p class="font-medium">{{ f.title }}</p>
+          <CardFooter class="px-0 text-sm text-muted-foreground">
+            <p v-if="merged.length">
+              {{ f.share }}% of {{ merged.length }} merged<template v-if="f.count">
+                ·
+                <RouterLink :to="f.to" class="text-foreground underline underline-offset-4"
+                  >show them</RouterLink
+                >
+              </template>
+            </p>
+            <p v-else>no merge in this range</p>
+          </CardFooter>
+        </div>
         <TileFigure :value="count(f.count)" />
-      </CardHeader>
-      <CardFooter class="text-muted-foreground">
-        <p>
-          <template v-if="merged.length"
-            >{{ f.share }}% of {{ merged.length }} merged<template v-if="f.count">
-              ·
-              <RouterLink :to="f.to" class="underline-offset-4 hover:underline"
-                >show them</RouterLink
-              ></template
-            ></template
-          >
-          <template v-else>no merge in this range</template>
-        </p>
-      </CardFooter>
-    </Card>
-  </section>
+      </li>
+    </ul>
+  </Card>
 </template>

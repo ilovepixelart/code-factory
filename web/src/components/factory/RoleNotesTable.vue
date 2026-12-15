@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Progress } from '@/components/ui/progress'
 import { share, type RoleNoteOutcome } from '../../lib/factory'
 import SectionCard from '../SectionCard.vue'
 import DataTable from '../data-table/DataTable.vue'
@@ -35,7 +36,17 @@ const columns: DataTableColumn<RoleNoteOutcome>[] = [
       prefix="role_notes_"
       stacked="labelled"
     >
-      <template #cell-share="{ row }">{{ share(row.fixed, row.notes) }}</template>
+      <template #cell-share="{ row }">
+        <div class="flex items-center justify-end gap-3 tabular-nums">
+          <Progress
+            v-if="row.notes > 0"
+            aria-hidden="true"
+            :model-value="(100 * row.fixed) / row.notes"
+            class="w-24 hidden lg:flex [&>[data-slot=progress-indicator]]:bg-chart-1"
+          />
+          <span class="min-w-14 text-right">{{ share(row.fixed, row.notes) }}</span>
+        </div>
+      </template>
     </DataTable>
   </SectionCard>
 </template>

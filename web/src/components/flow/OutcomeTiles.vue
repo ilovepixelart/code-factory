@@ -2,16 +2,16 @@
 import { computed } from 'vue'
 import type { Flow } from '../../lib/metrics'
 import { share } from '../../lib/shipped'
+import { Progress } from '@/components/ui/progress'
 import TileFigure from '../TileFigure.vue'
 import { Card, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 
 // What the range's work came to, first on the page (docs/ui.md, Flow): the share of merges that
 // held first time, the share that needed a person's hand, and the share of started builds that
-// merged. A row of three, as the held figures under it, so no row leaves a hole.
+// merged. Older responses can omit the completion metric.
 const { flow } = defineProps<{ flow: Flow }>()
 
-const percent = (part: number, whole: number): string | null =>
-  whole ? `${String(share(part, whole))}%` : null
+const percent = (part: number, whole: number): number | null => (whole ? share(part, whole) : null)
 
 const tiles = computed(() => {
   const merged = flow.merged.length
@@ -22,6 +22,7 @@ const tiles = computed(() => {
   return [
     {
       name: 'First-pass yield',
+      tone: '[&>[data-slot=progress-indicator]]:bg-chart-3',
       value: percent(held, merged),
       note: merged
         ? `${String(held)} of ${String(merged)} merges held: not reverted, no later fix`
@@ -29,6 +30,7 @@ const tiles = computed(() => {
     },
     {
       name: 'Human intervention',
+      tone: '[&>[data-slot=progress-indicator]]:bg-chart-4',
       value: percent(assisted, classed),
       note: `${String(assisted)} of ${String(classed)} merges needed a hand commit, ${String(unknown)} unknown`,
     },
@@ -36,6 +38,7 @@ const tiles = computed(() => {
       ? [
           {
             name: 'Builds merged',
+            tone: '[&>[data-slot=progress-indicator]]:bg-chart-1',
             value: percent(completion.merged, completion.started),
             note: `${String(completion.merged)} of ${String(completion.started)} tickets with a Build run in this range`,
           },
@@ -46,7 +49,11 @@ const tiles = computed(() => {
 </script>
 
 <template>
-  <section aria-label="Outcomes" class="grid grid-cols-1 gap-4 md:grid-cols-3">
+  <section
+    aria-label="Outcomes"
+    class="grid grid-cols-1 gap-4"
+    :class="tiles.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'"
+  >
     <Card
       v-for="t in tiles"
       :key="t.name"
@@ -56,10 +63,16 @@ const tiles = computed(() => {
       :aria-label="t.name"
     >
       <CardHeader>
-        <CardDescription>{{ t.name }}</CardDescription>
-        <TileFigure :value="t.value" />
+        <CardDescription class="font-medium text-foreground">{{ t.name }}</CardDescription>
+        <TileFigure :value="t.value === null ? null : `${String(t.value)}%`" />
       </CardHeader>
-      <CardFooter class="text-muted-foreground">
+      <CardFooter class="flex-col items-start gap-3 text-muted-foreground">
+        <Progress
+          v-if="t.value !== null"
+          :model-value="t.value"
+          aria-hidden="true"
+          :class="t.tone"
+        />
         <p>{{ t.note }}</p>
       </CardFooter>
     </Card>

@@ -2,6 +2,7 @@
 import 'vue-sonner/style.css'
 import { useColorMode, useCssVar, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, nextTick, onMounted, provide, ref, useTemplateRef } from 'vue'
+import { repositoryScope } from './lib/repositoryScope'
 import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/AppSidebar.vue'
 import CommandMenu from './components/CommandMenu.vue'
@@ -103,11 +104,15 @@ function toggleTheme(): void {
 
 const commands = useTemplateRef<InstanceType<typeof CommandMenu>>('commands')
 const newTicket = useTemplateRef<InstanceType<typeof NewTicket>>('newTicket')
-provide(NEW_TICKET, () => void newTicket.value?.open())
+function openNewTicket(): void {
+  const repository = repositoryScope.value
+  void newTicket.value?.open(repository ? { repository } : {})
+}
+provide(NEW_TICKET, openNewTicket)
 const sheet = useTemplateRef<InstanceType<typeof ShortcutSheet>>('sheet')
 provide(SHELL, {
   search: () => commands.value?.open(),
-  newTicket: () => void newTicket.value?.open(),
+  newTicket: openNewTicket,
   shortcuts: () => sheet.value?.open(),
   toggleTheme,
 })
@@ -116,7 +121,7 @@ provide(SHELL, {
 const OWN_KEYS: Record<string, () => void> = {
   '?': () => sheet.value?.open(),
   '[': toggleSidebar,
-  n: () => void newTicket.value?.open(),
+  n: openNewTicket,
 }
 // `g` then a page's key within a second goes to that page (the Go to group in lib/shortcuts.ts).
 function onKey(event: KeyboardEvent): void {

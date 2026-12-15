@@ -182,9 +182,8 @@ test('e2e_demo_sessions_and_a_session_show_the_recorded_work', async ({ page }) 
 test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async ({ page }) => {
   const errors = await visit(page, '/analytics?range=30d')
   await shows(page, ['Shipped', 'Product images load lazily below the fold'])
-  await page.getByRole('button', { name: 'Show response times' }).click()
+  await shows(page, ['2 of 3 settled retries recovered'])
   await shows(page, ['across 3 answered questions'])
-  await page.getByRole('button', { name: 'Recent check runs and time budgets' }).click()
   await shows(page, ['Over budget'])
   await page.goto(`${url}/analytics/scorers`)
   await shows(page, ['test-first'])
@@ -196,7 +195,7 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
     'Merge outcomes by repair round',
     'closed unmerged',
     'Review role notes',
-    '21 finished, 1 failed, 0 stopped',
+    '21 finished, 4 failed, 0 stopped',
   ])
   await expect(page.getByRole('table', { name: 'Most expensive pull requests' })).toBeVisible()
   await page.goto(`${url}/analytics/benchmarks`)

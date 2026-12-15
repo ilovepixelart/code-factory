@@ -18,7 +18,7 @@ import { rangeQuery } from '../lib/analytics'
 import type { Dashboard } from '../lib/factory'
 import { FACTORY_DASHBOARD_PATH } from '../lib/queryKeys'
 import { useFactoryRead } from '../lib/factoryRead'
-import { span } from '../lib/format'
+import PullOutcomes from '../components/factory/PullOutcomes.vue'
 
 // What the agents' work cost and how its runs went, as the factory figures define them; how the
 // work moved (merges, lead and cycle times, autonomy) is the Flow page's:
@@ -27,16 +27,6 @@ const EXPENSIVE_SHOWN = 5
 const reads = useFactoryRead<Dashboard>(FACTORY_DASHBOARD_PATH)
 const dashboard = reads.data
 const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_SHOWN) ?? [])
-const firstReview = computed(() =>
-  dashboard.value?.cycle.stages.find((stage) => stage.stage === 'pr_to_review'),
-)
-const closedShare = computed(() => {
-  const prs = dashboard.value?.prs
-  if (!prs || prs.closed + prs.merged === 0) return ''
-  return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(
-    prs.closed / (prs.closed + prs.merged),
-  )
-})
 </script>
 
 <template>
@@ -54,20 +44,7 @@ const closedShare = computed(() => {
     <template v-if="dashboard">
       <FactoryTiles :dashboard="dashboard" />
 
-      <SectionCard
-        v-if="closedShare || (firstReview && firstReview.median !== null)"
-        key="pr-outcomes"
-        heading="pr-outcomes-heading"
-        title="Pull request outcomes"
-      >
-        <div class="text-sm">
-          <p v-if="closedShare">{{ closedShare }} of completed PRs closed unmerged</p>
-          <p v-if="firstReview && firstReview.median !== null">
-            Median time to first maintainer review {{ span(firstReview.median) }} across
-            {{ firstReview.count }} merged PRs
-          </p>
-        </div>
-      </SectionCard>
+      <PullOutcomes :prs="dashboard.prs" :cycle="dashboard.cycle" />
 
       <FixRoundsTable v-if="dashboard.fix_rounds?.length" :rows="dashboard.fix_rounds" />
       <RoleNotesTable v-if="dashboard.role_notes?.length" :rows="dashboard.role_notes" />
