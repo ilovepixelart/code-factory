@@ -33,3 +33,10 @@ test('one_answer_is_not_plural', () => {
 
   expect(mount(ScorerCard, { props: { card: one } }).text()).toContain('1 answer, last 7 days')
 })
+
+test('detailed cards identify the repository in a multi-repository view', () => {
+  const scorer = { ...card(), repository: 'store-api' }
+  const view = mount(ScorerCard, { props: { card: scorer, detail: true, repository: true } })
+
+  expect(view.get('[data-repository]').text()).toBe('store-api')
+})

@@ -573,6 +573,12 @@ test('the pull chart reports its own failed range and hides the stale series', a
   expect(page.find('#shipped-heading').exists()).toBe(false)
   expect(page.get('[role="alert"]').text()).toContain('delivery unavailable')
   expect(tile('Shipped')).toBe('1')
+
+  refused = false
+  await page.get('[role="alert"] button').trigger('click')
+  await flushPromises()
+  expect(page.find('[role="alert"]').exists()).toBe(false)
+  expect(page.find('#shipped-heading').exists()).toBe(true)
 })
 
 test.each(['data', 'empty', 'error'] as const)(
