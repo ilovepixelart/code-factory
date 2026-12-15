@@ -28,6 +28,7 @@ interface Report {
   ticket_check: boolean
   main_check: boolean
   containment: string
+  environment: { found: string[]; missing: string[]; advice: string[] }
 }
 const scan = useQuery({
   queryKey: computed(() => ['setup-report', repository]),
@@ -95,6 +96,16 @@ async function verify(apply = false): Promise<void> {
           files · {{ report.ci.join(', ') || 'No recognized CI files' }}
         </p>
         <p class="text-sm">Primary language · {{ report.language ?? 'Undetermined' }}</p>
+        <div v-if="report.environment" class="grid gap-1 text-sm" aria-label="Environment checks">
+          <p v-if="report.environment.found.length" class="text-muted-foreground">
+            Found on Factory’s trusted PATH · {{ report.environment.found.join(', ') }}
+          </p>
+          <FieldError v-if="report.environment.missing.length"
+            >Missing tools · {{ report.environment.missing.join(', ') }}. Install them on the
+            Factory machine or update its PATH, then scan again.</FieldError
+          >
+          <p v-for="note in report.environment.advice" :key="note">{{ note }}</p>
+        </div>
         <div
           v-if="report.recommendation"
           class="grid w-full min-w-0 gap-3 py-2 text-sm md:grid-cols-2"
@@ -112,7 +123,12 @@ async function verify(apply = false): Promise<void> {
               <Button
                 class="justify-self-start"
                 type="button"
-                :disabled="sending || pending || scan.isFetching.value"
+                :disabled="
+                  sending ||
+                  pending ||
+                  scan.isFetching.value ||
+                  Boolean(report.environment?.missing.length)
+                "
                 @click="verify(true)"
                 >Apply and verify {{ repository }}</Button
               >

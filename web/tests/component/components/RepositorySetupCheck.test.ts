@@ -97,3 +97,33 @@ test('a missing tip blocks verification', async () => {
   expect(page.get('button').attributes('disabled')).toBeDefined()
   page.unmount()
 })
+
+test('missing tools block creating a starter until a new scan finds them', async () => {
+  let installed = false
+  const calls = stubFetch(() =>
+    answer({
+      ...report,
+      can_create: true,
+      main_check: false,
+      recommendation: { manifest: 'web/package.json', reason: 'Project tests', config: '[checks]' },
+      environment: {
+        found: installed ? ['node', 'pnpm'] : ['node'],
+        missing: installed ? [] : ['pnpm'],
+        advice: ['Review private registry access.'],
+      },
+    }),
+  )
+  const page = mount(RepositorySetupCheck, { props: { repository: 'sample' } })
+  await flushPromises()
+  expect(page.text()).toContain('Missing tools · pnpm')
+  expect(page.text()).toContain('Review private registry access.')
+  expect(page.get('button').attributes('disabled')).toBeDefined()
+  installed = true
+  await page.get('button[variant="outline"], button[data-variant="outline"]').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('node, pnpm')
+  expect(page.text()).not.toContain('Missing tools')
+  expect(page.get('button').attributes('disabled')).toBeUndefined()
+  expect(calls.map((c) => c.url)).toEqual(Array(2).fill('/api/repositories/sample/setup-report'))
+  page.unmount()
+})
