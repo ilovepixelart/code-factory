@@ -165,15 +165,22 @@ uv run code-factory track ~/code/my-repo
 The board files tickets in the tracked repositories. Repository settings live in
 `.code-factory/config.toml`. See the [configuration reference](reference/config.md) and
 [worktree setup guide](guides/operations.md#agent-worktree-setup).
-On a repository with a GitHub remote, Factory can push finished branches and open pull requests
-automatically. Set `[agents] ship = false` to disable automatic shipping while trying Factory on a
-repository. Merging waits for owner approval by default.
+
+Use the **repository picker** at the top of the sidebar to filter Tickets and Memory.
+The browser remembers your choice and uses it as the default for new tickets.
+Choose **All repositories** to clear it. Analytics still covers all tracked repositories.
+
+Factory can push a branch and open a review on GitHub.com, GitLab.com or Azure Repos.
+Set `ship = false` under `[agents]` to keep shipping manual while you try Factory.
+Merging requires owner approval by default. Complete Azure pull requests in Azure Repos.
+See [Git providers](guides/git-providers.md) for credentials and validation status.
 
 ## Run the first agent
 
-Use the [Agents setup](agents.md#using-an-installed-coding-cli) to connect a signed-in Claude Code
-or Codex CLI. Assign an agent to Spec and Build, and a different agent to Review. In a repository
-you want to try, commit a `.code-factory/config.toml` on the default branch. For example, for a
+Set up [Claude Code or Codex](agents.md#using-an-installed-coding-cli) with an existing
+login or a [local model server](agents.md#connect-a-local-model-server). Assign an agent
+to Spec and Build, and a different agent to Review. In a repository you want to try,
+commit a `.code-factory/config.toml` on the default branch. For example, for a
 Python project that can run pytest on the host:
 
 ```toml

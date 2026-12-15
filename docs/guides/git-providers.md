@@ -1,6 +1,6 @@
 # Using GitHub, GitLab and Azure Repos with delivery
 
-Delivery selects the review provider from the tracked checkout's Git `origin`. The table describes the provider branch under development. GitHub is the existing integration. GitLab.com and Azure DevOps Services have automated adapter tests and still need end-to-end validation against live projects.
+Delivery selects the review provider from the tracked checkout's Git `origin`. The table lists the operations each adapter supports. GitLab.com and Azure DevOps Services have automated adapter tests and still need end-to-end validation against live projects.
 
 | Provider | Example HTTPS origin | Review operations | Automatic completion |
 | --- | --- | --- | --- |

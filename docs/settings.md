@@ -78,15 +78,19 @@ Only `tickets.prefix` (`CF`) is defaulted here.
   first. It saves the next cursor after processing the page and resumes from it after restart.
   At the end it starts a fresh sweep so reopened issues and permission changes are picked up.
   Changing the origin or required label selects a separate checkpoint. Up to four repositories
-  poll concurrently. An issue is filed only once per source and only for an eligible writer.
+  poll concurrently. An issue is filed only once per source and only for an author
+  with write, maintain or admin access. Factory skips logins ending in `[bot]`.
+  You can also require a label.
 - `[intake]` takes tickets from Linear, Jira and Slack besides GitHub issues
   (`delivery/adapters/trackers.py`), each read only with a key this machine granted to that
   repository at that address (`code-factory secret set <name> --repository --url`), the key the
   `*_token_env` field names, from the credential store, else the environment. Linear: open issues
   (state type not completed, canceled or duplicate) with `linear_label`, and only the key's own with
   `linear_assigned`. Jira: the issues of `jira_jql` whose status category is not done, page after
-  page across polls; Jira refuses a JQL with no search restriction. Slack: the messages of
-  `slack_channel` carrying `slack_reaction`, each linked by its permalink. A Bug type or label files
+  page across polls; Jira refuses a JQL with no search restriction. For Slack, each poll requests
+  one page of up to 100 recent messages from `slack_channel`. Only messages with text and
+  the configured `slack_reaction` are eligible. Each ticket links to the message permalink.
+  Reactions on messages outside that page can be missed. A Bug type or label files
   a bug, anything else a feature; Linear's priority 1 to 4 and Jira's Highest to Lowest (or Blocker
   to Trivial) become urgent to low, a due date carries over, a Jira description is converted to
   markdown. Factory remembers tracker parent and blocking links even when the issues arrive in
