@@ -1,6 +1,6 @@
 # GitHub, GitLab and Azure Repos support
 
-The provider branch targets GitHub.com, GitLab.com and Azure DevOps Services. See the [operator guide](guides/git-providers.md) for supported operations, credentials and live-validation status. The contracts and rollout below also cover planned work, including Azure Boards intake for teams whose code lives on GitHub.
+Delivery has adapters for GitHub.com, GitLab.com and Azure DevOps Services. See the [operator guide](guides/git-providers.md) for supported operations, credentials and live-validation status. The contracts and rollout below also cover planned work, including Azure Boards intake for teams whose code lives on GitHub.
 
 ## How delivery selects a provider
 
