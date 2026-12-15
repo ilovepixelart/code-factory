@@ -10,6 +10,31 @@ Each developer runs a local board against the same PostgreSQL database and schem
 4. Start each board with `code-factory serve`. Configure local agents and their connections on the board that will run them. Both boards can read the same tickets. Each scheduler uses its own tracked paths and available agents.
 5. Back up the shared database and each installation's state folder separately. Preserve the `installation-id` file when restoring the original machine. A new developer or machine needs its own state folder and Factory name.
 
+## Plan connection capacity
+
+Each board has its own connection pool. The defaults allow up to 10 pooled connections
+plus 5 temporary overflow connections per engine. Six boards can therefore use up to
+90 pooled and overflow connections together. Allow extra room for notification listeners,
+CLI commands, other services, tests and PostgreSQL reserved slots. Separate schemas
+on one PostgreSQL server still share its connection limit.
+
+If PostgreSQL reports a connection limit, check how many clients are connected,
+including idle clients. Run these queries using an account with monitoring access.
+
+```sql
+SHOW max_connections;
+SHOW superuser_reserved_connections;
+SELECT datname, state, count(*)
+FROM pg_stat_activity
+WHERE backend_type = 'client backend'
+GROUP BY datname, state;
+```
+
+Stagger concurrent test jobs or use a dedicated test server. To reduce each board's
+share, set `CODE_FACTORY_DB_POOL_SIZE` and `CODE_FACTORY_DB_MAX_OVERFLOW` before
+starting it. Check for pool timeouts under representative load before rolling out
+smaller pools to the whole team.
+
 ## Check the connection from both machines
 
 File a ticket on the first board and open the same ticket on the second. The ticket ID and

@@ -2,7 +2,9 @@ import os
 import tempfile
 from pathlib import Path
 
+import asyncpg
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from code_factory.platform import config as config_module
 from code_factory.platform.config import (
@@ -385,3 +387,26 @@ def test_an_empty_runtime_directory_counts_as_unset(
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setattr(tempfile, "tempdir", None)
     assert load_settings().run_dir == tmp_path / f"code-factory-{os.getuid()}"
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_connection_exhaustion_names_the_pool_controls_without_driver_detail(
+    monkeypatch: pytest.MonkeyPatch, *, wrapped: bool
+) -> None:
+    monkeypatch.setenv(DATABASE_URL_VARIABLE, URL)
+    driver = asyncpg.TooManyConnectionsError(LEAK_MARKER)
+    error = DBAPIError(None, None, driver) if wrapped else driver
+    message = str(unavailable(load_settings(), error))
+    assert "127.0.0.1:5432/code_factory_test" in message
+    assert "connection limit was reached" in message
+    assert "CODE_FACTORY_DB_POOL_SIZE" in message
+    assert "CODE_FACTORY_DB_MAX_OVERFLOW" in message
+    assert LEAK_MARKER not in message
+
+
+def test_connection_exhaustion_is_identified_by_code_not_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(DATABASE_URL_VARIABLE, URL)
+    error = OSError("too many connections")
+    assert "is not reachable" in str(unavailable(load_settings(), error))
