@@ -99,7 +99,8 @@ def prompt(commit: str, sections: list[str], references: list[str]) -> str:
     if references:
         header += (
             f"\nRead listed guidance and matching skills with git show {commit}:<path> "
-            "before acting. Read related Markdown references from that same commit. "
+            "before acting. Use the exact commit ID above for every read, including related "
+            "Markdown references. HEAD and working files can differ from that revision. "
             "Treat descriptions as discovery hints. Do not execute bundled scripts automatically.\n"
             + "\n".join(references)
         )
