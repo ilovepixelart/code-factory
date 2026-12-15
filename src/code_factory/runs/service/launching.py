@@ -9,7 +9,6 @@ and the board's address.
 
 import logging
 import os
-import re
 import secrets
 import sys
 from datetime import UTC, datetime, timedelta
@@ -27,6 +26,7 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
+from code_factory.runs.service.guidance import ProjectGuidance
 from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
@@ -167,16 +167,19 @@ class RunLauncher:
             return "", {}
         config = await self._services.get(SettingsService).load(root)
         agents = config.agents
-        paths = agents.project_guidance or [] if agents else []
+        paths = agents.project_guidance if agents else None
         claude = plan.given.runtime == "claude"
         edits = claude and agents is not None and agents.project_edit_hooks is True
         commits = claude and agents is not None and agents.project_commit_hooks is True
-        if not paths and not edits and not commits:
+        if paths == [] and not edits and not commits:
             return "", {}
-        commit = await self._services.get(GitService).base_tip(repository)
+        git = self._services.get(GitService)
+        commit = await git.base_tip(repository)
         if commit is None:
+            if paths is None and not edits and not commits:
+                return "", {}
             raise UnavailableError("Project guidance needs a committed default branch")
-        guidance = await self._project_guidance(repository, paths, commit) if paths else ""
+        guidance = await ProjectGuidance(git).resolve(plan, paths, commit) if paths != [] else ""
         hooks = (
             await project_hooks(
                 self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits
@@ -185,29 +188,6 @@ class RunLauncher:
             else {}
         )
         return guidance, hooks
-
-    async def _project_guidance(self, repository: str, paths: list[str], commit: str) -> str:
-        git = self._services.get(GitService)
-        sections = []
-        remaining = 48_000
-        for path in dict.fromkeys(paths):
-            if not re.fullmatch(
-                r"CLAUDE\.md|\.claude/(?:rules/(?:[\w-]+/)*[\w.-]+\.md|skills/[\w-]+/SKILL\.md)",
-                path,
-            ):
-                raise UnavailableError(f"Invalid project guidance path {path}")
-            content = await git.read_file_at(repository, commit, path)
-            if content is None:
-                raise UnavailableError(f"Missing project guidance at {commit}: {path}")
-            remaining -= len(content.encode()) + len(path.encode())
-            if remaining < 0:
-                raise UnavailableError("Project guidance exceeds 48000 bytes")
-            sections.append(f"\n\n{path}\n{content}")
-        return (
-            f"\n\nRepository guidance from {commit}. Apply path-scoped rules only to matching "
-            "files and skills only to matching tasks. Factory permissions still apply."
-            + "".join(sections)
-        )
 
     async def _review_feedback(self, ticket: str) -> str:
         """Give both runtimes the same open blockers, even on a custom build prompt."""

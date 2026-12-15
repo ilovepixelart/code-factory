@@ -226,3 +226,16 @@ def stack_base(parent_branch: str, facts: GitFacts) -> StackBase:
     """Where a branch stacked on `parent_branch` is cut from: the local branch, else origin's."""
     cut = parent_branch if parent_branch in facts.local else f"origin/{parent_branch}"
     return StackBase(cut=cut, on_origin=parent_branch in facts.remote)
+
+
+def file_prefixes(text: str, commit: str) -> dict[str, str]:
+    """Group git grep -z records, including filenames containing newlines."""
+    lines: dict[str, list[str]] = {}
+    offset = 0
+    while offset < len(text):
+        boundary = text.index("\0", offset)
+        end = text.index("\n", boundary + 1)
+        path = text[offset:boundary].removeprefix(f"{commit}:")
+        lines.setdefault(path, []).append(text[boundary + 1 : end])
+        offset = end + 1
+    return {path: "\n".join(values) for path, values in lines.items()}

@@ -33,6 +33,24 @@ creates an isolated checkout and records the run's output and reported token usa
 A Build must leave clean, fetched commits whose Git tree differs from the starting tree.
 Factory queues the repository's configured checks against the fetched result.
 
+## Project skills
+
+Commit a `SKILL.md` under `.agents/skills/<name>/` or `.claude/skills/<name>/` on
+the default branch. Describe when to use it in the front matter. Both runtimes get
+the same list of paths and descriptions. The agent picks a matching skill and reads
+its instructions and supporting files from the revision recorded at launch.
+
+No project configuration is required for discovery. To limit what Factory supplies,
+set `[agents].project_guidance` in `.code-factory/config.toml`. An empty list disables
+Factory discovery. This setting does not control a CLI's own skill discovery.
+See the [frontend example](guides/frontend-team-pilot.md) for a sample skill,
+manual invocation settings and catalog limits.
+
+A connection determines which model the CLI talks to. The CLI supplies the tools
+that read skills. Switching model providers within a supported CLI keeps the same
+Factory discovery behavior. Factory cannot currently launch a bare model endpoint
+or an arbitrary custom harness directly.
+
 ## Live usage and token limits
 
 Set a token limit on a Claude Code agent to see reported usage on its card during a run.
@@ -54,7 +72,13 @@ the first mismatching checkpoint. A setup error or skipped case invalidates the 
 
 Add `--live` before merging a runtime change to run a real Build with each signed-in CLI on a
 temporary Factory board. Each Build must make one commit and pass the fixture repository's
-configured check. The live trial uses model quota. It runs only when selected explicitly.
+configured check. The fixture generates a fresh answer in the last of 2,000 skills.
+The ticket asks for the current shipment schema identifier without naming a skill or
+giving a path to its reference. Factory uses its standard Build prompt. The repository
+check compares a hash of the answer. The test verifies that both logs reference the
+skill and its supporting file at the default branch revision. Abbreviated Git IDs must
+resolve uniquely. Pinned reads of unrelated skills fail the test. This opt-in trial
+uses model quota.
 
 When a review uncovers a recurring runtime failure, propose a memory entry for the reason behind
 the correction and add a fixture that exercises the behavior. Use the scenario and checkpoint

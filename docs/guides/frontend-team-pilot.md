@@ -87,7 +87,37 @@ command = "pnpm lint && pnpm test:ui-text"
 Replace the example check with the project's configured runner command that invokes both
 existing checks. Run a deliberately failing fixture first and verify delivery waits for
 the green result. Project guidance is Markdown from the tracked default branch at launch.
-The run receives the selected skill body and path conditions as text. For edit-time feedback, enable `project_edit_hooks` when the default branch
+For automatic skill discovery, omit `project_guidance` from the example. Commit a
+`.agents/skills/orders/SKILL.md` or `.claude/skills/orders/SKILL.md` file like this one.
+
+```markdown
+---
+name: orders
+description: Use when changing order forms or shipment validation.
+---
+Check the order form and shipment editor together. Run the validation tests for both.
+```
+
+Claude and Codex receive the skill path and up to 240 characters of description.
+The agent decides which skills match and reads those bodies with `git show` at the
+recorded revision. This requires shell access and the commit in the agent checkout.
+Factory skips manual-only skills marked with `disable-model-invocation: true` or
+`policy.allow_implicit_invocation: false` in the skill's `agents/openai.yaml`.
+Factory prioritizes skill directory names that share words with the ticket title,
+labels and stage. To break ties it looks for matching description words in the first
+16 lines of each file, then sorts by path. If the bulk Git read exceeds its output
+limit, ordering falls back to names and paths. Factory validates up to 64 candidates
+and includes up to 16,000 bytes of entries. A partial index is marked in the prompt.
+Factory skips skills with malformed metadata or a front matter block or invocation
+policy longer than 16,384 characters.
+
+Keep the explicit list above to select only those files. It also supports `AGENTS.md`
+and `.agents/skills/<name>/SKILL.md`. Root instructions and Claude rules require explicit
+selection. Files that exceed the remaining 48,000-byte inline budget are referenced
+by committed path. Use `project_guidance = []` to disable Factory's contribution.
+The runtime's own discovery and permissions still apply.
+
+For edit-time feedback, enable `project_edit_hooks` when the default branch
 contains `PostToolUse` command hooks in `.claude/settings.json`. Factory
 imports groups whose matcher is exactly `Edit`, `Write`, `Edit|Write` or `Write|Edit`.
 Each command receives Claude's event JSON on stdin and runs in the ticket worktree with

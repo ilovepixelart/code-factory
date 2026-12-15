@@ -5,6 +5,7 @@ from code_factory.git.rules.facts import (
     base_branch,
     build_facts,
     default_branch,
+    file_prefixes,
     holds_own_commit,
     is_merged,
     parse_branch_refs,
@@ -195,3 +196,15 @@ def test_deleted_branch_recognized_by_default_git_merge_subject() -> None:
         ok=True,
     )
     assert is_merged("CF-1", "topic", facts)
+
+
+def test_file_prefixes_preserve_boundaries() -> None:
+    result = file_prefixes(
+        "abc:first\0---\nabc:first\0description: >\nabc:first\0  shipment forms\n"
+        "abc:second\nname\0description: Retry jobs\n",
+        "abc",
+    )
+    assert result == {
+        "first": "---\ndescription: >\n  shipment forms",
+        "second\nname": "description: Retry jobs",
+    }

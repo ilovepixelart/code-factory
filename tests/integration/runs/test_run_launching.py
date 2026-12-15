@@ -414,10 +414,11 @@ async def test_launch_uses_committed_project_guidance(app: FastAPI, tmp_path: Pa
     ("path", "committed", "error"),
     [
         ("", True, ""),
+        ("", False, ""),
         ("CLAUDE.md", False, "committed default branch"),
         (".claude/settings.json", True, "Invalid project guidance path"),
         (".claude/rules/missing.md", True, "Missing project guidance"),
-        (".claude/skills/large/SKILL.md", True, "exceeds 48000 bytes"),
+        (".claude/skills/large/SKILL.md", True, ""),
     ],
 )
 async def test_project_guidance_configuration(
@@ -439,8 +440,83 @@ async def test_project_guidance_configuration(
     if error:
         with pytest.raises(UnavailableError, match=error):
             await launcher._project_inputs(plan)
+    elif committed:
+        guidance, hooks = await launcher._project_inputs(plan)
+        assert ".claude/skills/large/SKILL.md" in guidance
+        assert len(guidance) < 1000
+        assert not hooks
     else:
         assert await launcher._project_inputs(plan) == ("", {})
+
+
+@pytest.mark.parametrize("runtime", ["claude", "codex"])
+async def test_discover_committed_skills(app: FastAPI, tmp_path: Path, runtime: str) -> None:
+    path = ".agents/skills/orders/SKILL.md"
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            path: "---\ndescription: Check order forms\n---\nPrivate body",
+            ".claude/skills/orders/SKILL.md": "Other body",
+            ".claude/skills/manual/SKILL.md": "---\ndisable-model-invocation: true\n---\n",
+            ".agents/skills/hidden/SKILL.md": "Hidden",
+            ".agents/skills/hidden/agents/openai.yaml": (
+                "policy:\n  allow_implicit_invocation: false"
+            ),
+        },
+    )
+    await agit(root, "commit", "-m", "Skills")
+    commit = (await agit(root, "rev-parse", "HEAD")).strip()
+    await app.state.services.get(RepositoryService).track(root)
+    await AsyncPath(root / path).write_text("Local change")
+    plan = await _plan(app, tmp_path, runtime=runtime)
+    prompt, hooks = await _launcher(app)._project_inputs(plan)
+    assert not hooks
+    assert f"git show {commit}:" in prompt
+    assert "Private body" in await agit(root, "show", f"{commit}:{path}")
+    assert path in prompt
+    assert "Check order forms" in prompt
+    assert ".claude/skills/orders/SKILL.md" in prompt
+    for omitted in ["Private body", "Other body", "Local change", "/manual/", "/hidden/"]:
+        assert omitted not in prompt
+
+
+async def test_partial_skill_index(app: FastAPI, tmp_path: Path) -> None:
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            f".agents/skills/order-{n:02}/SKILL.md": "---\ndescription: " + "x" * 240 + "\n---"
+            for n in range(65)
+        },
+    )
+    relevant = ".claude/skills/paint-fence/SKILL.md"
+    await AsyncPath(root / relevant).parent.mkdir(parents=True)
+    await AsyncPath(root / relevant).write_text("Use a brush")
+    generic = ".claude/skills/zzz/SKILL.md"
+    await AsyncPath(root / generic).parent.mkdir(parents=True)
+    await AsyncPath(root / generic).write_text("---\ndescription: >\n  Paint the fence\n---\n")
+    await agit(root, "add", relevant, generic)
+    await agit(root, "commit", "-m", "Large skill catalog")
+    await app.state.services.get(RepositoryService).track(root)
+    prompt, _ = await _launcher(app)._project_inputs(await _plan(app, tmp_path))
+    assert relevant in prompt
+    assert generic in prompt
+    assert "Partial skill index" in prompt
+    assert "order-00" in prompt
+    assert "order-64" not in prompt
+    assert len(prompt.encode()) < 17_000
+
+
+async def test_disable_skill_index(app: FastAPI, tmp_path: Path) -> None:
+    root = await arepository(
+        tmp_path / "sample",
+        {
+            ".code-factory/config.toml": "[agents]\nproject_guidance = []",
+            ".agents/skills/orders/SKILL.md": "Orders",
+        },
+    )
+    await agit(root, "commit", "-m", "Disable discovery")
+    await app.state.services.get(RepositoryService).track(root)
+    assert await _launcher(app)._project_inputs(await _plan(app, tmp_path)) == ("", {})
 
 
 async def test_committed_edit_hook_runs_contained_with_native_feedback(
