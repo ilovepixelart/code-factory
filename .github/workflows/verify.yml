@@ -138,7 +138,7 @@ jobs:
           # The hosted tool cache can be excluded from the checks runner's PATH.
           sudo apt-get install -y golang-go
           npm install --global --prefix "$HOME/.local/code-factory-ci" "npm@$(npm --version)"
-          uv run --no-sync python - <<'PYTHON'
+          uv run --locked python - <<'PYTHON'
           from code_factory.platform.programs import trusted_program
 
           for tool in ("node", "npm", "go", "cargo", "rustc", "pytest", "srt"):
