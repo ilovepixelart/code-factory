@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { repositoryScope } from '../lib/repositoryScope'
 import { useRoute } from 'vue-router'
 import { RANGES, rangeOf, rangeQuery, type RangeKey } from '../lib/analytics'
 import AnalyticsTabs from './AnalyticsTabs.vue'
@@ -68,9 +69,11 @@ const notice = computed(() =>
         </Tabs>
       </nav>
       <p v-else class="text-muted-foreground text-sm">Not limited to a range</p>
+      <span v-if="repositoryScope" class="text-sm text-muted-foreground"
+        >Across all repositories</span
+      >
       <span
-        v-if="ready"
-        :class="{ invisible: !busy }"
+        v-if="ready && busy"
         :aria-hidden="!busy"
         class="flex items-center gap-2 text-sm text-muted-foreground"
         :data-reading="busy ? true : undefined"

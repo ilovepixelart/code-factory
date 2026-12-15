@@ -16,12 +16,12 @@ def _rate(count: int, of: int) -> float:
 
 
 def _common(setup: tuple[str, str, str, str, int], now: datetime) -> dict[str, object]:
-    name, agent, runtime, model, days = setup
+    name, agent, runtime, model, hours = setup
     revision = hashlib.sha256(name.encode()).hexdigest()
     return {
         "repository": REPOSITORY,
         "set_name": name,
-        "recorded_at": now - timedelta(days=days),
+        "recorded_at": now - timedelta(hours=hours),
         "receipt": f"demo/{name}/{agent}",
         "setup": {"runtime": runtime, "model": model, "agent": agent},
         "benchmark": {"revision": f"sha256:{revision}", "runner": RUNNER, "status": "completed"},
@@ -34,10 +34,10 @@ def _cases(passed: int, failed: int) -> dict[str, int]:
 
 def _build_records(now: datetime) -> list[EvalRecord]:
     records = []
-    for name, agent, runtime, model, days, cost, tokens, tasks in DEMO_BUILD_BENCHMARKS:
+    for name, agent, runtime, model, hours, cost, tokens, tasks in DEMO_BUILD_BENCHMARKS:
         runs = len(next(iter(tasks.values())))
         passed = sum(sum(results) for results in tasks.values())
-        fields = _common((name, agent, runtime, model, days), now)
+        fields = _common((name, agent, runtime, model, hours), now)
         fields["benchmark"] = {
             **fields["benchmark"],  # ty: ignore[invalid-argument-type]  # the dict built above
             "k": runs,
@@ -67,8 +67,8 @@ def _build_records(now: datetime) -> list[EvalRecord]:
 
 
 def _review_record(now: datetime) -> EvalRecord:
-    name, agent, runtime, model, days, cost, tokens, escapes, clean = DEMO_REVIEW_BENCHMARK
-    fields = _common((name, agent, runtime, model, days), now)
+    name, agent, runtime, model, hours, cost, tokens, escapes, clean = DEMO_REVIEW_BENCHMARK
+    fields = _common((name, agent, runtime, model, hours), now)
     caught = sum(escapes.values())
     fields["benchmark"] = {
         **fields["benchmark"],  # ty: ignore[invalid-argument-type]  # the dict built above

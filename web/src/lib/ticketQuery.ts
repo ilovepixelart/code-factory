@@ -55,17 +55,18 @@ function searchedOf(needle: string, size: string): Pairs {
   return [...(needle ? [['q', needle]] : []), ...(size ? [['size', size]] : [])] as Pairs
 }
 
+function addressPairs(query: ReturnType<typeof useRoute>['query']): Pairs {
+  return Object.entries(query).flatMap(([key, value]) =>
+    (Array.isArray(value) ? value : [value])
+      .filter((v): v is string => typeof v === 'string')
+      .map((v): [string, string] => [key, v]),
+  )
+}
 export function useTicketQuery(): TicketQuery {
   const route = useRoute()
   const router = useRouter()
 
-  const pairs = computed<Pairs>(() =>
-    Object.entries(route.query).flatMap(([key, value]) =>
-      (Array.isArray(value) ? value : [value])
-        .filter((v): v is string => typeof v === 'string')
-        .map((v): [string, string] => [key, v]),
-    ),
-  )
+  const pairs = computed(() => addressPairs(route.query))
   const query = computed(() => filterPairs(pairs.value))
   const setting = (key: string) => pairs.value.find(([k]) => k === key)?.[1] ?? ''
   const lanes = computed<Lanes>(() =>
@@ -90,7 +91,9 @@ export function useTicketQuery(): TicketQuery {
 
   const toggleUrl = (key: string, value: string) =>
     urlOf(route.path, [...toggled(query.value, key, value), ...kept.value])
-  const clearUrl = computed(() => urlOf(route.path, kept.value))
+  const clearUrl = computed(() =>
+    urlOf(route.path, [...query.value.filter(([key]) => key === 'repository'), ...kept.value]),
+  )
   const boardUrl = computed(() =>
     urlOf('/tickets', [...query.value, ...grouping.value, ...searched.value]),
   )
@@ -113,14 +116,16 @@ export function useTicketQuery(): TicketQuery {
       ...searched.value,
     ])
   const chips = computed(() =>
-    query.value.map(([key, value]) => ({
-      key,
-      value,
-      href: urlOf(route.path, [
-        ...query.value.filter(([k, v]) => !(k === key && v === value)),
-        ...kept.value,
-      ]),
-    })),
+    query.value
+      .filter(([key]) => key !== 'repository')
+      .map(([key, value]) => ({
+        key,
+        value,
+        href: urlOf(route.path, [
+          ...query.value.filter(([k, v]) => !(k === key && v === value)),
+          ...kept.value,
+        ]),
+      })),
   )
 
   return {

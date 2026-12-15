@@ -96,7 +96,7 @@ watch(
   },
 )
 const firstRun = computed(
-  () => (boardEmpty.value || reviewingSetup.value) && !chips.value.length && !needle.value,
+  () => (boardEmpty.value || reviewingSetup.value) && !query.value.length && !needle.value,
 )
 
 const choices = ref<Choices>({})
@@ -193,7 +193,7 @@ const { panStart } = useBoardGestures({
       </InputGroupAddon>
     </InputGroup>
     <FilterMenu
-      :query="query"
+      :query="query.filter(([key]) => key !== 'repository')"
       :options="board?.options ?? {}"
       :toggle-url="toggleUrl"
       :clear-url="clearUrl"

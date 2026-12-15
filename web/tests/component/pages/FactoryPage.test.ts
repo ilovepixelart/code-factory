@@ -127,6 +127,32 @@ describe('the tiles', () => {
     expect(rows('role-notes-heading').map((row) => row[0])).toEqual(['tests', 'qa'])
   })
 
+  test('cycle medians use independent samples and the reported end-to-end time', async () => {
+    await show()
+    const cycle = document.getElementById('cycle-heading')?.closest('[role="region"]')
+    expect(cycle?.textContent).toContain('2.5h')
+    expect(cycle?.textContent).toContain('3 PRs')
+    expect(cycle?.textContent).toContain('22h')
+    expect(cycle?.textContent).not.toContain('26.5h')
+    const outcomes = document.getElementById('pr-outcomes-heading')?.closest('[role="region"]')
+    expect(outcomes?.textContent).toContain('20% of completed PRs closed unmerged')
+    expect(outcomes?.textContent).toContain('57%')
+  })
+
+  test('missing review time is distinct from a measured zero', async () => {
+    await show('/analytics/factory', (d) => {
+      d.cycle.stages = [
+        { stage: 'pr_to_review', median: null, count: 0 },
+        { stage: 'kickoff_to_pr', median: 0, count: 1 },
+      ]
+      d.cycle.total = { median: null, count: 0 }
+    })
+    const cycle = document.getElementById('cycle-heading')?.closest('[role="region"]')
+    expect(cycle?.textContent).toContain('No data')
+    expect(cycle?.textContent).toContain('0s')
+    expect(cycle?.querySelectorAll('[data-slot="progress"]')).toHaveLength(1)
+  })
+
   test('the_tiles_read_the_fixtures_counts_spans_and_costs', async () => {
     await show()
 
@@ -371,7 +397,8 @@ describe('the most expensive pull requests', () => {
   test('the_repository_is_named_only_when_the_list_spans_more_than_one', async () => {
     await show()
     expect(rows('expensive-heading')[0]?.[0]).toBe('#14 Cache the index')
-
+  })
+  test('names each repository when several are present', async () => {
     await show('/analytics/factory', (d) => {
       const [first] = d.expensive
       if (first) first.repository = 'other'
@@ -489,7 +516,8 @@ describe('scorers', () => {
   test('a_card_names_its_repository_only_when_the_scorers_span_several', async () => {
     await show()
     expect(document.querySelector('[data-repository]')).toBeNull()
-
+  })
+  test('names each repository when several are present', async () => {
     await show('/analytics/factory', (d) => {
       const [first] = d.scorers.cards
       if (first) d.scorers.cards.push({ ...first, repository: 'other' })

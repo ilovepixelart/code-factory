@@ -45,10 +45,10 @@ test('a_card_shows_the_question_the_counts_the_rate_and_the_window', async () =>
   const card = document.querySelector('[data-scorer]')
   expect([...(card?.querySelectorAll(LINES) ?? [])].map((p) => words(p))).toEqual([
     'ran-tests',
-    'Did the agent run the tests before finishing?',
-    '5 answers, last 7 days',
-    '3 yes, 1 no, 1 unclear',
     '75%',
+    'Did the agent run the tests before finishing?',
+    '3 yes, 1 no, 1 unclear',
+    '5 answers, last 7 days',
   ])
 })
 

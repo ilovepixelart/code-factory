@@ -120,11 +120,11 @@ describe('the filter menu', () => {
       Object.assign(found, valueLinks())
     }
 
+    expect(found).not.toHaveProperty('second')
     expect(found).toMatchObject({
       Bug: '/tickets?priority=high&type=bug',
       High: '/tickets',
       Low: '/tickets?priority=high&priority=low',
-      second: '/tickets?priority=high&repository=second',
     })
     page.unmount()
   })

@@ -70,7 +70,7 @@ class DemoGit:
 
     async def branch(self, branch: str, change: str, title: str, days_ago: float) -> str:
         """A branch off `main` with one commit adding `change`; its head."""
-        await self._git("switch", "-c", branch, "main")
+        await self._git("switch", "-c", branch, "main", at=self._days_ago(days_ago))
         text = f"# {title}\n"
         await self._commit({change: text}, title, self._days_ago(days_ago))
         head = await self._git("rev-parse", "HEAD")

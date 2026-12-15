@@ -29,7 +29,15 @@ const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
             ></ItemMedia
           >
           <ItemContent class="min-w-0">
-            <ItemTitle class="line-clamp-none wrap-anywhere">{{ item.title }}</ItemTitle>
+            <ItemTitle class="line-clamp-none wrap-anywhere"
+              ><a
+                :href="item.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:underline underline-offset-4"
+                >{{ item.title }}</a
+              ></ItemTitle
+            >
             <ItemDescription v-if="item.failures !== null">
               {{ item.failures }} linked {{ item.failures === 1 ? 'failure' : 'failures' }}
             </ItemDescription>

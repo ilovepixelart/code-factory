@@ -26,16 +26,16 @@ const { points, weekly } = defineProps<{ points: ChartPoint[]; weekly: boolean }
 type Data = ChartPoint
 
 const chartConfig = {
-  opened: { label: 'Opened', color: 'var(--chart-2)' },
-  merged: { label: 'Merged', color: 'var(--chart-1)' },
+  opened: { label: 'Opened', color: 'var(--chart-1)' },
+  merged: { label: 'Merged', color: 'var(--chart-3)' },
 } satisfies ChartConfig
 
 const svgDefs = (['opened', 'merged'] as const)
   .map(
     (key) => `
   <linearGradient id="fill-${key}" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="5%" stop-color="var(--color-${key})" stop-opacity="0.8" />
-    <stop offset="95%" stop-color="var(--color-${key})" stop-opacity="0.1" />
+    <stop offset="5%" stop-color="var(--color-${key})" stop-opacity="0.48" />
+    <stop offset="95%" stop-color="var(--color-${key})" stop-opacity="0.02" />
   </linearGradient>`,
   )
   .join('')
@@ -85,7 +85,7 @@ const COLOR = [chartConfig.opened.color, chartConfig.merged.color]
       <ChartContainer
         v-else
         :config="chartConfig"
-        class="aspect-auto h-64 w-full"
+        class="aspect-auto h-56 w-full"
         :cursor="false"
         role="img"
         :aria-label="spoken"
@@ -93,8 +93,8 @@ const COLOR = [chartConfig.opened.color, chartConfig.merged.color]
         <VisXYContainer :data="points" :svg-defs="svgDefs" :margin="{ left: 8, right: 24 }">
           <VisArea :x="at" :y="(d: Data) => d.opened" color="url(#fill-opened)" :opacity="0.6" />
           <VisArea :x="at" :y="(d: Data) => d.merged" color="url(#fill-merged)" :opacity="0.6" />
-          <VisLine :x="at" :y="(d: Data) => d.opened" :color="COLOR[0]" :line-width="1" />
-          <VisLine :x="at" :y="(d: Data) => d.merged" :color="COLOR[1]" :line-width="1" />
+          <VisLine :x="at" :y="(d: Data) => d.opened" :color="COLOR[0]" :line-width="2" />
+          <VisLine :x="at" :y="(d: Data) => d.merged" :color="COLOR[1]" :line-width="2" />
           <VisAxis
             type="x"
             :x="at"
