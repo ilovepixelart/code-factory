@@ -1,0 +1,59 @@
+<section id="integrations" class="scroll-mt-24">
+  <div class="{{ pad }}">
+    {{ heading('Integrations', 'Your tools, from ticket to review.', 'Choose where tickets come from, which coding agent runs them and where you review the changes.') }}
+    <article class="mt-8 grid gap-6 rounded-2xl border border-border bg-card p-5 sm:p-7 lg:grid-cols-2 lg:gap-12">
+      <div>
+        <h3>Run a coding agent with a local model</h3>
+        <p>In <strong>Agents → Local harnesses</strong>, choose Claude Code or Codex installed on the Factory host. This CLI edits files and runs commands in the ticket’s checkout.</p>
+        <p>In <strong>Agents → Connections</strong>, add Ollama, LM Studio or llama.cpp. Choose a model that supports tool calls and the API your CLI uses.</p>
+        <a class="mt-5 inline-block text-sm font-medium hover:underline" href="{{ repo }}/blob/main/docs/agents.md#using-an-installed-coding-cli">Set up a local agent ↗</a>
+      </div>
+      <div class="rounded-xl border border-border bg-muted/60 p-5">
+        <div class="font-mono text-xs uppercase tracking-wider text-[var(--accent-ink)]">Example setup</div>
+        <dl class="mt-3 divide-y divide-border text-sm">
+          {% for label, value in [('Ticket stage', 'Build'), ('Local harness', 'Codex'), ('Model server', 'Ollama'), ('Server address', 'http://localhost:11434')] %}
+            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
+              <dt class="text-muted-foreground">{{ label }}</dt>
+              <dd class="font-mono text-sm break-all">{{ value }}</dd>
+            </div>
+          {% endfor %}
+        </dl>
+        <small class="block text-muted-foreground">Codex also requires <code>srt</code> on the Factory host.</small>
+      </div>
+    </article>
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      {% for title, icon, guide, link, rows in [
+        ('Bring in work', 'M4 4h16v16H4z M4 14h5l1 2h4l1-2h5 M12 7v6 M9 10l3 3 3-3', 'settings.md', 'Configure issue intake', [
+          ('Linear', 'Filter open issues by label, assignment to the connected user, or both.'),
+          ('Jira Cloud', 'Select unfinished issues with JQL. Import due dates and map Jira priorities to ticket priorities.'),
+          ('GitHub Issues', 'Import open issues from authors with write access or higher. Optionally require a label.'),
+          ('Slack', 'Import recent messages with the configured emoji reaction from one channel. Each ticket links back to its message.')
+        ]),
+        ('Review changes', 'M6 8v8 M18 16v-5a5 5 0 0 0-5-5h-2 M14 3l-3 3 3 3 M8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0', 'guides/git-providers.md', 'Connect a Git host', [
+          ('GitHub.com', 'Open or adopt a pull request and follow checks on the reviewed commit.'),
+          ('GitLab.com', 'Open a merge request and track the pipeline for its latest commit.'),
+          ('Azure DevOps Services', 'Open pull requests and track required policies in Azure Repos. Complete merges manually there.')
+        ])
+      ] %}
+        <article class="flex flex-col rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <h3 class="flex items-center gap-3">
+            <svg aria-hidden="true" class="size-6 shrink-0 text-[var(--accent-ink)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="{{ icon }}" /></svg>
+            {{ title }}
+          </h3>
+          <dl class="my-5 divide-y divide-border border-y border-border">
+            {% for provider, detail in rows %}
+              <div class="grid gap-1 py-4 text-sm leading-relaxed sm:grid-cols-[8rem_1fr] sm:gap-5">
+                <dt class="font-semibold">{{ provider }}</dt>
+                <dd class="text-muted-foreground">{{ detail }}</dd>
+              </div>
+            {% endfor %}
+          </dl>
+          {% if loop.last %}
+            <small class="mb-5 text-muted-foreground">GitLab and Azure DevOps have automated test coverage. Live project validation is pending.</small>
+          {% endif %}
+          <a class="mt-auto self-start text-sm font-medium hover:underline" href="{{ repo }}/blob/main/docs/{{ guide }}">{{ link }} ↗</a>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
