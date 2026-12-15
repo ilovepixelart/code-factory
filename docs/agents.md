@@ -33,6 +33,31 @@ creates an isolated checkout and records the run's output and reported token usa
 A Build must leave clean, fetched commits whose Git tree differs from the starting tree.
 Factory queues the repository's configured checks against the fetched result.
 
+## Connect a local model server
+
+The **harness** is the CLI that edits files and runs tools in the ticket checkout.
+The **connection** tells that CLI where to send model requests. For example, Codex
+can run a Build ticket using a model served by Ollama.
+
+1. On the Factory host, start the model server and load a model that supports tool calls
+   and the API used by your CLI. Codex also requires `srt` on this host.
+2. Open **Agents → Connections**. Check **Found on this machine** or add a connection
+   using the address below. Use the address reachable from the Factory process.
+3. In **Agents → Local harnesses**, choose Claude Code or Codex. In the agent form,
+   select the connection and model, then assign the agent to Build.
+4. Start Build on a ticket and inspect the run output. If the CLI starts but cannot
+   use tools, check the server’s API support and the model’s tool calling capabilities.
+
+| Server | Default address | Connection kind |
+| --- | --- | --- |
+| Ollama | `http://localhost:11434` | `ollama` |
+| LM Studio | `http://localhost:1234` | `lm-studio` |
+| llama.cpp | `http://localhost:8080` | `llama-cpp` |
+
+In a container, `localhost` refers to the container. A server running on your laptop
+may be invisible to Factory running elsewhere. See the [connection rules](../src/code_factory/agents/rules/connections.py)
+for accepted addresses and runtime restrictions.
+
 ## Project skills
 
 Commit a `SKILL.md` under `.agents/skills/<name>/` or `.claude/skills/<name>/` on
