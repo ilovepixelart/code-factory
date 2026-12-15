@@ -39,8 +39,13 @@ The landing page describes the local board and shows tested command examples. St
 board with `sh scripts/demo.sh` from the repository root to try its interface.
 
 [GitHub Pages](https://ilovepixelart.github.io/code-factory/) deploys the static build when
-the landing page or project version changes on `main`, or a release is published, edited, unpublished or deleted. The workflow uses the committed
-stylesheet and the base path GitHub Pages reports.
+the landing page or project version changes on `main`, or a release is published, edited,
+unpublished or deleted. Release events dispatch the Pages workflow on `main` because the
+deployment environment only accepts that branch. The build reads the current releases,
+uses the committed stylesheet and applies the base path GitHub Pages reports.
+
+To retry a failed refresh, run `gh workflow run pages.yml --ref main` and check the
+published version on the landing page.
 
 Repository stars, non-bot contributor count and the most recent default branch
 commit date are build-time snapshots from `release.sh`. Missing stats are omitted. The test count

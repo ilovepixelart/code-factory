@@ -287,6 +287,11 @@ test('e2e_a_card_says_whether_its_connection_answers', async ({ page }) => {
     agent('granite', 'cloud', 'ibm/granite-4'),
     agent('muse', '', ''),
   ])
+  const discovery = Promise.withResolvers<true>()
+  await page.route('**/api/harnesses', async (route) => {
+    await discovery.promise
+    await route.continue()
+  })
   try {
     await page.goto(`${served.url}/agents`)
     const card = (name: string) => page.getByRole('listitem', { name })
@@ -307,14 +312,19 @@ test('e2e_a_card_says_whether_its_connection_answers', async ({ page }) => {
     expect(order).toStrictEqual(['bonsai', 'gemma', 'granite', 'qwen', 'muse'])
 
     await closed(studio.server)
-    // Harness discovery inserts a section above the cards and moves an open menu's trigger.
-    await expect(page.getByRole('region', { name: 'Local harnesses' })).toBeVisible()
-    await card('qwen').getByLabel('More actions for qwen').click()
+    const actions = page.getByLabel('More actions for qwen')
+    await actions.scrollIntoViewIfNeeded()
+    const before = await box(actions)
+    await actions.click()
+    discovery.resolve(true)
+    await expect(page.getByText('Local harnesses', { exact: true })).toBeVisible()
+    expect((await box(actions)).y).toBe(before.y)
     await page.getByRole('menuitem', { name: 'Check qwen' }).click()
     await expect(card('qwen').getByText('Does not answer', { exact: true })).toBeVisible({
       timeout: TIMEOUT,
     })
   } finally {
+    discovery.resolve(true)
     await stop()
     await closed(studio.server)
   }
