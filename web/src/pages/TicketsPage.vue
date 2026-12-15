@@ -87,7 +87,7 @@ const paged = usePaged(() => (isList.value && columns.value ? rows.value : null)
 const boardEmpty = computed(
   () => columns.value !== null && STAGES.every((s) => !columns.value?.[s].length),
 )
-const firstRun = computed(() => boardEmpty.value && !chips.value.length && !needle.value)
+const firstRun = computed(() => boardEmpty.value && !query.value.length && !needle.value)
 
 const choices = ref<Choices>({})
 // A saved fold follows the cards the board holds, not those a filter leaves.
@@ -183,7 +183,7 @@ const { panStart } = useBoardGestures({
       </InputGroupAddon>
     </InputGroup>
     <FilterMenu
-      :query="query"
+      :query="query.filter(([key]) => key !== 'repository')"
       :options="board?.options ?? {}"
       :toggle-url="toggleUrl"
       :clear-url="clearUrl"

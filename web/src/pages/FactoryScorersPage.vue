@@ -25,7 +25,7 @@ const reads = useFactoryRead<ScorerCards>(FACTORY_SCORERS_PATH)
       v-if="reads.data.value"
       detail
       title="Results"
-      description="a pass rate is yes over yes and no"
+      description="Pass rate counts yes and no answers. Unclear answers appear in the breakdown only."
       :scorers="reads.data.value"
       unavailable="Scorers are not available yet"
       why="Scorers judge completed runs against criteria you write."

@@ -43,6 +43,7 @@ from code_factory.sample.models.demo import (
 from code_factory.sample.rules import pull_url, session_events, session_transcript
 from code_factory.sample.service.analytics import (
     IDLE_PULL,
+    branch_age,
     file_tickets,
     record_open_pull,
     record_owner_time,
@@ -78,12 +79,9 @@ _BUILDER = "run:builder"
 
 AUTHOR = "demo"
 HISTORY_DAYS = 60
-BRANCHED_BEFORE_MERGE_DAYS = 1
 CAPTURED = ("Dark theme for the storefront", ("home.png", "product.png"))
 _LIVE = (Stage.BUILD, Stage.REVIEW)
 HOUR_S = 3600
-# A branch at work took its first commit a few hours before the load.
-LIVE_STARTED_DAYS = 0.12
 
 
 @dataclass(frozen=True)
@@ -161,7 +159,10 @@ class DemoLoader:
         await self._run_checks()
         await self._record_sessions()
         await self._capture_screens()
-        await record_pull_history(self._d.delivery, self._d.runs, self._ids, self._heads, at)
+        history = await record_pull_history(
+            self._d.delivery, self._d.tickets, self._ids, self._heads, at
+        )
+        await self._d.runs.import_completed(history)
         await record_scores(self._d.judge, self._d.improvements, self._ids, at)
         await record_owner_time(self._d.factory, self._ids)
         await record_response_history(self._d.talk_at, self._ids, at)
@@ -200,24 +201,19 @@ class DemoLoader:
             }
             await git.create(files, HISTORY_DAYS)
             await self._d.repositories.track(git.path)
-        merged = [t for t in DEMO_TICKETS if t.stage in (Stage.MERGED, Stage.RELEASED)]
-        for spec in sorted(merged, key=lambda t: -t.merged_days_ago):
+        # Cut older live branches before merging newer work into their base.
+        history = (t for t in DEMO_TICKETS if t.stage is not Stage.SPEC)
+        for spec in sorted(history, key=branch_age, reverse=True):
             git, ticket = self._git[spec.repository], self._ticket(spec.title)
             branch = _branch(ticket)
-            started = spec.merged_days_ago + BRANCHED_BEFORE_MERGE_DAYS
             subject = f"{ticket}: {spec.title}"
-            self._heads[spec.title] = await git.branch(branch, spec.change, subject, started)
-            await git.merge(branch, _number(ticket), spec.merged_days_ago)
-        for spec in DEMO_TICKETS:
-            if spec.stage in _LIVE:
-                git, branch = self._git[spec.repository], _branch(self._ticket(spec.title))
-                ticket = self._ticket(spec.title)
-                subject = f"{ticket}: {spec.title}"
-                self._heads[spec.title] = await git.branch(
-                    branch, spec.change, subject, LIVE_STARTED_DAYS
-                )
-                if spec.stage is Stage.REVIEW:
-                    await git.push(branch)
+            self._heads[spec.title] = await git.branch(
+                branch, spec.change, subject, branch_age(spec)
+            )
+            if spec.stage in {Stage.MERGED, Stage.RELEASED}:
+                await git.merge(branch, _number(ticket), spec.merged_days_ago)
+            elif spec.stage is Stage.REVIEW:
+                await git.push(branch)
 
     def _pull(self, spec: DemoTicket, state: str) -> PullRequest:
         ticket = self._ticket(spec.title)

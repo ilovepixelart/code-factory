@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Badge } from '@/components/ui/badge'
 import BenchmarkComparison from '../components/BenchmarkComparison.vue'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import SectionCard from '../components/SectionCard.vue'
@@ -15,12 +16,16 @@ const percent = (value: number | null) =>
     : new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
 const columns: DataTableColumn<BenchmarkResult>[] = [
-  { accessorKey: 'recorded_at', header: 'Completed' },
-  { accessorKey: 'setup', header: 'Setup' },
+  {
+    accessorKey: 'recorded_at',
+    header: 'Completed',
+    meta: { cell: 'whitespace-normal wrap-anywhere' },
+  },
+  { accessorKey: 'setup', header: 'Setup', meta: { cell: 'whitespace-normal wrap-anywhere' } },
   { accessorFn: (row) => row.benchmark.runner, id: 'runner', header: 'Runner' },
   { accessorKey: 'runs', header: 'Runs' },
-  { id: 'scores', header: 'Scores' },
-  { id: 'cases', header: 'Test cases' },
+  { id: 'scores', header: 'Scores', meta: { cell: 'whitespace-normal wrap-anywhere' } },
+  { id: 'cases', header: 'Test cases', meta: { cell: 'whitespace-normal wrap-anywhere' } },
   { accessorKey: 'cost', header: 'Cost (USD)' },
 ]
 function caseLabel({ benchmark }: BenchmarkResult) {
@@ -66,12 +71,17 @@ function setupLabel(row: BenchmarkResult) {
   >
     <SectionCard heading="benchmarks-heading" title="Results" :empty="groups.length === 0">
       <template #empty>No completed benchmarks in this range.</template>
-      <section v-for="group in groups" :key="group.key" class="grid gap-2 p-3">
+      <section v-for="group in groups" :key="group.key" class="grid min-w-0 gap-3 py-3 first:pt-0">
         <h3 class="font-semibold">{{ group.first.repository }} / {{ group.first.set_name }}</h3>
-        <p class="text-muted-foreground break-all text-sm">
-          {{ group.first.setup.stage }} · {{ group.first.kind }} ·
-          {{ group.first.benchmark.revision }}
-        </p>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge variant="secondary" class="capitalize">{{ group.first.kind }}</Badge>
+          <span v-if="group.first.setup.stage !== group.first.kind">{{
+            group.first.setup.stage
+          }}</span>
+          <code class="truncate max-w-64" :title="group.first.benchmark.revision">{{
+            group.first.benchmark.revision
+          }}</code>
+        </div>
         <DataTable
           :columns="columns"
           :data="group.items"

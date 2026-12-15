@@ -17,10 +17,16 @@ const options = computed(() =>
 
 <template>
   <Teleport to="#header-controls">
-    <nav aria-label="Analytics pages">
+    <nav aria-label="Analytics pages" class="min-w-0 max-w-full">
       <Tabs :model-value="page" activation-mode="manual">
-        <TabsList>
-          <TabsTrigger v-for="option in options" :key="option.path" :value="option.path" as-child>
+        <TabsList class="max-sm:w-full max-sm:flex-wrap max-sm:group-data-horizontal/tabs:h-auto">
+          <TabsTrigger
+            v-for="option in options"
+            :key="option.path"
+            class="max-sm:h-8"
+            :value="option.path"
+            as-child
+          >
             <RouterLink :to="option.to" :aria-current="page === option.path ? 'page' : undefined">{{
               option.label
             }}</RouterLink>

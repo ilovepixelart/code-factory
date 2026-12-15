@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Progress } from '@/components/ui/progress'
 import type { FixRoundOutcome } from '../../lib/factory'
 import SectionCard from '../SectionCard.vue'
 import DataTable from '../data-table/DataTable.vue'
@@ -33,7 +34,17 @@ const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFrac
       stacked="labelled"
     >
       <template #cell-merge_rate="{ row }">
-        {{ row.merge_rate === null ? 'No completed PRs' : percent.format(row.merge_rate) }}
+        <div class="flex items-center justify-end gap-3 tabular-nums">
+          <Progress
+            v-if="row.merge_rate !== null"
+            aria-hidden="true"
+            :model-value="100 * row.merge_rate"
+            class="w-24 hidden lg:flex [&>[data-slot=progress-indicator]]:bg-chart-3"
+          />
+          <span class="min-w-14 text-right">{{
+            row.merge_rate === null ? 'No completed PRs' : percent.format(row.merge_rate)
+          }}</span>
+        </div>
       </template>
     </DataTable>
   </SectionCard>

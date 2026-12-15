@@ -232,8 +232,8 @@ pages, retain the same bounds and pass `next_cursor` back as `cursor`. A null
 cursor marks the final page. To inspect the task evidence for a single completed
 run, use `GET /api/evals/benchmarks/{record_id}`.
 
-On the Benchmarks tab, open **Compare two runs** within a suite revision and
-select a baseline and a candidate. Each row compares the same task ID, role and
+On the Benchmarks tab, select a baseline and a candidate under **Compare two runs**
+within a suite revision. Each row compares the same task ID, role and
 attempt number. If the runner records one task per test file, each row describes
 that file at that attempt. A task present on just one side is labeled separately.
 Receipts without task evidence still appear in the results table.

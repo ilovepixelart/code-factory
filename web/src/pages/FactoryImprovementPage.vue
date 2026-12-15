@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusBadge from '../components/StatusBadge.vue'
 import SectionCard from '../components/SectionCard.vue'
 import { Analytics01Icon, Wrench01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -34,6 +35,13 @@ const improvements = computed(() =>
       }
     : null,
 )
+const states = computed(() => {
+  const counts = new Map<string, number>()
+  for (const item of improvements.value?.items ?? []) {
+    counts.set(item.state, (counts.get(item.state) ?? 0) + 1)
+  }
+  return counts
+})
 const now = computed(() => (improvements.value ? Math.floor(Date.now() / 1000) : 0))
 </script>
 
@@ -51,9 +59,23 @@ const now = computed(() => (improvements.value ? Math.floor(Date.now() / 1000) :
       key="available"
       heading="improvements-heading"
       title="Pull requests"
+      description="Pull requests opened in response to scorer failures. Each link opens the proposed fix."
+      show-description
       :count="improvements.items.length"
       :empty="improvements.items.length === 0"
     >
+      <template v-if="improvements.items.length > 1" #toolbar>
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <span class="text-muted-foreground">PRs shown</span>
+          <div
+            v-for="[state, total] in states"
+            :key="state"
+            class="flex items-center gap-2 font-medium tabular-nums"
+          >
+            <StatusBadge :state="state" /> {{ total }}
+          </div>
+        </div>
+      </template>
       <template #empty
         ><Empty>
           <EmptyHeader>
@@ -67,7 +89,7 @@ const now = computed(() => (improvements.value ? Math.floor(Date.now() / 1000) :
           </EmptyHeader>
         </Empty></template
       >
-      <template v-if="!(improvements.items.length === 0)">
+      <div v-if="improvements.items.length" class="grid gap-4">
         <ImprovementList :items="improvements.items" :now="now" />
         <Button
           v-if="query.hasNextPage.value"
@@ -77,7 +99,7 @@ const now = computed(() => (improvements.value ? Math.floor(Date.now() / 1000) :
           @click="void query.fetchNextPage()"
           >Load more pull requests</Button
         >
-      </template>
+      </div>
     </SectionCard>
     <SectionCard
       v-else-if="improvements"

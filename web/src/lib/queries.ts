@@ -21,11 +21,16 @@ import { ask, Refused } from './actions'
  *  until the next poll or change reads it again, and a read that stays failed says so. Nothing is
  *  read again on focus. The socket requests snapshots on reconnect. */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
     },
   })
+  // Reuse recent reports on short tab and range round trips. Live events still invalidate them.
+  for (const root of ['flow', 'factory', 'gate-timings', 'recoveries', 'question-wait']) {
+    client.setQueryDefaults([root], { staleTime: 15_000 })
+  }
+  return client
 }
 
 interface Refetchable {

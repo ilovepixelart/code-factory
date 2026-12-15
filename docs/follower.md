@@ -98,8 +98,8 @@ resuming. Existing dollar budgets and agent caps still apply.
 
 ## Measure recovery
 
-Open **Analytics → Flow → Automatic retries** and select **Show recovery results**.
-Use **Compare stages** to see where retries helped. The default comparison groups attempts
+Open **Analytics → Flow → Automatic retries**.
+Use **By stage** to see where retries helped. The default comparison groups attempts
 by the same agent, a different agent on that factory, or another factory. Different groups
 can receive different kinds of tickets, so differences in outcomes do not establish causation.
 

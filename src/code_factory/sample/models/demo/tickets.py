@@ -35,6 +35,11 @@ class DemoTicket:
     blocked: str = ""
     # Days before the load the pull request was merged; merged and released tickets only.
     merged_days_ago: float = 0
+    # Hours from filing to PR, PR to merge, kickoff to PR, and PR to first review.
+    filed_to_pr: int = 48
+    review_hours: int = 24
+    kickoff_hours: int = 3
+    first_review_hours: float = 4
     # The file the ticket's commit adds, under the repository.
     change: str = ""
 
@@ -67,6 +72,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         priority="high",
         description="A refund of part of an order refunds the whole order today.",
         merged_days_ago=40,
+        filed_to_pr=52,
+        review_hours=34,
+        kickoff_hours=5,
+        first_review_hours=8,
         change="src/refunds.py",
     ),
     DemoTicket(
@@ -76,6 +85,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("api", "security"),
         priority="medium",
         merged_days_ago=34,
+        filed_to_pr=19,
+        review_hours=9,
+        kickoff_hours=2,
+        first_review_hours=2,
         change="src/limits.py",
     ),
     DemoTicket(
@@ -86,6 +99,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("cart",),
         priority="high",
         merged_days_ago=31,
+        filed_to_pr=11,
+        review_hours=4,
+        kickoff_hours=2,
+        first_review_hours=1,
         change="src/cart/badge.ts",
     ),
     DemoTicket(
@@ -95,6 +112,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("ops",),
         priority="high",
         merged_days_ago=27,
+        filed_to_pr=66,
+        review_hours=29,
+        kickoff_hours=6,
+        first_review_hours=7,
         change="backup/nightly.sh",
     ),
     DemoTicket(
@@ -105,6 +126,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         priority="medium",
         description="Finance reconciles the month from a spreadsheet of every paid order.",
         merged_days_ago=20,
+        filed_to_pr=30,
+        review_hours=19,
+        kickoff_hours=5,
+        first_review_hours=3,
         change="src/exports.py",
     ),
     DemoTicket(
@@ -113,6 +138,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         Stage.MERGED,
         labels=("account",),
         merged_days_ago=16,
+        filed_to_pr=36,
+        review_hours=15,
+        kickoff_hours=3,
+        first_review_hours=4,
         change="src/account/history.ts",
     ),
     DemoTicket(
@@ -122,6 +151,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("api",),
         priority="medium",
         merged_days_ago=12,
+        filed_to_pr=41,
+        review_hours=12,
+        kickoff_hours=4,
+        first_review_hours=3,
         change="src/webhooks.py",
     ),
     DemoTicket(
@@ -130,6 +163,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         Stage.MERGED,
         labels=("ops", "alerts"),
         merged_days_ago=9,
+        filed_to_pr=18,
+        review_hours=8,
+        kickoff_hours=2,
+        first_review_hours=2,
         change="alerts/backlog.yml",
     ),
     DemoTicket(
@@ -139,6 +176,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("performance",),
         priority="low",
         merged_days_ago=5,
+        filed_to_pr=32,
+        review_hours=28,
+        kickoff_hours=4,
+        first_review_hours=6,
         change="src/catalog/images.ts",
     ),
     DemoTicket(
@@ -149,6 +190,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         labels=("payments",),
         priority="high",
         merged_days_ago=2,
+        filed_to_pr=24,
+        review_hours=6,
+        kickoff_hours=2,
+        first_review_hours=2,
         change="src/coupons.py",
     ),
     DemoTicket(
@@ -282,6 +327,10 @@ DEMO_TICKETS: tuple[DemoTicket, ...] = (
         description="The test-first scorer said no on two sessions in a week.",
         # A few hours before the load: the merge the Team page counts as today's.
         merged_days_ago=0.1,
+        filed_to_pr=7,
+        review_hours=3,
+        kickoff_hours=1,
+        first_review_hours=0.5,
         change="tests/test_first.py",
     ),
 )

@@ -236,6 +236,16 @@ async def test_the_flow_counts_the_merges_of_the_last_week(
     assert all(row.from_ == "filed" for row in flow.merged)
     assert all(row.autonomy != "unknown" for row in flow.merged)
     assert flow.columns.review is not None
+    assert flow.autonomy.assisted == 1
+    assert any(row.title == "Search ranks in-stock products first" for row in flow.stuck)
+    assert sum(bool(row.fixes) for row in flow.merged) == 1
+
+    retries = await services.get(MetricsService).recoveries("7d")
+    assert retries.total.attempts == 3
+    assert retries.total.recovered == 2
+    assert retries.total.unsuccessful_runs == 1
+    assert retries.by_agent["switched"].recovered == 1
+    assert retries.total.median_gap_seconds == 480
 
 
 async def test_demo_analytics_has_populated_run_cost_review_and_response_sections(
@@ -330,6 +340,8 @@ async def test_benchmarks_compare_two_build_setups_and_one_review_setup(
         ("reviewer", "review", None, None, None, 0.75),
     ]
     assert spend == pytest.approx(4.8 + 6.1 + 2.4)
+    today = await services.get(EvalService).benchmarks(now - timedelta(days=1), now, 10, None)
+    assert {row.setup.agent for row in today.items} == {"builder", "repairer"}
 
 
 async def test_the_failing_pull_request_has_a_repair_round_for_its_head_only(
@@ -399,15 +411,12 @@ async def test_the_team_page_has_each_step_of_this_cycle_from_filing_to_merge(
     now = await services.get(TeamService).now()
     cycle = {stage.stage: (stage.cycle.count, stage.cycle.median) for stage in now.stages}
 
-    # No release tag, so the cycle is the last seven days. In it: seven branches at work and three
-    # merges (a few hours, 2 and 5 days ago) took a first commit; the three pull requests in
-    # Review and those three merges were opened after their filing; the three merges merged.
+    # Three merges, three review tickets and the idle search PR all opened this week.
     assert cycle["first_commit"][0] == 7 + 3
-    assert cycle["pull_request"][0] == 3 + 3
+    assert cycle["pull_request"][0] == 7
     assert cycle["merged"][0] == 3
-    # A merged ticket is filed three days before its merge and opened one day before it: two
-    # days. The Review ones took longer, so the third of the six sorted values is two days.
-    assert cycle["pull_request"][1] == pytest.approx(2 * 86_400)
+    # The three merges took 7, 24 and 32 hours to open. The four live PRs took 48.
+    assert cycle["pull_request"][1] == pytest.approx(48 * 3600)
 
 
 async def test_the_owner_answered_requests_adopted_a_rule_and_has_one_to_adopt(

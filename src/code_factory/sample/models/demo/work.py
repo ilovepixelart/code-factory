@@ -99,7 +99,7 @@ DEMO_PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-haiku-5-5": (1.0, 5.0, 0.1, 1.25),
 }
 
-# Benchmarks: (set, agent, runtime, model, days ago, cost, tokens, task runs by task). A build
+# Benchmarks: (set, agent, runtime, model, hours ago, cost, tokens, task runs by task). A build
 # task run is whether it passed; four tasks, three runs each. The review set's runs are escapes
 # (whether the defect was caught) and clean changes (how many blocking findings it invented).
 DEMO_BUILD_BENCHMARKS: tuple[
@@ -110,7 +110,7 @@ DEMO_BUILD_BENCHMARKS: tuple[
         "builder",
         "claude",
         "claude-sonnet-5-5",
-        3,
+        12,
         4.8,
         1_240_000,
         {
@@ -125,7 +125,7 @@ DEMO_BUILD_BENCHMARKS: tuple[
         "repairer",
         "codex",
         "gpt-6.2-sol",
-        2,
+        10,
         6.1,
         1_610_000,
         {
@@ -142,7 +142,7 @@ DEMO_REVIEW_BENCHMARK = (
     "reviewer",
     "claude",
     "claude-opus-5-5",
-    1,
+    48,
     2.4,
     520_000,
     {

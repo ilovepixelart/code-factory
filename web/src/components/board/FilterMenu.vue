@@ -53,7 +53,7 @@ const FLAGS = [
 const count = computed(() => filterCount(props.query))
 const groups = computed(() =>
   (Object.entries(props.options) as [FilterGroup, string[]][]).filter(
-    ([, values]) => values.length,
+    ([group, values]) => group !== 'repository' && values.length,
   ),
 )
 const has = (key: string, value: string) => props.query.some(([k, v]) => k === key && v === value)

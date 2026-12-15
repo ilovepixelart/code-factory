@@ -306,6 +306,7 @@ test('Flow notifications refresh the selected range and leave inactive ranges ca
     }
     expect(chart).toHaveBeenCalledTimes(2)
     expect(tab.client.getQueryData(keys.flow('7d'))).toBe('previous')
+    expect(tab.client.getQueryState(keys.flow('7d'))?.isInvalidated).toBe(true)
   } finally {
     tab.stop()
   }

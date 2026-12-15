@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from '@tanstack/vue-query'
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/vue-query'
 import { inject, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { Inbox } from './metrics'
 import {
@@ -108,6 +108,14 @@ function includesTicket(event: Extract<LiveEvent, { type: 'views' | 'config' }>,
   return event.type === 'config' || !event.ticket || event.ticket === ticket
 }
 
+function refreshable(query: Query, families: readonly string[]) {
+  const [root, path] = query.queryKey
+  const family = String(root === 'factory' ? path : root)
+  if (family === 'inbox' || !families.includes(family)) return false
+  if (query.isActive()) return true
+  if (root === 'flow' || root === 'factory') query.invalidate()
+  return false
+}
 function refreshViews(
   client: QueryClient,
   refresh: TeamLive['refresh'],
@@ -126,11 +134,10 @@ function refreshViews(
       ? [...affectedViews.work, ...affectedViews.scorers, 'preview']
       : affectedViews[event.group]
   if (families.includes('inbox')) void refreshAttention(client, refresh)
-  for (const query of client.getQueryCache().findAll({ type: 'active' })) {
-    const [root, path] = query.queryKey
-    const family = String(root === 'factory' ? path : root)
-    if (family === 'tickets' && !includesTicket(event, query.queryKey[2])) continue
-    if (family !== 'inbox' && families.includes(family)) void refresh(query.queryKey)
+  for (const query of client.getQueryCache().getAll()) {
+    if (!refreshable(query, families)) continue
+    if (query.queryKey[0] === 'tickets' && !includesTicket(event, query.queryKey[2])) continue
+    void refresh(query.queryKey)
   }
 }
 

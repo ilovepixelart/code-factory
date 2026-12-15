@@ -1,3 +1,4 @@
+import { installRepositoryScope } from '@/lib/repositoryScope'
 // The sidebar's anatomy (docs/ui.md, The shell): an inset panel beside it, the mark and a
 // repository switcher at the top, New ticket and Search as quick actions with their keys, the
 // pages grouped by what they are for, and the shortcut sheet, the theme and the owner at the foot.
@@ -140,4 +141,26 @@ test('the switcher follows the ticket identity and only advertises active filter
   expect(switcher.text()).toContain('web')
   await router.push('/inbox?repository=web')
   expect(switcher.text()).toContain('All repositories')
+})
+
+test('switching repository keeps the memory search and resets pagination', async () => {
+  const view = await sidebarAt('/memory?q=fix&page=3&repository=web')
+  await openMenu(view, '[data-repository-switcher]')
+  expect(menuItem(view, 'shop-api').attributes('href')).toBe('/memory?q=fix&repository=shop-api')
+  expect(menuItem(view, 'All repositories').attributes('href')).toBe('/memory?q=fix')
+})
+
+test('the saved repository follows navigation until explicitly cleared', async () => {
+  const router = memoryRouter([{ path: '/:rest(.*)*', component: { render: () => null } }])
+  installRepositoryScope(router)
+  await router.push('/tickets?repository=web')
+  expect(localStorage.getItem('codeFactoryRepository')).toBe('web')
+  await router.push('/analytics')
+  expect(router.currentRoute.value.query).toEqual({})
+  await router.push('/memory?q=test')
+  expect(router.currentRoute.value.query).toEqual({ repository: 'web', q: 'test' })
+  await router.push('/memory?q=test')
+  await router.push('/tickets/list')
+  expect(router.currentRoute.value.query).toEqual({})
+  expect(localStorage.getItem('codeFactoryRepository')).toBe('')
 })

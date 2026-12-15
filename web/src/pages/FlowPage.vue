@@ -4,7 +4,7 @@ import { Analytics01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import { FLOW, rangeOf } from '../lib/analytics'
-import { computed, nextTick, shallowRef, watch } from 'vue'
+import { computed, onBeforeMount, nextTick, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import { useFactoryRead } from '../lib/factoryRead'
 import { span } from '../lib/format'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
+import { flowReport } from '../lib/flowReports'
 import { keys, PULL_SERIES_PATH } from '../lib/queryKeys'
 import type { Flow } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
@@ -63,6 +64,13 @@ const refresh = () => readAgain(client, flowKey.value, flowRead)
 
 const merged = computed(() => flow.value?.merged ?? [])
 const series = useFactoryRead<Series>(PULL_SERIES_PATH)
+// These panels mount after Flow resolves. Start their independent reads alongside it.
+onBeforeMount(() => {
+  if (flow.value) return
+  void client.query(flowReport('gate-timings')).catch(() => undefined)
+  void client.query(flowReport('recoveries', range.value)).catch(() => undefined)
+  void client.query(flowReport('question-wait', range.value)).catch(() => undefined)
+})
 const chart = computed(() => (series.shown.value === flow.value?.range ? series.data.value : null))
 const points = computed(() => (chart.value ? chartPoints(chart.value) : []))
 function retry(): void {
@@ -144,7 +152,27 @@ const counted = (shown: number | null, all: number): number | string =>
     <template v-if="flow">
       <OutcomeTiles :flow="flow" />
 
-      <HeldTiles :merged="merged" />
+      <div class="grid min-w-0 gap-4" :class="{ 'xl:grid-cols-3': chart || series.failed.value }">
+        <div v-if="chart || series.failed.value" class="grid min-w-0 gap-3 xl:col-span-2">
+          <Alert v-if="series.failed.value" role="alert">
+            <AlertTitle
+              >Could not read the pull request chart. {{ series.failed.value }}</AlertTitle
+            >
+            <AlertAction>
+              <Button type="button" variant="outline" size="sm" @click="void series.refresh()"
+                >Read chart again</Button
+              >
+            </AlertAction>
+          </Alert>
+          <PullsChart
+            v-if="chart"
+            class="min-w-0"
+            :points="points"
+            :weekly="chart.bucket === 'week'"
+          />
+        </div>
+        <HeldTiles :merged="merged" />
+      </div>
 
       <FlowTiles :flow="flow" />
 
@@ -155,16 +183,6 @@ const counted = (shown: number | null, all: number): number | string =>
       <QuestionWait :range="range" />
 
       <GateTimings />
-
-      <Alert v-if="series.failed.value" role="alert">
-        <AlertTitle>Could not read the pull request chart. {{ series.failed.value }}</AlertTitle>
-        <AlertAction>
-          <Button type="button" variant="outline" size="sm" @click="void series.refresh()"
-            >Read chart again</Button
-          >
-        </AlertAction>
-      </Alert>
-      <PullsChart v-if="chart" :points="points" :weekly="chart.bucket === 'week'" />
 
       <SectionCard
         heading="stuck-heading"

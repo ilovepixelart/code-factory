@@ -36,6 +36,7 @@ const many = computed(() => new Set(scorers.cards.map((c) => c.repository)).size
     :title="title"
     :count="scorers.available ? scorers.cards.length : null"
     :description="description"
+    :show-description="detail"
     :empty="!scorers.available || scorers.cards.length === 0"
   >
     <template v-if="$slots.action" #action><slot name="action" /></template>
@@ -62,7 +63,13 @@ const many = computed(() => new Set(scorers.cards.map((c) => c.repository)).size
         </EmptyHeader>
       </Empty>
     </template>
-    <ItemGroup v-if="scorers.available && scorers.cards.length" class="gap-3" aria-label="Scorers">
+    <ItemGroup
+      v-if="scorers.available && scorers.cards.length"
+      :class="
+        detail ? 'grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))]' : 'gap-3'
+      "
+      aria-label="Scorers"
+    >
       <template v-for="card in scorers.cards" :key="`${card.repository}/${card.name}`">
         <ScorerCard :card="card" :detail="detail" :repository="many" />
       </template>

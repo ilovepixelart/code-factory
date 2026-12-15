@@ -131,9 +131,6 @@ function openAdd(): void {
 const selectedRepository = computed(() =>
   typeof route.query.repository === 'string' ? route.query.repository : '',
 )
-function selectRepository(name: string): void {
-  void router.replace({ query: { ...route.query, page: undefined, repository: name || undefined } })
-}
 const memoryAddress = computed(() => {
   const place = fromAddress(route.query, '', LIST_SIZE)
   const asked = { q: query.value, page: String(place.page), size: String(place.size) }
@@ -183,17 +180,6 @@ onScopeDispose(search.cancel)
         placeholder="Search docs, tickets, memory"
       />
     </form>
-    <NativeSelect
-      v-if="memory && (selectedRepository || memory.repositories.length > 1)"
-      aria-label="Filter memory by repository"
-      :model-value="selectedRepository"
-      @update:model-value="selectRepository(String($event))"
-    >
-      <NativeSelectOption value="">All repositories</NativeSelectOption>
-      <NativeSelectOption v-for="name in memory.repositories" :key="name" :value="name">
-        {{ name }}
-      </NativeSelectOption>
-    </NativeSelect>
     <Button ref="addButton" type="button" @click="openAdd()">
       <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />Add an entry
     </Button>

@@ -41,6 +41,9 @@ async function pageAt(
   const sent = stubFetch((url) => {
     const override = extra(url)
     if (override) return override
+    if (url.startsWith('/api/gate-timings')) return answer([])
+    if (url.startsWith('/api/recoveries')) return answer({ total: { attempts: 0 } })
+    if (url.startsWith('/api/question-wait')) return answer({ answered: 0, median_seconds: null })
     if (url.startsWith('/api/factory/prs/series')) return answer(dashboard().series)
     const query = url.split('?')[1] ?? ''
     const flow = flowFor(query === 'range=7d' ? '' : query)
@@ -107,7 +110,7 @@ afterEach(() => {
 
 describe('the flow page', () => {
   test.each(['data', 'empty', 'error'] as const)(
-    'the gate and question panels show their %s responses on demand',
+    'the gate and question panels show their %s responses immediately',
     async (state) => {
       let release!: () => void
       const wait = new Promise<void>((resolve) => (release = resolve))
@@ -131,11 +134,7 @@ describe('the flow page', () => {
       })
       const gate = page.get('[aria-labelledby="gate-timings-heading"]')
       const question = page.get('[aria-labelledby="question-wait-heading"]')
-      expect(sent.map(({ url }) => url)).not.toContain('/api/gate-timings')
-
-      await gate.get('button').trigger('click')
-      await question.get('button').trigger('click')
-
+      expect(sent.map(({ url }) => url)).toContain('/api/gate-timings')
       expect(gate.text()).toContain('Reading gate timings')
       expect(question.text()).toContain('Reading response times')
       release()
@@ -577,7 +576,7 @@ test('the pull chart reports its own failed range and hides the stale series', a
 })
 
 test.each(['data', 'empty', 'error'] as const)(
-  'recovery results show %s on demand',
+  'recovery results show %s immediately',
   async (state) => {
     const empty = {
       attempts: 0,
@@ -636,8 +635,7 @@ test.each(['data', 'empty', 'error'] as const)(
       })
     })
     const panel = page.get('[aria-labelledby="recovery-heading"]')
-    expect(sent.some((request) => request.url === url)).toBe(false)
-    await panel.get('button').trigger('click')
+    expect(sent.some((request) => request.url === url)).toBe(true)
     const expected = {
       data: '1 of 2 settled retries recovered',
       empty: 'No linked retries in this range',
@@ -647,6 +645,8 @@ test.each(['data', 'empty', 'error'] as const)(
       expect(panel.text()).toContain(expected)
     })
     if (state !== 'data') return
+    expect(panel.get('dl').text()).toContain('Recovery rate50%')
+    expect(panel.find('ol').exists()).toBe(false)
     expect(panel.text()).toContain('Timings cover 1 of 2 settled retries')
     expect(panel.text()).toContain('Median gap between attempts 2m 0s')
     await panel
@@ -669,9 +669,20 @@ test.each(['data', 'empty', 'error'] as const)(
     ])
     await panel
       .findAll('button')
-      .find((b) => b.text() === 'Compare stages')
-      ?.trigger('click')
+      .find((b) => b.text() === 'By stage')
+      ?.trigger('mousedown', { button: 0, ctrlKey: false })
     expect(rows('recovery-heading')[1]?.[0]).toBe('Build')
     expect(sent.filter((request) => request.url === url)).toHaveLength(1)
   },
 )
+
+test('returning to a recent range reuses its reports', async () => {
+  const { page, router, sent } = await pageAt('/analytics')
+  await router.push('/analytics?range=30d')
+  await flushPromises()
+  const count = sent.length
+  await router.push('/analytics')
+  await flushPromises()
+  expect(sent).toHaveLength(count)
+  page.unmount()
+})

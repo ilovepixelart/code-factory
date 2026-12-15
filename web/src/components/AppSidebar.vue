@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/sidebar'
 import { ask } from '../lib/actions'
 import { ATTENTION } from '../lib/attention'
+import { repositoryScope, scopesRepository } from '../lib/repositoryScope'
 import { keys } from '../lib/queryKeys'
 import { SHELL } from '../lib/shell'
 import { keysOf } from '../lib/shortcuts'
@@ -71,7 +72,7 @@ const linkName = (page: { path: string; name: string }) =>
     ? `${page.name}, ${String(waiting.value)} waiting`
     : page.name
 
-// The tracked repositories, each a filter of the board by the address's `repository`.
+// The tracked repositories, shared by Tickets and Memory.
 const repositories = useQuery({
   queryKey: keys.repositories,
   queryFn: ({ signal }) => ask<unknown>('/api/repositories', signal),
@@ -83,10 +84,18 @@ const tracked = computed(() =>
 )
 const chosen = computed(() => {
   if (typeof route.params.repository === 'string') return route.params.repository
-  const board = route.path === '/tickets' || route.path === '/tickets/list'
-  return board && typeof route.query.repository === 'string' ? route.query.repository : ''
+  if (!scopesRepository(route.path)) return repositoryScope.value
+  const name = route.query.repository
+  return Array.isArray(name) ? name.join(', ') : (name ?? '')
 })
-
+function switchTo(name: string) {
+  if (!scopesRepository(route.path)) return { path: '/tickets', query: { repository: name } }
+  const query = { ...route.query }
+  for (const key of Object.keys(query)) {
+    if (key === 'page' || key.endsWith('-page')) delete query[key]
+  }
+  return { path: route.path, query: { ...query, repository: name || undefined } }
+}
 const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
 </script>
 
@@ -123,15 +132,13 @@ const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
               >
                 <DropdownMenuGroup>
                   <DropdownMenuItem as-child>
-                    <RouterLink to="/tickets">All repositories</RouterLink>
+                    <RouterLink :to="switchTo('')">All repositories</RouterLink>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator v-if="tracked.length" />
                 <DropdownMenuGroup v-if="tracked.length">
                   <DropdownMenuItem v-for="name in tracked" :key="name" as-child>
-                    <RouterLink :to="{ path: '/tickets', query: { repository: name } }">{{
-                      name
-                    }}</RouterLink>
+                    <RouterLink :to="switchTo(name)">{{ name }}</RouterLink>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
@@ -175,7 +182,11 @@ const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
               <SidebarMenuItem v-for="page in group.pages" :key="page.path">
                 <SidebarMenuButton as-child :is-active="current(page.path)" :tooltip="page.name">
                   <RouterLink
-                    :to="page.path"
+                    :to="
+                      scopesRepository(page.path) && repositoryScope
+                        ? { path: page.path, query: { repository: repositoryScope } }
+                        : page.path
+                    "
                     :aria-current="current(page.path) ? 'page' : undefined"
                     :aria-label="linkName(page)"
                   >
