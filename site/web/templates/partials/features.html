@@ -87,7 +87,7 @@
       <summary>Explore all features</summary>
       {% call group('Planning and ticket history') %}
         {{ feature('board', 'Board views', 'Save filters, switch between cards and lists, and see column limits and possible file overlaps.') }}
-        {{ feature('delivery', 'Issue intake', 'Import work from configured GitHub, Linear, Jira and Slack sources. Each item is imported once.') }}
+        {{ feature('delivery', 'Issue intake', 'Import work from configured GitHub, Linear, Jira and Slack sources. Skip previously imported items in the same repository.') }}
         {{ feature('tickets ticket_writes', 'Ticket editing', 'Store documents, priorities and dependencies on the ticket. Edit multiple cards together.') }}
         {{ feature('stages', 'Stage tracking', 'Follow Git and pull request activity from Spec to Merged and see why a move is blocked.') }}
         {{ feature('talk timeline', 'Conversation', 'Read questions, replies, comments and ticket activity in one timeline.') }}
