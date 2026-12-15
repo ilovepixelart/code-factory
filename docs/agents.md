@@ -51,6 +51,20 @@ that read skills. Switching model providers within a supported CLI keeps the sam
 Factory discovery behavior. Factory cannot currently launch a bare model endpoint
 or an arbitrary custom harness directly.
 
+### Inspect skill selection
+
+Open **Activity** on the ticket and expand **Project skills** under a run. The row
+shows how many candidate files Factory found, which paths it offered, the revision
+and whether the files were selected explicitly. An inline file was included in the
+prompt. An offered file may have been listed only by path and description.
+
+After settlement, **Read requested** means a Claude Bash or Codex command event
+in the final MiB of the log contained a matching pinned Git read. The same path
+counts once. Unlogged reads, native skill tools and earlier commands can be missed.
+A read request can fail and does not establish that the agent applied the guidance.
+The activity stores paths and revision identifiers without copying skill bodies,
+descriptions or raw commands.
+
 ## Live usage and token limits
 
 Set a token limit on a Claude Code agent to see reported usage on its card during a run.

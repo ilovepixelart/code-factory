@@ -53,6 +53,23 @@ def _outcome(end: ActivityEntry | None) -> str:
     return "uncommitted" if end.data.get("uncommitted") else "finished"
 
 
+def _skill_activity(start: ActivityEntry, end: ActivityEntry | None) -> dict[str, Any]:
+    offer = start.data.get("skills")
+    if not isinstance(offer, dict):
+        return {}
+    requests = end.data.get("skill_requests") if end else None
+    revision = offer.get("revision")
+    paths = offer.get("offered")
+    if not isinstance(revision, str) or not isinstance(paths, list):
+        return {}
+    requested = []
+    for request in requests if isinstance(requests, list) else []:
+        prefix, _, path = str(request).partition(":")
+        if prefix and revision.startswith(prefix) and path in paths and path not in requested:
+            requested.append(path)
+    return {"skills": {**offer, "requested": requested}}
+
+
 def _run_entry(start: ActivityEntry, end: ActivityEntry | None) -> dict[str, Any]:
     def either(key: str) -> str:
         ended = _text(end, key) if end else ""
@@ -64,6 +81,7 @@ def _run_entry(start: ActivityEntry, end: ActivityEntry | None) -> dict[str, Any
     return {
         "at": start.at.timestamp(),
         "kind": "run",
+        **_skill_activity(start, end),
         "run": _text(start, "run"),
         **({"head": head} if (head := _text(start, "head")) else {}),
         "agent": either("agent"),

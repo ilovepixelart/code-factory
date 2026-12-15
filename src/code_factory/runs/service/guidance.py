@@ -1,9 +1,20 @@
 """Resolve a launch's guidance against one immutable Git revision."""
 
+from dataclasses import dataclass
+
 from code_factory.git.service import GitService
 from code_factory.platform.errors import UnavailableError
+from code_factory.runs.models import SkillOffer
 from code_factory.runs.ports import LaunchPlan
 from code_factory.runs.rules import guidance as project
+
+
+@dataclass(frozen=True)
+class Guidance:
+    """Prompt text and the corresponding safe activity metadata."""
+
+    text: str = ""
+    skills: SkillOffer | None = None
 
 
 class ProjectGuidance:
@@ -29,8 +40,9 @@ class ProjectGuidance:
         )
         return project.description(content, settings) if content is not None else None
 
-    async def _skill_index(self, plan: LaunchPlan, commit: str, files: set[str]) -> str:
+    async def _skill_index(self, plan: LaunchPlan, commit: str, files: set[str]) -> Guidance:
         references = []
+        offered = []
         task = " ".join((plan.ticket.title, *plan.ticket.labels, plan.stage))
         prefixes = {}
         if len(files) > 1:
@@ -47,11 +59,17 @@ class ProjectGuidance:
                 if remaining < 0:
                     break
                 references.append(entry)
+                offered.append(path)
         if remaining < 0 or len(candidates) > project.MAX_CANDIDATES:
             references.append("Partial skill index. Additional skills may exist.")
-        return project.prompt(commit, [], references)
+        skills = (
+            SkillOffer(revision=commit, candidates=len(candidates), offered=tuple(offered))
+            if candidates
+            else None
+        )
+        return Guidance(project.prompt(commit, [], references), skills)
 
-    async def resolve(self, plan: LaunchPlan, paths: list[str] | None, commit: str) -> str:
+    async def resolve(self, plan: LaunchPlan, paths: list[str] | None, commit: str) -> Guidance:
         """Render an explicit selection or discover matching skills for this ticket."""
         git = self._git
         repository = plan.ticket.repository
@@ -59,6 +77,7 @@ class ProjectGuidance:
         if paths is None:
             return await self._skill_index(plan, commit, files)
         sections = []
+        inline = []
         references = []
         remaining = project.INLINE_BYTES
         for path in dict.fromkeys(paths):
@@ -74,4 +93,17 @@ class ProjectGuidance:
             else:
                 remaining -= size
                 sections.append(section)
-        return project.prompt(commit, sections, references)
+                inline.append(path)
+        selected = tuple(filter(project.SKILL.fullmatch, dict.fromkeys(paths)))
+        skills = (
+            SkillOffer(
+                revision=commit,
+                candidates=len(selected),
+                offered=selected,
+                explicit=True,
+                inline=tuple(filter(project.SKILL.fullmatch, inline)),
+            )
+            if selected
+            else None
+        )
+        return Guidance(project.prompt(commit, sections, references), skills)

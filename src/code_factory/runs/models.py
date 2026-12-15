@@ -270,3 +270,13 @@ class RunHooks(_Frozen):
     tell: str
     recall: str
     rewrite: str
+
+
+class SkillOffer(_Frozen):
+    """Skill paths made visible at launch, without instructions or descriptions."""
+
+    revision: str
+    candidates: int
+    offered: tuple[str, ...]
+    inline: tuple[str, ...] = ()
+    explicit: bool = False

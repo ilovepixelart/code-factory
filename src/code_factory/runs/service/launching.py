@@ -26,7 +26,7 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
-from code_factory.runs.service.guidance import ProjectGuidance
+from code_factory.runs.service.guidance import Guidance, ProjectGuidance
 from code_factory.runs.service.permissions import PermissionService
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
@@ -93,9 +93,9 @@ class RunLauncher:
         if (refusal := self.launch_refusal(given)) is not None:
             raise UnavailableError(refusal)
         guidance, imported_hooks = await self._project_inputs(plan)
-        prompt = await self._prompt(plan, guidance)
+        prompt = await self._prompt(plan, guidance.text)
         if given.runtime == "codex":
-            return await self._codex.launch(plan, prompt)
+            return await self._codex.launch(plan, prompt, skills=guidance.skills)
         kit = self._services.get(AgentService).kit
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(
@@ -114,7 +114,9 @@ class RunLauncher:
             sys.executable, *RUNNER, str(plan.exit_file),
             "--timeout-seconds", str(plan.timeout_s), "--", *command,
         )  # fmt: skip
-        return Launch(argv=argv, env=await self._env(plan), digest=kit.digest(prompt))
+        return Launch(
+            argv=argv, env=await self._env(plan), digest=kit.digest(prompt), skills=guidance.skills
+        )
 
     async def _prompt(self, plan: LaunchPlan, guidance: str) -> str:
         kit = self._services.get(AgentService).kit
@@ -158,13 +160,13 @@ class RunLauncher:
             prompt += PENDING_DECISION
         return prompt if plan.nudge is None else f"{prompt}\n\n{plan.nudge}"
 
-    async def _project_inputs(self, plan: LaunchPlan) -> tuple[str, ProjectHooks]:
+    async def _project_inputs(self, plan: LaunchPlan) -> tuple[Guidance, ProjectHooks]:
         """Read enabled project inputs from the same committed revision."""
         repository = plan.ticket.repository
         try:
             root = await self._services.get(RepositoryService).get(repository)
         except NotFoundError:
-            return "", {}
+            return Guidance(), {}
         config = await self._services.get(SettingsService).load(root)
         agents = config.agents
         paths = agents.project_guidance if agents else None
@@ -172,14 +174,16 @@ class RunLauncher:
         edits = claude and agents is not None and agents.project_edit_hooks is True
         commits = claude and agents is not None and agents.project_commit_hooks is True
         if paths == [] and not edits and not commits:
-            return "", {}
+            return Guidance(), {}
         git = self._services.get(GitService)
         commit = await git.base_tip(repository)
         if commit is None:
             if paths is None and not edits and not commits:
-                return "", {}
+                return Guidance(), {}
             raise UnavailableError("Project guidance needs a committed default branch")
-        guidance = await ProjectGuidance(git).resolve(plan, paths, commit) if paths != [] else ""
+        guidance = (
+            await ProjectGuidance(git).resolve(plan, paths, commit) if paths != [] else Guidance()
+        )
         hooks = (
             await project_hooks(
                 self._services, Path(self._home), root, plan, commit, edits=edits, commits=commits

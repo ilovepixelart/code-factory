@@ -261,3 +261,13 @@ def test_review_only_rows_are_visible_in_the_spec_tasks_single_table() -> None:
         "| R1 | Legible on mobile | `Review` |\n| R2 | Saves | test_save |\n"
     )
     assert evidence_summary([], "", requirements)["not_proven"] == ["R1: Legible on mobile"]
+
+
+def test_run_skill_activity_matches_only_offered_paths_at_launch_revision() -> None:
+    offer = {"revision": "1234567abcdef", "offered": ["one", "two"]}
+    start = entry("run.started", run="r", skills=offer)
+    end = entry(
+        "run.ended", run="r", skill_requests=["1234567:one", "1234567:other", "7654321:two"]
+    )
+    assert fold_activity([start])[0]["skills"] == {**offer, "requested": []}
+    assert fold_activity([start, end])[0]["skills"] == {**offer, "requested": ["one"]}

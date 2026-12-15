@@ -336,6 +336,7 @@ class Starting(Reading):
                 "agent": run.agent,
                 "model": run.model,
                 "harness": given.runtime,
+                **({"skills": launch.skills.model_dump(mode="json")} if launch.skills else {}),
                 "head": run.head,
                 **({"recovery_strategy": "diagnose"} if begin.diagnostic_retry else {}),
                 **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
