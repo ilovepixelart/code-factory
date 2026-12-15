@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from checks_support import REPO, Clock, write_config
-from code_factory.checks.routes import setup_report, setup_result, verify_setup
+from code_factory.checks.models import ApplySetup
+from code_factory.checks.routes import apply_setup, setup_report, setup_result, verify_setup
 from code_factory.checks.service import CheckService
 from code_factory.git.service import GitService
 from code_factory.platform.errors import BadRequestError, ConflictError, NotFoundError
@@ -224,3 +225,28 @@ async def test_setup_report_without_default_branch(
     assert report.projects == ()
     assert report.ticket_check
     assert not report.main_check
+
+
+async def test_apply_requires_exact_reviewed_tip_and_preserves_owner_files(
+    checks: CheckService, root: Path
+) -> None:
+    tip = merge_feature(root, "starter", **{"go.mod": "module demo", "main.go": "package main"})
+    report = await setup_report(REPO, checks)
+    assert report.recommendation is not None
+    text = report.recommendation.config
+    request = ApplySetup(commit=tip, config=text)
+    for changed in (
+        ApplySetup(commit="stale", config=text),
+        ApplySetup(commit=tip, config="custom"),
+    ):
+        with pytest.raises(ConflictError, match="Scan again"):
+            await apply_setup(REPO, changed, checks)
+    target = root / ".code-factory/config.toml"
+    assert not target.exists()
+    queued = await apply_setup(REPO, request, checks)
+    assert queued.commit == tip
+    assert target.read_text() == text
+    write_config(root, MAIN_ONLY)
+    with pytest.raises(ConflictError, match="Scan again"):
+        await apply_setup(REPO, request, checks)
+    assert target.read_text() == MAIN_ONLY

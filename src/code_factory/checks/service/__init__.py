@@ -5,8 +5,8 @@ import logging
 from pathlib import Path
 
 from code_factory.checks.adapters.seed import setup_command
-from code_factory.checks.models import Scope, SetupReport
-from code_factory.checks.rules import discovery
+from code_factory.checks.models import ApplySetup, Scope, SetupCheck, SetupReport
+from code_factory.checks.rules import discovery, recommendations
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
 from code_factory.checks.service.spec import SpecMixin
@@ -40,7 +40,11 @@ class CheckService(SpecMixin):
             ):
                 text = await git.read_file_at(repository, commit, name)
             projects.append(discovery.inspect_project(name, text, files))
+        language = discovery.primary_language(files)
         return SetupReport(
+            language=language,
+            recommendation=recommendations.recommend(tuple(projects), files, language),
+            can_create=await self._deps.settings.can_create_config(await self._root(repository)),
             commit=commit,
             projects=tuple(projects),
             omitted=len(names) - len(projects),
@@ -51,6 +55,21 @@ class CheckService(SpecMixin):
             main_check=config.commands[Scope.FULL] is not None,
             containment=config.containment(),
         )
+
+    async def apply_setup(self, repository: str, request: ApplySetup) -> SetupCheck:
+        """Recheck the preview, create local settings once and verify the reviewed tip."""
+        report = await self.setup_report(repository)
+        proposal = report.recommendation
+        if (
+            not report.can_create
+            or report.commit != request.commit
+            or proposal is None
+            or proposal.config != request.config
+        ):
+            raise ConflictError("Setup changed. Scan again and review the settings.")
+        await self._deps.settings.create_config(await self._root(repository), proposal.config)
+        check_id = await self.start_main(repository, request.commit)
+        return await self.setup_check(repository, check_id)
 
     async def format_build(self, repository: str, name: str, branch: str, base: str) -> None:
         """Run the checkout owner's formatter before fetching the completed Build."""

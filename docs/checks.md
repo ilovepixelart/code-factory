@@ -1,11 +1,23 @@
 # Checks
 
 Before filing a ticket, choose **Verify repository setup** in the new-ticket dialog, or use
-the setup report under the tracked repository during onboarding. Factory reads the last fetched
+the setup report under the tracked repository during onboarding. Open `/tickets#setup` directly
+to revisit setup after tickets arrive. Factory reads the last fetched
 default branch (or the local default branch when no remote branch is tracked). The report
 shows up to eight Node.js, Python, Go and Rust manifests, starting at the root. It also lists
 recognized CI files, counts candidate skill files and shows your local check and sandbox settings.
 Scanning does not install dependencies, execute scripts or change your configuration.
+
+Factory estimates the primary language from the byte sizes of recognized source files. It
+skips common generated and vendor directories. A tie or missing evidence leaves the language
+undetermined. A recommendation covers one manifest. In mixed repositories, check that its
+scope matches your ticket. Equally suitable projects at the same depth require manual selection
+of the commands in your config.
+
+**Apply and verify** creates a local `.code-factory/config.toml` and queues a check on the
+reviewed commit in a clean checkout. Review the scripts first, including installation hooks.
+Factory rechecks the preview before writing. It leaves existing files alone. A failed check
+keeps the new file so you can adjust it and retry. Commit it yourself if you want to share it.
 
 Review any suggested commands in their project directory. For example, if the report shows
 `pnpm run test` for `web/package.json`, you can set this in `.code-factory/config.toml`

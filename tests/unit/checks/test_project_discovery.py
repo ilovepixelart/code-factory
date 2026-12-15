@@ -1,8 +1,17 @@
 """Read-only project suggestions depend on local evidence."""
 
+import tomllib
+
 import pytest
 
-from code_factory.checks.rules.discovery import ci_systems, inspect_project, manifests, skill_count
+from code_factory.checks.rules.discovery import (
+    ci_systems,
+    inspect_project,
+    manifests,
+    primary_language,
+    skill_count,
+)
+from code_factory.checks.rules.recommendations import recommend
 
 
 def test_project_order_and_evidence() -> None:
@@ -53,3 +62,47 @@ def test_missing_lock_and_python_config() -> None:
         "pyproject.toml", "[tool.ruff]\n[tool.pytest.ini_options]", {"uv.lock": 1}
     )
     assert project.commands == ("uv run --frozen ruff check .", "uv run --frozen pytest")
+
+
+def test_language_is_by_source_bytes_excluding_generated_files() -> None:
+    files = {
+        "app.ts": 4,
+        "component.tsx": 3,
+        "main.py": 6,
+        "vendor/lib.rs": 100,
+        "gen.d.ts": 999,
+        "assets/app.min.js": 999,
+        "helpers.generated.js": 900,
+        "README.md": 1000,
+    }
+    assert primary_language(files) == "TypeScript"
+    assert primary_language({"a.go": 4, "b.rs": 4}) is None
+    assert primary_language({"a.py": 0}) is None
+
+
+def test_recommendations_follow_stack_and_project_lock() -> None:
+    files = {"web/pnpm-lock.yaml": 1, "uv.lock": 1}
+    node = inspect_project(
+        "web/package.json", '{"scripts":{"check":"whatever","test":"private"}}', files
+    )
+    python = inspect_project("pyproject.toml", "[tool.pytest.ini_options]\n[tool.ruff]", files)
+    projects = (python, node)
+    web = recommend(projects, files, "Vue")
+    assert web is not None
+    assert tomllib.loads(web.config) == {
+        "checks": {"command": "cd ./web && pnpm run test", "main": "cd ./web && pnpm run check"},
+        "agents": {"setup": "cd ./web && pnpm install --frozen-lockfile"},
+    }
+    backend = recommend(projects, files, "Python")
+    assert backend is not None
+    assert tomllib.loads(backend.config)["agents"]["setup"] == "uv sync --frozen"
+    assert recommend(projects, files, "Java") is None
+
+
+def test_no_arbitrary_path_or_ambiguous_project_selected() -> None:
+    projects = tuple(inspect_project(f"{name}/go.mod", None, {}) for name in ("a", "b", "x;echo"))
+    assert recommend(projects, {}, "Go") is None
+    assert recommend(projects[2:], {}, "Go") is None
+    assert recommend(projects[:1], {}, "Go") is not None
+    assert recommend((inspect_project("pyproject.toml", "", {}),), {}, None) is None
+    assert recommend((inspect_project("package.json", "{}", {}),), {}, None) is None

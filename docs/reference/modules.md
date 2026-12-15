@@ -110,6 +110,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `POST /api/tickets/{repository}/{ticket_id}/checks`
 - `GET /api/repositories/{repository}/setup-report`
+- `POST /api/repositories/{repository}/apply-setup`
 - `POST /api/repositories/{repository}/setup-checks`
 - `GET /api/repositories/{repository}/setup-checks/{check_id}`
 

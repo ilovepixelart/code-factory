@@ -19,7 +19,7 @@ _LOCKS = {
     "bun.lock": "bun",
     "bun.lockb": "bun",
 }
-_SCRIPTS = ("lint", "typecheck", "type-check", "test", "test:unit", "build")
+_SCRIPTS = ("check", "lint", "type:check", "typecheck", "type-check", "test", "test:unit", "build")
 _FRAMEWORKS = {
     "vue": "Vue",
     "react": "React",
@@ -137,3 +137,51 @@ def inspect_project(name: str, text: str | None, files: dict[str, int]) -> Proje
     return ProjectTools(
         manifest=name, stack=(), warning="Manifest unreadable, invalid or over 256 KiB."
     )
+
+
+_LANGUAGES = {
+    ".py": "Python",
+    ".pyi": "Python",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".mts": "TypeScript",
+    ".cts": "TypeScript",
+    ".vue": "Vue",
+    ".svelte": "Svelte",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".cs": "C#",
+    ".php": "PHP",
+    ".rb": "Ruby",
+    ".swift": "Swift",
+    ".scala": "Scala",
+    ".dart": "Dart",
+    ".c": "C",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".hpp": "C++",
+    ".ex": "Elixir",
+}
+_GENERATED = _IGNORED | {"coverage", "generated", "__generated__", ".next", "target", "out"}
+
+
+def primary_language(files: dict[str, int]) -> str | None:
+    """Rank recognized source by committed bytes. Avoid breaking ties arbitrarily."""
+    totals: dict[str, int] = {}
+    for name, size in files.items():
+        path = PurePosixPath(name)
+        language = _LANGUAGES.get(path.suffix.lower())
+        if language is None or not size or _GENERATED.intersection(path.parts):
+            continue
+        if name.endswith((".min.js", ".d.ts", ".pb.go", "_pb2.py")) or ".generated." in name:
+            continue
+        totals[language] = totals.get(language, 0) + size
+    largest = max(totals.values(), default=0)
+    leaders = [name for name, size in totals.items() if size == largest]
+    return leaders[0] if len(leaders) == 1 else None

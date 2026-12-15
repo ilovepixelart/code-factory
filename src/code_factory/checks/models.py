@@ -295,6 +295,23 @@ class ProjectTools(_Value):
     warning: str = ""
 
 
+class Recommendation(_Value):
+    """Local settings derived from one specific project."""
+
+    manifest: str
+    reason: str
+    config: str
+
+
+class ApplySetup(_Value):
+    """Confirm the exact preview. Only server-generated settings are written."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    commit: str
+    config: str
+
+
 class SetupReport(_Value):
     """Default-branch evidence and effective local settings for one tracked repository."""
 
@@ -307,3 +324,6 @@ class SetupReport(_Value):
     ticket_check: bool
     main_check: bool
     containment: Containment
+    language: str | None
+    recommendation: Recommendation | None
+    can_create: bool

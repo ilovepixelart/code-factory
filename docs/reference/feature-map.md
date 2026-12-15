@@ -173,6 +173,7 @@ code-factory
 │   └── routes
 │       ├── POST /api/tickets/{repository}/{ticket_id}/checks
 │       ├── GET /api/repositories/{repository}/setup-report
+│       ├── POST /api/repositories/{repository}/apply-setup
 │       ├── POST /api/repositories/{repository}/setup-checks
 │       └── GET /api/repositories/{repository}/setup-checks/{check_id}
 ├── metrics: Flow and time reports: what merged, how long it took, whether it held, and what it cost.
