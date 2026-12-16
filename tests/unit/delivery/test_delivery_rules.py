@@ -23,7 +23,7 @@ from code_factory.delivery.rules import (
     status_body,
     triage,
 )
-from code_factory.delivery.rules.pulls import protection_detail
+from code_factory.delivery.rules.pulls import protection_detail, pull_number
 
 CASES = json.loads(
     (Path(__file__).parents[2] / "support/golden/formats/delivery/cases.json").read_text()
@@ -301,3 +301,21 @@ def test_protection_detail_names_the_review_or_check_reported_by_github() -> Non
         == "Web: pending"
     )
     assert protection_detail({"statusCheckRollup": []}) == ""
+
+
+@pytest.mark.parametrize(
+    ("url", "number"),
+    [
+        ("https://github.com/acme/shop/pull/42", 42),
+        ("https://gitlab.com/acme/shop/-/merge_requests/7", 7),
+        ("https://dev.azure.com/acme/Shop/_git/shop/pullrequest/162079", 162079),
+        ("https://github.com/acme/shop/issues/42", None),
+        ("https://github.com/acme/shop/pull/42/files", None),
+        ("https://dev.azure.com/acme/Shop/_git/shop/pullrequests", None),
+        ("", None),
+    ],
+)
+def test_pull_number_reads_github_gitlab_and_azure_review_addresses(
+    url: str, number: int | None
+) -> None:
+    assert pull_number(url) == number

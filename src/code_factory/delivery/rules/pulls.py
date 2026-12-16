@@ -1,5 +1,6 @@
-"""Reading GitHub's answers about pull requests."""
+"""Reading forge answers about pull requests: GitHub replies and review addresses."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -9,6 +10,14 @@ from code_factory.delivery.models import CHECKS_CONTEXT, Ci, PullReading, PullSt
 _RANK: dict[str, int] = {"none": 0, "passed": 1, "pending": 2, "failed": 3}
 _TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 _PASSING_RUN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+# The review routes of GitHub, GitLab and Azure Repos, as `GitRepo.review_url` writes them.
+_REVIEW_NUMBER = re.compile(r"/(?:pull|-/merge_requests|pullrequest)/(\d+)$")
+
+
+def pull_number(url: str) -> int | None:
+    """The number at the end of a GitHub, GitLab or Azure Repos review address."""
+    found = _REVIEW_NUMBER.search(url)
+    return int(found.group(1)) if found else None
 
 
 def _outcome(entry: Mapping[str, Any]) -> str:
