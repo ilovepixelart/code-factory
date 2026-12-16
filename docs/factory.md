@@ -212,6 +212,24 @@ of at least twenty percentage points trigger a suggestion to review promotion (f
 recurrences with the lesson) or rewriting and retirement (more). These are provisional
 screening thresholds. No memory entry changes automatically.
 
+### Measuring recovery after empty Builds
+
+Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope reached`.
+The `build_recovery` rows follow restarts after two settled, consecutive empty Builds
+on the same commit. They group attempts by task type, agent, model, recorded strategy
+and whether the restart was a linked retry. A single ticket can have several restarts.
+
+Use `unverified_again` to spot recurring failures. Its token total covers only the
+attempts counted by `unverified_tokens_recorded`. Missing usage stays unknown.
+Check `passed`, `failed` and `unknown` before judging recovery. An unverified exit
+and an unknown check can describe the same attempt. Pending runs are separate.
+
+The `diagnose` marker records a focused diagnostic handoff. If it repeatedly leaves
+the same work unverified, review the acceptance criteria and the missing evidence
+before spending more attempts. Older or unmarked restarts can include custom work.
+Treat them as historical context only. Compare verified recovery on comparable
+tickets before adopting a different strategy.
+
 ### Reviewing a candidate template
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --scope reached --compare-prompts BASELINE CANDIDATE`.

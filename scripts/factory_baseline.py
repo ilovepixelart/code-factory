@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from build_outcomes import compare
+from build_recovery import recoveries
 from learning import comparisons, memory_reviews
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -84,6 +85,7 @@ async def cohort(
                 for f in item["findings"]
             ]
     result = compare(snapshots, scope, lessons)
+    result["build_recovery"] = recoveries(snapshots, scope)
     reviews = memory_reviews(snapshots)
     mixed = {(r["repository"], r["entries"][0]) for r in reviews if "versions" in r}
     for row in result["lesson_reviews"]:

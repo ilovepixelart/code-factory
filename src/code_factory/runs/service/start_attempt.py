@@ -41,12 +41,22 @@ class StartAttempt:
         """Read shared history once after claiming, before any attempt makes a tree."""
         limits = self.settings.ticket_limits
         retry = self.options.retry_run if self.stage == "build" else ""
-        if not limits.enabled and not retry:
+        ordinary_build = (
+            self.stage == "build"
+            and count == 1
+            and not self.options.attempt
+            and self.options.prompt is None
+            and self.options.repair is None
+        )
+        if not limits.enabled and not retry and not ordinary_build:
             return
         async with uow() as session:
             history = await RunRepository(session).for_ticket(
                 self.facts.number, limit=None if limits.enabled else EMPTY_BUILD_LIMIT
             )
+        if ordinary_build and not retry and history:
+            # Manual restarts have no retry link. Never manufacture one in the event.
+            retry = history[0].id
         self.empty_build_head = empty_build_head(history, retry)
         allowance = ticket_allowance(history, limits, self.stage, count)
         if allowance.refusal:

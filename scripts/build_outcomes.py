@@ -79,7 +79,7 @@ def _exposure(rows: list[Row]) -> Row:
     }
 
 
-def _verdicts(report: Row, scope: str) -> dict[tuple[str, str], Row]:
+def first_verdicts(report: Row, scope: str) -> dict[tuple[str, str], Row]:
     """Reports order checks by queue time and ID. A rerun cannot erase the first verdict."""
     outcomes: dict[tuple[str, str], Row] = {}
     for check in report["checks"]:
@@ -271,7 +271,7 @@ def compare(reports: list[Row], scope: str, lessons: dict[str, str] | None = Non
         ]
         if landed:
             deliveries[repo, max(landed).strftime("%G-W%V")].append(report)
-        outcomes = _verdicts(report, scope)
+        outcomes = first_verdicts(report, scope)
         receipts = _receipts(report)
         launches = {
             e["data"]["run"]: e["data"]

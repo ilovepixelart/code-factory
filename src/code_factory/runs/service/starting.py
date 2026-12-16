@@ -270,7 +270,7 @@ class Starting(Reading):
 
     async def _launch_nudge(self, begin: StartAttempt, tree: Tree) -> str | None:
         repair = begin.options.repair
-        if begin.options.retry_run:
+        if begin.options.retry_run or begin.diagnostic_retry:
             handoff = recovery_handoff(begin.stage, diagnostic=begin.diagnostic_retry)
             return "\n\n".join(filter(None, (begin.options.nudge, handoff)))
         if repair is None:
