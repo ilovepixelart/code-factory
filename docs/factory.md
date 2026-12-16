@@ -216,8 +216,10 @@ screening thresholds. No memory entry changes automatically.
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope reached`.
 The `build_recovery` rows follow restarts after two settled, consecutive empty Builds
-on the same commit. They group attempts by task type, agent, model, recorded strategy
-and whether the restart was a linked retry. A single ticket can have several restarts.
+on the same commit. They group attempts by task type, agent, model, runtime, template,
+recorded strategy and whether the restart was a linked retry. The `next_step` field
+flags repeated unverified exits, failed checks or missing check evidence for review.
+A single ticket can have several restarts. Missing launch events leave `linked` unknown.
 
 Use `unverified_again` to spot recurring failures. Its token total covers only the
 attempts counted by `unverified_tokens_recorded`. Missing usage stays unknown.

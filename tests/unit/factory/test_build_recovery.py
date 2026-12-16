@@ -55,7 +55,10 @@ def test_recovery_evidence_separates_unmarked_history_from_observed_handoffs(
     marked, older = results
     assert (marked["strategy"], marked["linked"], marked["passed"]) == ("diagnose", False, 1)
     assert recoveries([win], "fast")[0]["unknown"] == 1
+    assert marked["next_step"] == "monitor subsequent recoveries"
     assert older["strategy"] == "unmarked"
+    assert older["linked"] is None
+    assert "confirm diagnostic guidance" in older["next_step"]
     assert (older["attempts"], older["pending"], older["unknown"]) == (3, 1, 2)
     assert (older["unverified_again"], older["unverified_tokens_recorded"]) == (2, 1)
     assert older["unverified_tokens"] == 72
@@ -78,3 +81,37 @@ def test_replay_excludes_changed_or_concurrent_work(
     row = snapshot(1)
     row["runs"][-1].update(change)
     assert not run_path(str(SCRIPT))["recoveries"]([row], "full")
+
+
+def test_recheck_diagnostic_outcomes_by_template(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    recoveries = run_path(str(SCRIPT))["recoveries"]
+    cases = [snapshot(i) for i in range(3)]
+    for index, row in enumerate(cases):
+        row["launch_context"] = [
+            {
+                "data": {
+                    "run": "2",
+                    "recovery_strategy": "diagnose",
+                    "harness": "local",
+                    "template_version": str(index),
+                }
+            }
+        ]
+    for row in cases[1:]:
+        row["runs"][-1].update(exit_code=0, commits=["new"])
+    cases[1]["checks"] = [
+        {
+            "scope": "full",
+            "attribution": "exact_commit",
+            "commit": "new",
+            "producer_run_ids": ["2"],
+            "verdict": "failed",
+        }
+    ]
+    repeated, failed, unchecked = recoveries(cases, "full")
+    assert "blockers" in repeated["next_step"]
+    assert "failed check" in failed["next_step"]
+    assert "selected scope" in unchecked["next_step"]
+    cases[0]["runs"][0]["settled_at"] = "2026-01-02T00:00:00Z"
+    assert not recoveries(cases[:1], "full")

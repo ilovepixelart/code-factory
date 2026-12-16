@@ -14,13 +14,14 @@ type Row = dict[str, Any]
 def _eligible(history: list[Run], run: Run) -> bool:
     if not run.head or run.stage != "build" or run.attempt or not history:
         return False
-    latest = history[0]
-    return bool(
-        latest.settled_at
-        and latest.settled_at <= run.started_at
-        and latest.ended_at
-        and latest.ended_at <= run.started_at
-        and empty_build_head(history, latest.id) == run.head
+    if empty_build_head(history, history[0].id) != run.head:
+        return False
+    return all(
+        prior.settled_at is not None
+        and prior.settled_at <= run.started_at
+        and prior.ended_at is not None
+        and prior.ended_at <= run.started_at
+        for prior in history
     )
 
 
@@ -36,18 +37,18 @@ def _attempts(snapshot: Row, scope: str) -> list[Row]:
         )
         if _eligible(history, run):
             event = events.get(run.id, {})
-            head = run.commits[-1] if run.commits is not None and run.commits else None
+            head = (run.commits or [""])[-1]
             attempts.append(
                 {
                     "ticket": ticket["number"],
                     "strategy": event.get("recovery_strategy") or "unmarked",
+                    "runtime": event.get("harness") or "unknown",
+                    "template": event.get("template_version") or "unknown",
                     "agent": run.agent,
                     "model": run.model,
                     "category": ticket["type"],
-                    "linked": bool(event.get("retry_of")),
-                    "verdict": verdicts.get((run.id, head), {}).get("verdict")
-                    if head is not None
-                    else None,
+                    "linked": bool(event.get("retry_of")) if event else None,
+                    "verdict": verdicts.get((run.id, head), {}).get("verdict") if head else None,
                     "unverified": run.exit_code == BUILD_UNVERIFIED_CODE,
                     "tokens": run.tokens,
                     "settled": run.settled_at is not None,
@@ -64,6 +65,9 @@ def _summary(rows: list[Row]) -> Row:
     passed = sum(r["verdict"] == "passed" for r in settled)
     failed = sum(r["verdict"] == "failed" for r in settled)
     return {
+        "next_step": _next_step(
+            rows[0]["strategy"], len(repeated), failed, len(settled) - passed - failed
+        ),
         "tickets": len({r["ticket"] for r in rows}),
         "attempts": len(rows),
         "pending": len(rows) - len(settled),
@@ -76,14 +80,27 @@ def _summary(rows: list[Row]) -> Row:
     }
 
 
+def _next_step(strategy: str, repeated: int, failed: int, unknown: int) -> str:
+    """Suggest a follow-up on measured evidence without triggering a paid rerun."""
+    if repeated:
+        if strategy == "diagnose":
+            return "review unmet criteria and blockers before repeating the diagnostic"
+        return "review empty restarts and confirm diagnostic guidance on the next eligible Build"
+    if failed:
+        return "inspect the first failed check on the recovery commit"
+    if unknown:
+        return "verify the recovery commit in the selected scope"
+    return "monitor subsequent recoveries"
+
+
 def recoveries(snapshots: list[Row], scope: str) -> list[Row]:
     """One repository per snapshot cohort. Absence of a marker is not a control."""
-    dimensions = ("strategy", "linked", "category", "agent", "model")
+    dimensions = ("strategy", "linked", "category", "agent", "model", "runtime", "template")
     groups: dict[tuple[Any, ...], list[Row]] = defaultdict(list)
     for snapshot in snapshots:
         for row in _attempts(snapshot, scope):
             groups[tuple(row[key] for key in dimensions)].append(row)
     return [
         {**dict(zip(dimensions, key, strict=True)), **_summary(rows)}
-        for key, rows in sorted(groups.items())
+        for key, rows in sorted(groups.items(), key=lambda item: tuple(map(str, item[0])))
     ]
