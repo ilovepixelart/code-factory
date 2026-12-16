@@ -144,7 +144,7 @@ assembly affect billed usage. The counters retain neither payloads nor keys.
 ## Configure server cards
 
 Each server has a separate card. **Configure** changes its name and timeout
-(1–120 seconds, default 25). **Disable** blocks new discoveries and calls,
+(1 to 120 seconds, default 25). **Disable** blocks new discoveries and calls,
 including agent calls, while preserving rules and credentials. It cannot
 undo a call already dispatched. Add another card to change the destination.
 

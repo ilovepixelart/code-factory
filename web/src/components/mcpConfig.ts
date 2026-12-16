@@ -1,4 +1,4 @@
-export interface Settings {
+interface Settings {
   name: string
   enabled: boolean
   timeout_seconds: number
@@ -28,7 +28,7 @@ export function parseConfig(text: string): Draft {
     timeout_seconds < 1 ||
     timeout_seconds > 120
   )
-    throw new Error('Use a boolean for enabled and a timeout of 1–120 seconds.')
+    throw new Error('Use a boolean for enabled and a timeout of 1 to 120 seconds.')
   return { name: name.trim(), url: parseAddress(url), enabled, timeout_seconds }
 }
 
