@@ -10,13 +10,13 @@ from code_factory.delivery.models import CHECKS_CONTEXT, Ci, PullReading, PullSt
 _RANK: dict[str, int] = {"none": 0, "passed": 1, "pending": 2, "failed": 3}
 _TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 _PASSING_RUN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
-# The review routes of GitHub, GitLab and Azure Repos, as `GitRepo.review_url` writes them.
-_REVIEW_NUMBER = re.compile(r"/(?:pull|-/merge_requests|pullrequest)/(\d+)$")
+# The review routes of GitHub, GitLab and Azure Repos, as `HostedRepository.review_url` writes them.
+_REVIEW_NUMBER = re.compile(r"[^?#\s]+/(?:pull|-/merge_requests|pullrequest)/([1-9][0-9]{0,11})")
 
 
 def pull_number(url: str) -> int | None:
     """The number at the end of a GitHub, GitLab or Azure Repos review address."""
-    found = _REVIEW_NUMBER.search(url)
+    found = _REVIEW_NUMBER.fullmatch(url)
     return int(found.group(1)) if found else None
 
 
