@@ -16,8 +16,8 @@ from code_factory.platform.errors import BadRequestError, UnavailableError
 ENDPOINT = "https://mcp.atlassian.com/v2/mcp?tools=all"
 MAX_TEXT = 12000
 _SITE = re.compile(r"[a-z0-9][a-z0-9-]*\.atlassian\.net")
-_ISSUE = re.compile(r"/browse/([A-Z][A-Z0-9_]*-[1-9][0-9]*)/?")
-_PAGE = re.compile(r"/wiki/(?:spaces/[^/]+/)?pages/([1-9][0-9]*)(?:/.*)?")
+_ISSUE = re.compile(r"/browse/([A-Z][A-Z0-9_]*-[1-9]\d*)/?", re.ASCII)
+_PAGE = re.compile(r"/wiki/(?:spaces/[^/]+/)?pages/([1-9]\d*)(?:/.*)?", re.ASCII)
 
 
 @dataclass(frozen=True)
