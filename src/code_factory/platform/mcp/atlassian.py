@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from fastmcp import Client
@@ -57,7 +57,7 @@ class Atlassian:
             return self
         if not grant.selected or (self.site and self.site != grant.selected):
             raise BadRequestError("Select a permitted site in Agents → MCP.")
-        return replace(self, site=grant.selected, email="", oauth=True)
+        return Atlassian(grant.selected, self.repository, "", self.login, oauth=True)
 
     def validate_site(self) -> None:
         """Require a valid Atlassian Cloud hostname."""

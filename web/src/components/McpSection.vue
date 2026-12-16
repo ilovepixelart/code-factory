@@ -96,7 +96,7 @@ async function login(
       const { url: destination } = await post<{ url: string }>(endpoint + '/connect', {})
       const target = new URL(destination)
       if (target.origin !== 'https://auth.atlassian.com' || target.pathname !== '/authorize')
-        throw new Error()
+        throw new Error('Unexpected Atlassian sign-in destination.')
       sessionStorage.setItem('factory-atlassian-state', target.searchParams.get('state') ?? '')
       window.location.assign(destination)
       return
