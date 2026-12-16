@@ -155,6 +155,11 @@ get tokens of their own; see [api.md](api.md).
 
 ### Read Jira and Confluence through MCP
 
+On the Factory host, open **Agents → MCP → Connect Jira**. Approve access
+in Atlassian and select a site if prompted. This connects both Jira and
+Confluence. See [MCP connections](mcp-connectors.md) for setup, permissions,
+custom servers and troubleshooting.
+
 Open **Agents → MCP** (`/agents?tab=mcp`) to see the configured site, credential
 status and repository access. **Test connection** lists the two supported read
 tools that Atlassian advertises. Paste a Jira issue or Confluence page URL into
@@ -165,6 +170,8 @@ you leave the tab.
 Factory connects to [Atlassian MCP](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token)
 over Streamable HTTP. This works independently of Jira issue intake. Reading a
 link does not create a ticket, post a comment or change the external document.
+
+**Manual API token setup** is available for hosts without interactive sign-in.
 
 1. Enable API token access for Atlassian MCP in your organization. Use an account
    with read access only to the projects and spaces you want to share.

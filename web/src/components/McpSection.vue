@@ -2,11 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import AtlassianManual from './AtlassianManual.vue'
 import { FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ask, post } from '@/lib/actions'
 import { refusalText } from '@/lib/notice'
+import { useRouter, useRoute } from 'vue-router'
+import { confirm } from '@/lib/confirm'
+import CustomMcp from './CustomMcp.vue'
 import SectionCard from './SectionCard.vue'
 
 interface Settings {
@@ -14,6 +17,8 @@ interface Settings {
   repository: string
   personal: boolean
   token_set: boolean
+  oauth: boolean
+  sites: string[]
 }
 interface Preview {
   kind: string
@@ -67,7 +72,61 @@ function clearPreview() {
   preview.value = undefined
   url.value = ''
 }
-onMounted(() => void run('load'))
+const router = useRouter()
+const route = useRoute()
+const loginError = ref('')
+async function login(
+  action: 'connect' | 'complete' | 'disconnect' | 'select',
+  data: Record<string, string> = {},
+) {
+  if (busy.value) return
+  if (
+    action === 'disconnect' &&
+    !(await confirm(
+      'Forget the local OAuth connection? Manual API tokens are kept. Revoke the grant in Atlassian account settings if needed.',
+      { title: 'Disconnect Atlassian', verb: 'Disconnect' },
+    ))
+  )
+    return
+  busy.value = action
+  loginError.value = ''
+  error.value = ''
+  try {
+    if (action === 'connect') {
+      const { url: destination } = await post<{ url: string }>(endpoint + '/connect', {})
+      const target = new URL(destination)
+      if (target.origin !== 'https://auth.atlassian.com' || target.pathname !== '/authorize')
+        throw new Error('Unexpected Atlassian sign-in destination.')
+      sessionStorage.setItem('factory-atlassian-state', target.searchParams.get('state') ?? '')
+      window.location.assign(destination)
+      return
+    }
+    await post(endpoint + '/' + action, data)
+    clearPreview()
+    available.value = undefined
+    history.value = []
+    settings.value = await ask<Settings>(endpoint)
+  } catch (reason) {
+    loginError.value = refusalText(reason)
+  } finally {
+    busy.value = ''
+  }
+}
+onMounted(async () => {
+  const { code, state, error: denied } = route.query
+  if (code || denied || state) {
+    await router.replace('/agents?tab=mcp')
+    const expected = sessionStorage.getItem('factory-atlassian-state')
+    sessionStorage.removeItem('factory-atlassian-state')
+    if (!expected || state !== expected || typeof code !== 'string' || denied) {
+      loginError.value = 'Atlassian sign-in was cancelled or expired. Connect again.'
+    } else {
+      await login('complete', { code, state: expected })
+      if (settings.value) return
+    }
+  }
+  await run('load')
+})
 </script>
 
 <template>
@@ -77,15 +136,27 @@ onMounted(() => void run('load'))
     <SectionCard heading="mcp-heading" title="Atlassian MCP">
       <template #action>
         <Button
-          v-if="settings"
+          v-if="settings && ready"
           key="test"
           type="button"
           :disabled="!ready || !!busy"
           @click="run('check')"
           >{{ busy === 'check' ? 'Checking…' : 'Test connection' }}</Button
         >
+        <Button
+          v-else-if="settings && !settings.oauth"
+          key="connect"
+          type="button"
+          :disabled="!!busy"
+          @click="login('connect')"
+          >{{ busy === 'connect' ? 'Connecting…' : 'Connect Jira' }}</Button
+        >
         <Button v-else-if="error" key="retry" type="button" @click="run('load')">Retry</Button>
       </template>
+      <FieldError v-if="loginError">{{ loginError }}</FieldError>
+      <output v-if="busy === 'complete'" aria-label="Atlassian sign-in"
+        >Checking your sites…</output
+      >
       <output v-if="busy === 'load'" aria-label="MCP settings status">Reading MCP settings…</output>
       <div v-if="settings" class="grid min-w-0 gap-3">
         <div class="flex flex-wrap items-center gap-2">
@@ -93,11 +164,41 @@ onMounted(() => void run('load'))
             ready ? 'Configured' : 'Setup needed'
           }}</Badge>
           <strong class="break-all">{{ settings.site || 'No site configured' }}</strong>
-          <span class="text-muted-foreground"
+          <span v-if="settings.oauth" class="text-muted-foreground">Signed in with Atlassian</span>
+          <span v-else class="text-muted-foreground"
             >{{ settings.personal ? 'Personal' : 'Service account' }} token
             {{ settings.token_set ? 'stored' : 'missing' }}</span
           >
         </div>
+        <p v-if="!settings.oauth">
+          Sign in with Atlassian to read Jira and Confluence. Approve access in your browser on the
+          Factory host.
+        </p>
+        <div v-if="settings.oauth" class="flex flex-wrap items-center gap-2">
+          <template v-if="settings.sites.length > 1">
+            <span>Choose a site</span>
+            <Button
+              v-for="host in settings.sites"
+              :key="host"
+              type="button"
+              variant="outline"
+              :disabled="!!busy || settings.site === host"
+              @click="login('select', { site: host })"
+              >{{ host }}</Button
+            >
+          </template>
+          <Button type="button" variant="outline" :disabled="!!busy" @click="login('disconnect')"
+            >Disconnect</Button
+          >
+        </div>
+        <Button
+          v-if="ready && !settings.oauth"
+          variant="outline"
+          type="button"
+          :disabled="!!busy"
+          @click="login('connect')"
+          >Connect Jira with OAuth</Button
+        >
         <p v-if="settings.repository">
           Owners can preview any supported link. Runs in
           <strong>{{ settings.repository }}</strong> can read links on their current ticket.
@@ -125,37 +226,11 @@ onMounted(() => void run('load'))
         <p class="text-muted-foreground">
           Testing lists tools. Preview a link to verify access to a specific issue or page.
         </p>
-        <Collapsible :default-open="!ready">
-          <CollapsibleTrigger as-child
-            ><Button type="button" variant="outline">Connection setup</Button></CollapsibleTrigger
-          >
-          <CollapsibleContent>
-            <ol class="mt-3 grid list-decimal gap-3 pl-5 wrap-anywhere">
-              <li>
-                Enable API token access for Atlassian MCP. In the board’s <code>.env.local</code>,
-                replace the example hostname with yours.
-                <pre class="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
-CODE_FACTORY_ATLASSIAN_SITE=acme.atlassian.net</pre>
-              </li>
-              <li>
-                For a personal token, set <code>CODE_FACTORY_ATLASSIAN_EMAIL</code> to your account
-                email. Leave it unset for a service account.
-              </li>
-              <li>
-                Optionally set <code>CODE_FACTORY_ATLASSIAN_REPOSITORY</code> to one trusted
-                repository name. Leave it unset for owner-only access.
-              </li>
-              <li>
-                Run this on the Factory host and enter the token at the prompt.
-                <pre class="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
-uv run code-factory secret set ATLASSIAN_MCP_TOKEN</pre>
-              </li>
-              <li>Restart the board, reload this page and test the connection.</li>
-            </ol>
-          </CollapsibleContent></Collapsible
-        >
+        <AtlassianManual v-if="!settings.oauth" />
       </div>
-      <FieldError v-if="error && history[0]?.label !== 'Document preview'">{{ error }}</FieldError>
+      <FieldError v-if="error && history[0]?.label !== 'Document preview'" key="field-error-2">{{
+        error
+      }}</FieldError>
     </SectionCard>
     <SectionCard v-if="ready" key="preview" heading="mcp-preview" title="Document preview">
       <form class="grid gap-2" @submit.prevent="run('preview')">
@@ -205,5 +280,6 @@ uv run code-factory secret set ATLASSIAN_MCP_TOKEN</pre>
         </li>
       </ol>
     </SectionCard>
+    <CustomMcp />
   </div>
 </template>

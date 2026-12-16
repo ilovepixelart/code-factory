@@ -18,8 +18,10 @@ class Context(BaseModel):
     truncated: bool
 
 
-async def credential(agents: AgentService) -> SecretStr:
+async def credential(site: Atlassian, agents: AgentService) -> SecretStr:
     """Resolve the secret on the server only."""
+    if site.oauth and site.login:
+        return await site.login.access(site.site)
     token = await agents.read_key(CREDENTIAL_NAME)
     if token is None:
         raise UnavailableError("Set ATLASSIAN_MCP_TOKEN in the Factory credential store.")
@@ -28,7 +30,7 @@ async def credential(agents: AgentService) -> SecretStr:
 
 async def read_document(site: Atlassian, document: Document, agents: AgentService) -> Context:
     """Read an authorized locator with the same output limit on both surfaces."""
-    text = await site.fetch(document, await credential(agents))
+    text = await site.fetch(document, await credential(site, agents))
     return Context(
         kind=document.kind,
         key=document.key,

@@ -182,6 +182,8 @@ async def test_board_mcp_panel(services: Services, provider: FastMCP) -> None:
             "repository": "sample",
             "token_set": True,
             "personal": False,
+            "oauth": False,
+            "sites": [],
         }
         assert (await client.post(base + "/check")).json() == ["getJiraIssue"]
         preview = await client.post(base + "/preview", json={"url": JIRA})
