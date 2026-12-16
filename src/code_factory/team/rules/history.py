@@ -59,10 +59,8 @@ def history(runs: Sequence[TeamRun], now: float) -> dict[SampleKey, StagePerform
     return {key: _performance(rows) for key, rows in result.items() if len(rows) >= MIN_RUNS}
 
 
-def preferred(free: list[TeamAgent], ask: Ask) -> TeamAgent:
-    """Preserve configured order for sparse data, ties and explicit retry routing."""
-    if len(free) == 1:
-        return free[0]
+def _samples(free: list[TeamAgent], ask: Ask) -> dict[str, StagePerformance]:
+    """Choose the most specific scope with evidence for all candidates."""
     index = ask.history if ask.history is not None else history(ask.runs, ask.now)
     # Compare everyone on the same repository scope. Never borrow another model's
     # track record after the owner changes the configuration of a named agent.
@@ -73,8 +71,16 @@ def preferred(free: list[TeamAgent], ask: Ask) -> TeamAgent:
             if (key := (ask.stage, a.name, repository, a.model.strip().casefold())) in index
         }
         if len(samples) == len(free):
-            break
-    else:
+            return samples
+    return {}
+
+
+def preferred(free: list[TeamAgent], ask: Ask) -> TeamAgent:
+    """Preserve configured order for sparse data, ties and explicit retry routing."""
+    if len(free) == 1:
+        return free[0]
+    samples = _samples(free, ask)
+    if not samples:
         return free[0]
     verified = all(sample.checked_rate is not None for sample in samples.values())
     priced = all(sample.cost is not None for sample in samples.values())
