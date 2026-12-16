@@ -5,6 +5,7 @@ import { variantOf } from '../../support/button'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { announce } from '@/lib/notice'
+import { reviewDue } from '@/lib/memory'
 import type { Found, Memory, MemoryRecord, RetiredRecord } from '@/lib/memory'
 import { memoryRouter, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
@@ -998,4 +999,12 @@ test('only a date-expired entry can be restored from History', async () => {
     expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ expires: '' }) }),
   )
   page.unmount()
+})
+
+test('reviewing an idle entry defers only its inactivity reminder', () => {
+  const held = { ...restored, unused: true, reviewed: '2026-10-01' }
+  const stale = { ...held, id: 'older', stale: true }
+  const broken = { ...held, id: 'missing', stale_cites: ['gone'] }
+  const rows = [held, stale, broken]
+  expect(reviewDue(rows, rows)).toEqual([broken, stale])
 })

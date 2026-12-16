@@ -142,7 +142,7 @@ function save(draft: MemoryDraft): void {
         >No selections in 30 days</StatusBadge
       >
       <StatusBadge
-        v-if="overdue && !record.stale_cites?.length && !record.unused"
+        v-if="overdue && !record.stale_cites?.length"
         key="badge-4"
         tone="warning"
         :title="record.review_due"
