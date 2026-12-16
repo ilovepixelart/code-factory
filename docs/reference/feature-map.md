@@ -346,6 +346,9 @@ code-factory
 │   ├── tables
 │   │   └── factory_owner_time
 │   └── routes
+│       ├── GET /api/factory/outcomes
+│       ├── PUT /api/factory/tickets/{ticket_id}/outcome
+│       ├── GET /api/factory/daily
 │       ├── GET /api/factory/dashboard
 │       ├── GET /api/factory/prs/series
 │       ├── PUT /api/factory/tickets/{ticket_id}/owner-time

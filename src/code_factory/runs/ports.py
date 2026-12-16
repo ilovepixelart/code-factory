@@ -153,6 +153,8 @@ class Launch:
     digest: str = ""
     files: tuple[Path, ...] = ()
     skills: SkillOffer | None = None
+    prompt_bytes: int | None = None
+    template_version: str = ""
 
 
 class Tickets(Protocol):

@@ -44,6 +44,7 @@ class MemoryEdit(BaseModel):
     source: str | None = None
     guard: str | None = None
     scope: str | None = None
+    expires: str | None = None
     supersedes: list[str] | None = None
 
 

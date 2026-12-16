@@ -1,5 +1,6 @@
 """Identify repairs on the current branch head from settled checks and open pull requests."""
 
+import hashlib
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 
@@ -60,6 +61,22 @@ async def repairs_for(
     }
 
 
+def hosted_digest(evidence: str) -> str:
+    """Compare job names and concrete diagnostics across heads, excluding job URLs."""
+    lines = evidence.splitlines()[1:]
+    if not any(
+        line.startswith("  ")
+        and not line.startswith("  Failed step:")
+        and line.strip()
+        and "redacted" not in line.lower()
+        and "exit code" not in line.lower()
+        for line in lines
+    ):
+        return ""
+    stable = [line.partition(": https://")[0] if line.startswith("- ") else line for line in lines]
+    return hashlib.sha256("\n".join(stable).encode()).hexdigest()
+
+
 async def current_repair(services: Services, ticket_id: str, planned: Repair) -> Repair:
     """Recheck evidence that could have changed while the ticket waited for its slot."""
     stages = services.get(StageService)
@@ -74,5 +91,7 @@ async def current_repair(services: Services, ticket_id: str, planned: Repair) ->
         return current.model_copy(update={"base_branch": base})
     local = await stages.checks_task(ticket_id, current.head)
     hosted = await delivery.failed_job_evidence(ticket_id, current.head)
-    task = "\n\n".join(part for part in (local or current.task, hosted) if part is not None)
-    return current.model_copy(update={"task": task})
+    digest = hosted_digest(hosted or "")
+    advice = await stages.hosted_strategy(ticket_id, current.head, digest) if digest else ""
+    task = "\n\n".join(part for part in (local or current.task, advice, hosted or "") if part)
+    return current.model_copy(update={"task": task, "hosted_digest": digest})

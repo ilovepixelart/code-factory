@@ -148,6 +148,7 @@ class Record(BaseModel):
     received_by: list[ReceivedBy]
     received_count: int
     last_received: str
+    expires: str = ""
     unused: bool
 
 
@@ -164,6 +165,7 @@ class History(BaseModel):
     repository: str
     retired: str
     merged_into: str
+    expired_on: str = ""
 
 
 class LeftOut(BaseModel):

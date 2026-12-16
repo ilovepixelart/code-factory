@@ -124,7 +124,8 @@ class Ask:
     other_model: bool = False
     escalate: bool = False
     retry_agent: str = ""
-    history: Mapping[tuple[str, str], StagePerformance] | None = None
+    history: Mapping[tuple[str, str, str, str], StagePerformance] | None = None
+    repository: str = ""
     agent_limits: Mapping[str, AgentLimits] | None = None
 
 

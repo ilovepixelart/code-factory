@@ -96,6 +96,7 @@ class Claims(ServiceBase):
             ),
             key=ticket_id,
             stage=stage,
+            repository=ask_of.repository,
             kind=ask_of.kind,
             labels=ask_of.labels,
             runs=tuple(run for run in runs if run.factory_id == self._factory_id),

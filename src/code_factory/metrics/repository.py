@@ -50,6 +50,22 @@ class MetricsRepository:
         )
         return [_fact(row) for row in rows]
 
+    async def pull_autonomy(self, tickets: Sequence[str]) -> dict[tuple[str, str, int], Autonomy]:
+        """Only unambiguous merge evidence for the requested native tickets."""
+        row = MergeRow
+        rows = await self._session.execute(
+            select(row.repository, row.ticket_id, row.pull, row.autonomy).where(
+                row.ticket_id.in_(tickets), row.pull.is_not(None)
+            )
+        )
+        result: dict[tuple[str, str, int], Autonomy] = {}
+        for repository, ticket, number, value in rows:
+            if ticket is None or number is None:
+                continue
+            key = (repository, ticket, number)
+            result[key] = Autonomy.UNKNOWN if key in result else Autonomy(value)
+        return result
+
     async def landed_commit(self, repository: str, ticket: str) -> str | None:
         """The latest unreverted delivery of this ticket in this repository."""
         return await self._session.scalar(

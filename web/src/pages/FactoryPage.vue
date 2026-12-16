@@ -2,7 +2,9 @@
 import SectionCard from '../components/SectionCard.vue'
 import { Analytics01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed } from 'vue'
+import WeeklyOutcomes from '../components/factory/WeeklyOutcomes.vue'
+import { Button } from '@/components/ui/button'
+import { computed, ref } from 'vue'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import CostTables from '../components/factory/CostTables.vue'
 import ExpensiveTable from '../components/factory/ExpensiveTable.vue'
@@ -24,6 +26,7 @@ import PullOutcomes from '../components/factory/PullOutcomes.vue'
 // work moved (merges, lead and cycle times, autonomy) is the Flow page's:
 // `GET /api/factory/dashboard` for the range the address names, `7d`, `30d` or `90d`.
 const EXPENSIVE_SHOWN = 5
+const weekly = ref(false)
 const reads = useFactoryRead<Dashboard>(FACTORY_DASHBOARD_PATH)
 const dashboard = reads.data
 const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_SHOWN) ?? [])
@@ -44,6 +47,20 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
     <template v-if="dashboard">
       <FactoryTiles :dashboard="dashboard" />
 
+      <Button
+        type="button"
+        variant="outline"
+        class="justify-self-start"
+        :aria-expanded="weekly"
+        @click="weekly = !weekly"
+        >Weekly outcomes</Button
+      >
+      <WeeklyOutcomes
+        v-if="weekly"
+        :key="reads.shown.value ?? ''"
+        :start="dashboard.from"
+        :end="dashboard.to"
+      />
       <PullOutcomes :prs="dashboard.prs" :cycle="dashboard.cycle" />
 
       <FixRoundsTable v-if="dashboard.fix_rounds?.length" :rows="dashboard.fix_rounds" />

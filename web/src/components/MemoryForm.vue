@@ -20,6 +20,7 @@ export interface MemoryDraft {
   guard: string
   /** Where it loads (CF-1166); left out, the entry keeps its own. */
   scope?: string
+  expires?: string
 }
 
 const props = defineProps<{
@@ -186,6 +187,22 @@ const save = handleSubmit(() => {
             class="font-mono"
             @update:model-value="handleChange($event)"
           />
+        </Field>
+      </VeeField>
+      <VeeField v-slot="{ value, handleChange }" name="expires">
+        <Field>
+          <FieldLabel :for="`${uid}-expires`">Last active day (UTC)</FieldLabel>
+          <Input
+            :id="`${uid}-expires`"
+            type="date"
+            name="expires"
+            :model-value="value"
+            @update:model-value="handleChange($event)"
+          />
+          <FieldDescription
+            >Leave blank to keep this entry. After this date it moves to History and stops loading
+            in sessions.</FieldDescription
+          >
         </Field>
       </VeeField>
       <FieldError v-if="error">{{ error }}</FieldError>

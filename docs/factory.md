@@ -27,8 +27,10 @@ opened. A provider failure returns HTTP 503 with the reason.
   merge events. Older replaced pull requests without enough evidence for an outcome are absent.
 - "Merged in period" counts merges inside the range whenever the pull request opened, so it can
   exceed the cohort's merged count.
-- A pull request's cost is its ticket's priced runs started before it ended, divided by the
-  ticket's number of recorded pull requests. A closed pull request stops accumulating cost and
+- Split each priced board run equally among its ticket's recorded pull requests that had
+  not yet ended when the run began. Include later replacements and PRs outside the range
+  so changing the date filter preserves each allocation. Runs after all PRs end remain
+  ticket spend only. A closed pull request stops accumulating cost and
   repair requests at its first observed closure. A run with no recorded cost is unpriced.
   An explicit 0.0 is priced. Measurement spend covers recorded suite and judge costs. It totals
   the known portion when some measurements are unpriced and returns null when none are priced.
@@ -111,3 +113,123 @@ Navigation back to Flow retains the selected Analytics range.
 A committed link or change to a linked PR refreshes the open list. PR state shows the observed
 delivery outcome. A subsequent comparable evaluation is needed to measure whether the scorer
 result improved.
+
+## Delivery effectiveness
+
+The first two figures describe merged members of the opening cohort. Agent-only commits
+uses Flow's commit classification matched by repository, native ticket and PR number.
+Ambiguous or missing evidence stays unknown. An owner can still have reviewed the change.
+The repair figure counts merges with zero recorded fix requests among merges
+with known repair history. Requests include review returns, CI failures and merge conflicts.
+
+Owner time uses PRs merged during the period, including earlier openings. Its median
+includes every explicit entry, even zero minutes or a merge with missing model prices.
+
+## Comparing builds, agents and lessons
+
+Save one JSON report per ticket with the ticket evidence command above. Keep these
+private files outside the checkout. For a fixed cohort, run
+`uv run python scripts/build_outcomes.py /path/to/snapshots/*.json --scope full`.
+Use `reached` or `fast` for a separate comparison of those check scopes.
+
+The report separates first and subsequent Build runs. It groups results by UTC start
+week, agent and model, and formatted memory entry. For the last produced commit it
+counts the first decisive check in queue order with a unique producer. Missing and
+ambiguous results stay unknown. Cost and duration include runs without verdicts when
+recorded. Estimated prices are counted separately.
+
+An emitted receipt wins over an omission on the same run. Repeated receipts count once for outcomes. The context totals count each emission,
+including repeated entries, and show how many have a recorded character length.
+An omission means the hook considered the entry and left it out. Neither group is a
+randomized control. Use these results to choose routing or memory experiments on comparable
+work. They cannot establish that a lesson helped, or that an agent performed better on
+equally difficult tickets.
+
+The delivery rows group each ticket by the UTC week of its last recorded merge. Ticket
+spend includes all recorded runs started before that merge when every price is known.
+Owner minutes require an entry for every merged PR. The two wait medians cover answered
+questions and checks that started across these tickets. They describe individual waits,
+which may overlap. A recorded revert is a follow-up signal. Defects fixed without a
+revert are outside that count.
+
+## Inbox recap
+
+Open **Past 24 hours** in Inbox to request `GET /api/factory/daily`. The recap counts
+distinct PRs merged and tickets with a merge in the rolling UTC window. It counts
+board runs started during the same window, including runs still in progress. Spend
+sums only known prices and shows how many runs were priced. Evaluation runs are
+excluded. Opening the recap does not change the queue or approve any work.
+
+## Weekly outcomes and owner feedback
+
+Open **Analytics → Factory → Weekly outcomes**. Weeks start on Monday UTC.
+Each row covers PRs merged in the selected range, including PRs opened earlier.
+Choose a PR to record the number of times an owner had to intervene to get the change
+delivered and how many defects surfaced after merge. A zero confirms none. A blank
+clears the assessment. Corrections append to ticket activity. The latest owner report
+for the same ticket and PR wins. Count decisions or corrective actions consistently
+across teams. Use a consistent follow-up period when comparing post-merge defects.
+
+Fractions show the number matching over the number assessed. A PR can have agent-only
+commits and still require an owner decision. A repair is a recorded request before
+merge, regardless of the author. Medians include explicit zeros. Unpriced PRs and
+missing times are excluded from their respective medians. The Inbox shortcuts group
+failures and blocked work, owner decisions, and review and delivery. These shortcuts
+do not change queue priority or grant permissions.
+
+## Measuring a prompt change
+
+Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope full`
+against the board database. The read-only report selects tickets by their **first Build**
+and includes their full histories through the snapshot. Its first and last weeks can
+be partial. A zero-ticket result means no baseline is available. For hand-selected
+samples use `scripts/build_outcomes.py` with the saved ticket reports instead.
+
+The `prompts` rows group comparable runs by repository, ticket type, stage, agent,
+model, first or later attempt, and built-in template fingerprint. The fingerprint uses
+fixed placeholder ticket fields and the built-in stage task. Dynamic context, project
+guidance and repair instructions affect length without changing the template label.
+Custom prompts share the label `custom`. Older launches without metadata are `unknown`.
+Neither is a controlled template version.
+
+- Compare `prompts_measured` and `median_prompt_bytes` for complete UTF-8 launch
+  prompts. This excludes later tool responses, provider scaffolding and chat history.
+- Compare `tokens_recorded` and `median_run_tokens` for the whole run where reported.
+  Token accounting differs by provider. Compare the same model and runtime.
+- Check `median_usd`, estimated and missing price counts, and `median_seconds`.
+  For Build, check `passed`, `failed`, `unknown` and `pass_rate` on the produced tip.
+  Other stages have no Build verdict. An exit code alone cannot establish success.
+- Compare similarly difficult tickets over the same follow-up period. Review changes
+  to owner interventions, repair volume and escaped defects before adopting a shorter
+  prompt. A change in bytes alone says nothing about quality or savings.
+
+For lesson recurrence, supply `--lesson-rules rules.json` to `scripts/build_outcomes.py`.
+Use a JSON object such as `{"lesson-id": "refund-limit"}` mapping each memory entry to
+a stable review rule. The report checks new findings by the reviewer of the unique
+first Build tip before the next Build. Skipped reviews, missing evidence and ambiguous
+producers are excluded. At least ten reviewed first builds in each group and a difference
+of at least twenty percentage points trigger a suggestion to review promotion (fewer
+recurrences with the lesson) or rewriting and retirement (more). These are provisional
+screening thresholds. No memory entry changes automatically.
+
+## Tracking maintenance work
+
+Run `uv run python scripts/change_trends.py /path/to/repository --days 90`.
+The report follows Git's first parent and counts each integration once by UTC commit
+week. Look for files revisited often alongside increasing median file and directory
+counts. These measure the spread of a change across the repository. They cannot
+measure code quality. Text churn includes additions and deletions. Renames are counted
+as removal and addition. Binary touches are separate. Generated files and documentation
+are included, so inspect the listed paths before deciding where to simplify.
+
+The report also counts consecutive Build comparisons. After a failed tip with a
+recorded set of failing test names, the next verified tip counts as a repeat when
+the same set fails again. A pass or a different recorded set counts as a non-repeat.
+Missing names or verdicts break the comparison. Only a digest of the set is stored
+in check activity. The local queue hold also requires matching diagnostic lines
+and two actual CI repair rounds.
+
+`merge_checks` counts PRs with a recorded head and the latest completed local check
+on that head in the selected scope by merge time. A pass only on another revision
+is flagged for inspection. Hosted checks may independently verify the merge.
+Unknown heads and absent evidence cannot establish that stale results were used.

@@ -101,6 +101,8 @@ async def test_build_receives_only_current_blockers_as_untrusted_evidence(
     launcher = _launcher(app)
     launch = await launcher.launch(plan)
     prompt = next(arg for arg in launch.argv if "Implement spec.md" in arg)
+    assert launch.prompt_bytes == len(prompt.encode())
+    assert launch.template_version == "custom"
     assert f"F1 [blocker] {plan.ticket.id}-R1: Lost title" in prompt
     assert prompt.count("END UNTRUSTED NOTES") == 1
     assert "Cosmetic only" not in prompt
@@ -165,6 +167,10 @@ async def test_a_claude_run_starts_in_the_wrapper_with_its_sandbox_hooks_and_boa
 
     launch = await _launcher(app).launch(plan)
 
+    assert len(launch.template_version) == 12
+    assert launch.prompt_bytes == len(
+        next(arg for arg in launch.argv if "Develop the ticket, tests first" in arg).encode()
+    )
     argv = launch.argv
     assert argv[:7] == (
         sys.executable,
@@ -257,6 +263,9 @@ async def test_codex_uses_a_private_home_and_the_board_mcp_inside_the_sandbox(
     )
     await _return_review(app, plan)
     launch = await _launcher(app).launch(plan)
+    assert len(launch.template_version) == 12
+    assert launch.prompt_bytes is not None
+    assert launch.prompt_bytes > 0
     assert "F1 [blocker]" in launch.argv[-1]
     home = Path(launch.env["CODEX_HOME"])
     settings = tomllib.loads((home / "config.toml").read_text())

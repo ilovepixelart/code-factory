@@ -250,9 +250,9 @@ class Entries:
         return [to_entry(row, today) for row in rows if status_of(row) == where.status]
 
     async def list_entries(
-        self, repository: str, *, include_retired: bool = False
+        self, repository: str | None, *, include_retired: bool = False
     ) -> builtins.list[MemoryEntry]:
-        """Every entry of the repository, oldest first; the retired ones only when asked.
+        """Every entry of the selected repositories, oldest first; the retired ones only when asked.
 
         Proposals are entries too: they are listed with the active ones.
         """
@@ -285,7 +285,13 @@ class Entries:
             for field, value in changes.items():
                 stripped = value.strip() if isinstance(value, str) else [v.strip() for v in value]
                 setattr(row, field, stripped)
-            fields = MemoryFields(why=row.why, source=row.source, guard=row.guard, scope=row.scope)
+            fields = MemoryFields(
+                why=row.why,
+                source=row.source,
+                guard=row.guard,
+                scope=row.scope,
+                expires=row.expires,
+            )
             check_entry(row.statement, fields.model_copy(update={"supersedes": row.supersedes}))
             row.reviewed, row.updated_at = (
                 self._today().isoformat(),

@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import ReadState from '../components/ReadState.vue'
+import InboxBrief from '../components/inbox/InboxBrief.vue'
 import InboxRow from '../components/inbox/InboxRow.vue'
 import InboxPullLink from '../components/InboxPullLink.vue'
 import PullSize from '../components/PullSize.vue'
@@ -94,7 +95,6 @@ function aimAt(id: string): boolean {
 const client = useQueryClient()
 const read = usePageRead(keys.inbox, (signal) => ask<Inbox>('/api/inbox', signal))
 const inbox = read.data
-const refresh = read.refresh
 // Once the board has answered, the page stands until the next tick reads it.
 const failed = computed(() =>
   inbox.value === null && read.query.error.value ? refusalText(read.query.error.value) : '',
@@ -191,6 +191,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
     id="inbox-region"
     class="page-wide grid grid-cols-1 gap-6 pointer-coarse:**:data-[slot=button]:min-h-11"
   >
+    <InboxBrief :inbox="inbox" :now="now" />
     <Alert v-if="push?.failure" role="region" aria-labelledby="push-failure-heading">
       <AlertTitle id="push-failure-heading">Push notifications fail</AlertTitle>
       <AlertDescription>
@@ -336,5 +337,5 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
       <InboxDiagnoses :items="inbox.diagnoses" />
     </div>
   </div>
-  <ReadState v-else shape="list" what="the inbox" :failed="failed" @retry="void refresh()" />
+  <ReadState v-else shape="list" what="the inbox" :failed="failed" @retry="void read.refresh()" />
 </template>

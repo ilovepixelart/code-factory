@@ -26,7 +26,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { LIST_SIZE, fromAddress } from '../lib/paging'
-import { type LoadGroup, type Memory, loadGroups, reviewDue, sizeOf } from '../lib/memory'
+import { type LoadGroup, type Memory, dateOf, loadGroups, reviewDue, sizeOf } from '../lib/memory'
 import { announce, refusalText, undone } from '../lib/notice'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -53,7 +53,14 @@ const active = computed(() =>
     : [],
 )
 const due = computed(() => reviewDue(active.value, memory.value?.review_queue ?? []))
-const overdue = computed(() => new Set((memory.value?.review_queue ?? []).map(keyOf)))
+const overdue = computed(
+  () =>
+    new Set(
+      (memory.value?.review_queue ?? [])
+        .filter((r) => !r.unused || (r.review_due && r.review_due < dateOf(Date.now() / 1000)))
+        .map(keyOf),
+    ),
+)
 const proposed = computed(() => active.value.filter((r) => r.proposed))
 const waiting = computed(
   () =>
@@ -289,7 +296,7 @@ onScopeDispose(search.cancel)
       :hashed="hashed"
       @changed="refresh()"
     />
-    <MemoryHistory :retired="memory.retired" :active="active" />
+    <MemoryHistory :retired="memory.retired" :active="active" @changed="refresh()" />
   </div>
   <ReadState v-else shape="list" what="the memory" :failed="failed" @retry="void refresh()" />
 </template>

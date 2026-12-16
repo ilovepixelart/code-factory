@@ -24,19 +24,25 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
     async def rows(query: str) -> list[dict[str, Any]]:
         return [dict(row) for row in (await conn.execute(text(query), params)).mappings()]
 
-    tickets = await rows("""select number, repository, title, description, branch, merged
+    tickets = await rows("""select number, repository, type, title, description, branch, merged
         from tickets where number=:number and repository=:repo and not trashed and not scratch""")
     if not tickets:
         raise ValueError(f"No such ticket in {repository}: {ticket}")
     runs = await rows("""select id, stage, agent, model, started_at, ended_at, settled_at,
-        exit_code, halted, uncommitted, head, commits, judged_head, log
+        exit_code, halted, uncommitted, head, commits, judged_head, log, tokens,
+        cost, cost_estimated
         from runs where repository=:repo and ticket_key=:ticket order by started_at,id""")
     producers: dict[str, list[str]] = defaultdict(list)
     for run in runs:
         for commit in dict.fromkeys(run["commits"] or []):
             producers[commit].append(run["id"])
     checks = await rows("""select id, scope, "commit", state, verdict, exit_code, queued_at,
-        started_at, finished_at, log_path from check_runs
+        started_at, finished_at, log_path,
+        (select a.data->>'failed_tests_digest' from ticket_activity a
+         where a.ticket_number=:number and a.kind='checks' and a.by='board'
+           and c.log_path<>'' and a.data->>'log'=c.log_path and a.data->>'commit'=c."commit"
+           and coalesce(a.data->>'scope','reached')=c.scope
+         order by a.at desc,a.id desc limit 1) as failed_tests_digest from check_runs c
         where repository=:repo and subject=:ticket order by queued_at,id""")
     for check in checks:
         matches = producers.get(check["commit"], [])
@@ -60,13 +66,29 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
             order by at,id"""),
         "reviews": await rows("""select id, run_id, head, outcome, reason, at
             from review_verdicts where ticket_number=:number order by at,id"""),
-        "findings": await rows("""select id, at, kind, data from ticket_activity
+        "findings": await rows("""select id, at, kind, by, data from ticket_activity
             where ticket_number=:number and kind in ('finding','finding.kept','finding.closed')
             order by at,id"""),
         "repair_rounds": await rows("""select id, run_id, head, reason, at
             from fix_rounds where ticket_number=:number order by at,id"""),
-        "pull_requests": await rows("""select url, state, opened_at, closed_at, merged_at
-            from delivery_pull_history where repository=:repo and ticket_number=:number
+        "question_times": await rows("""select created_at, answered_at, withdrawn_at
+            from talk_questions where ticket_number=:number order by created_at,id"""),
+        "merge_evidence": await rows("""select merged_at, reverted, autonomy
+            from metrics_merges where repository=:repo and ticket_id=:ticket
+            order by merged_at,commit"""),
+        "pull_requests": await rows("""select url, state, opened_at, closed_at, merged_at,
+            (select nullif(e.head,'') from delivery_events e
+             where e.ticket_number=p.ticket_number and e.url=p.url and e.kind='merged_pull_request'
+             order by e.at desc,e.id desc limit 1) as merge_head,
+            owner.active_minutes, observed.data->'interventions' as interventions,
+            observed.data->'escaped_defects' as escaped_defects from delivery_pull_history p
+            left join lateral (
+              select a.data from ticket_activity a where a.ticket_number=p.ticket_number
+              and a.kind='delivery.observed' and a.by='owner:factory' and a.data->>'pull_url'=p.url
+              order by a.at desc,a.id desc limit 1
+            ) observed on true
+            left join factory_owner_time owner on owner.pull_url=p.url and owner.ticket_id=:ticket
+            where repository=:repo and ticket_number=:number
             order by opened_at,url"""),
     }
 

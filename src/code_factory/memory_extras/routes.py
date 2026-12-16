@@ -16,9 +16,9 @@ from code_factory.memory.models import (
     NewMemory,
 )
 from code_factory.memory.service import MemoryService
-from code_factory.memory_extras.models import UNDO_KIND, Restore
-from code_factory.memory_extras.rules.review import guard_state
+from code_factory.memory_extras.models import UNDO_KIND, History, Record, Restore
 from code_factory.memory_extras.service import MemoryExtrasService
+from code_factory.platform.errors import NotFoundError
 from code_factory.platform.web.dependencies import service_of
 from code_factory.undo.models import Changed
 from code_factory.undo.service import UndoService
@@ -31,61 +31,25 @@ UndoDep = Annotated[UndoService, Depends(service_of(UndoService))]
 BoardDep = Annotated[BoardService, Depends(service_of(BoardService))]
 
 OWNER = "owner:owner"
-CEILING = 8000  # characters every session may load; the budget cut itself is not built yet
-EVERY_SESSION = ("", "core")
 PAGE_MAX = 100
 
 
-def _recall_chars(entry: MemoryEntry) -> int:
-    return len(f"- {entry.statement}\n")
-
-
-def _record(entry: MemoryEntry, defined: frozenset[str] | None = None) -> dict[str, Any]:
-    every = entry.scope in EVERY_SESSION
-    return {
-        "id": entry.id,
-        "kind": entry.kind,
-        "date": entry.date.isoformat(),
-        "source": entry.source,
-        "statement": entry.statement,
-        "why": entry.why,
-        "guard": entry.guard,
-        "repository": entry.repository,
-        "reviewed": entry.reviewed,
-        "guard_state": guard_state(entry, defined or frozenset())
-        if defined is not None or not entry.guard
-        else "",
-        "loaded": True,
-        "left_out": False,
-        "superseded_by": "",
-        "scope": entry.scope,
-        "supersedes": ", ".join(entry.supersedes),
-        "loads": "every session" if every else entry.scope,
-        "chars": _recall_chars(entry),
-        "proposed": entry.proposed,
-        "stale": entry.stale,
-        "incomplete": entry.incomplete,
-        "review_due": entry.review_due,
-        "filing": "committed",
-        "received_by": [],
-        "cites": ", ".join(entry.cites),
-        "stale_cites": [],
-    }
-
-
-def _retired(entry: MemoryEntry) -> dict[str, Any]:
-    return {
-        "repository": entry.repository,
-        "id": entry.id,
-        "kind": entry.kind,
-        "date": entry.date.isoformat(),
-        "source": entry.source,
-        "statement": entry.statement,
-        "why": entry.why,
-        "guard": entry.guard,
-        "retired": entry.retired,
-        "merged_into": entry.merged_into,
-    }
+def _entry_json(row: Record | History) -> dict[str, Any]:
+    """Keep the board's field order independent of the CLI representation."""
+    fields = row.model_dump(mode="json")
+    if isinstance(row, History):
+        return {"repository": row.repository, **fields}
+    for key in (
+        "received_by",
+        "cites",
+        "expires",
+        "stale_cites",
+        "unused",
+        "received_count",
+        "last_received",
+    ):
+        fields[key] = fields.pop(key)
+    return fields
 
 
 def _found(entry: MemoryEntry) -> dict[str, str]:
@@ -137,44 +101,27 @@ async def page(  # noqa: PLR0913, PLR0917  # three services and search paginatio
     repository: str | None = None,
 ) -> JSONResponse:
     """Entries by where they load, the history, and search results for `q`."""
-    active = await memory.list(MemoryFilter(repository=repository))
-    proposed = await memory.list(MemoryFilter(repository=repository, status="proposed"))
-    retired = await memory.list(MemoryFilter(repository=repository, status="retired"))
-    unreviewed = [*proposed, *(e for e in active if not e.reviewed)]
-    reviewed = [e for e in active if e.reviewed]
-    repositories = sorted(
-        {*await board.repositories(), *(e.repository for e in [*active, *proposed, *retired])}
-    )
+    entries = await memory.list_entries(repository, include_retired=True)
+    repositories = sorted({*await board.repositories(), *(e.repository for e in entries)})
     found, matched = await _search(memory, extras, repository, q, limit=page * size)
     window = _window(matched, page, size)
     shown = int(window.start // size) + 1
-    details = await extras.details_for(active)
+    details = await extras.details_for(entries, repositories)
     return JSONResponse(
         {
             "repositories": repositories,
-            "proposals": [p.model_dump(mode="json") for p in details.proposals],
-            "unreviewed": [_record(e, details.defined.get(e.repository)) for e in unreviewed],
-            "rules": [
-                _record(e, details.defined.get(e.repository)) for e in reviewed if e.kind == "rule"
-            ],
-            "decisions": [
-                _record(e, details.defined.get(e.repository))
-                for e in reviewed
-                if e.kind == "decision"
-            ],
-            "lessons": [
-                _record(e, details.defined.get(e.repository))
-                for e in reviewed
-                if e.kind == "lesson"
-            ],
-            "retired": [_retired(e) for e in retired],
-            "loaded_chars": sum(_recall_chars(e) for e in active if e.scope in EVERY_SESSION),
-            "ceiling": CEILING,
-            "left_out": [],
-            "pairs": [p.model_dump(mode="json") for p in details.pairs],
-            "review_queue": [
-                _record(e, details.defined.get(e.repository)) for e in active if e.stale
-            ],
+            "proposals": [item.model_dump(mode="json") for item in details.proposals],
+            "unreviewed": [_entry_json(row) for row in details.unreviewed],
+            "rules": [_entry_json(row) for row in details.rules],
+            "decisions": [_entry_json(row) for row in details.decisions],
+            "lessons": [_entry_json(row) for row in details.lessons],
+            "retired": [_entry_json(row) for row in details.retired],
+            "loaded_chars": details.loaded_chars,
+            "ceiling": details.ceiling,
+            "rules_over": details.rules_over,
+            "left_out": [item.model_dump(mode="json") for item in details.left_out],
+            "pairs": [item.model_dump(mode="json") for item in details.pairs],
+            "review_queue": [_entry_json(row) for row in details.review_queue],
             "results": found[window],
             "matched": matched,
             "page": shown,
@@ -199,6 +146,7 @@ class EditBody(_Texts):
 
     kind: MemoryKind | None = None
     statement: str | None = None
+    expires: str | None = None
 
 
 class AddBody(_Texts):
@@ -254,14 +202,20 @@ async def add(body: AddBody, memory: MemoryDep) -> JSONResponse:
 
 
 @router.get("/memory/{repository}/{name}", summary="One entry")
-async def entry(repository: str, name: str, memory: MemoryDep) -> dict[str, Any]:
-    """The entry as the Memory page lists it; 404 when no entry has this name."""
-    return _record(await memory.get(repository, name))
+async def entry(repository: str, name: str, memory: MemoryDep, extras: ExtrasDep) -> dict[str, Any]:
+    """Read the same selection history and budget status as the list."""
+    entries = await memory.list_entries(repository, include_retired=True)
+    page = await extras.details_for(entries, [repository])
+    for group in (page.unreviewed, page.rules, page.decisions, page.lessons, page.retired):
+        for row in group:
+            if row.id == name:
+                return _entry_json(row)
+    raise NotFoundError(f"{repository} has no memory entry {name}")
 
 
 @router.patch("/memory/{repository}/{name}", summary="Edit an entry; it counts as reviewed")
 async def edit(repository: str, name: str, body: EditBody, memory: MemoryDep) -> dict[str, Any]:
-    """Any of kind, statement, why, source, guard, scope; `{}` marks it reviewed."""
+    """Any of kind, statement, why, source, guard, scope, expires; `{}` marks it reviewed."""
     await memory.edit(repository, name, MemoryEdit(**body.model_dump(exclude_unset=True)))
     return _changed()
 

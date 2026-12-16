@@ -23,8 +23,9 @@ from code_factory.delivery.service.neighbours import (
     PlacesAdapter,
     TicketsAdapter,
 )
-from code_factory.factory.models import PullFact, PullState
+from code_factory.factory.models import AutonomyClass, PullFact, PullState
 from code_factory.git.models import PullRef
+from code_factory.metrics.service import MetricsService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.module import Module, Resources
@@ -103,14 +104,19 @@ class DeliveredPulls:
         titles = await self._services.get(TicketService).titles(
             sorted({h.ticket_id for h in history})
         )
+        merged = sorted({h.ticket_id for h in history if h.merged_at is not None})
+        authors = await self._services.get(MetricsService).pull_autonomy(merged) if merged else {}
         facts = []
         for h in history:
-            number = _NUMBER.search(h.url)
+            match = _NUMBER.search(h.url)
+            number = int(match.group(1)) if match else 0
+            author = authors.get((h.repository, h.ticket_id, number)) if number else None
             facts.append(
                 PullFact(
                     url=h.url,
                     repository=h.repository,
-                    number=int(number.group(1)) if number else 0,
+                    number=number,
+                    autonomy=AutonomyClass(author) if author is not None else AutonomyClass.UNKNOWN,
                     ticket_id=h.ticket_id,
                     title=titles.get(h.ticket_id, h.ticket_id),
                     opened_at=h.opened_at.timestamp(),
@@ -120,6 +126,7 @@ class DeliveredPulls:
                     first_review_at=h.first_review_at.timestamp() if h.first_review_at else None,
                     changed_lines=h.changed_lines,
                     ticket_pulls=h.ticket_pulls,
+                    ticket_ends=tuple(end.timestamp() for end in h.ticket_ends),
                 )
             )
         return facts

@@ -80,6 +80,7 @@ export interface MergedCost {
   median: number | null
   priced: number
   owner_recorded: number
+  median_owner_minutes?: number | null
   merged: number
   estimated: boolean
 }

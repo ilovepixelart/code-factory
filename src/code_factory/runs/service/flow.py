@@ -33,7 +33,8 @@ class FlowAdapter:
 
     async def admit_repair(self, ticket_id: str, repair: Repair, run_id: str = "") -> None:
         """Refuse a duplicate or an exhausted round, reserving only an actual run."""
-        decision = await self._services.get(StageService).begin_fix_round(
+        stages = self._services.get(StageService)
+        decision = await stages.begin_fix_round(
             ticket_id, repair.head, repair.reason, run_id=run_id, can_start=bool(run_id)
         )
         if decision.outcome == "halted":
@@ -42,6 +43,12 @@ class FlowAdapter:
         if decision.outcome == "given":
             msg = f"A {repair.reason} repair already ran on {repair.head[:12]}"
             raise ConflictError(msg)
+        if (
+            repair.reason == "ci"
+            and decision.outcome == "waiting"
+            and (hold := await stages.repeated_ci_hold(ticket_id, repair.head, decision.rounds))
+        ):
+            raise ConflictError(hold)
 
     async def release_repair(self, ticket_id: str, run_id: str) -> None:
         """Give back a reservation for which no process could launch."""

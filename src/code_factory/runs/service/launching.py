@@ -94,9 +94,24 @@ class RunLauncher:
             raise UnavailableError(refusal)
         guidance, imported_hooks = await self._project_inputs(plan)
         prompt = await self._prompt(plan, guidance.text)
-        if given.runtime == "codex":
-            return await self._codex.launch(plan, prompt, skills=guidance.skills)
         kit = self._services.get(AgentService).kit
+        version = (
+            kit.template_version(plan.stage, kit.built_in_task(plan.stage))
+            if plan.prompt is None
+            else "custom"
+        )
+        size = len(prompt.encode())
+        if given.runtime == "codex":
+            launch = await self._codex.launch(plan, prompt, skills=guidance.skills)
+            return Launch(
+                argv=launch.argv,
+                env=launch.env,
+                files=launch.files,
+                digest=launch.digest,
+                skills=launch.skills,
+                prompt_bytes=size,
+                template_version=version,
+            )
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(
             resolved.setup.template or kit.runtime_template(given.runtime),
@@ -115,7 +130,12 @@ class RunLauncher:
             "--timeout-seconds", str(plan.timeout_s), "--", *command,
         )  # fmt: skip
         return Launch(
-            argv=argv, env=await self._env(plan), digest=kit.digest(prompt), skills=guidance.skills
+            argv=argv,
+            env=await self._env(plan),
+            digest=kit.digest(prompt),
+            skills=guidance.skills,
+            prompt_bytes=size,
+            template_version=version,
         )
 
     async def _prompt(self, plan: LaunchPlan, guidance: str) -> str:

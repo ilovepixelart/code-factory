@@ -4,7 +4,7 @@ The ticket, its task, what the owner said and the fences around text that is not
 """
 
 from code_factory.agents.models.prompt import PromptParts
-from code_factory.agents.rules.fence import checked_nonce, neutralised, one_line, unmarked
+from code_factory.agents.rules.fence import checked_nonce, digest, neutralised, one_line, unmarked
 
 COMMENT_LIMIT = 10
 EVIDENCE_BYTES = 4096
@@ -12,26 +12,33 @@ OUTSIDE_SOURCES = ("http://", "https://", "error:", "stall:", "scorer:")
 DOCUMENTS_INLINE = " The ticket's documents are in this prompt."
 
 _TOOLS = (
-    "The board's tools are on its MCP server code-factory: `get_ticket` reads this ticket, "
-    "`read_document` reads a document of it, `post_note` leaves a note, `ask_question` asks the "
-    "owner, `whoami` says your role and limits. Every path here is relative to your working "
-    "directory, the ticket's own checkout; work only inside it."
+    "Use code-factory MCP tools `get_ticket`, `read_document`, `post_note`, `ask_question` and "
+    "`whoami` (role and limits). Paths are relative to this ticket checkout. Work only inside it."
 )
 _ASK = (
-    " Use the spec, prior owner answers and repository conventions to resolve routine "
-    "implementation choices within your role. Finish independent authorized work first. "
-    "If promised behavior, scope or permission blocks the next step, check "
-    '`list_questions` with status="all" on this ticket. Follow next_cursor through all pages. '
-    "Match by meaning, even if the wording differs. Choose exactly one action in order:\n"
-    "1. Answered: reuse the answer and continue.\n"
-    "2. Open: if the same decision is pending, stop without asking again.\n"
-    "3. Missing: if only the owner can decide, ask before writing dependent requirements "
-    "or code. Never guess who gets access. Explain what you checked and what "
-    "would change with the answer. If a decision needs the owner, ask it with `ask_question`: "
-    "one question, a topic of a few "
-    "words, and 2 to 4 choices, each a short label with a description, the one you recommend "
-    "marked, then stop."
+    " Resolve routine choices within your role using the spec, prior owner answers and repository "
+    "conventions. Finish independent authorized work first. If behavior, scope or permission "
+    'blocks progress, check `list_questions` with status="all" across all next_cursor pages. '
+    "Match by meaning. If answered, reuse the answer and continue. If the same decision is "
+    "pending, stop without asking again. Never guess who gets access. If the owner must decide, "
+    "before dependent requirements or code explain what you checked and what would change with "
+    "the answer. For one decision, ask it with `ask_question` using a short topic and 2 to 4 "
+    "labeled choices with descriptions. Mark your recommendation, then stop."
 )
+
+
+def template_version(stage: str, task: str) -> str:
+    """Fingerprint the rendered template without any ticket, nonce or owner data."""
+    sample = PromptParts(
+        ticket_id="ID",
+        title="TITLE",
+        kind="TYPE",
+        branch="BRANCH",
+        stage=stage,
+        task=task,
+        nonce="00000000",
+    )
+    return digest(build_prompt(sample))
 
 
 def is_outside(source: str) -> bool:
@@ -107,7 +114,7 @@ def _said(parts: PromptParts) -> str:
 
 
 def _notes(parts: PromptParts) -> str:
-    items = tuple(unfenced(note) for note in parts.notes)
+    items = tuple(unfenced(note) for note in dict.fromkeys(parts.notes))
     if is_outside(parts.source):
         items = (f"Ticket title: {one_line(parts.title)}", *items)
     if not items:

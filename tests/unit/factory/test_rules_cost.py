@@ -258,3 +258,21 @@ def test_a_pull_request_with_no_recorded_size_lists_unknown() -> None:
 def test_measurement_spend_distinguishes_unknown_from_a_recorded_zero() -> None:
     assert measurement_spend(RUNS, {}) is None
     assert measurement_spend(RUNS, {"e01": RunCost(cost=0.0)}) == 0.0
+
+
+def test_replacement_gets_full_cost_from_the_instant_the_first_pr_closes() -> None:
+    history = {"ticket_ends": (20.0, 50.0)}
+    first = pull(1, "T", 10, pulls=2, state=PullState.CLOSED).model_copy(
+        update={**history, "closed_at": 20.0}
+    )
+    second = pull(2, "T", 30, pulls=2, merged=50).model_copy(update=history)
+    runs = [
+        run(key, "T", "build", "codex", "m", "done", at)
+        for key, at in [("early", 12), ("late", 20), ("after", 50)]
+    ]
+    costs = {"early": RunCost(cost=10), "late": RunCost(cost=20)}
+    a, b = (pr_cost(p, runs, costs, 60) for p in (first, second))
+    assert (a.cost, b.cost) == (5, 25)
+    assert a.complete
+    assert b.complete
+    assert b.by_component == {Component.BUILD: 25}

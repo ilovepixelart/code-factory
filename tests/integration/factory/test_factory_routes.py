@@ -101,6 +101,7 @@ async def test_recording_owner_time_updates_the_merged_pr_cost(fed: httpx.AsyncC
         "median": 5.0,
         "priced": 1,
         "owner_recorded": 1,
+        "median_owner_minutes": 0.0,
         "merged": 3,
         "estimated": False,
     }
@@ -177,6 +178,7 @@ async def test_an_empty_board_answers_an_empty_dashboard_not_an_error(
         "median": None,
         "priced": 0,
         "owner_recorded": 0,
+        "median_owner_minutes": None,
         "merged": 0,
         "estimated": False,
     }

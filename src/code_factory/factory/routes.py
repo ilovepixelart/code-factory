@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from code_factory.factory.models import (
+    DailyBrief,
     Dashboard,
     ExpensiveList,
     Improvements,
@@ -17,6 +18,7 @@ from code_factory.factory.models import (
     Scorers,
     Series,
 )
+from code_factory.factory.models.outcomes import MergeOutcome, Observation
 from code_factory.factory.service import FactoryService
 from code_factory.platform.web.dependencies import service_of
 
@@ -33,6 +35,27 @@ FactoryDep = Annotated[FactoryService, Depends(service_of(FactoryService))]
 FromQuery = Annotated[str | None, Query(alias="from", description="Start of the range, included.")]
 ToQuery = Annotated[str | None, Query(description="End of the range, excluded.")]
 LimitQuery = Annotated[str | None, Query(description="How many to list, from 1 to 50.")]
+
+
+@router.get("/outcomes", summary="Merged pull requests with owner observations")
+async def outcomes(
+    service: FactoryDep, from_: FromQuery = None, to: ToQuery = None
+) -> list[MergeOutcome]:
+    """Include partial records, leaving unassessed counters empty."""
+    return await service.outcomes(from_, to)
+
+
+@router.put("/tickets/{ticket_id}/outcome", summary="Record interventions and escaped defects")
+async def observe(ticket_id: str, entry: Observation, service: FactoryDep) -> Observation:
+    """Record the latest observation on an existing merged pull request."""
+    await service.observe(ticket_id, entry)
+    return entry
+
+
+@router.get("/daily", summary="Delivery and recorded board spend over the past 24 hours")
+async def daily(service: FactoryDep) -> DailyBrief:
+    """An on-demand Inbox recap, independent of the dashboard's scorers and evaluation data."""
+    return await service.daily_brief()
 
 
 @router.get("/dashboard", summary="Every figure of the factory page for a range")

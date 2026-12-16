@@ -78,8 +78,9 @@ from code_factory.stages.service import StageService
 from code_factory.talk.module import module as talk
 from code_factory.team.module import module as team
 from code_factory.ticket_writes.module import module as ticket_writes
+from code_factory.tickets.module import OwnerObservations
 from code_factory.tickets.module import module as tickets
-from code_factory.tickets.service import ReviewService, TicketService
+from code_factory.tickets.service import ActivityService, ReviewService, TicketService
 from code_factory.timeline.module import module as timeline
 from code_factory.undo.module import module as undo
 
@@ -96,6 +97,7 @@ def _factory_ports(services: Services) -> FactoryPorts:
         runs=BoardRuns(services), pulls=DeliveredPulls(services), costs=RunCosts(services),
         scorers=ScorerAnswers(services), improvements=services.get(LinkedImprovements),
         repairs=services.get(StageService),
+        observations=OwnerObservations(services.get(ActivityService)),
         role_notes=services.get(ReviewService), measurement=RecordedMeasurementSpend(services),
     )  # fmt: skip
 

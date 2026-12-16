@@ -50,6 +50,7 @@ export interface MemoryRecord {
   /** How many runs received it and the day of the latest, empty for never (CF-1403). */
   received_count?: number
   last_received?: string
+  expires?: string
 }
 
 export interface RetiredRecord {
@@ -63,6 +64,7 @@ export interface RetiredRecord {
   guard: string
   retired: string
   merged_into: string
+  expired_on?: string
 }
 
 export interface Found {
@@ -135,7 +137,11 @@ const keyOf = (r: { repository: string; id: string }): string => `${r.repository
 /** The entries that wait for a review: those `queue` names as due, and those with no source; the
  * earliest due first. A proposal waits for approval instead. */
 export function reviewDue(active: MemoryRecord[], queue: MemoryRecord[]): MemoryRecord[] {
-  const due = new Set(queue.map(keyOf))
+  // An owner review clears the board reminder until the review goes stale.
+  // Keep missing citations visible even after acknowledgement.
+  const due = new Set(
+    queue.filter((r) => !r.unused || !r.reviewed || r.stale || r.stale_cites?.length).map(keyOf),
+  )
   return active
     .filter((r) => !r.proposed && (due.has(keyOf(r)) || r.source.trim() === ''))
     .sort((a, b) => a.review_due.localeCompare(b.review_due) || keyOf(a).localeCompare(keyOf(b)))

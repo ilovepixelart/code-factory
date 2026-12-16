@@ -145,6 +145,11 @@ test('e2e_demo_inbox_shows_the_questions_the_proposal_and_the_capture', async ({
     'Rules to adopt',
     'Bash(pnpm install *)',
   ])
+  await page.getByRole('button', { name: 'Past 24 hours' }).click()
+  await expect(page.getByRole('region', { name: 'Delivery recap' })).toContainText('runs priced')
+  const summary = page.getByRole('navigation', { name: 'Inbox summary' })
+  await summary.getByRole('button', { name: /^Questions/ }).click()
+  await expect(page.getByRole('heading', { name: /^Questions/ })).toBeFocused()
   const count = await page.getByRole('heading', { name: /^Questions/ }).evaluate((heading) => {
     const pill = heading.querySelector('[data-section-count]')
     if (!pill) return null
@@ -190,6 +195,9 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
   // The demo carries recorded runs, PRs, benchmarks and one PR linked to a scorer failure.
   await page.goto(`${url}/analytics/factory`)
   await shows(page, [
+    'Agent-only commits',
+    'Merged without a fix request',
+    'Owner time per merge',
     'Pull request outcomes',
     'Most expensive pull requests',
     'Merge outcomes by repair round',
@@ -198,6 +206,13 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
     '21 finished, 4 failed, 0 stopped',
   ])
   await expect(page.getByRole('table', { name: 'Most expensive pull requests' })).toBeVisible()
+  await page.getByRole('button', { name: 'Weekly outcomes' }).click()
+  await expect(page.getByRole('table', { name: 'Weekly merge outcomes' })).toBeVisible()
+  await page.getByLabel('Record a merge outcome').selectOption({ index: 1 })
+  await page.getByLabel('Owner interventions').fill('0')
+  await page.getByLabel('Defects found after merge').fill('1')
+  await page.getByRole('button', { name: 'Save outcome' }).click()
+  await expect(page.getByText('Outcome saved')).toBeVisible()
   await page.goto(`${url}/analytics/benchmarks`)
   await shows(page, [
     'shop-api / checkout-regressions',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ESTIMATE_NOTE, cost, count } from '../../lib/format'
-import type { Dashboard } from '../../lib/factory'
+import { share, type Dashboard } from '../../lib/factory'
 import TileFigure from '../TileFigure.vue'
 import { Card, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 
@@ -12,9 +13,47 @@ const stateRuns = (key: string): number =>
   dashboard.runs.by_state.find((row) => row.key === key)?.runs ?? 0
 const quiet = (): boolean => dashboard.prs.opened === 0
 const NONE_OPENED = 'no pull requests opened in this range'
+const figures = computed(() => {
+  const { autonomy, merged_cost: cost, fix_rounds: rounds } = dashboard
+  const known = autonomy.autonomous + autonomy.assisted
+  const minutes = cost?.median_owner_minutes
+  const merged = rounds?.reduce((sum, row) => sum + row.merged, 0) ?? 0
+  const clean = rounds?.find((row) => row.rounds === 0)?.merged ?? 0
+  return [
+    {
+      label: 'Agent-only commits',
+      value: known ? share(autonomy.autonomous, known) : null,
+      note: `${String(autonomy.autonomous)} of ${String(known)} classified merges · ${String(autonomy.unknown)} unknown. Manual approvals may still apply.`,
+    },
+    {
+      label: 'Merged without a fix request',
+      value: merged ? share(clean, merged) : null,
+      note: `${String(clean)} of ${String(merged)} tracked merges. Includes review returns, CI and conflicts.`,
+    },
+    {
+      label: 'Owner time per merge',
+      value: minutes == null ? null : `${String(minutes)} min`,
+      note: `Median across ${String(cost?.owner_recorded ?? 0)} of ${String(cost?.merged ?? 0)} merges recorded in the period.`,
+    },
+  ]
+})
 </script>
 
 <template>
+  <section
+    v-if="dashboard.prs.merged || dashboard.merged_cost?.merged"
+    aria-label="Delivery effectiveness"
+    class="grid grid-cols-1 gap-3 md:grid-cols-3"
+  >
+    <Card v-for="item in figures" :key="item.label" role="group" :aria-label="item.label" size="sm">
+      <CardHeader>
+        <CardDescription>{{ item.label }}</CardDescription>
+        <TileFigure :value="item.value" />
+      </CardHeader>
+      <CardFooter class="text-muted-foreground">{{ item.note }}</CardFooter>
+    </Card>
+  </section>
+
   <section
     aria-label="At a glance"
     class="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 xl:grid-cols-4"

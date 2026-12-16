@@ -1,6 +1,7 @@
 """F5 the cost of a pull request, F6 of a cohort, F12 the most expensive, and F3 size."""
 
 import math
+from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 
 from code_factory.factory.models import (
@@ -50,7 +51,7 @@ def pr_cost(
 
     Only board runs count; measurement runs are the dashboard's measurement spend. The pull
     request ends at its merge or observed closure, else at `now`. The split divides by the
-    ticket's number of pull requests. `complete` is False when a run in scope has no cost.
+    number of PRs still eligible when each run began. Missing prices mark the result incomplete.
     """
     if pull.merged_at is not None and is_merged(pull, now):
         end = pull.merged_at
@@ -64,7 +65,7 @@ def pr_cost(
         and run.ticket_id == pull.ticket_id
         and run.started_at < end
     ]
-    share = max(pull.ticket_pulls, 1)
+    ends = sorted(pull.ticket_ends)
     sums: dict[Component, list[float]] = {}
     estimated = False
     for run in scoped:
@@ -72,17 +73,18 @@ def pr_cost(
         if known is None or known.cost is None:
             continue
         component = _STAGE_COMPONENT.get(run.stage, Component.OTHER)
-        sums.setdefault(component, []).append(known.cost)
+        share = max(pull.ticket_pulls - bisect_right(ends, run.started_at), 1)
+        sums.setdefault(component, []).append(known.cost / share)
         estimated = estimated or known.estimated
     priced = sum(len(values) for values in sums.values())
     return PrCost(
         pull=pull,
         state=state_at(pull, now),
-        cost=math.fsum(v for values in sums.values() for v in values) / share if sums else None,
+        cost=math.fsum(v for values in sums.values() for v in values) if sums else None,
         complete=priced == len(scoped),
         estimated=estimated,
         runs=len(scoped),
-        by_component={c: math.fsum(values) / share for c, values in sums.items()},
+        by_component={c: math.fsum(values) for c, values in sums.items()},
     )
 
 
@@ -126,13 +128,13 @@ def merged_cost_summary(
 ) -> MergedCost:
     """Combine measured owner time with complete run costs, counting missing inputs."""
     totals = []
-    owner_recorded = 0
+    minutes: list[float] = []
     estimated = False
     for cost in costed:
         owner = recorded.get((cost.pull.ticket_id or "", cost.pull.url))
         if owner is None:
             continue
-        owner_recorded += 1
+        minutes.append(owner.active_minutes)
         if cost.cost is None or not cost.complete:
             continue
         totals.append(cost.cost + owner.active_minutes / 60 * owner.hourly_rate_usd)
@@ -140,7 +142,8 @@ def merged_cost_summary(
     return MergedCost(
         median=median(totals),
         priced=len(totals),
-        owner_recorded=owner_recorded,
+        owner_recorded=len(minutes),
+        median_owner_minutes=median(minutes),
         merged=len(costed),
         estimated=estimated,
     )

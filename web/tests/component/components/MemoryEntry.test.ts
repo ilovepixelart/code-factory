@@ -75,11 +75,12 @@ afterEach(() => {
 describe('why an entry waits in the review queue (CF-1403)', () => {
   test('names the citations that are gone and a month without a run', () => {
     const gone = due({ stale_cites: ['src/removed.rs', 'old_test'] })
-    const idle = due({ unused: true })
+    const idle = due({ unused: true, review_due: '2026-09-01' })
 
     expect(pills(gone)).toContain('Cites gone: src/removed.rs, old_test')
     expect(pills(gone).some((p) => p.startsWith('Review was due'))).toBe(false)
     expect(pills(idle)).toContain('No selections in 30 days')
+    expect(pills(idle)).toContain('Review was due 1 Sep')
   })
 
   test('keeps the review date for an entry that is only overdue', () => {

@@ -196,3 +196,52 @@ describe('a stopped agent', () => {
     expect(reason?.classes()).not.toContain('font-medium')
   })
 })
+
+test('summary counts all pages and jumps to the selected decision group', async () => {
+  const stoppedItems = Array.from({ length: 51 }, (_, n) => stopped(n + 1))
+  const { page } = await open(listing({ stopped: stoppedItems, questions: [asked] }))
+  const nav = page.get('nav[aria-label="Inbox summary"]')
+  expect(nav.text()).toContain('Stopped agents · 51')
+  expect(nav.text()).toContain('Questions · 1')
+  expect(nav.text()).toContain('Failures and blocked work')
+  expect(nav.text()).toContain('Owner decisions')
+  await nav
+    .findAll('button')
+    .find((button) => button.text().includes('Questions'))
+    ?.trigger('click')
+  expect(document.activeElement?.id).toBe('inbox-questions')
+})
+
+test('daily recap fetches only on demand and keeps partial prices visible', async () => {
+  const { page } = await open(listing({}))
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/factory/daily')).toBe(false)
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('Recap unavailable'))
+  await page.get('button[aria-expanded="false"]').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('The board did not answer')
+  vi.mocked(fetch).mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        as_of: 1790000000,
+        merged_tickets: 2,
+        merged_pulls: 3,
+        runs: 5,
+        failed: 1,
+        priced: 2,
+        usd: 0,
+        estimated: false,
+      }),
+      { headers: { 'Content-Type': 'application/json' } },
+    ),
+  )
+  await page
+    .findAll('button')
+    .find((button) => button.text() === 'Retry')
+    ?.trigger('click')
+  await flushPromises()
+  const recap = page.get('[aria-label="Delivery recap"]').text()
+  expect(recap).toContain('2 tickets merged across 3 PRs')
+  expect(recap).toContain('2 of 5 runs priced')
+  expect(recap).toContain('$0.00')
+  page.unmount()
+})

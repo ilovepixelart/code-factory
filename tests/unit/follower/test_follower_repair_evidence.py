@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from code_factory.delivery.models import PullView
-from code_factory.follower.service.repairs import repair_for
+from code_factory.follower.service.repairs import hosted_digest, repair_for
 
 NOW = datetime(2026, 11, 27, tzinfo=UTC)
 
@@ -47,3 +47,14 @@ def test_repairs_require_current_failure_evidence(
     if repair is not None:
         assert repair.head == "current"
         assert repair.task
+
+
+def test_hosted_signature_excludes_head_and_job_url_but_requires_diagnostics() -> None:
+    base = "head a\n- test (failure): https://example.com/1\n  Failed step: tests"
+    assert not hosted_digest(base)
+    first = base + "\n  assertion failed"
+    assert hosted_digest(first)
+    assert hosted_digest(first) == hosted_digest(
+        first.replace("head a", "head b").replace("/1", "/2")
+    )
+    assert hosted_digest(first) != hosted_digest(base + "\n  other failure")

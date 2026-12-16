@@ -1,12 +1,10 @@
-"""What the providers hand the factory (facts) and what the factory answers (figures).
-
-Instants are epoch seconds, durations seconds, costs US dollars. An answer's `from` key is the
-field `from_`, since `from` is a keyword.
-"""
+"""Factory facts and figures use epoch seconds, durations in seconds and costs in USD."""
 
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from code_factory.factory.models.outcomes import Observation as Observation
 
 MAX_SAFE_JSON_INT = 2**53 - 1
 
@@ -81,6 +79,7 @@ class PullFact(Frozen):
     changed_lines: int | None = None
     autonomy: AutonomyClass = AutonomyClass.UNKNOWN
     ticket_pulls: int = 1
+    ticket_ends: tuple[float, ...] = ()
     closed_at: float | None = None
 
 
@@ -273,6 +272,7 @@ class MergedCost(Frozen):
     median: float | None
     priced: int
     owner_recorded: int
+    median_owner_minutes: float | None = None
     merged: int
     estimated: bool
 
@@ -384,3 +384,16 @@ class Dashboard(Frozen):
     improvements: Improvements
     fix_rounds: list[FixRoundOutcome] = Field(default_factory=list)
     role_notes: list[RoleNoteOutcome] = Field(default_factory=list)
+
+
+class DailyBrief(Frozen):
+    """Delivery and board-run spend in the preceding 24 hours."""
+
+    as_of: float
+    merged_tickets: int
+    merged_pulls: int
+    runs: int
+    failed: int
+    priced: int
+    usd: float | None
+    estimated: bool

@@ -114,17 +114,17 @@ class DeliveryRepository(IntakeRepository):
         return [(_view(row), pushed) for row, pushed in result]
 
     async def history(self, since: datetime, until: datetime) -> list[PullHistory]:
-        """Pulls opened or merged in the window, with the lifetime count for each ticket."""
+        """Pulls opened or merged in the window, with the lifetime outcomes for each ticket."""
         pull = PullHistoryRow
         related = aliased(PullHistoryRow)
-        count = (
-            select(func.count())
+        ends = (
+            select(func.array_agg(func.coalesce(related.merged_at, related.closed_at)))
             .select_from(related)
             .where(related.ticket_number == pull.ticket_number)
             .scalar_subquery()
         )
         result = await self._session.execute(
-            select(pull, count)
+            select(pull, ends)
             .where(
                 or_(
                     and_(pull.opened_at >= since, pull.opened_at < until),
@@ -144,9 +144,10 @@ class DeliveryRepository(IntakeRepository):
                 closed_at=row.closed_at,
                 first_review_at=row.first_review_at,
                 changed_lines=row.changed_lines,
-                ticket_pulls=total,
+                ticket_pulls=len(outcomes),
+                ticket_ends=tuple(end for end in outcomes if end is not None),
             )
-            for row, total in result
+            for row, outcomes in result
         ]
 
     async def merged_ticket(self, url: str) -> str | None:

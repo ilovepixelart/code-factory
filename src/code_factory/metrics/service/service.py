@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from code_factory.metrics.adapters import GitReader
 from code_factory.metrics.models import (
+    Autonomy,
     FlowPage,
     Forecast,
     Merge,
@@ -62,6 +63,11 @@ class MetricsService:
     async def flow(self, range_name: str | None = None) -> FlowPage:
         """The Flow page for `24h`, `7d` or `30d`; any other text, or none, reads as `7d`."""
         return await flow_page(self._deps, self._web, range_name)
+
+    async def pull_autonomy(self, tickets: Sequence[str]) -> dict[tuple[str, str, int], Autonomy]:
+        """Commit authorship by repository, ticket and hosted pull number."""
+        async with self._deps.uow() as session:
+            return await MetricsRepository(session).pull_autonomy(tickets)
 
     async def landed_commit(self, repository: str, ticket: str) -> str | None:
         """Read the ticket's latest unreverted revision from the merge ledger."""
