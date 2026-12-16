@@ -298,8 +298,9 @@ async def test_custom_routes_use_dedicated_credential(
         ).status_code == 422
         assert (await client.post(settings, json={**edit, "timeout_seconds": 0})).status_code == 422
         assert (await client.post(settings, json=edit)).json() == {**server, **edit}
+        disabled = store.find(server["id"])
         with pytest.raises(ForbiddenError):
-            await store.request(store.find(server["id"]), None)
+            await store.request(disabled, None)
         assert (await client.get(base)).json() == [{**server, **edit}]
         assert (await client.delete(path)).is_success
         assert (await client.get(base)).json() == []

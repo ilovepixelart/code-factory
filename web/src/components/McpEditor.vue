@@ -62,12 +62,8 @@ function save() {
       throw new Error('Choose Docker stdio for a local image.')
     emit('save', config)
   } catch (reason) {
-    error.value =
-      reason instanceof SyntaxError
-        ? 'Enter valid JSON.'
-        : reason instanceof Error
-          ? reason.message
-          : 'Invalid configuration.'
+    if (reason instanceof SyntaxError) error.value = 'Enter valid JSON.'
+    else error.value = reason instanceof Error ? reason.message : 'Invalid configuration.'
   }
 }
 </script>
@@ -96,6 +92,7 @@ function save() {
         <FieldLabel for="mcp-json">Server configuration (JSON)</FieldLabel>
         <Textarea
           id="mcp-json"
+          aria-label="Server configuration (JSON)"
           class="font-mono"
           :model-value="raw"
           rows="8"
@@ -110,6 +107,7 @@ function save() {
         <FieldLabel for="mcp-name">Name</FieldLabel>
         <Input
           id="mcp-name"
+          aria-label="Name"
           required
           maxlength="64"
           placeholder="Team documentation"
@@ -121,6 +119,7 @@ function save() {
         }}</FieldLabel>
         <Input
           id="server-url"
+          :aria-label="mode === 'HTTPS' ? 'MCP server URL' : 'Installed Docker image ID'"
           required
           maxlength="512"
           :placeholder="mode === 'HTTPS' ? 'https://example.com/mcp' : 'sha256:…'"
@@ -137,6 +136,7 @@ function save() {
         <FieldLabel for="mcp-timeout">Request timeout in seconds</FieldLabel>
         <Input
           id="mcp-timeout"
+          aria-label="Request timeout in seconds"
           class="w-28"
           type="number"
           required

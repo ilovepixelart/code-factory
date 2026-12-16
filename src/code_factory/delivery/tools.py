@@ -48,6 +48,59 @@ async def _authorize(
         )
 
 
+async def _run_scope(services: Services) -> tuple[str, str]:
+    actor = current_actor()
+    if actor.role != Role.RUN or actor.run_id is None:
+        raise ForbiddenError("Requires an active run.")
+    run = await services.get(RunService).get(actor.run_id)
+    if (
+        run.exit_code is not None
+        or run.repository != actor.repository
+        or not run.agent
+        or actor.ticket_id is None
+        or run.stage != actor.stage
+    ):
+        raise ForbiddenError("An active matching run is required.")
+    return run.repository, run.agent
+
+
+async def _delegated_call(
+    services: Services, server: str, tool: str, arguments: dict[str, Any] | None
+) -> dict[str, Any]:
+    scope = await _run_scope(services)
+    registry = services.get(CustomServers)
+    allowed = {
+        (s.id, r.name): s
+        for s in registry.list_servers()
+        if s.enabled
+        for r in Grants(registry.root, s.id).read().rules.values()
+        if r.permits(*scope)
+    }
+    if not server and not tool and arguments is None:
+        return {
+            "tools": [
+                {"server": key[0], "tool": key[1], "name": s.name} for key, s in allowed.items()
+            ][:100]
+        }
+    item = allowed.get((server, tool))
+    if not item:
+        raise ForbiddenError("No grant for this tool.")
+    token = await services.get(AgentService).read_key(item.credential)
+    if arguments is None:
+        tools = await registry.request(item, token)
+        if isinstance(tools, list):
+            for entry in tools:
+                if entry.name == tool:
+                    Grants(registry.root, item.id).check(tool, entry.fingerprint, scope)
+                    return entry.model_dump()
+        raise BadRequestError("Tool unavailable.")
+    return {
+        "text": await registry.request(
+            item, token, Invocation(name=tool, arguments=arguments), scope
+        )
+    }
+
+
 def register_tools(mcp: FastMCP, services: Services) -> None:
     """Provide a scoped bridge without disclosing provider credentials."""
 
@@ -72,47 +125,4 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         server: str = "", tool: str = "", arguments: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Use to list granted tools, inspect one by server and tool, or invoke with arguments."""
-        actor = current_actor()
-        if actor.role != Role.RUN or actor.run_id is None:
-            raise ForbiddenError("Requires an active run.")
-        run = await services.get(RunService).get(actor.run_id)
-        if (
-            run.exit_code is not None
-            or run.repository != actor.repository
-            or not run.agent
-            or actor.ticket_id is None
-            or run.stage != actor.stage
-        ):
-            raise ForbiddenError("An active matching run is required.")
-        scope = (run.repository, run.agent)
-        registry = services.get(CustomServers)
-        allowed = {
-            (s.id, r.name): s
-            for s in registry.list_servers()
-            if s.enabled
-            for r in Grants(registry.root, s.id).read().rules.values()
-            if r.permits(*scope)
-        }
-        if not server and not tool and arguments is None:
-            return {
-                "tools": [
-                    {"server": key[0], "tool": key[1], "name": s.name} for key, s in allowed.items()
-                ][:100]
-            }
-        item = allowed.get((server, tool))
-        if not item:
-            raise ForbiddenError("No grant for this tool.")
-        token = await services.get(AgentService).read_key(item.credential)
-        if arguments is None:
-            tools = await registry.request(item, token)
-            if isinstance(tools, list):
-                for entry in tools:
-                    if entry.name == tool:
-                        Grants(registry.root, item.id).check(tool, entry.fingerprint, scope)
-                        return entry.model_dump()
-            raise BadRequestError("Tool unavailable.")
-        return {
-            "text": await registry.request(
-                item, token, Invocation(name=tool, arguments=arguments), scope
-            )
-        }
+        return await _delegated_call(services, server, tool, arguments)
