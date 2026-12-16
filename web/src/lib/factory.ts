@@ -135,7 +135,20 @@ export interface Improvements {
   items: ImprovementItem[]
 }
 
+export interface StageUsage {
+  stage: string
+  runs: number
+  tokens: number | null
+  measured: number
+  usd: number | null
+  priced: number
+  estimated: boolean
+  finished: number
+  ended: number
+}
+
 export interface Dashboard {
+  stage_usage?: StageUsage[]
   from: number
   to: number
   now: number
