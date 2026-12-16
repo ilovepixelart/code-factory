@@ -11,7 +11,7 @@ from code_factory.agents.rules.harness import IDENTIFIER
 STAGES = ("spec", "build", "review", "critique", "read", "qa", "security", "tests")
 
 _LIMITS = (
-    " Commit after each green test. Test only what the change reaches, once. A test that fails "
+    " Test only what the change reaches, once. A test that fails "
     "then passes on one rerun is named in the report and left, with no stress runs. After a fix "
     "fails twice, stop and report rather than loop. Report in at most 8 lines."
 )
@@ -67,7 +67,7 @@ _BUILD = (
     "what you find. Last, append to the `notes` document a `## Behaviour` section: a table of what"
     " behaves differently, before and after, each row naming the test that shows it, then, where "
     "the project measures coverage, the coverage of the changed files before and after; it opens "
-    "the pull request's description. Do not push." + _LIMITS
+    "the pull request's description. Commit after each green test. Do not push." + _LIMITS
 )
 
 _REVIEW = (

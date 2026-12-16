@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import SectionCard from '../components/SectionCard.vue'
 import { Archive02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -15,7 +16,6 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { STAGE_LABELS } from '../lib/board'
-import { confirm } from '../lib/confirm'
 import { day } from '../lib/format'
 import { BOARD } from '../lib/live'
 import {
@@ -178,10 +178,7 @@ async function run(row: ArchivedRow, change: () => ReturnType<typeof act>): Prom
     busy.value.delete(row.id)
   }
 }
-
-async function remove(row: ArchivedRow): Promise<void> {
-  if (await confirm(`${row.id} ${row.title}`)) await run(row, () => act('DELETE', base(row)))
-}
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -265,7 +262,7 @@ async function remove(row: ArchivedRow): Promise<void> {
               :repository="row.repository"
               :ticket="row.id"
               class="hover:underline"
-              >{{ row.id }}</TicketHoverCard
+              >{{ ticketLabel(row.repository, row.id) }}</TicketHoverCard
             >
           </template>
           <template #cell-title="{ row }">
@@ -295,7 +292,6 @@ async function remove(row: ArchivedRow): Promise<void> {
               :archived="row.archived"
               :busy="busy.has(row.id)"
               @restore="run(row, () => act('PATCH', base(row), { archived: '' }))"
-              @remove="remove(row)"
             />
           </template>
         </DataTable>

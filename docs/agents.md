@@ -76,6 +76,55 @@ that read skills. Switching model providers within a supported CLI keeps the sam
 Factory discovery behavior. Factory cannot currently launch a bare model endpoint
 or an arbitrary custom harness directly.
 
+### Load skills from a plugin repository
+
+Open **Agents → Skills** and choose a tracked project. Enter a source name and
+the absolute path of a trusted plugin checkout on the board host. Choose **Browse
+skills** to search by plugin or skill name. Preview the Markdown, check the
+skills you want and save the selection. A dependency warning flags common
+plugin-specific references. It cannot guarantee runtime compatibility.
+
+**Manage** reopens the pinned revision. After pulling updates in the checkout,
+choose **Check updates** to compare its local HEAD with the pin. Review the
+selection before saving. **Remove** disconnects the source for that project.
+
+On an existing ticket, expand **Plugin skills**. Clear **Use project defaults**
+to choose a subset or leave all unchecked to disable plugins. Save the ticket
+selection before starting a run. Overrides are local to this board host and
+follow source names and paths across updates. Re-enable defaults to inherit
+newly added skills automatically.
+
+The CLI shares these settings. Use a local Git checkout of a trusted public
+or private plugin repository. Run these
+commands from the tracked project's main checkout, with the same Factory state
+directory as the board. Use `--project PATH` to target another checkout.
+
+```sh
+code-factory skills list ../team-plugins
+code-factory skills load team ../team-plugins plugins/web/skills/accessibility/SKILL.md
+code-factory skills installed
+```
+
+The list shows a commit ID and regular files matching `skills/<name>/SKILL.md`
+at any depth. Review the instructions before loading them. Pass `--ref COMMIT`
+to list or load a specific revision. Supply multiple paths in one load to select
+several skills. Each successful load replaces that name's entire selection.
+Use another name for another source. Run `code-factory skills remove team` to
+stop including that selection in new runs.
+
+Factory stores snapshots under its state directory, keyed by the project checkout
+path. It leaves the project untouched. Moving the checkout requires loading again.
+Updates to the plugin checkout have no effect until you reload. Each new Claude
+or Codex run receives the selected Markdown inline, including when using a remote
+model provider. Activity shows the source name, commit and path. Choose names
+and content appropriate for your board and provider.
+
+Use self-contained instructions. Factory skips installation of plugin hooks,
+scripts, supporting files, agents and MCP servers. Loading rejects manual-only
+skills and selections over 48,000 bytes including headings across all sources.
+Project guidance and plugin instructions are additive. Setting
+`project_guidance = []` disables both.
+
 ### Inspect skill selection
 
 Open **Activity** on the ticket and expand **Project skills** under a run. The row

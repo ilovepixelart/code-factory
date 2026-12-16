@@ -79,6 +79,12 @@ class TicketSource(Protocol):
 class GateSource(Protocol):
     """The checks module."""
 
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive reached check per repository, ticket and commit."""
+        ...
+
     async def running_gates(self) -> list[RunningGate]:
         """The gates running or queued, with the `gate: ` lines of their logs."""
         ...

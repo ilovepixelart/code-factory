@@ -1,5 +1,6 @@
 """Making and removing the places agents work: clones and linked worktrees."""
 
+import asyncio
 import os
 import secrets
 import shutil
@@ -55,6 +56,26 @@ async def reserve_clone(root: Path, tree: Path) -> None:
     await threaded(reserve)
 
 
+async def _fetch_clone(runner: GitRunner, tree: Path, fetch: list[str]) -> None:
+    """Retry short-lived contention without removing another process's lock."""
+    transient = (
+        "another git process",
+        "cannot lock ref",
+        "connection reset",
+        "timed out",
+        "temporary failure in name resolution",
+    )
+    for delay in (1, 2, 0):
+        try:
+            await runner.checked(tree, fetch, timeout_s=WRITE_TIMEOUT_S, clone=True)
+        except UnavailableError as error:
+            if not delay or not any(marker in str(error).lower() for marker in transient):
+                raise
+            await asyncio.sleep(delay)
+        else:
+            return
+
+
 async def make_clone(runner: GitRunner, root: Path, tree: Path, start: str, token: str) -> None:
     """A repository of its own holding the main repository's refs, checked out at `start`.
 
@@ -62,11 +83,16 @@ async def make_clone(runner: GitRunner, root: Path, tree: Path, start: str, toke
     token goes into `.git` and the empty alternates file is made last.
     """
     await threaded(lambda: tree.parent.mkdir(parents=True, exist_ok=True))
-    await runner.checked(root, ["init", "--quiet", str(tree)], timeout_s=WRITE_TIMEOUT_S)
+    # On case-insensitive volumes, files cannot represent refs differing only in case.
+    # Limit the setting to new Factory clones. Older Git ignores unknown config keys.
+    init = ["init", "--quiet", str(tree)]
+    if await exists(root / ".GIT"):
+        init = ["-c", "init.defaultRefFormat=reftable", *init]
+    await runner.checked(root, init, timeout_s=WRITE_TIMEOUT_S)
     await threaded(lambda: _write_token(tree, token))
     by_id = [start] if is_commit_id(start) else []
     fetch = ["fetch", "--quiet", "--no-tags", "--update-head-ok", str(root), *_REFSPECS, *by_id]
-    await runner.checked(tree, fetch, timeout_s=WRITE_TIMEOUT_S, clone=True)
+    await _fetch_clone(runner, tree, fetch)
     await runner.checked(
         tree,
         ["switch", "--quiet", *(["--detach"] if by_id else []), "--", start],

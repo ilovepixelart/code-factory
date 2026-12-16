@@ -106,6 +106,7 @@ class CheckBase:
         self._uow = uow
         self._deps = deps
         self._opts = options
+        self._eligible: Callable[[str], Awaitable[bool]] | None = None
         self._clock = clock
         self._owner = process_token()
         state = options.state_dir
@@ -141,6 +142,10 @@ class CheckBase:
         self._permits: dict[int, Permit] = {}
         self._trees: dict[int, str] = {}
         self._verifying: set[str] = set()
+
+    def bind_readiness(self, eligible: Callable[[str], Awaitable[bool]]) -> None:
+        """Use the scheduler's compatibility decision when sharing automatic checks."""
+        self._eligible = eligible
 
     def _now(self) -> datetime:
         return self._clock()

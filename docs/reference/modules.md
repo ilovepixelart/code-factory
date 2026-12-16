@@ -22,16 +22,16 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `memory_extras` | Memory beyond storing it: scopes, cites, pairs, budget, deliveries and the Memory page. | `memory` |  |  | `memory_deliveries` |
 | `releases` | Releases: notes drafted from the merged tickets, published, then tagged by the commands module. | `release` |  |  | `release_tickets`<br>`releases` |
 | `stages` | Stages: which column a ticket is in, why a move is refused, and the verdicts a branch head has. | `stage` |  | yes | `evidence_changes`<br>`fix_halts`<br>`fix_rounds`<br>`fix_waits`<br>`review_verdicts`<br>`stage_declarations`<br>`stage_facts` |
-| `checks` | The checks module: runs a repository's checks command and keeps its verdicts. | `checks` |  | yes | `check_blueprints`<br>`check_claims`<br>`check_declines`<br>`check_main_records`<br>`check_offers`<br>`check_runs`<br>`check_spec_locks`<br>`check_verify_runs` |
+| `checks` | The checks module: runs a repository's checks command and keeps its verdicts. | `checks` |  | yes | `check_blueprints`<br>`check_claims`<br>`check_declines`<br>`check_health`<br>`check_main_records`<br>`check_offers`<br>`check_runs`<br>`check_spec_locks`<br>`check_verify_runs` |
 | `metrics` | Flow and time reports: what merged, how long it took, whether it held, and what it cost. | `metrics` |  | yes | `metrics_branch_cuts`<br>`metrics_merges` |
 | `ticket_writes` | Every change the board's app makes to a ticket card, held to the board's rules. |  |  |  | `column_limits` |
 | `sessions` | Agent sessions: the capture hook, the event ledger, derived session views, usage, the stream. | `sessions` |  | yes | `session_events`<br>`session_rejects`<br>`session_run_requests`<br>`session_spool_progress`<br>`session_views` |
 | `broker` | The key broker. | `broker` |  | yes | `broker_tokens` |
-| `runs` | The runs module: agent runs, their processes, permission requests and previews. | `halt`<br>`resume`<br>`runs`<br>`run-agent` |  | yes | `agent_halt`<br>`permission_decisions`<br>`permission_requests`<br>`permission_reviews`<br>`permission_rules`<br>`run_previews`<br>`runs` |
+| `runs` | The runs module: agent runs, their processes, permission requests and previews. | `halt`<br>`resume`<br>`runs`<br>`run-agent`<br>`skills` |  | yes | `agent_halt`<br>`permission_decisions`<br>`permission_requests`<br>`permission_reviews`<br>`permission_rules`<br>`run_previews`<br>`runs` |
 | `hooks` | The hooks module: what an agent runtime runs by itself, and the owner's small commands. | `sign-out`<br>`audit`<br>`error`<br>`recall` |  |  |  |
-| `delivery` | The delivery module: pull requests on GitHub, the board merge and issue intake. | `delivery` |  | yes | `delivery_events`<br>`delivery_intake`<br>`delivery_issue_status`<br>`delivery_polls`<br>`delivery_pull_history`<br>`delivery_pulls` |
+| `delivery` | The delivery module: pull requests on GitHub, the board merge and issue intake. | `delivery` | tools | yes | `delivery_events`<br>`delivery_intake`<br>`delivery_issue_status`<br>`delivery_polls`<br>`delivery_pull_history`<br>`delivery_pulls` |
 | `evals` | The evals module: eval suites, review evals, the judge, scorers and consolidation. | `eval` |  |  | `eval_improvement_links`<br>`eval_judge_days`<br>`eval_judgements`<br>`eval_records`<br>`eval_task_runs` |
-| `follower` | The follower: the board loop that starts queued work and files the board's own tickets. | `follower` |  | yes | `follower_queue_plan` |
+| `follower` | The follower: the board loop that starts queued work and files the board's own tickets. | `follower` |  | yes | `factory_presence`<br>`follower_queue_plan` |
 | `screens` | A ui ticket's screens: captures waiting on the owner's approval, and their images. | `shoot` |  |  |  |
 | `inbox` | The inbox: everything that waits on the owner, in one page. |  |  |  |  |
 | `push` | Push notifications of what waits on the owner, and the reply links they carry. | `push` |  | yes | `push_failures`<br>`push_sent`<br>`push_targets`<br>`reply_tokens` |
@@ -156,6 +156,14 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `DELETE /api/tickets/{repository}/{ticket_id}/preview`
 - `POST /api/permissions/rules`
 - `POST /api/permissions/{request_id}/{verdict}`
+- `GET /api/plugin-skills`
+- `GET /api/plugin-skills/projects/{project}`
+- `POST /api/plugin-skills/catalog`
+- `POST /api/plugin-skills/preview`
+- `POST /api/plugin-skills/projects/{project}`
+- `DELETE /api/plugin-skills/projects/{project}/{name}`
+- `GET /api/tickets/{repository}/{ticket_id}/plugin-skills`
+- `PUT /api/tickets/{repository}/{ticket_id}/plugin-skills`
 
 ## hooks
 
@@ -168,6 +176,18 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `POST /api/tickets/{repository}/{ticket_id}/merge`
 - `POST /api/tickets/{repository}/{ticket_id}/ship`
+- `GET /api/integrations/atlassian`
+- `POST /api/integrations/atlassian/check`
+- `POST /api/integrations/atlassian/preview`
+- `POST /api/integrations/atlassian/connect`
+- `POST /api/integrations/atlassian/complete`
+- `POST /api/integrations/atlassian/select`
+- `POST /api/integrations/atlassian/disconnect`
+- `GET /api/integrations/mcp`
+- `POST /api/integrations/mcp`
+- `DELETE /api/integrations/mcp/{server_id}`
+- `POST /api/integrations/mcp/{server_id}/tools`
+- `POST /api/integrations/mcp/{server_id}/call`
 
 ## evals
 
@@ -176,6 +196,10 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `GET /api/evals/benchmarks/{record_id}`
 - `PUT /api/evals/improvement-links`
 - `GET /api/evals/improvements`
+
+## follower
+
+- `GET /api/swarm`
 
 ## screens
 
@@ -187,6 +211,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `GET /api/inbox`
 - `GET /api/inbox/count`
+- `DELETE /api/inbox/questions/{question_id}`
 
 ## push
 

@@ -7,7 +7,12 @@ from code_factory.tickets.models import DEFAULT_REPOSITORY
 
 
 def test_a_new_tickets_body_takes_the_create_fields_and_its_repository() -> None:
-    assert set(CreateBody.model_fields) == {*CREATE_FIELDS, "repository"}
+    assert set(CreateBody.model_fields) == {
+        *CREATE_FIELDS,
+        "repository",
+        "source_ticket",
+        "source_action",
+    }
 
 
 def test_an_edits_body_takes_the_editable_fields() -> None:

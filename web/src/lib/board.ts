@@ -155,6 +155,7 @@ export interface Card {
 export type FilterGroup = 'type' | 'priority' | 'label' | 'assignee' | 'repository'
 
 export interface Board {
+  ticket_prefixes?: Record<string, string>
   today: string
   columns: Record<Column, Card[]>
   /** Each folder that could not be read: its repository, its file relative to it, the absolute

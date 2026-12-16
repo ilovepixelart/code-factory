@@ -165,6 +165,7 @@ code-factory
 │   │   ├── check_blueprints
 │   │   ├── check_claims
 │   │   ├── check_declines
+│   │   ├── check_health
 │   │   ├── check_main_records
 │   │   ├── check_offers
 │   │   ├── check_runs
@@ -227,7 +228,8 @@ code-factory
 │   │   ├── halt: stop every agent and hold them until `resume`
 │   │   ├── resume: let agents start again
 │   │   ├── runs: list the runs, or stop one
-│   │   └── run-agent: ==SUPPRESS==
+│   │   ├── run-agent: ==SUPPRESS==
+│   │   └── skills: load skills from plugin repositories
 │   ├── background work, started with the served app
 │   ├── tables
 │   │   ├── agent_halt
@@ -251,7 +253,15 @@ code-factory
 │       ├── POST /api/tickets/{repository}/{ticket_id}/preview
 │       ├── DELETE /api/tickets/{repository}/{ticket_id}/preview
 │       ├── POST /api/permissions/rules
-│       └── POST /api/permissions/{request_id}/{verdict}
+│       ├── POST /api/permissions/{request_id}/{verdict}
+│       ├── GET /api/plugin-skills
+│       ├── GET /api/plugin-skills/projects/{project}
+│       ├── POST /api/plugin-skills/catalog
+│       ├── POST /api/plugin-skills/preview
+│       ├── POST /api/plugin-skills/projects/{project}
+│       ├── DELETE /api/plugin-skills/projects/{project}/{name}
+│       ├── GET /api/tickets/{repository}/{ticket_id}/plugin-skills
+│       └── PUT /api/tickets/{repository}/{ticket_id}/plugin-skills
 ├── hooks: The hooks module: what an agent runtime runs by itself, and the owner's small commands.
 │   ├── commands
 │   │   ├── sign-out: end every owner browser session
@@ -266,6 +276,7 @@ code-factory
 ├── delivery: The delivery module: pull requests on GitHub, the board merge and issue intake.
 │   ├── commands
 │   │   └── delivery: pull requests, the board merge and issue intake
+│   ├── MCP tools (each caller's list is in tests/support/golden/mcp/)
 │   ├── background work, started with the served app
 │   ├── tables
 │   │   ├── delivery_events
@@ -276,7 +287,19 @@ code-factory
 │   │   └── delivery_pulls
 │   └── routes
 │       ├── POST /api/tickets/{repository}/{ticket_id}/merge
-│       └── POST /api/tickets/{repository}/{ticket_id}/ship
+│       ├── POST /api/tickets/{repository}/{ticket_id}/ship
+│       ├── GET /api/integrations/atlassian
+│       ├── POST /api/integrations/atlassian/check
+│       ├── POST /api/integrations/atlassian/preview
+│       ├── POST /api/integrations/atlassian/connect
+│       ├── POST /api/integrations/atlassian/complete
+│       ├── POST /api/integrations/atlassian/select
+│       ├── POST /api/integrations/atlassian/disconnect
+│       ├── GET /api/integrations/mcp
+│       ├── POST /api/integrations/mcp
+│       ├── DELETE /api/integrations/mcp/{server_id}
+│       ├── POST /api/integrations/mcp/{server_id}/tools
+│       └── POST /api/integrations/mcp/{server_id}/call
 ├── evals: The evals module: eval suites, review evals, the judge, scorers and consolidation.
 │   ├── commands
 │   │   └── eval: record, report or compare completed eval runs
@@ -296,8 +319,11 @@ code-factory
 │   ├── commands
 │   │   └── follower: run one board pass, or show the queue plan
 │   ├── background work, started with the served app
-│   └── tables
-│       └── follower_queue_plan
+│   ├── tables
+│   │   ├── factory_presence
+│   │   └── follower_queue_plan
+│   └── routes
+│       └── GET /api/swarm
 ├── screens: A ui ticket's screens: captures waiting on the owner's approval, and their images.
 │   ├── commands
 │   │   └── shoot: capture a ticket's pages from the running board, light and dark
@@ -308,7 +334,8 @@ code-factory
 ├── inbox: The inbox: everything that waits on the owner, in one page.
 │   └── routes
 │       ├── GET /api/inbox
-│       └── GET /api/inbox/count
+│       ├── GET /api/inbox/count
+│       └── DELETE /api/inbox/questions/{question_id}
 ├── push: Push notifications of what waits on the owner, and the reply links they carry.
 │   ├── commands
 │   │   └── push: push what waits on you to ntfy or a webhook

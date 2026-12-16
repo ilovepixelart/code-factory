@@ -4,7 +4,6 @@ import {
   Archive02Icon,
   ArrowRight02Icon,
   Copy01Icon,
-  Delete02Icon,
   Link01Icon,
   UnfoldMoreIcon,
 } from '@hugeicons/core-free-icons'
@@ -71,14 +70,6 @@ const { card, stage, actions, parts } = defineProps<{
     </component>
     <component :is="parts.Item" :disabled="actions.busy.value" @select="actions.archive()">
       <HugeiconsIcon :icon="Archive02Icon" aria-hidden="true" />Archive
-    </component>
-    <component
-      :is="parts.Item"
-      variant="destructive"
-      :disabled="actions.busy.value"
-      @select="actions.remove()"
-    >
-      <HugeiconsIcon :icon="Delete02Icon" aria-hidden="true" />Delete
     </component>
   </component>
 </template>

@@ -54,14 +54,31 @@ class MainMixin(RemoteMixin):
         """Read the latest main check for an exact commit, including unfinished runs."""
         async with self._db() as store:
             row = await store.runs.latest(repository, MAIN, commit=commit)
-            if row is not None:
-                return (row.verdict or row.state).value
             record = await store.records.main(repository)
+            # An environment failure cannot invalidate a previous project verdict.
+            if row is not None and (
+                record is None
+                or record.commit != commit
+                or (
+                    row.verdict is not Verdict.NO_VERDICT
+                    and (row.finished_at is None or row.finished_at >= record.at)
+                )
+            ):
+                return (row.verdict or row.state).value
         if record is None or record.commit != commit:
             return None
         return verdict_of(
             record.exit_code, no_verdict=self._deps.stages.no_verdict(record.exit_code)
         ).value
+
+    async def machine_incidents(self) -> set[str]:
+        """Repositories with an unresolved check incident on this installation."""
+        async with self._db() as store:
+            return {
+                r.repository
+                for r in await store.records.all_health()
+                if r.factory_id == self._opts.factory_id
+            }
 
     async def main_records(self) -> list[MainRecord]:
         """Every repository's latest run on its default branch."""
@@ -74,7 +91,8 @@ class MainMixin(RemoteMixin):
         None while a check of a ticket runs in the repository, a main run is queued, or a remote
         runner is taking main's run.
         """
-        if (await self._config(repository)).commands[Scope.FULL] is None:
+        config = await self._config(repository)
+        if config.commands[Scope.FULL] is None:
             return None
         tip = await self._deps.git.base_tip(repository)
         if tip is None:
@@ -82,14 +100,24 @@ class MainMixin(RemoteMixin):
         async with self._db() as store:
             recorded = await store.records.main(repository)
             active = await store.runs.active(repository)
-        if active or not main_due(recorded, tip):
+            issue = await store.records.health(repository, self._opts.factory_id)
+        revision = config.main_revision()
+        if issue is not None and issue.commit == tip and issue.config_revision == revision:
+            return None
+        if active or (
+            not main_due(recorded, tip)
+            and recorded is not None
+            and recorded.config_revision == revision
+        ):
             return None
         candidate = await self._next_main_commit(repository, recorded, tip)
         if candidate != tip:
             return candidate
         return None if await self.main_left_to_runners(repository, tip) else tip
 
-    async def start_main(self, repository: str, tip: str | None = None) -> int:
+    async def start_main(
+        self, repository: str, tip: str | None = None, *, automatic: bool = False
+    ) -> int:
         """Queue a run of `[checks] main` on `tip` (the default branch's by default)."""
         config = await self._config(repository)
         config.command(Scope.FULL)
@@ -97,7 +125,12 @@ class MainMixin(RemoteMixin):
         if commit is None or not commit:
             raise BadRequestError(NO_TIP)
         row = await self._insert(
-            repository, MAIN, commit, (Scope.FULL, config.containment(), "board")
+            repository,
+            MAIN,
+            commit,
+            (Scope.FULL, config.containment(), "board"),
+            revision=config.main_revision(),
+            automatic=automatic,
         )
         if row is None:
             msg = "main's run is already queued"
@@ -140,7 +173,10 @@ class MainMixin(RemoteMixin):
     async def failing_default_branches(self) -> list[MainFailure]:
         """The failing runs on default branches, with the log's tail and the ticket to blame."""
         failures = []
-        for record in await self.main_records():
+        async with self._db() as store:
+            records = await store.records.all_main()
+            records.extend(await store.records.all_health())
+        for record in records:
             if not record.failed:
                 continue
             path = await self._logs.within(record.repository, MAIN, record.log)
@@ -151,6 +187,8 @@ class MainMixin(RemoteMixin):
             failures.append(
                 MainFailure(
                     repository=record.repository,
+                    factory_id=record.factory_id,
+                    config_revision=record.config_revision,
                     commit=record.commit,
                     step=(
                         cause_before_any_step(text)
@@ -161,7 +199,7 @@ class MainMixin(RemoteMixin):
                     reason=record.reason,
                     exit_code=record.exit_code,
                     log=record.log,
-                    tail="" if text is None else log_tail(text),
+                    tail=record.diagnostic if text is None else masked(log_tail(text)),
                     passed=record.passed,
                     broken_by=record.broken_by,
                     ticket=ticket,
@@ -173,6 +211,9 @@ class MainMixin(RemoteMixin):
     async def _run_main(self, row: CheckRun, root: Path, config: RunConfig) -> None:
         """Run `[checks] main` on a copy of the tip and record it; search for a merge on a break."""
         log = self._logs.path_for(row.repository, MAIN, row.id)
+        if row.config_revision and row.config_revision != config.main_revision():
+            await self._lose(row.id)
+            return
         in_setup = False
         asleep = False
         try:
@@ -192,17 +233,22 @@ class MainMixin(RemoteMixin):
             await self._lose(row.id)
             return
         done = await self._keep_main(row, log, (code, text, reading), in_setup=in_setup)
-        if done.failed and done.exit_code > 0 and done.passed and not done.searched:
+        if done is None:
+            return
+        if done.project_failure and done.passed and not done.searched:
             await self._search(row, root, config, done)
         await self._end_main(row, done)
 
     async def _keep_main(
         self, row: CheckRun, log: Path, outcome: tuple[int, str, Any], *, in_setup: bool
-    ) -> MainRecord:
+    ) -> MainRecord | None:
         """Complete the run with the record before it and keep it."""
         code, text, reading = outcome
         run = MainRecord(
             repository=row.repository,
+            factory_id=row.factory_id,
+            config_revision=row.config_revision,
+            diagnostic=masked(log_tail(text))[-4096:] if code else "",
             commit=row.commit,
             exit_code=code,
             log=str(log),
@@ -213,7 +259,12 @@ class MainMixin(RemoteMixin):
             named = failed_step(reading.reported_steps) if reading is not None else ""
             step = "setup" if in_setup else named or cause_before_any_step(text)
         async with self._db() as store:
+            await store.remote.lock_main(row.repository)
+            if not await store.runs.owns_execution(row.id, self._owner):
+                return None
             previous = await store.records.main(row.repository)
+            if previous is not None and previous.config_revision != row.config_revision:
+                previous = None
             done = complete_main(
                 previous,
                 run,
@@ -229,7 +280,7 @@ class MainMixin(RemoteMixin):
             await store.runs.finish(
                 row.id,
                 self._now(),
-                verdict_of(code, no_verdict=self._deps.stages.no_verdict(code)),
+                verdict_of(code, no_verdict=done.failed and not done.project_failure),
                 {"exit_code": code, "log_path": done.log},
             )
 
@@ -255,6 +306,11 @@ class MainMixin(RemoteMixin):
                 return
             found = None if steps.found is None or outcome is None else merges[steps.found]
         async with self._db() as store:
+            await store.remote.lock_main(row.repository)
+            if not await store.runs.owns_execution(row.id, self._owner):
+                return
+            if await store.records.main(row.repository) != done:
+                return
             await store.records.put_main(
                 done.model_copy(update={"broken_by": found or "", "searched": True})
             )

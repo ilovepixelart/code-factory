@@ -32,6 +32,7 @@ READERS = [*EVERY_RUN, *ROLES]
 # tool -> (roles that may call it, run stages that may). Taken from the table in the MCP design.
 EXPECTED: dict[str, tuple[set[Role], list[str]]] = {
     "whoami": ({Role.RUN, Role.COORDINATOR, Role.OWNER}, [*READERS, "judge"]),
+    "get_atlassian_document": ({Role.RUN, Role.COORDINATOR, Role.OWNER}, READERS),
     "get_ticket": ({Role.RUN, Role.COORDINATOR, Role.OWNER}, READERS),
     "list_tickets": ({Role.COORDINATOR, Role.OWNER}, []),
     "create_ticket": ({Role.RUN, Role.COORDINATOR, Role.OWNER}, EVERY_RUN),
@@ -67,7 +68,7 @@ def _actors() -> list[tuple[str, Actor]]:
 
 def test_the_table_names_the_twenty_two_tools_of_the_design() -> None:
     assert set(policy.TOOLS) == set(EXPECTED)
-    assert len(policy.TOOLS) == 23
+    assert len(policy.TOOLS) == 24
 
 
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
@@ -86,13 +87,13 @@ def test_each_tool_is_callable_by_exactly_the_roles_and_stages_the_design_lists(
 
 def test_a_build_run_lists_thirteen_tools_a_review_run_thirteen_the_owner_twenty() -> None:
     names = list(policy.TOOLS)
-    assert len(policy.visible(_run("build"), names)) == 13
-    assert len(policy.visible(_run("spec"), names)) == 12
-    assert len(policy.visible(_run("split"), names)) == 12
-    assert len(policy.visible(_run("review"), names)) == 13
-    assert len(policy.visible(COORDINATOR, names)) == 11
+    assert len(policy.visible(_run("build"), names)) == 14
+    assert len(policy.visible(_run("spec"), names)) == 13
+    assert len(policy.visible(_run("split"), names)) == 13
+    assert len(policy.visible(_run("review"), names)) == 14
+    assert len(policy.visible(COORDINATOR, names)) == 12
     # submit_review and ask_question are run tools: the owner answers questions, never asks them.
-    assert len(policy.visible(OWNER, names)) == 20
+    assert len(policy.visible(OWNER, names)) == 21
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -100,6 +101,7 @@ def test_a_review_role_reads_and_records_notes_and_writes_nothing(role: str) -> 
     assert policy.visible(_run(role), list(policy.TOOLS)) == [
         "whoami",
         "get_ticket",
+        "get_atlassian_document",
         "list_activity",
         "post_note",
         *(["get_qa_holdout"] if role == "qa" else []),

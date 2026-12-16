@@ -73,7 +73,9 @@ test('the_ticket_form_answers_a_question_from_its_choices', async () => {
   expect(several.findAll('[role="checkbox"]')).toHaveLength(3)
   expect(several.text()).toContain('Pick any')
   expect(
-    one.find('input[aria-label="Other answer to Which page should the summary open on?"]').exists(),
+    one
+      .find('textarea[aria-label="Other answer to Which page should the summary open on?"]')
+      .exists(),
   ).toBe(true)
   expect(changes).toEqual([`POST ${BASE}/answers`])
   expect(bodies).toEqual([

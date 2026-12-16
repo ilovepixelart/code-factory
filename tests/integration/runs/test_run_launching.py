@@ -19,7 +19,7 @@ from code_factory.agents.service import AgentService
 from code_factory.board.service import BoardService
 from code_factory.broker.models import BrokerEndpoints
 from code_factory.broker.service import BrokerService
-from code_factory.git.service import GitService
+from code_factory.git.service import GitService, PluginTree
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.served import Served
@@ -30,6 +30,7 @@ from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import RunService, codex
 from code_factory.runs.service.guidance import Guidance
 from code_factory.runs.service.launching import NOT_SERVED, RunLauncher
+from code_factory.runs.service.plugins import load_plugins, plugin_store
 from code_factory.talk.models import Choice, QuestionFilter, Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import DocumentName, DocumentWrite, Finding, NewTicket, Review
@@ -657,3 +658,45 @@ async def test_a_capped_launch_records_broker_usage_in_ticket_progress(
     assert (await runs.get(plan.run_id)).tokens == 105
     page = await services.get(BoardService).ticket_page("sample", plan.ticket.id)
     assert page["runs"][0]["progress"]["tokens"] == 105
+
+
+@pytest.mark.parametrize("runtime", ["claude", "codex"])
+async def test_plugin_in_launch(
+    app: FastAPI, tmp_path: Path, runtime: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = await arepository(tmp_path / "sample", {"README.md": "Project"})
+    await agit(root, "commit", "-m", "Initial")
+    await app.state.services.get(RepositoryService).track(root)
+    path = "skills/accessibility/SKILL.md"
+    source = await arepository(tmp_path / "source", {path: "Check keyboard focus."})
+    await agit(source, "commit", "-m", "Skill")
+    store = plugin_store(tmp_path, root)
+    snapshot = await load_plugins(store, "team", PluginTree(source), "HEAD", [path])
+    plan = await _plan(app, tmp_path, runtime)
+    if runtime == "codex":
+
+        async def program(name: str, _places: tuple[Path, ...]) -> Path:
+            return Path("/usr/local/bin") / name
+
+        async def protected(_repository: str, _name: str) -> list[Path]:
+            return [tmp_path / ".git/config"]
+
+        monkeypatch.setattr(codex, "find_program", program)
+        monkeypatch.setattr(app.state.services.get(GitService), "protected_paths", protected)
+        await app.state.services.get(AgentService).add_connection(
+            ConnectionChange(name="local", kind="ollama")
+        )
+        plan = replace(
+            plan, given=plan.given.model_copy(update={"connection": "local", "model": "example"})
+        )
+    monkeypatch.setattr(
+        app.state, "settings", app.state.settings.model_copy(update={"state_dir": tmp_path})
+    )
+    launcher = _launcher(app)
+    launch = await launcher.launch(plan)
+    assert "Check keyboard focus." in " ".join(launch.argv)
+    assert launch.skills is not None
+    assert launch.skills.inline == (f"team@{snapshot.revision}:{path}",)
+    store.choose(plan.ticket.id, [])
+    disabled, _ = await launcher._project_inputs(plan)
+    assert "Check keyboard focus." not in disabled.text

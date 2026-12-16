@@ -25,7 +25,12 @@ REPLY_METHODS = frozenset({"GET", "POST"})
 HOOK_PREFIX = "/api/hooks/"
 # Changes to these are made only from the board's own pages, so a request with no `Origin`
 # header (a script on the machine) is refused even with the cookie.
-ORIGIN_REQUIRED = ("/api/agent-definitions", "/api/agent-context", "/api/connections")
+ORIGIN_REQUIRED = (
+    "/api/agent-definitions",
+    "/api/agent-context",
+    "/api/connections",
+    "/api/integrations/",
+)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 SIGN_IN_HINT = "run uv run code-factory open"
 READ_REFUSAL = f"reading the board needs the owner's sign-in: {SIGN_IN_HINT}"

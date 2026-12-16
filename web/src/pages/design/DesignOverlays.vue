@@ -97,14 +97,14 @@ const query = ref('')
           >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete ticket</AlertDialogTitle>
+              <AlertDialogTitle>Archive ticket</AlertDialogTitle>
               <AlertDialogDescription>
-                Delete CF-1 Build the thing? Undo in the notice that follows brings it back.
+                Archive CF-1 Build the thing? Undo in the notice that follows brings it back.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive">Delete</AlertDialogAction>
+              <AlertDialogAction>Archive</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

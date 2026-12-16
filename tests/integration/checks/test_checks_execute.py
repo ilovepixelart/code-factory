@@ -56,6 +56,10 @@ async def test_a_passing_command_finishes_the_row_records_the_check_and_posts_th
     row = await checks.get(check_id)
     assert (row.state, row.verdict, row.exit_code) == (RunState.FINISHED, Verdict.PASSED, 0)
     (record,) = await records(activity, started)
+    key = (row.repository, started.id, tip)
+    assert await checks.first_checks([key, ("other", started.id, tip)]) == {
+        key: (row.queued_at.timestamp(), True)
+    }
     assert record["commit"] == tip
     assert record["exit_code"] == 0
     assert record["tree_id"] == git(root, "rev-parse", f"{tip}^{{tree}}")

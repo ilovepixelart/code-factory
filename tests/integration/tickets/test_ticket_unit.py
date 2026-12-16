@@ -11,6 +11,7 @@ import pytest
 
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.tickets.models import (
+    IntakeLink,
     LinkGraph,
     NewTicket,
     TicketAddress,
@@ -191,3 +192,31 @@ async def test_a_ticket_core_and_the_repositories_are_read_outside_a_unit(
     assert await tickets.get_core(TicketAddress(repository="wrong", id=one.id)) is None
     assert {"another", REPO} <= set(await tickets.list_repositories())
     assert DROPPED not in await tickets.list_repositories()
+
+
+async def test_parent_link_follows_delete_and_undo(tickets: TicketService) -> None:
+    parent = await make(tickets, "Parent")
+    child = await make(tickets, "Child")
+    await tickets.update(child.id, TicketFields(parent=parent.id), by=OWNER)
+    async with tickets.unit([REPO], wait=WAIT) as unit:
+        await unit.trash(parent)
+    assert not (await tickets.get(child.id)).parent
+    async with tickets.unit([REPO], wait=WAIT) as unit:
+        await unit.restore(parent)
+    assert (await tickets.get(child.id)).parent == parent.id
+
+
+async def test_pending_jira_blocker_follows_ticket_deletion(tickets: TicketService) -> None:
+    issue, blocker = "https://jira.example/browse/P-1", "https://jira.example/browse/P-2"
+    child = await tickets.create(NewTicket(repository=REPO, title="Child", source=issue), by=OWNER)
+    target = await tickets.create(
+        NewTicket(repository=REPO, title="Parent", source=blocker), by=OWNER
+    )
+    await tickets.remember_intake_links(REPO, [IntakeLink(issue, "blocked_by", blocker)])
+    address = TicketAddress(repository=REPO, id=target.id)
+    async with tickets.unit([REPO], wait=WAIT) as unit:
+        await unit.trash(address)
+    assert await tickets.unresolved_intake_blockers([child.id]) == {}
+    async with tickets.unit([REPO], wait=WAIT) as unit:
+        await unit.restore(address)
+    assert await tickets.unresolved_intake_blockers([child.id]) == {child.id: [blocker]}

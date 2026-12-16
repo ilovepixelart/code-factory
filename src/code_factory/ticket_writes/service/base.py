@@ -114,7 +114,7 @@ class WriteBase:
         return found
 
     async def _known_repository(self, repository: str) -> None:
-        tracked = {record.name for record in await self._ports.repositories.list()}
+        tracked = await self._ports.repositories.registered_names()
         filed = set(await self._ports.tickets.list_repositories())
         if not known_repository(repository, tracked=tracked, filed=filed):
             msg = "unknown repository"

@@ -32,6 +32,11 @@ class RepositoryService:
         async with self._uow() as session:
             return [_record(row) for row in await RepositoryStore(session, self._factory_id).all()]
 
+    async def registered_names(self) -> set[str]:
+        """Team project names for discovery and filing. Execution uses local list/get."""
+        async with self._uow() as session:
+            return await RepositoryStore(session, self._factory_id).registered_names()
+
     async def name_for_path(self, path: Path) -> str:
         """The deepest tracked checkout containing the given path."""
         async with self._uow() as session:

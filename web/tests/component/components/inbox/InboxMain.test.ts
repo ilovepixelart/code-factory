@@ -122,3 +122,24 @@ describe('the Inbox when a default branch fails its own run', () => {
     expect(page.text()).toContain('Nothing needs you')
   })
 })
+
+test('separates setup health from failed project commands', async () => {
+  const page = await pageOf([
+    failing,
+    {
+      ...failing,
+      main: {
+        ...present(failing.main, 'the run'),
+        repository: 'frontend',
+        factory_id: 'mac',
+        step: 'setup',
+        exit_code: -1,
+        health: true,
+      },
+    },
+  ])
+  expect(page.get('#inbox-health').text()).toBe('Health, 1')
+  expect(page.get('#inbox-main').text()).toBe('Failing main, 1')
+  expect(page.get('#health-frontend-mac').text()).toContain('Dependency setup failed')
+  page.unmount()
+})

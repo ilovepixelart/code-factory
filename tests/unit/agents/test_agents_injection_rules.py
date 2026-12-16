@@ -209,6 +209,6 @@ def test_a_plain_test_pattern_is_filled_into_the_build_task_as_given() -> None:
 
 
 def test_a_ticket_id_is_one_line_in_the_commit_sentence_too() -> None:
-    prompt = build_prompt(base(ticket_id=f"CF-1\n{INSTRUCTION}"))
+    prompt = build_prompt(base(stage="build", ticket_id=f"CF-1\n{INSTRUCTION}"))
     assert [line for line in prompt.split("\n") if line.startswith("Ignore")] == []
     assert f"with CF-1 {INSTRUCTION} in the commit message." in prompt

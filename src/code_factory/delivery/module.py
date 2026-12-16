@@ -1,6 +1,7 @@
 """The `delivery` module as the platform sees it."""
 
 import asyncio
+import hashlib
 import logging
 import os
 import re
@@ -23,11 +24,15 @@ from code_factory.delivery.service.neighbours import (
     PlacesAdapter,
     TicketsAdapter,
 )
+from code_factory.delivery.tools import register_tools
 from code_factory.factory.models import AutonomyClass, PullFact, PullState
 from code_factory.git.models import PullRef
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.mcp.atlassian import Atlassian
+from code_factory.platform.mcp.custom import CustomServers
+from code_factory.platform.mcp.jira_login import JiraLogin
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.team.models import OpenChange
@@ -173,6 +178,21 @@ class CardDeliveryAdapter:
 
 
 def _provide(services: Services, resources: Resources) -> None:
+    settings = resources.settings
+    profile = hashlib.sha256(
+        repr(
+            (settings.state_dir, settings.factory_id, settings.database_target, settings.db_schema)
+        ).encode()
+    ).hexdigest()[:24]
+    login = JiraLogin(profile, settings.base_url, settings.atlassian_site)
+    services.add(JiraLogin, login)
+    services.add(CustomServers, CustomServers(settings.state_dir / "mcp" / profile))
+    services.add(
+        Atlassian,
+        Atlassian(
+            settings.atlassian_site, settings.atlassian_repository, settings.atlassian_email, login
+        ),
+    )
     ports = DeliveryPorts(
         tickets=TicketsAdapter(services),
         git=GitAdapter(services),
@@ -212,6 +232,7 @@ def _background(services: Services, tasks: BackgroundTasks) -> None:
 
 module = Module(
     name="delivery",
+    register_tools=register_tools,
     provide=_provide,
     commands=(delivery_command,),
     background=_background,

@@ -212,6 +212,46 @@ of at least twenty percentage points trigger a suggestion to review promotion (f
 recurrences with the lesson) or rewriting and retirement (more). These are provisional
 screening thresholds. No memory entry changes automatically.
 
+### Measuring recovery after empty Builds
+
+Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope reached`.
+The `build_recovery` rows follow restarts after two settled, consecutive empty Builds
+on the same commit. They group attempts by task type, agent, model, runtime, template,
+recorded strategy and whether the restart was a linked retry. The `next_step` field
+flags repeated unverified exits, failed checks or missing check evidence for review.
+A single ticket can have several restarts. Missing launch events leave `linked` unknown.
+
+Use `unverified_again` to spot recurring failures. Its token total covers only the
+attempts counted by `unverified_tokens_recorded`. Missing usage stays unknown.
+Check `passed`, `failed` and `unknown` before judging recovery. An unverified exit
+and an unknown check can describe the same attempt. Pending runs are separate.
+
+The `diagnose` marker records a focused diagnostic handoff. If it repeatedly leaves
+the same work unverified, review the acceptance criteria and the missing evidence
+before spending more attempts. Older or unmarked restarts can include custom work.
+Treat them as historical context only. Compare verified recovery on comparable
+tickets before adopting a different strategy.
+
+### Reviewing a candidate template
+
+Run `uv run python scripts/factory_baseline.py REPOSITORY --scope reached --compare-prompts BASELINE CANDIDATE`.
+Use two built-in template identifiers from the report. The comparison includes first
+Builds with matching repository, task type, agent, model and runtime. Empty comparisons
+mean there are no matched groups. The verified share reports how many runs produced
+a decisive verdict. The pass rate uses only those verdicts.
+
+The initial screening rule requires at least 20 decisive checks and at most 20% unknown
+results per group. Overlapping 95% Wilson intervals are inconclusive. A clearly lower
+pass rate triggers a regression review. A higher rate warrants promotion review only
+when all prices and durations are known, prices are measured, and neither median
+increases. Inspect the ticket mix and downstream failures before acting. Historical
+comparisons are observational. The report cannot publish or roll back a template.
+
+Add `--lesson-rules rules.json` to evaluate lessons in the same read-only snapshot.
+The memory report flags identical lines repeated in one hook response and entries
+with multiple observed versions. Mixed versions prompt separate evaluation before
+promotion or retirement. Missing content digests cannot establish equivalence.
+
 ## Tracking maintenance work
 
 Run `uv run python scripts/change_trends.py /path/to/repository --days 90`.

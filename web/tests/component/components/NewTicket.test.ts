@@ -581,3 +581,34 @@ test('track another checkout and keep the in-progress ticket', async () => {
   expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
   expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1)
 })
+
+test.each(['in Trash', 'archived'])(
+  'the owner can explicitly replace a Jira ticket %s',
+  async (state) => {
+    let attempts = 0
+    board(undefined, () =>
+      ++attempts === 1
+        ? answer({ detail: `CF-3 is ${state}. Restore it or create a fresh ticket.` }, 409)
+        : answer({ id: 'CF-4' }),
+    )
+    const { wrapper } = await opened()
+    await wrapper.get('input[name="title"]').setValue('Fresh')
+    await wrapper.get('#new-source').setValue('https://example.atlassian.net/browse/SI-965')
+    await wrapper.get('form').trigger('submit')
+    await validated()
+    expect(wrapper.text()).toContain('Restore CF-3')
+    const replace = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Create fresh ticket')
+    expect(replace).toBeDefined()
+    await replace?.trigger('click')
+    await validated()
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/tickets',
+      expect.objectContaining({
+        body: expect.stringContaining('"source_action":"replace"') as string,
+      }),
+    )
+    expect(isOpen(wrapper)).toBe(false)
+  },
+)

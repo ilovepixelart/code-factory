@@ -493,7 +493,7 @@ describe('a question with choices', () => {
         name,
       )
     const boxes = () => several().findAll('[role="checkbox"]')
-    const other = 'input[aria-label="Other answer to Which page should the summary open on?"]'
+    const other = 'textarea[aria-label="Other answer to Which page should the summary open on?"]'
 
     const radios = () => one().findAll('[role="radio"]')
     const shown = {
@@ -661,7 +661,7 @@ describe('sending an answer', () => {
     })
     await flushPromises()
     const box = page.get(
-      'input[aria-label="Other answer to Which page should the summary open on?"]',
+      'textarea[aria-label="Other answer to Which page should the summary open on?"]',
     )
     await box.setValue('Both')
     const typed = present(box.element.closest('form'), 'the answer form')
