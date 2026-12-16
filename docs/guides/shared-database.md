@@ -10,6 +10,17 @@ Each developer runs a local board against the same PostgreSQL database and schem
 4. Start each board with `code-factory serve`. Configure local agents and their connections on the board that will run them. Both boards can read the same tickets. Each scheduler uses its own tracked paths and available agents.
 5. Back up the shared database and each installation's state folder separately. Preserve the `installation-id` file when restoring the original machine. A new developer or machine needs its own state folder and Factory name.
 
+## Shared repository list
+
+The repository switcher lists each name once across all installations in the same
+schema, even before the first ticket is filed. You can file a ticket for a repository
+that a teammate tracks. Only installations with a local checkout can run its work.
+Use the same folder name for the same project and distinct names for unrelated projects.
+
+Untracking a checkout removes only that installation’s registration. The name stays
+visible while another installation tracks it or tickets still reference it.
+Upgrade each board to see the shared list.
+
 ## Plan connection capacity
 
 Each board has its own connection pool. The defaults allow up to 10 pooled connections

@@ -68,7 +68,7 @@ class BoardService:
 
         None on a new install: the web app then guides the owner to track one first.
         """
-        tracked = {r.name for r in await self._sources.repositories.list()}
+        tracked = await self._sources.repositories.registered_names()
         tickets = await read_tickets(self._sources)
         return sorted(tracked | {t.repository for t in tickets})
 
