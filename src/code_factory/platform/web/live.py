@@ -10,7 +10,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from code_factory.platform.db.listen import ListenConnection
 from code_factory.platform.module import Resources
-from code_factory.platform.web.guard import OWNER_COOKIE, SessionCheck
+from code_factory.platform.web.guard import SessionCheck, owner_cookie
 from code_factory.platform.web.middleware import host_allowed
 
 MAX_USAGE_IDS = 4096
@@ -81,7 +81,7 @@ def _enqueue(queue: asyncio.Queue[str], payload: str, listening: bool) -> None:
 async def _owner_cookie(socket: WebSocket, port: int, check: SessionCheck) -> str:
     host = socket.headers.get("host", "")
     scheme = "https" if socket.url.scheme == "wss" else "http"
-    cookie = socket.cookies.get(OWNER_COOKIE, "")
+    cookie = socket.cookies.get(owner_cookie(socket.scope), "")
     if (
         not host_allowed(host, port)
         or socket.headers.get("origin") != f"{scheme}://{host}"

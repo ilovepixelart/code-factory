@@ -297,9 +297,12 @@ code-factory
 │       ├── POST /api/integrations/atlassian/disconnect
 │       ├── GET /api/integrations/mcp
 │       ├── POST /api/integrations/mcp
+│       ├── POST /api/integrations/mcp/{server_id}/settings
 │       ├── DELETE /api/integrations/mcp/{server_id}
 │       ├── POST /api/integrations/mcp/{server_id}/tools
-│       └── POST /api/integrations/mcp/{server_id}/call
+│       ├── POST /api/integrations/mcp/{server_id}/call
+│       ├── GET /api/integrations/mcp/{server_id}/controls
+│       └── POST /api/integrations/mcp/{server_id}/controls
 ├── evals: The evals module: eval suites, review evals, the judge, scorers and consolidation.
 │   ├── commands
 │   │   └── eval: record, report or compare completed eval runs
