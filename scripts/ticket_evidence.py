@@ -29,6 +29,7 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
     if not tickets:
         raise ValueError(f"No such ticket in {repository}: {ticket}")
     runs = await rows("""select id, stage, agent, model, started_at, ended_at, settled_at,
+        attempt, limited_until,
         exit_code, halted, uncommitted, head, commits, judged_head, log, tokens,
         cost, cost_estimated
         from runs where repository=:repo and ticket_key=:ticket order by started_at,id""")

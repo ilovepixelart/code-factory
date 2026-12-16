@@ -784,3 +784,39 @@ async def test_blueprint_instructions_reach_the_selected_head_alongside_ticket_n
     await runs.start(facts.id, stage=stage, options=StartOptions(nudge="Keep this note"))
     guidance.assert_awaited_once_with(facts.id, stage, "head0")
     assert fakes.agents.plans[0].nudge == "Verify the regression\n\nKeep this note"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [("head0", None, True), ("other", None, False), ("head0", "custom", False)],
+)
+async def test_plain_restart_after_two_empty_builds(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    run_repo: RunRepository,
+    case: tuple[str, str | None, bool],
+) -> None:
+    base, prompt, diagnose = case
+    for index in (1, 2):
+        await run_repo.insert(
+            a_run(
+                facts.number,
+                f"bbbbbbbbbbb{index}",
+                stage="build",
+                head=base,
+                commits=[],
+                attempt=0,
+                exit_code=-257,
+                started_at=at(index * 2),
+                ended_at=at(index * 2 + 1),
+                settled_at=at(index * 2 + 1),
+            )
+        )
+    await runs.start(facts.id, options=StartOptions(prompt=prompt, nudge="Keep this note"))
+    note = fakes.agents.plans[0].nudge or ""
+    assert "Keep this note" in note
+    assert ("Two consecutive attempts" in note) is diagnose
+    data = fakes.tickets.events[0][3]
+    assert (data.get("recovery_strategy") == "diagnose") is diagnose
+    assert "retry_of" not in data

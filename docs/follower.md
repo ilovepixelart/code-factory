@@ -147,10 +147,12 @@ For the aggregate JSON, use `GET /api/recoveries?range=7d`. The supported window
   missing part of the spec. If blocked, it should explain the evidence and avoid duplicating
   an open question. The handoff uses recorded outcomes and never copies private agent logs.
 - After two consecutive empty Builds on the same commit, the next permitted retry
+  or ordinary single Build restart
   asks the agent to reproduce a missing acceptance criterion with a focused check before
   editing. The `run.started` event records `recovery_strategy=diagnose`. A changed head,
   unknown Git evidence, uncommitted edits or parallel attempts keep the ordinary handoff.
-  This does not grant extra attempts or change the ticket budget.
+  Ordinary restarts preserve custom prompts and repair instructions. Only a linked
+  retry records `retry_of`. This does not grant extra attempts or change the ticket budget.
 - With `escalate = true` under `[agents]`, a retry on the same installation prefers a free
   eligible agent with a different runtime, connection or model, then another agent with the
   same setup. This preference still applies after all eligible agents have failed.
