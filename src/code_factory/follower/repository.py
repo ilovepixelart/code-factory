@@ -4,14 +4,15 @@ from collections.abc import Mapping
 from datetime import datetime
 from itertools import batched
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from code_factory.follower.models import Planned
-from code_factory.follower.tables import QueuePlanRow
+from code_factory.follower.tables import PresenceRow, QueuePlanRow
+from code_factory.platform.db import lock_key
 from code_factory.platform.db.unit_of_work import connection_lost
 from code_factory.platform.errors import DatabaseUnavailableError
 
@@ -32,6 +33,12 @@ class QueueRepository:
     def __init__(self, session: AsyncSession, factory_id: str = "") -> None:
         self._session = session
         self._factory_id = factory_id
+
+    async def try_pass(self, key: str) -> bool:
+        """Do not hold a pool slot waiting for a peer whose pass needs its own pool."""
+        return bool(
+            await self._session.scalar(select(func.pg_try_advisory_xact_lock(lock_key(key))))
+        )
 
     async def decisions(self, *, timestamp: bool = False) -> dict[str, Planned]:
         """The last scheduler decision for each queued ticket."""
@@ -162,3 +169,32 @@ class Leader:
         except SQLAlchemyError:
             await connection.invalidate()
         await connection.close()
+
+
+class PresenceRepository:
+    """Use the database clock for heartbeats so laptop clocks need not agree."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def publish(self, factory_id: str, report: str) -> None:
+        """Replace the previous report without retaining a history of machine details."""
+        statement = pg_insert(PresenceRow).values(
+            factory_id=factory_id, beat_at=func.now(), report=report
+        )
+        await self._session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["factory_id"], set_={"beat_at": func.now(), "report": report}
+            )
+        )
+
+    async def reports(self) -> list[tuple[str, datetime, float, str]]:
+        """Current capability reports, including disconnected machines."""
+        row = PresenceRow
+        query = select(
+            row.factory_id, row.beat_at, func.extract("epoch", func.now() - row.beat_at), row.report
+        ).order_by(row.factory_id)
+        return [
+            (name, at, float(age), data)
+            for name, at, age, data in await self._session.execute(query)
+        ]

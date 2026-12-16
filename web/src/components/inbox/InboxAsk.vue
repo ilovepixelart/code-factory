@@ -29,18 +29,20 @@ async function send(given: { choices: string[] } | { answer: string }): Promise<
   <article
     :id="key"
     :data-inbox-item="asked?.text"
-    :data-href="itemHref(item)"
+    :data-href="item.ticket ? itemHref(item) : undefined"
     tabindex="-1"
     class="grid grid-cols-1 gap-2 rounded-md py-3 outline-none first:pt-0 last:pb-0 focus-visible:ring-3 focus-visible:ring-ring/50"
   >
     <QuestionAsk
-      v-if="asked"
+      v-if="asked && item.ticket"
       ref="question"
       :asked="asked"
       :waiting="waiting"
       :lead="primary('questions', index)"
       @send="send($event)"
     />
+    <p v-else class="wrap-anywhere">{{ asked?.text }}</p>
+
     <FieldError v-if="errors[key]">{{ errors[key] }}</FieldError>
   </article>
 </template>

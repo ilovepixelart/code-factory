@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed, inject } from 'vue'
 import { STAGES, STAGE_LABELS } from '../../lib/board'
 import { BOARD } from '../../lib/live'
@@ -21,6 +22,7 @@ function age(at: number) {
   if (!Number.isFinite(at) || at > clock.value) return 'Time unknown'
   return span((clock.value - at) / 1000)
 }
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -44,7 +46,7 @@ function age(at: number) {
           :repository="card.repository"
           :ticket="card.id"
           class="font-medium underline"
-          >{{ card.id }}</TicketHoverCard
+          >{{ ticketLabel(card.repository, card.id) }}</TicketHoverCard
         >
         <span>{{ STAGE_LABELS[stage] }}</span>
         <span class="min-w-0 flex-1 break-words">{{ card.title }}</span>

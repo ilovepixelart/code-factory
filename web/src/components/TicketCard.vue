@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { sentence } from '../lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Folder01Icon, GitBranchIcon, UnavailableIcon } from '@hugeicons/core-free-icons'
@@ -45,6 +46,7 @@ const severalRepositories = computed(() => (live?.board.value?.options.repositor
 const footer = computed(() => severalRepositories.value || Boolean(card.branch || card.assignee))
 const labelColor = useLabelColor()
 const actions = useCardActions(() => card)
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -73,7 +75,9 @@ const actions = useCardActions(() => card)
             data-js-card-body
           >
             <div class="flex items-center gap-2 text-sm text-muted-foreground">
-              <span class="font-mono text-sm shrink-0 whitespace-nowrap">{{ card.id }}</span
+              <span class="font-mono text-sm shrink-0 whitespace-nowrap">{{
+                ticketLabel(card.repository, card.id)
+              }}</span
               ><span
                 v-if="card.parent"
                 class="font-mono text-sm text-muted-foreground min-w-0 truncate"
@@ -113,7 +117,7 @@ const actions = useCardActions(() => card)
                     ><RouterLink
                       :to="ticketHref(card.repository, id)"
                       class="font-mono underline decoration-current/40 underline-offset-2 hover:decoration-current"
-                      >{{ id }}</RouterLink
+                      >{{ ticketLabel(card.repository, id) }}</RouterLink
                     ></template
                   >
                 </p>
@@ -168,7 +172,10 @@ const actions = useCardActions(() => card)
           </CardFooter>
         </Card>
       </ContextMenuTrigger>
-      <ContextMenuContent class="w-56" :aria-label="`Actions for ${card.id}`">
+      <ContextMenuContent
+        class="w-56"
+        :aria-label="`Actions for ${ticketLabel(card.repository, card.id)}`"
+      >
         <CardMenuItems :card="card" :stage="stage" :actions="actions" :parts="CONTEXT" />
       </ContextMenuContent>
     </ContextMenu>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import ContentCard from '../ContentCard.vue'
 import SectionCard from '../SectionCard.vue'
 import { computed, ref } from 'vue'
@@ -30,7 +31,7 @@ const { items } = defineProps<{ items: InboxItem[] }>()
 const { now, run } = useInbox()
 const batch = computed(() =>
   items.flatMap((item) => {
-    const choice = recommendedOf(item.question)
+    const choice = item.ticket ? recommendedOf(item.question) : null
     return choice === null ? [] : [{ item, choice }]
   }),
 )
@@ -68,6 +69,7 @@ const cards = computed(() => {
   })
   return [...byTicket.values()]
 })
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -94,7 +96,9 @@ const cards = computed(() => {
         <dl class="grid grid-cols-1 gap-2 text-sm">
           <div v-for="entry in batch" :key="questionKey(entry.item)">
             <dt class="text-muted-foreground wrap-anywhere">
-              <span class="font-mono">{{ entry.item.ticket?.id }}</span>
+              <span class="font-mono">{{
+                ticketLabel(entry.item.ticket?.repository, entry.item.ticket?.id)
+              }}</span>
               {{ entry.item.question?.text }}
             </dt>
             <dd class="font-medium wrap-anywhere">{{ entry.choice }}</dd>
@@ -117,7 +121,9 @@ const cards = computed(() => {
       >
         <Item class="min-w-0 gap-3 p-4">
           <ItemHeader>
-            <InboxTicketLink :item="card.first" /><InboxAge :since="card.since" :now="now" />
+            <InboxTicketLink v-if="card.first.ticket" :item="card.first" /><span v-else
+              >Ticket unavailable</span
+            ><InboxAge :since="card.since" :now="now" />
           </ItemHeader>
           <ItemContent class="min-w-0">
             <InboxAsk

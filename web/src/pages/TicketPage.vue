@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { HelpCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
@@ -58,6 +59,7 @@ watch(
   },
   { flush: 'post' },
 )
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -70,7 +72,9 @@ watch(
         <BreadcrumbSeparator />
         <BreadcrumbItem>
           <h1>
-            <BreadcrumbPage class="font-mono text-sm">{{ id }}</BreadcrumbPage>
+            <BreadcrumbPage class="font-mono text-sm">{{
+              ticketLabel(repository, id)
+            }}</BreadcrumbPage>
           </h1>
         </BreadcrumbItem>
       </BreadcrumbList>
@@ -82,7 +86,7 @@ watch(
         <EmptyMedia variant="icon"
           ><HugeiconsIcon :icon="HelpCircleIcon" aria-hidden="true"
         /></EmptyMedia>
-        <EmptyTitle>No ticket {{ id }}</EmptyTitle>
+        <EmptyTitle>No ticket {{ ticketLabel(repository, id) }}</EmptyTitle>
         <EmptyDescription>Check the ticket ID or return to the board to find it.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

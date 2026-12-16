@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     open: bool = True  # `serve` opens the browser signed in, on a terminal
     # The schema every table lives in: a second one gives the browser tests a copy of their own.
     db_schema: Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]{0,62}$")] = "public"
+    workspace_peer_port: Annotated[int, Field(ge=0, le=65535)] = 0
     db_pool_size: Annotated[int, Field(ge=1)] = 10
     db_max_overflow: Annotated[int, Field(ge=0)] = 5
     db_pool_timeout_s: Annotated[float, Field(gt=0)] = 10.0

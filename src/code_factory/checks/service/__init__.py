@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from code_factory.checks.adapters.seed import setup_command
-from code_factory.checks.models import ApplySetup, Scope, SetupCheck, SetupReport
+from code_factory.checks.models import ApplySetup, EnvironmentReport, Scope, SetupCheck, SetupReport
 from code_factory.checks.rules import discovery, recommendations
 from code_factory.checks.service.base import CheckDeps, CheckOptions, utc_now
 from code_factory.checks.service.config import run_config
@@ -23,6 +23,13 @@ class CheckService(SpecMixin):
     No transaction is open across a subprocess or a git call: rows are written before and after
     in short units of work. Errors are the platform's classes with the sentences a person reads.
     """
+
+    async def readiness(self, repository: str) -> tuple[str | None, EnvironmentReport]:
+        """Check configured executables and Git evidence without executing project code."""
+        config = await self._config(repository)
+        required = requirements(config, None, (), {})
+        tools = await inspect_environment(repository, self._policy, self._opts.program, required)
+        return await self._deps.git.base_tip(repository), tools
 
     async def setup_report(self, repository: str) -> SetupReport:
         """Inspect the last fetched default branch without running repository code."""

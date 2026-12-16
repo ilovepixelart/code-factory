@@ -29,7 +29,7 @@ const OVERLAYS: Overlay[] = [
     name: 'ticket drawer',
     open: async (page) => {
       await card(page, 'CF-2').click()
-      await page.getByRole('button', { name: 'Delete' }).waitFor({ timeout: TIMEOUT })
+      await page.getByRole('button', { name: 'Archive', exact: true }).waitFor({ timeout: TIMEOUT })
       return page.getByRole('dialog', { name: /CF-2$/ })
     },
   },
@@ -38,14 +38,6 @@ const OVERLAYS: Overlay[] = [
     open: async (page) => {
       await page.keyboard.press('?')
       return page.getByRole('dialog', { name: 'Keyboard shortcuts' })
-    },
-  },
-  {
-    name: 'confirm dialog',
-    open: async (page) => {
-      await card(page, 'CF-2').click()
-      await page.getByRole('button', { name: 'Delete' }).click()
-      return page.getByRole('alertdialog', { name: 'Delete ticket', exact: true })
     },
   },
 ]

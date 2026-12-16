@@ -53,12 +53,21 @@ def _reply_link(scope: Scope) -> bool:
     return scope["method"] in REPLY_METHODS and REPLY_LINK.fullmatch(str(scope["path"])) is not None
 
 
-def _cookies(headers: Headers) -> list[str]:
+def owner_cookie(scope: Scope) -> str:
+    """Browsers share cookies across ports. Keep paired boards signed in separately."""
+    app = scope.get("app")
+    settings = getattr(app.state, "settings", None) if app else None
+    if settings and settings.workspace_peer_port and settings.db_schema in {"public", "private"}:
+        return f"{OWNER_COOKIE}_{settings.db_schema}"
+    return OWNER_COOKIE
+
+
+def _cookies(headers: Headers, cookie_name: str) -> list[str]:
     values = []
     for line in headers.getlist("cookie"):
         for pair in line.split(";"):
             name, _, value = pair.strip().partition("=")
-            if name == OWNER_COOKIE and value:
+            if name == cookie_name and value:
                 values.append(value)
     return values
 
@@ -112,7 +121,7 @@ class OwnerGuard:
         ):
             await self.app(scope, receive, send)
             return
-        for cookie in _cookies(Headers(scope=scope)):
+        for cookie in _cookies(Headers(scope=scope), owner_cookie(scope)):
             if await self.check(cookie):
                 await self.app(scope, receive, send)
                 return

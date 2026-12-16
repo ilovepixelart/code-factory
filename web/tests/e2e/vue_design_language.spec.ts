@@ -28,7 +28,7 @@ test('e2e_archive_rows_show_restore_as_a_secondary_button', async ({ served, wri
 
   expect(await opacity()).toBe('1')
   await expect(restore).toHaveAttribute('data-variant', 'outline')
-  await expect(row.getByRole('button', { name: 'Delete CF-4' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Delete CF-4' })).toHaveCount(0)
   await expect(headers).not.toContainText('Repository')
 })
 

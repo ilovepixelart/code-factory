@@ -10,6 +10,7 @@ from code_factory.inbox.models import InboxCount, InboxPage
 from code_factory.inbox.service import InboxService
 from code_factory.platform.web.conditional import conditional_json
 from code_factory.platform.web.dependencies import service_of
+from code_factory.talk.service import TalkService
 
 router = APIRouter(prefix="/api", tags=["inbox"])
 
@@ -32,3 +33,12 @@ async def inbox(request: Request, service: InboxDep) -> Response:
 async def inbox_count(service: InboxDep) -> InboxCount:
     """The badge of the navigation: zero is an answer."""
     return InboxCount.model_validate(await service.count())
+
+
+@router.delete("/inbox/questions/{question_id}", summary="Withdraw an open question by ID")
+async def delete_question(
+    question_id: int, talk: Annotated[TalkService, Depends(service_of(TalkService))]
+) -> dict[str, str]:
+    """Remove the question without answering it, even after its ticket was deleted."""
+    await talk.withdraw(question_id, by="owner:owner")
+    return {"notice": "Question deleted"}

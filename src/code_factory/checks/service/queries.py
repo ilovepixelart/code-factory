@@ -2,24 +2,27 @@
 
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import datetime
 from typing import Any
 
 from code_factory.checks.models import (
     FIX_CHECK_REQUEST,
+    MAIN,
     NO_VERDICT_CODES,
     CheckRecord,
     CheckRun,
     ChecksView,
     Containment,
+    MainRecord,
     RunState,
     Scope,
     StepRun,
     Verdict,
     ViewState,
 )
-from code_factory.checks.rules import failed_step, log_tail
+from code_factory.checks.repository import CheckStore
+from code_factory.checks.rules import failed_step, log_tail, main_due
 from code_factory.checks.service.blueprints import BlueprintMixin
+from code_factory.checks.service.row_state import check_record, record_code, row_leads, row_state
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
@@ -30,55 +33,53 @@ logger = logging.getLogger(__name__)
 NO_BRANCH = "the ticket has no branch"
 NO_COMMIT = "the ticket's branch holds no commit"
 RECORDS_READ = 50
-_STATES = {
-    Verdict.PASSED: ViewState.PASSED,
-    Verdict.FAILED: ViewState.FAILED,
-    Verdict.NO_VERDICT: ViewState.NO_VERDICT,
-}
-
-
-def _row_leads(row: CheckRun, newest_at: datetime | None) -> bool:
-    """Whether the run row, not the newest record, tells the state."""
-    ended = row.finished_at
-    return (
-        newest_at is None
-        or row.state in {RunState.QUEUED, RunState.RUNNING}
-        or (ended is not None and ended >= newest_at)
-    )
-
-
-def _row_state(row: CheckRun) -> ViewState:
-    """The state a run row stands for."""
-    if row.state is RunState.LOST:
-        return ViewState.NO_VERDICT
-    return ViewState(row.state.value) if row.verdict is None else _STATES[row.verdict]
-
-
-def _code(data: Mapping[str, Any]) -> int | None:
-    code = data.get("exit_code")
-    return code if isinstance(code, int) and not isinstance(code, bool) else None
-
-
-def _record(ticket_id: str, at: datetime, data: Mapping[str, Any]) -> CheckRecord:
-    return CheckRecord(
-        ticket_id=ticket_id,
-        at=at,
-        commit=str(data.get("commit", "")),
-        exit_code=_code(data),
-        tree=str(data.get("tree", "")),
-        tree_id=str(data.get("tree_id", "")),
-        log=str(data.get("log", "")),
-        reason=str(data.get("reason", "")),
-    )
 
 
 class QueryMixin(BlueprintMixin):
     """Start a check; read the newest verdicts, logs and runs."""
 
-    async def _insert(
-        self, repository: str, subject: str, commit: str, details: tuple[Scope, Containment, str]
+    async def _still_due(
+        self,
+        store: CheckStore,
+        repository: str,
+        commit: str,
+        revision: str,
+        observed: MainRecord | None,
+    ) -> bool:
+        """Recheck the candidate under the repository lock after Git reads."""
+        previous = await store.records.main(repository)
+        if previous != observed:
+            return False
+        if (
+            previous is not None
+            and previous.config_revision == revision
+            and not main_due(previous, commit)
+        ):
+            return False
+        issue = await store.records.health(repository, self._opts.factory_id)
+        return issue is None or issue.commit != commit or issue.config_revision != revision
+
+    async def _insert(  # noqa: PLR0913  # run identity and admission policy
+        self,
+        repository: str,
+        subject: str,
+        commit: str,
+        details: tuple[Scope, Containment, str],
+        *,
+        revision: str = "",
+        automatic: bool = False,
     ) -> CheckRun | None:
         scope, contained, by = details
+        observed = None
+        if automatic and subject == MAIN:
+            async with self._db() as store:
+                observed = await store.records.main(repository)
+            if (
+                observed is not None
+                and observed.commit != commit
+                and await self._deps.git.is_ancestor(repository, commit, observed.commit)
+            ):
+                return None
         now = self._now()
         values = {
             "repository": repository,
@@ -90,10 +91,19 @@ class QueryMixin(BlueprintMixin):
             "contained": contained.value,
             "owner": self._owner,
             "requested_by": by,
+            "config_revision": revision,
             "queued_at": now,
             "beat_at": now,
         }
         async with self._db() as store:
+            if subject == MAIN:
+                await store.remote.lock_main(repository)
+                if await store.remote.main_claimed(repository, self._now()):
+                    return None
+                if automatic and not await self._still_due(
+                    store, repository, commit, revision, observed
+                ):
+                    return None
             return await store.runs.insert(values)
 
     async def start(
@@ -169,7 +179,7 @@ class QueryMixin(BlueprintMixin):
                 data.get("scope") == Scope.FAST
                 and data.get("commit") == head
                 and data.get("outcome") != "killed"
-                and (code := _code(data)) is not None
+                and (code := record_code(data)) is not None
                 and code not in NO_VERDICT_CODES
             ):
                 return code
@@ -219,7 +229,7 @@ class QueryMixin(BlueprintMixin):
     async def card_records(self, heads: Mapping[str, str]) -> dict[str, list[CheckRecord]]:
         """At most one verdict-bearing record for each card's requested head."""
         found = await self._deps.activity.latest_checks(heads, NO_VERDICT_CODES)
-        return {t: [_record(t, item.at, item.data)] for t, item in found.items()}
+        return {t: [check_record(t, item.at, item.data)] for t, item in found.items()}
 
     async def repair_failures(self, heads: Mapping[str, str]) -> set[str]:
         """Tickets whose latest attempt on the observed head produced a failed verdict."""
@@ -227,7 +237,7 @@ class QueryMixin(BlueprintMixin):
         return {
             ticket
             for ticket, item in found.items()
-            if (code := _code(item.data)) is not None
+            if (code := record_code(item.data)) is not None
             and code != 0
             and code not in NO_VERDICT_CODES
             and item.data.get("outcome") not in {"killed", "infrastructure"}
@@ -236,7 +246,9 @@ class QueryMixin(BlueprintMixin):
     async def records_of(self, ids: Sequence[str]) -> dict[str, list[CheckRecord]]:
         """Each ticket's `checks` records, oldest first, in one read; none: the ticket is absent."""
         found = await self._deps.activity.records_of(list(ids), "checks")
-        return {t: [_record(t, item.at, item.data) for item in items] for t, items in found.items()}
+        return {
+            t: [check_record(t, item.at, item.data) for item in items] for t, items in found.items()
+        }
 
     async def records(self, repository: str, ticket_ids: Sequence[str]) -> list[CheckRecord]:
         """Full checks among each known ticket's latest 100 attempts, oldest first."""
@@ -244,7 +256,7 @@ class QueryMixin(BlueprintMixin):
             repository, ticket_ids, "checks", limit=100
         )
         found = [
-            _record(ticket, item.at, item.data)
+            check_record(ticket, item.at, item.data)
             for ticket in ticket_ids
             for item in recent.get(ticket, ())
             if item.data.get("scope") != Scope.FAST
@@ -319,14 +331,14 @@ class QueryMixin(BlueprintMixin):
     async def _view(self, ticket: Ticket, row: CheckRun | None, records: list[Any]) -> ChecksView:
         """The state, commit, code and reasons of the newer of the row and the record."""
         newest = records[0] if records else None
-        if row is not None and _row_leads(row, None if newest is None else newest.at):
+        if row is not None and row_leads(row, None if newest is None else newest.at):
             commit, code, log = row.commit, row.exit_code, row.log_path
-            state = _row_state(row)
+            state = row_state(row)
             at, check_id = row.finished_at, row.id
         elif newest is not None:
             commit, code, log = (
                 str(newest.data.get("commit", "")),
-                _code(newest.data),
+                record_code(newest.data),
                 str(newest.data.get("log", "")),
             )
             state = self._record_state(code)

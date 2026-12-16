@@ -284,3 +284,24 @@ async def test_only_an_active_local_run_can_supply_its_own_progress_log(runs: Ru
     assert runs.local_log(run.model_copy(update={"exit_code": 0})) is None
     assert runs.local_log(run.model_copy(update={"id": "../abcd"})) is None
     assert runs.local_log(run.model_copy(update={"log": str(path.parent / "other.log")})) is None
+
+
+async def test_peer_reads_masked_final_output_without_local_path(
+    uow: UnitOfWork, fakes: Fakes, facts: TicketFacts, tmp_path: Path
+) -> None:
+    alice = RunService(
+        uow, fakes.ports, ProcessRegistry(), state_dir=tmp_path / "alice", factory_id="alice"
+    )
+    bob = RunService(
+        uow, fakes.ports, ProcessRegistry(), state_dir=tmp_path / "bob", factory_id="bob"
+    )
+    fakes.agents.script = "sleep 30"
+    run = await started(alice, facts)
+    await asyncio.to_thread(
+        Path(run.log).write_text, "Ready for review\npassword=unshared-secret\n"
+    )
+    await alice.stop(run.id)
+    await asyncio.to_thread(Path(run.log).unlink, missing_ok=True)
+    output = await bob.log(run.id)
+    assert "Ready for review" in output
+    assert "unshared-secret" not in output

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import ContentCard from '../ContentCard.vue'
 import SectionCard from '../SectionCard.vue'
 import { short } from '../../lib/format'
@@ -25,6 +26,18 @@ const { now, primary } = useInbox()
 const { paged, offset } = useSectionPage('main', () => items)
 const { rows } = paged
 
+const groups = computed(() =>
+  [false, true]
+    .map((health) => ({
+      health,
+      count: items.filter((item) => Boolean(item.main?.health) === health).length,
+      entries: rows.value
+        .map((item, n) => ({ item, n }))
+        .filter(({ item }) => Boolean(item.main?.health) === health),
+    }))
+    .filter((group) => group.entries.length),
+)
+
 function headline(main: NonNullable<InboxItem['main']>): string {
   const prefix = 'before any step: '
   if (main.step.startsWith(prefix)) {
@@ -36,17 +49,30 @@ function headline(main: NonNullable<InboxItem['main']>): string {
 
 <template>
   <SectionCard
-    v-if="items.length"
-    heading="inbox-main"
-    title="Failing main"
-    :count="items.length"
-    description="the default branch's own run failed; nothing waits on it"
+    v-for="group in groups"
+    :key="String(group.health)"
+    :heading="group.health ? 'inbox-health' : 'inbox-main'"
+    :title="group.health ? 'Health' : 'Failing main'"
+    :count="group.count"
+    :description="
+      group.health
+        ? 'Check the environment and rerun the default branch check.'
+        : 'The default branch check failed.'
+    "
   >
     <ItemGroup class="gap-3">
-      <template v-for="(item, n) in rows" :key="item.main?.repository ?? n">
+      <template v-for="{ item, n } in group.entries" :key="rowId('main', item)">
         <ContentCard :id="rowId('main', item)" role="listitem">
           <Item class="py-3">
             <ItemContent>
+              <strong v-if="item.main?.health"
+                >Health · {{ item.main.factory_id || 'Local' }} ·
+                {{
+                  item.main.step === 'setup'
+                    ? 'Dependency setup failed'
+                    : 'Check environment needs attention'
+                }}</strong
+              >
               <StackTrace
                 v-if="item.main"
                 :error="headline(item.main)"
@@ -73,6 +99,6 @@ function headline(main: NonNullable<InboxItem['main']>): string {
         </ContentCard>
       </template>
     </ItemGroup>
-    <InboxNav section="main" label="failing branches" :paged="paged" />
   </SectionCard>
+  <InboxNav v-if="items.length" section="main" label="failing branches" :paged="paged" />
 </template>

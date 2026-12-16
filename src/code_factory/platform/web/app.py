@@ -52,7 +52,10 @@ def create_web_app(
 ) -> FastAPI:
     """Build the app: module routers, layers, error handlers, the MCP server and the web app."""
     session_check, startup_lines = options.session_check, options.startup_lines
-    built = webapp.load(options.app_dir)
+    settings = resources.settings
+    built = webapp.load(
+        options.app_dir, workspace=settings.db_schema, peer_port=settings.workspace_peer_port
+    )
     install_record_factory()
     mcp_app = build_mcp_app(services, modules, resources.settings, mcp_access)
     app = FastAPI(

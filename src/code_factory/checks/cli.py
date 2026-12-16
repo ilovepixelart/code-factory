@@ -6,6 +6,7 @@ import sys
 
 from code_factory.checks.models import Scope, ViewState
 from code_factory.checks.service import CheckService
+from code_factory.platform.errors import ConflictError
 from code_factory.platform.module import Command
 from code_factory.platform.services import Services
 
@@ -90,7 +91,11 @@ async def _list(checks: CheckService, ticket: str | None, limit: int) -> None:
 
 
 async def _main(checks: CheckService, repository: str, tip: str | None) -> int:
-    check_id = await checks.start_main(repository, tip)
+    try:
+        check_id = await checks.start_main(repository, tip)
+    except ConflictError as error:
+        sys.stderr.write(f"{repository}: {error}\n")
+        return EXIT_NO_VERDICT
     return await _stream(checks, check_id)
 
 

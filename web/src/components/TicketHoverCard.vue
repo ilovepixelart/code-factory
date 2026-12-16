@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed, inject, ref, shallowRef } from 'vue'
 import { STAGE_LABELS, STAGES, type Card } from '../lib/board'
 import { useLabelColor } from '../lib/labels'
@@ -40,6 +41,7 @@ async function opened(open: boolean): Promise<void> {
     failed.value = true
   }
 }
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -49,7 +51,9 @@ async function opened(open: boolean): Promise<void> {
     </HoverCardTrigger>
     <HoverCardContent class="flex flex-col gap-2">
       <template v-if="preview">
-        <span class="font-mono text-muted-foreground">{{ preview.id }}</span>
+        <span class="font-mono text-muted-foreground">{{
+          ticketLabel(repository, preview.id)
+        }}</span>
         <p class="text-sm font-medium wrap-anywhere">{{ preview.title }}</p>
         <div class="flex flex-wrap items-center gap-1">
           <Badge variant="secondary" data-preview-stage

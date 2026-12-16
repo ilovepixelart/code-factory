@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import SectionCard from './SectionCard.vue'
 import { computed } from 'vue'
 import type { Card as BoardCard } from '../lib/board'
@@ -29,6 +30,7 @@ const tokens = computed(() => {
   ]
   return all.filter(([value]) => value)
 })
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -46,7 +48,9 @@ const tokens = computed(() => {
           <RouterLink
             :to="ticketHref(ticket.repository, ticket.id)"
             class="flex min-w-0 items-baseline gap-2 hover:underline"
-            ><span class="font-mono text-sm shrink-0 text-muted-foreground">{{ ticket.id }}</span>
+            ><span class="font-mono text-sm shrink-0 text-muted-foreground">{{
+              ticketLabel(ticket.repository, ticket.id)
+            }}</span>
             <CutText class="font-medium" :text="ticket.title"
           /></RouterLink>
         </dd>

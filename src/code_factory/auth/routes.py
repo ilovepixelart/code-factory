@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 from code_factory.auth.service import AuthService
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import error_response
-from code_factory.platform.web.guard import OWNER_COOKIE
+from code_factory.platform.web.guard import owner_cookie
 
 # Not under `/api`: the link is opened by hand, and the page behind it is the board.
 router = APIRouter(include_in_schema=False)
@@ -37,7 +37,7 @@ async def sign_in(request: Request, nonce: str, auth: AuthDep, to: str = "") -> 
         return error_response(403, SPENT)
     response = RedirectResponse(landing(to), status_code=303)
     response.set_cookie(
-        OWNER_COOKIE,
+        owner_cookie(request.scope),
         session.token.get_secret_value(),
         max_age=int(SESSION_LIFETIME.total_seconds()),
         httponly=True,
