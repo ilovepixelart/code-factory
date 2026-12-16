@@ -6,8 +6,13 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from code_factory.agents.service import AgentService
-from code_factory.delivery.atlassian import CREDENTIAL_NAME, Context, credential, read_document
 from code_factory.delivery.service import DeliveryService
+from code_factory.delivery.service.atlassian import (
+    CREDENTIAL_NAME,
+    Context,
+    credential,
+    read_document,
+)
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.mcp.atlassian import Atlassian
 from code_factory.platform.web.dependencies import service_of

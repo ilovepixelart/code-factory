@@ -6,7 +6,7 @@ from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from code_factory.agents.service import AgentService
-from code_factory.delivery.atlassian import Context, read_document
+from code_factory.delivery.service.atlassian import Context, read_document
 from code_factory.platform.errors import BadRequestError, ForbiddenError
 from code_factory.platform.identity import Role
 from code_factory.platform.mcp import current_actor
