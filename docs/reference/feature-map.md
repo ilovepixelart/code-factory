@@ -266,6 +266,7 @@ code-factory
 ├── delivery: The delivery module: pull requests on GitHub, the board merge and issue intake.
 │   ├── commands
 │   │   └── delivery: pull requests, the board merge and issue intake
+│   ├── MCP tools (each caller's list is in tests/support/golden/mcp/)
 │   ├── background work, started with the served app
 │   ├── tables
 │   │   ├── delivery_events

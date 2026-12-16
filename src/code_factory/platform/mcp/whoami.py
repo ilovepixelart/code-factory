@@ -38,7 +38,7 @@ def register_whoami(mcp: FastMCP) -> None:
         )
     )
     async def whoami() -> Identity:
-        """Say which role this token holds, its ticket and stage, the tools it may call, the documents it may write and its limits. Use first when unsure what you may do; for a ticket's state use get_ticket."""  # noqa: E501
+        """Use first to check your role, ticket, stage, tools, writable documents and limits."""
         actor = current_actor()
         return Identity(
             role=actor.role,
