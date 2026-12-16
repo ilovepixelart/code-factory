@@ -185,6 +185,16 @@ class QueryMixin(BlueprintMixin):
         """The run `check_id`; `NotFoundError` when there is none."""
         return await self._row(check_id)
 
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive reached checks for routing, with bounded SQL parameter counts."""
+        result = {}
+        async with self._db() as store:
+            for start in range(0, len(tips), 1000):
+                result.update(await store.runs.first_checks(tips[start : start + 1000]))
+        return result
+
     async def recent_runs(self, limit: int = 20, subject: str | None = None) -> list[CheckRun]:
         """The newest runs, optionally of one subject (`CF-n` or `main`)."""
         async with self._db() as store:

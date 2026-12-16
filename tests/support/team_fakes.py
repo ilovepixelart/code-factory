@@ -114,6 +114,13 @@ class FakeTickets:
 class FakeGates:
     def __init__(self, gates: Sequence[RunningGate] = ()) -> None:
         self.gates = list(gates)
+        self.results: dict[tuple[str, str, str], tuple[float, bool]] = {}
+
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive reached check per repository, ticket and commit."""
+        return {key: self.results[key] for key in tips if key in self.results}
 
     async def running_gates(self) -> list[RunningGate]:
         return list(self.gates)

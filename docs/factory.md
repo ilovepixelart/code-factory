@@ -212,6 +212,26 @@ of at least twenty percentage points trigger a suggestion to review promotion (f
 recurrences with the lesson) or rewriting and retirement (more). These are provisional
 screening thresholds. No memory entry changes automatically.
 
+### Reviewing a candidate template
+
+Run `uv run python scripts/factory_baseline.py REPOSITORY --scope reached --compare-prompts BASELINE CANDIDATE`.
+Use two built-in template identifiers from the report. The comparison includes first
+Builds with matching repository, task type, agent, model and runtime. Empty comparisons
+mean there are no matched groups. The verified share reports how many runs produced
+a decisive verdict. The pass rate uses only those verdicts.
+
+The initial screening rule requires at least 20 decisive checks and at most 20% unknown
+results per group. Overlapping 95% Wilson intervals are inconclusive. A clearly lower
+pass rate triggers a regression review. A higher rate warrants promotion review only
+when all prices and durations are known, prices are measured, and neither median
+increases. Inspect the ticket mix and downstream failures before acting. Historical
+comparisons are observational. The report cannot publish or roll back a template.
+
+Add `--lesson-rules rules.json` to evaluate lessons in the same read-only snapshot.
+The memory report flags identical lines repeated in one hook response and entries
+with multiple observed versions. Mixed versions prompt separate evaluation before
+promotion or retirement. Missing content digests cannot establish equivalence.
+
 ## Tracking maintenance work
 
 Run `uv run python scripts/change_trends.py /path/to/repository --days 90`.

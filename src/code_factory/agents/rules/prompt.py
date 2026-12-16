@@ -77,14 +77,18 @@ def _heading(parts: PromptParts) -> str:
 def _opening(parts: PromptParts) -> str:
     inline = DOCUMENTS_INLINE if parts.harness else ""
     ticket = one_line(parts.ticket_id)
+    completion = (
+        f"Commit when done, with {ticket} in the commit message."
+        if parts.stage == "build"
+        else "Leave repository files unchanged. Do not commit."
+    )
     return (
         f"You are working on ticket {_heading(parts)}.\n"
         f"{_TOOLS}{inline}\n"
         f"Evidence present: {_named(parts.present)}. Missing: {_named(parts.missing)}. "
         f"Current stage: {one_line(parts.stage)}.\n"
         f"Your task in this session: {unfenced(parts.task)}\n"
-        f"Work only on branch {one_line(parts.branch)}. Commit when done, with {ticket} in the "
-        f"commit message. Do not push.{_ASK}"
+        f"Work only on branch {one_line(parts.branch)}. {completion} Do not push.{_ASK}"
     )
 
 

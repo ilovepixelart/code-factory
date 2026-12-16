@@ -10,6 +10,7 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import UnavailableError
 from code_factory.team.adapters import GitFacts
 from code_factory.team.models import TeamAgent, TeamRun
+from code_factory.team.rules.history import unique_tips
 from code_factory.team.service.ports import TeamPorts
 
 _RUNS = "the runs"
@@ -100,11 +101,25 @@ class ServiceBase:
         *,
         ports: TeamPorts,
     ) -> list[TeamRun]:
-        """Every run a decision reads: the tickets', each agent's latest, today's, the claims'."""
+        """Read ticket, agent and lease runs plus the last 24 hours of routing history."""
         runs = ports.runs
         calls = [self._read(_RUNS, runs.latest_runs([agent.name for agent in agents]))]
-        calls.append(self._read(_RUNS, runs.runs_since(now // DAY * DAY)))
+        calls.append(self._read(_RUNS, runs.runs_since(now - DAY)))
         if lease_runs:
             calls.append(self._read(_RUNS, runs.runs_by_ids(lease_runs)))
         calls.extend(self._read(_RUNS, runs.runs_on_ticket(ticket)) for ticket in tickets)
-        return merged(*await fan_out(calls))
+        found = merged(*await fan_out(calls))
+        tips = unique_tips(found, now, self._factory_id)
+        if not tips:
+            return found
+        checks = await self._read(
+            "the routing checks", ports.gates.first_checks(list(tips.values()))
+        )
+        for index, run in enumerate(found):
+            if (
+                run.id in tips
+                and (result := checks.get(tips[run.id]))
+                and run.started_at <= result[0] <= now
+            ):
+                found[index] = run.model_copy(update={"verified": result[1]})
+        return found

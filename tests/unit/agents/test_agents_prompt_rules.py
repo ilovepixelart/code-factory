@@ -13,6 +13,7 @@ from code_factory.agents.rules.prompt import (
     template_version,
     unfenced,
 )
+from code_factory.agents.rules.tasks import built_in_task
 from mcp_names import unknown_tools
 
 NONCE = "a1b2c3d4e5f60718"
@@ -58,7 +59,7 @@ def test_the_evidence_line_names_what_is_present_and_missing_or_nothing() -> Non
 
 
 def test_the_task_and_the_branch_lines_follow() -> None:
-    prompt = build_prompt(parts())
+    prompt = build_prompt(parts(stage="build"))
     assert "\nYour task in this session: TASK\n" in prompt
     assert (
         "\nWork only on branch feat/CF-1. Commit when done, with CF-1 in the commit message. "
@@ -195,3 +196,11 @@ def test_template_measurement_and_deduplication_keep_owner_messages() -> None:
     )
     assert prompt.count("- external") == 1
     assert prompt.count("- owner says") == 2
+
+
+@pytest.mark.parametrize("stage", ["spec", "review", "qa", "security", "tests", "read", "critique"])
+def test_non_build_prompts_never_request_a_commit(stage: str) -> None:
+    prompt = build_prompt(parts(stage=stage, task=built_in_task(stage)))
+    assert "Do not commit. Do not push." in prompt
+    assert "Commit when done" not in prompt
+    assert "Commit after each" not in prompt
