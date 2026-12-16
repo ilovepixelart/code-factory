@@ -7,6 +7,8 @@ import { FieldLabel, FieldError } from '@/components/ui/field'
 import { act, ask, post } from '@/lib/actions'
 import { confirm } from '@/lib/confirm'
 import { refusalText } from '@/lib/notice'
+import McpCatalog from './McpCatalog.vue'
+import McpPermissions from './McpPermissions.vue'
 import SectionCard from './SectionCard.vue'
 
 interface Server {
@@ -18,6 +20,7 @@ interface Server {
 interface Tool {
   name: string
   description: string
+  fingerprint: string
   arguments: string
 }
 const base = '/api/integrations/mcp'
@@ -31,8 +34,15 @@ const selected = ref<Server>()
 const tools = ref<Tool[]>()
 const tool = ref<Tool>()
 const args = ref('{}')
+const refresh = ref(0)
+const permission = ref<'ask' | 'allow' | 'block'>('ask')
+function pick(provider: { name: string; url: string }) {
+  name.value = provider.name
+  url.value = provider.url
+}
 const result = ref('')
 function choose(value?: Tool) {
+  permission.value = 'ask'
   tool.value = value
   args.value = '{}'
   result.value = ''
@@ -85,7 +95,7 @@ async function remove(server: Server) {
 async function invoke() {
   const server = selected.value
   const current = tool.value
-  if (!server || !current) return
+  if (!server || !current || permission.value === 'block') return
   result.value = ''
   let input: unknown
   try {
@@ -98,6 +108,7 @@ async function invoke() {
     return
   }
   if (
+    permission.value !== 'allow' &&
     !(await confirm(
       'Send these arguments to ' +
         server.url +
@@ -110,9 +121,12 @@ async function invoke() {
     return
   const response = await post<{ text: string }>(base + '/' + server.id + '/call', {
     name: current.name,
+    fingerprint: current.fingerprint,
+    automatic: permission.value === 'allow',
     arguments: input,
   })
   result.value = response.text
+  refresh.value++
 }
 onMounted(() => void perform(load))
 </script>
@@ -125,10 +139,14 @@ onMounted(() => void perform(load))
       }}</Button></template
     >
     <p class="text-muted-foreground">
-      Owner only. Connect a trusted public HTTPS server using Streamable HTTP. Each tool call asks
-      for confirmation.
+      Connect a trusted server. By default only the owner can run tools, with confirmation.
     </p>
     <form v-if="adding" class="grid gap-3 rounded-lg border p-4" @submit.prevent="perform(add)">
+      <McpCatalog @pick="pick($event)" />
+      <p>
+        For local stdio, use docker://sha256: and the full ID of a trusted installed MCP image.
+        Factory starts its default command without network, host mounts or credentials.
+      </p>
       <FieldLabel for="mcp-name">Name</FieldLabel>
       <Input
         id="mcp-name"
@@ -145,14 +163,14 @@ onMounted(() => void perform(load))
         :model-value="url"
         aria-label="MCP server URL"
         required
-        type="url"
+        type="text"
         maxlength="512"
         placeholder="https://example.com/mcp"
         @update:model-value="url = String($event)"
       />
       <p>
-        Use a URL without credentials or query parameters. Saving it requests the list of available
-        tools.
+        Use an HTTPS URL without credentials or query parameters, or a Docker image ID. Saving it
+        requests the list of available tools.
       </p>
       <Button type="submit" :disabled="busy || !name.trim() || !url.trim()">Add and inspect</Button>
     </form>
@@ -182,7 +200,7 @@ onMounted(() => void perform(load))
         >
       </div>
       <template v-if="server.id === selected?.id">
-        <p class="wrap-anywhere">
+        <p v-if="server.url.startsWith('https://')" class="wrap-anywhere">
           Optional bearer token on the Factory host
           <code>uv run code-factory secret set {{ server.credential }}</code>
         </p>
@@ -198,6 +216,15 @@ onMounted(() => void perform(load))
             >{{ item.name }}</Button
           >
         </div>
+        <McpPermissions
+          v-if="tools"
+          :id="server.id"
+          :key="server.id"
+          :url="server.url"
+          :tool="tool"
+          :refresh="refresh"
+          @decision="permission = $event"
+        />
         <form v-if="tool" class="grid min-w-0 gap-3" @submit.prevent="perform(invoke)">
           <p class="wrap-anywhere">{{ tool.description }}</p>
           <pre
@@ -213,7 +240,9 @@ onMounted(() => void perform(load))
             rows="4"
             @update:model-value="args = String($event)"
           />
-          <Button type="submit" :disabled="busy">Review tool call</Button>
+          <Button type="submit" :disabled="busy || permission === 'block'">{{
+            permission === 'allow' ? 'Run tool' : 'Review tool call'
+          }}</Button>
           <pre
             v-if="result"
             class="max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere"

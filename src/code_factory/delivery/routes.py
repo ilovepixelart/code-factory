@@ -22,6 +22,7 @@ from code_factory.platform.mcp.custom import (
     Server,
     ServerForm,
 )
+from code_factory.platform.mcp.grants import Decisions, GrantRule, Grants
 from code_factory.platform.mcp.jira_login import JiraLogin
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
@@ -231,3 +232,18 @@ async def call_mcp_server(
     server = servers.find(server_id)
     result = await servers.request(server, await agents.read_key(server.credential), body)
     return {"text": str(result)}
+
+
+@router.get("/integrations/mcp/{server_id}/controls")
+def mcp_controls(server_id: str, servers: CustomDep) -> Decisions:
+    """Owner decisions and aggregate usage without payloads."""
+    servers.find(server_id)
+    return Grants(servers.root, server_id).read()
+
+
+@router.post("/integrations/mcp/{server_id}/controls")
+def mcp_grant(server_id: str, body: GrantRule, servers: CustomDep) -> Changed:
+    """Store a decision for the exact tool definition reviewed."""
+    servers.find(server_id)
+    Grants(servers.root, server_id).update(rule=body)
+    return Changed(notice="Tool permission saved", undo=None)

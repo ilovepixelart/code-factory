@@ -180,6 +180,8 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `DELETE /api/integrations/mcp/{server_id}`
 - `POST /api/integrations/mcp/{server_id}/tools`
 - `POST /api/integrations/mcp/{server_id}/call`
+- `GET /api/integrations/mcp/{server_id}/controls`
+- `POST /api/integrations/mcp/{server_id}/controls`
 
 ## evals
 

@@ -2398,6 +2398,11 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
             }
           : [],
       )
+    if (url === base + '/docs/controls')
+      return answer({
+        rules: {},
+        usage: { calls: 3, failures: 1, elapsed_ms: 900, characters: 400 },
+      })
     if (url === base + '/docs/tools')
       return answer([
         { name: 'lookup', description: '<script>untrusted</script>', arguments: '{}' },
@@ -2412,10 +2417,16 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
     return found
   }
   await button('Add server').trigger('click')
+  await button('Microsoft Learn').trigger('click')
+  expect((wrapper.get('#server-url').element as HTMLInputElement).value).toBe(
+    'https://learn.microsoft.com/api/mcp',
+  )
   await wrapper.get('#mcp-name').setValue('Docs')
   await wrapper.get('#server-url').setValue('https://example.org/mcp')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
+  expect(wrapper.text()).toContain('300 ms average')
+  expect(wrapper.text()).toContain('~100 result tokens')
   await button('lookup').trigger('click')
   expect(wrapper.find('script').exists()).toBe(false)
   await wrapper.get('form').trigger('submit')
@@ -2426,6 +2437,15 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
   confirmAnswer(true)
   await flushPromises()
   expect(wrapper.text()).toContain('example result')
+  await button('Always allow').trigger('click')
+  await wrapper.get('#grant-repo').setValue('sample')
+  await button('Save permission').trigger('click')
+  expect(wrapper.text()).toContain('Enter both a repository and an agent')
+  await wrapper.get('#grant-agent').setValue('writer')
+  await button('Save permission').trigger('click')
+  confirmAnswer(false)
+  await flushPromises()
+  expect(calls.some((c) => c.url.endsWith('/controls') && c.method === 'POST')).toBe(false)
   await wrapper.get('#mcp-args').setValue('[]')
   await wrapper.get('form').trigger('submit')
   await flushPromises()

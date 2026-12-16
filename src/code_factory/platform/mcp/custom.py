@@ -1,26 +1,32 @@
 """Owner-managed remote MCP servers. Never forward the board's request headers."""
 
 import asyncio
+import contextlib
 import hashlib
 import ipaddress
 import json
 import os
 import socket
+import time
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx2
 from fastmcp import Client
-from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     UnavailableError,
 )
+from code_factory.platform.mcp.grants import Grants, Usage, fingerprint
+from code_factory.platform.mcp.local_stdio import image_id, local_server
 
 INVALID = "Enter a public HTTPS MCP URL without credentials, query or fragment."
 LIMIT = 12000
@@ -47,6 +53,7 @@ class RemoteTool(BaseModel):
     name: str
     description: str
     arguments: str
+    fingerprint: str
 
 
 class Invocation(BaseModel):
@@ -55,6 +62,8 @@ class Invocation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=256)
     arguments: dict[str, Any]
+    fingerprint: str = ""
+    automatic: bool = False
 
 
 def _host(url: str) -> str:
@@ -137,6 +146,17 @@ def _transport(server: Server, secret: SecretStr | None) -> StreamableHttpTransp
     return StreamableHttpTransport(server.url, headers=headers, httpx_client_factory=factory)
 
 
+@contextlib.asynccontextmanager
+async def _connection(
+    server: Server, token: SecretStr | None
+) -> AsyncGenerator[StreamableHttpTransport | StdioTransport]:
+    if server.url.startswith("docker://"):
+        async with local_server(server.url) as transport:
+            yield transport
+    else:
+        yield _transport(server, token)
+
+
 class CustomServers:
     """Per-installation definitions outside project checkouts. No credential values on disk."""
 
@@ -163,6 +183,9 @@ class CustomServers:
 
     async def add(self, body: ServerForm) -> Server:
         """Preserve the full endpoint path and bind optional credentials to this endpoint."""
+        if body.url.startswith("docker://"):
+            image_id(body.url)
+            return await asyncio.to_thread(self._store, body)
         try:
             async with asyncio.timeout(10):
                 await _address(_host(body.url))
@@ -190,36 +213,68 @@ class CustomServers:
     def remove(self, server_id: str) -> None:
         """Leave separately managed OS credentials untouched."""
         self.find(server_id)
+        Grants(self.root, server_id).update(clear=True)
         (self.root / f"{server_id}.json").unlink()
 
     async def request(
-        self, server: Server, token: SecretStr | None, call: Invocation | None = None
+        self,
+        server: Server,
+        token: SecretStr | None,
+        call: Invocation | None = None,
+        scope: tuple[str, str] | None = None,
     ) -> list[RemoteTool] | str:
         """Tool discovery never invokes tools. Calls are limited to advertised operations."""
+        started = time.monotonic()
+        stats = Usage(calls=1, failures=1)
+        grants = Grants(self.root, server.id)
         try:
-            async with asyncio.timeout(25), Client(_transport(server, token)) as remote:
+            async with (
+                asyncio.timeout(25),
+                _connection(server, token) as endpoint,
+                Client(endpoint) as remote,
+            ):
                 tools = (await remote.list_tools())[:100]
                 if call is None:
-                    return [
+                    listed = [
                         RemoteTool(
                             name=t.name,
+                            fingerprint=fingerprint(t.name, t.description or "", t.input_schema),
                             description=(t.description or "")[:600],
                             arguments=json.dumps(t.input_schema, ensure_ascii=False)[:4000],
                         )
                         for t in tools
                     ]
+                    stats.failures = 0
+                    return listed
                 _listed(call.name, {t.name for t in tools})
+                found = next(t for t in tools if t.name == call.name)
+                digest = fingerprint(found.name, found.description or "", found.input_schema)
+                _same(call.fingerprint, digest)
+                grants.check(call.name, digest, scope, automatic=call.automatic)
                 result = await remote.call_tool(call.name, call.arguments)
                 text = "\n".join(i.text for i in result.content if i.type == "text")
-                return str(text or json.dumps(result.structured_content, ensure_ascii=False))[
+                output = str(text or json.dumps(result.structured_content, ensure_ascii=False))[
                     :LIMIT
                 ]
-        except BadRequestError:
+                stats.failures = 0
+                stats.characters = len(output)
+                return output
+        except BadRequestError, ForbiddenError:
             raise
         except Exception:  # noqa: BLE001
             raise UnavailableError(
                 "MCP request failed. Check the URL, credential and arguments."
             ) from None
+
+        finally:
+            stats.elapsed_ms = round((time.monotonic() - started) * 1000)
+            with contextlib.suppress(OSError, TimeoutError, ValueError):
+                await asyncio.to_thread(grants.update, usage=stats)
+
+
+def _same(expected: str, actual: str) -> None:
+    if expected and expected != actual:
+        raise ForbiddenError("The tool definition changed. Inspect tools again.")
 
 
 def _private(path: str, flags: int) -> int:

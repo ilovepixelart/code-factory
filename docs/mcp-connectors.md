@@ -18,9 +18,9 @@ issue and a known page.
 | Decision | Evidence | Factory behavior |
 | --- | --- | --- |
 | Built-in connector or custom server | [Claude’s custom connector instructions](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) separate registering an endpoint from authenticating a user. | Connect Jira has a fixed destination. Add server takes a name and the full MCP endpoint. |
-| Who authorizes actions | [Claude’s permission controls](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) distinguish automatic, prompted and blocked operations. | The Atlassian bridge exposes two document reads. Custom tools require an owner action in the board. Agent runs cannot call them. |
-| Where a connection runs | [Claude Code’s MCP documentation](https://code.claude.com/docs/en/mcp) treats local processes, HTTP servers and project configuration separately. | The Factory host makes outbound requests. The browser starts consent and renders results. This version does not launch commands from a repository or UI. |
-| Which tools enter the prompt | [Anthropic’s MCP analysis](https://www.anthropic.com/engineering/code-execution-with-mcp) shows how loading many schemas and intermediate results can dominate input size. | Keep custom schemas in the board. The existing bounded document tool remains the agent interface. An added server contributes no new tool descriptions to agent prompts. |
+| Who authorizes actions | [Claude’s permission controls](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) distinguish automatic, prompted and blocked operations. | The Atlassian bridge exposes two document reads. Only an exact repository and agent grant enables a custom tool in runs. |
+| Where a connection runs | [Claude Code’s MCP documentation](https://code.claude.com/docs/en/mcp) treats local processes, HTTP servers and project configuration separately. | The Factory host makes outbound requests. The browser starts consent and renders results. Local tools require an installed Docker image selected by immutable ID. |
+| Which tools enter the prompt | [Anthropic’s MCP analysis](https://www.anthropic.com/engineering/code-execution-with-mcp) shows how loading many schemas and intermediate results can dominate input size. | A single run tool lists grants and loads an individual schema on demand. An added server contributes no new tool descriptions to agent prompts. |
 
 ## Connect Jira and Confluence
 
@@ -80,7 +80,7 @@ server needs bearer authentication, run the credential command shown for
 that server on the Factory host, then inspect again. The UI shows the key
 name only. Removing the server keeps this separately managed credential.
 
-Select a tool, read its schema, enter a JSON object, and review the destination
+With the default settings, select a tool, read its schema, enter a JSON object, and review the destination
 before confirming. For example, select `microsoft_docs_search` and enter
 `{"query":"Azure Database for PostgreSQL"}`. The remote operator receives
 the arguments. Never send passwords or private ticket text to a server that
@@ -91,7 +91,7 @@ Cancelling the confirmation sends no tool call.
 | --- | --- | --- |
 | Network | Public HTTPS on the default port, no redirects, embedded credentials, query strings or fragments. Resolve and check addresses again at connection time. Preserve TLS hostname verification. | A server URL must not grant access to local services, private networks or cloud metadata. |
 | Identity | A different credential name for each endpoint and installation. No Atlassian token forwarding. | An unrelated server must never acquire another provider's bearer token. |
-| Execution | Owner-only HTTP routes, manual confirmation in the UI, current tool list checked before invocation. No custom tools in the agent catalogue. | Tool descriptions, annotations, schemas and replies come from the remote server. Treat them as untrusted content. |
+| Execution | Owner-only setup, confirmation by default and a fingerprint check before delegated execution. | Tool descriptions, annotations, schemas and replies come from the remote server. Treat them as untrusted content. |
 | Limits | First 100 tools displayed, schema preview up to 4,000 characters, result up to 12,000 characters and a 25-second call timeout. | Bound the UI. These display limits do not limit every byte received over the network. |
 
 These decisions follow [MCP authorization guidance](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
@@ -110,8 +110,33 @@ custom servers only.
 | Does adding tools affect prompts? | Compare the same ticket and model with zero, one and ten configured servers. Record input tokens, tool-schema tokens, result size and task success. Owner-only servers should leave agent tool listings unchanged. |
 | Is delegation safe? | Require zero successful cross-repository reads, unapproved writes, wrong-site calls or credential disclosures. Exercise a changed schema, private destination and cancelled approval. |
 
-Suggested next steps are per-repository grants for individually reviewed tools,
-approval records tied to the exact arguments and schema, then deferred tool
-discovery for agents. Keep local stdio launchers in a separate trusted-host
-workflow. Before enabling them, specify executable provenance, working
-directory, inherited environment, process lifetime and sandbox policy.
+## Delegate a specific tool
+
+Open **Inspect tools**, choose a tool and review its schema. **Ask each time**
+prompts the owner in the board. **Block** denies calls. **Always allow** skips
+the prompt. Leave both fields blank for owner access only. To grant access
+to runs, enter one exact repository and agent name. Saving replaces the
+previous pair for this tool. The grant covers every argument combination
+the server accepts, including writes, across tickets in that repository.
+
+The run uses `run_mcp_tool` without arguments to list grants, with a server
+ID and tool name to inspect, and with an arguments object to call. A changed
+name, description or input schema requires fresh review. Revoke access by
+saving **Block**. Removing a server clears its rules and usage totals.
+
+## Local stdio
+
+Add a trusted installed image as `docker://sha256:` followed by its full
+64-character lowercase ID. Inspecting starts the image. Factory uses its
+default command, a non-root user, a read-only root filesystem, a temporary
+scratch directory and CPU, process and memory limits. It disables network
+access, host mounts and image pulling. Each request starts a fresh container.
+The image must work without host credentials or persistent state.
+
+## Read usage
+
+Inspect a server to see request and failure counts and mean elapsed time.
+Discovery counts as a request. The result estimate divides returned text
+length by four. Enter a price per million input tokens to estimate the cost
+of including every result in a prompt. Language, tokenizer and actual prompt
+assembly affect billed usage. The counters retain neither payloads nor keys.

@@ -21,12 +21,14 @@ from code_factory.delivery.routes import router
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     UnavailableError,
 )
-from code_factory.platform.mcp import custom
+from code_factory.platform.mcp import custom, local_stdio
 from code_factory.platform.mcp import jira_login as jira
 from code_factory.platform.mcp.atlassian import Atlassian
+from code_factory.platform.mcp.grants import GrantRule, Grants
 from code_factory.platform.services import Services
 
 
@@ -263,6 +265,19 @@ async def test_custom_routes_use_dedicated_credential(
         result = await client.post(path + "/call", json={"name": "message", "arguments": {}})
         assert result.json() == {"text": "sample"}
         assert result.headers["cache-control"] == "no-store"
+        url = path + "/controls"
+        assert (await client.get(url)).json()["usage"]["characters"] == 6
+        tool = (await client.post(path + "/tools")).json()[0]
+        rule = {
+            "name": "message",
+            "fingerprint": tool["fingerprint"],
+            "mode": "allow",
+            "repository": "sample",
+        }
+        assert (await client.post(url, json=rule)).status_code == 422
+        rule["agent"] = "writer"
+        assert (await client.post(url, json=rule)).is_success
+        assert (await client.get(url)).json()["rules"]["message"] == rule
         assert (await client.delete(path)).is_success
         assert (await client.get(base)).json() == []
 
@@ -368,3 +383,65 @@ async def test_custom_endpoint_cannot_reuse_a_modified_credential(
     lookup.side_effect = TimeoutError
     with pytest.raises(UnavailableError, match="timed out"):
         await store.add(form)
+
+
+async def test_tool_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(custom, "_address", AsyncMock(return_value="8.8.8.8"))
+    remote = FastMCP("docs")
+    calls = []
+
+    @remote.tool()
+    async def fetch() -> str:
+        calls.append(True)
+        return "private"
+
+    monkeypatch.setattr(custom, "_transport", lambda *_: remote)
+    store = custom.CustomServers(tmp_path)
+    server = await store.add(custom.ServerForm(name="Docs", url="https://example.org/mcp"))
+    tools = await store.request(server, None)
+    assert isinstance(tools, list)
+    grants = Grants(store.root, server.id)
+    call = custom.Invocation(name="fetch", arguments={})
+    scope = ("sample", "writer")
+    with pytest.raises(ForbiddenError):
+        await store.request(server, None, call, scope)
+    rule = GrantRule(
+        name="fetch",
+        mode="allow",
+        repository="sample",
+        agent="writer",
+        fingerprint=tools[0].fingerprint,
+    )
+    grants.update(rule=rule)
+    for other in [("other", "writer"), ("sample", "reviewer")]:
+        with pytest.raises(ForbiddenError):
+            await store.request(server, None, call, other)
+    assert await store.request(server, None, call, scope) == "private"
+    grants.update(rule=rule.model_copy(update={"fingerprint": "0" * 64}))
+    with pytest.raises(ForbiddenError):
+        await store.request(server, None, call, scope)
+    grants.update(rule=GrantRule(name="fetch", mode="block", fingerprint=rule.fingerprint))
+    with pytest.raises(ForbiddenError):
+        await store.request(server, None, call)
+    assert calls == [True]
+    usage = grants.read().usage
+    assert (usage.calls, usage.failures, usage.characters) == (7, 5, 7)
+    assert "private" not in grants.read().model_dump_json()
+    store.remove(server.id)
+    assert not grants.read().rules
+
+
+async def test_docker_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(BadRequestError):
+        local_stdio.image_id("docker://latest")
+    monkeypatch.setattr(local_stdio, "find_program", AsyncMock(return_value="/usr/bin/docker"))
+    cleanup = AsyncMock()
+    monkeypatch.setattr(local_stdio, "run_process", cleanup)
+    image = "sha256:" + "a" * 64
+    async with local_stdio.local_server("docker://" + image) as transport:
+        assert transport.args[-1] == image
+        assert {"--network=none", "--read-only", "--pull=never", "--cap-drop=ALL"} <= set(
+            transport.args
+        )
+        name = transport.args[transport.args.index("--name") + 1]
+    cleanup.assert_awaited_once_with(["/usr/bin/docker", "rm", "-f", name], timeout_s=8)
