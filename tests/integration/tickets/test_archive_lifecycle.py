@@ -50,11 +50,14 @@ async def test_archive_releases_claim_and_cancels_checks_until_restored(
     lost = await checks.get(check.id)
     assert lost is not None
     assert lost.state == RunState.LOST
+    timestamp = now.timestamp()
+    runs = RunRepository(db_session)
+    candidate = a_run(ticket.number)
     with pytest.raises(ConflictError, match="archived"):
         await checks.insert(values)
     with pytest.raises(ConflictError, match="archived"):
-        await leases.add(ticket.number, "writer", now.timestamp())
+        await leases.add(ticket.number, "writer", timestamp)
     with pytest.raises(ConflictError, match="archived"):
-        await RunRepository(db_session).insert(a_run(ticket.number))
+        await runs.insert(candidate)
     await tickets.unarchive(ticket.id, by="owner")
     assert await checks.insert(values) is not None

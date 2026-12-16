@@ -245,7 +245,8 @@ async def test_changed_main_command_refuses_runner_result(checks: CheckService, 
     write_config(root, MAIN_CONFIG)
     claim = await claimed(checks)
     write_config(root, MAIN_CONFIG.replace("main = 'true'", "main = 'false'"))
+    response = result(claim)
     with pytest.raises(ConflictError, match="configuration changed"):
-        await checks.accept("r1", REPO, MAIN, claim.head, result(claim))
+        await checks.accept("r1", REPO, MAIN, claim.head, response)
     assert not await checks.main_records()
     assert await checks.claim_for_runner("r2", [REPO]) is not None

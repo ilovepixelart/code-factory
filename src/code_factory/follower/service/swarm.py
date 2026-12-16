@@ -104,7 +104,9 @@ def _lockfile(root: Path) -> str:
     return digest.hexdigest() if found else ""
 
 
-def mark_drift(machines: list[Machine]) -> None:
+def _online_inputs(
+    machines: list[Machine],
+) -> tuple[dict[str, set[str]], set[str], dict[tuple[str, str], set[str]]]:
     """Compare only live installations. An offline peer must not veto new work."""
     revisions: dict[str, set[str]] = {}
     incompatible: set[str] = set()
@@ -118,6 +120,12 @@ def mark_drift(machines: list[Machine]) -> None:
             if repo.revision:
                 revisions.setdefault(repo.name, set()).add(repo.revision)
                 locks.setdefault((repo.name, repo.commit), set()).add(repo.lockfile)
+    return revisions, incompatible, locks
+
+
+def mark_drift(machines: list[Machine]) -> None:
+    """Annotate each checkout with disagreements among its online peers."""
+    revisions, incompatible, locks = _online_inputs(machines)
     for machine in machines:
         machine.compatible = (
             machine.schema_revision == EXPECTED_REVISION and machine.version == __version__
@@ -273,21 +281,23 @@ class SwarmService:
     async def check_ready(self, repository: str) -> bool:
         """Allow setup recovery but refuse mismatched check inputs."""
         machines, _ = await self._snapshot()
-        for machine in machines:
-            if machine.name == self._settings.factory_id and machine.online and machine.compatible:
-                for repo in machine.repositories:
-                    if repo.name != repository or repo.blockers:
-                        continue
-                    for local in await self._services.get(RepositoryService).list():
-                        if local.name == repository:
-                            current = await self._checkout(repository, Path(local.path))
-                            return (
-                                not current.blockers
-                                and current.revision == repo.revision
-                                and current.lockfile == repo.lockfile
-                                and current.commit == repo.commit
-                            )
-        return False
+        machine = next((m for m in machines if m.name == self._settings.factory_id), None)
+        if machine is None or not machine.online or not machine.compatible:
+            return False
+        repo = next((r for r in machine.repositories if r.name == repository), None)
+        if repo is None or repo.blockers:
+            return False
+        tracked = await self._services.get(RepositoryService).list()
+        local = next((r for r in tracked if r.name == repository), None)
+        if local is None:
+            return False
+        current = await self._checkout(repository, Path(local.path))
+        return (
+            not current.blockers
+            and current.revision == repo.revision
+            and current.lockfile == repo.lockfile
+            and current.commit == repo.commit
+        )
 
     async def blockers(self) -> dict[str, str]:
         """The local automatic dispatcher uses the same reasons shown to the owner."""

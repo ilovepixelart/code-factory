@@ -7,7 +7,7 @@ export function ticketLabel(
   id: string,
   prefixes?: Record<string, string>,
 ): string {
-  if (!repository || !/^CF-[1-9][0-9]*$/.test(id)) return id
+  if (!repository || !/^CF-[1-9]\d*$/.test(id)) return id
   const configured =
     prefixes && Object.hasOwn(prefixes, repository) ? prefixes[repository] : undefined
   return configured ? configured + id.slice(2) : id
