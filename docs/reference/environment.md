@@ -20,6 +20,7 @@ from the keychain item `code-factory-postgres`. A tracked repository's own setti
 | `CODE_FACTORY_ATLASSIAN_EMAIL` | `` | Personal token email. Empty selects bearer authentication. |
 | `CODE_FACTORY_FACTORY_ID` | `` | Stable, unique installation name for local checkouts, runs, previews and permission waiters. Empty preserves single-owner installations and their existing rows. |
 | `CODE_FACTORY_DB_SCHEMA` | `public` | schema every table lives in (the browser tests give each server its own) |
+| `CODE_FACTORY_WORKSPACE_PEER_PORT` | `0` | port of the other local workspace, zero disables the sidebar switcher |
 | `CODE_FACTORY_DB_POOL_SIZE` | `10` | connections kept in the pool |
 | `CODE_FACTORY_DB_MAX_OVERFLOW` | `5` | connections allowed beyond the pool |
 | `CODE_FACTORY_DB_POOL_TIMEOUT_S` | `10.0` | seconds to wait for a pooled connection |

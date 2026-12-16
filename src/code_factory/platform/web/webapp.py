@@ -21,6 +21,7 @@ DEFAULT_APP_DIR = Path(__file__).resolve().parent / "dist"
 BUILD_HEADER = "x-code-factory-build"
 NOT_BUILT = "the web app is not built; run `pnpm --dir web install && pnpm --dir web build`"
 INDEX = "index.html"
+MAX_PORT = 65535
 FAVICON = "favicon.svg"
 API_PREFIX = "api/"
 ASSETS_PREFIX = "assets/"
@@ -63,7 +64,7 @@ def _hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def load(folder: Path) -> BuiltApp | None:
+def load(folder: Path, *, workspace: str = "", peer_port: int = 0) -> BuiltApp | None:
     """Read the build in `folder`; None when it holds no `index.html`.
 
     The build hash is the SHA-256 of the lines `shasum -a 256` prints for each file, listed by
@@ -79,6 +80,9 @@ def load(folder: Path) -> BuiltApp | None:
     listing = ""
     for name in names:
         body = (folder / name).read_bytes()
+        if name == INDEX and workspace in {"public", "private"} and 0 < peer_port <= MAX_PORT:
+            meta = f'<meta name="factory-workspace" content="{workspace}:{peer_port}">'
+            body = body.replace(b"</head>", meta.encode() + b"</head>", 1)
         digest = _hex(body)
         listing += f"{digest}  {name}\n"
         media_type = _MEDIA_TYPES.get(Path(name).suffix, _DEFAULT_MEDIA_TYPE)

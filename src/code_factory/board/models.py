@@ -189,6 +189,8 @@ class QueueNote(_Fact):
 class RepositoryFacts(_Fact):
     """What a repository's settings say that the board shows."""
 
+    ticket_prefix: str = ""
+
     name: str
     path: str = ""
     budget_usd: float | None = None

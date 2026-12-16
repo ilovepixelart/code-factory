@@ -41,6 +41,7 @@ TOOLS: dict[str, ToolRule] = {
     "whoami": ToolRule(owner=True, coordinator=True, run=None),
     "get_ticket": _READ_BY_ALL,
     "get_atlassian_document": _READ_BY_ALL,
+    "run_mcp_tool": ToolRule(run=RUN_STAGES),
     "list_tickets": _BOARD,
     "create_ticket": _EVERYONE,
     "update_ticket": _OWNER,

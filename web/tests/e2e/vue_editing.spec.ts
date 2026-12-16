@@ -113,6 +113,7 @@ test('e2e_comments_and_answers_are_added', async ({ served, writesBoard }) => {
   })
 })
 
+// Historical test ID. The UI now offers only archive or restore, never delete.
 test('e2e_the_footer_archives_and_deletes', async ({ served, writesBoard }) => {
   await card(writesBoard, 'CF-2').getByRole('link', { name: 'A bug in flight' }).click()
   const form = panel(writesBoard, 'CF-2')
@@ -123,36 +124,26 @@ test('e2e_the_footer_archives_and_deletes', async ({ served, writesBoard }) => {
 
   await writesBoard.goto(`${served.url}/tickets/sample/CF-3`)
   const page = panel(writesBoard, 'CF-3')
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await writesBoard
-    .getByRole('alertdialog', { name: 'Delete ticket' })
-    .getByRole('button', { name: 'Delete' })
-    .click()
-  await writesBoard.waitForURL(`${served.url}/tickets`, { timeout: TIMEOUT })
-
   expect(archived.archived).toBe(true)
-  expect((await served.api('GET', '/api/tickets/sample/CF-3')).status).toBe(404)
+  await expect(page.getByRole('button', { name: 'Archive' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
 })
 
 test('e2e_a_delete_says_it_can_be_undone_and_the_undo_brings_the_ticket_back', async ({
   served,
   writesBoard,
 }) => {
+  const path = '/api/tickets/sample/CF-3'
   const before = await served.fields('CF-3')
-  await writesBoard.goto(`${served.url}/tickets/sample/CF-3`)
-  await panel(writesBoard, 'CF-3').getByRole('button', { name: 'Delete' }).click()
-  const dialog = writesBoard.getByRole('alertdialog', { name: 'Delete ticket' })
-
-  await expect(dialog).toContainText('Undo in the notice that follows brings it back')
-  await expect(dialog).not.toContainText('cannot be undone')
-  await dialog.getByRole('button', { name: 'Delete' }).click()
-  await writesBoard.waitForURL(`${served.url}/tickets`, { timeout: TIMEOUT })
-  expect((await served.api('GET', '/api/tickets/sample/CF-3')).status).toBe(404)
-  await toasts(writesBoard).getByRole('button', { name: 'Undo' }).click()
-
-  await expect
-    .poll(() => served.fields('CF-3'), { timeout: TIMEOUT })
-    .toMatchObject({ title: before.title, branch: before.branch })
+  const deleted = await served.api('DELETE', path)
+  expect(deleted.status).toBe(200)
+  const { undo } = deleted.json as { undo: string }
+  expect(undo).toBeTruthy()
+  expect((await served.api('GET', path)).status).toBe(404)
+  expect((await served.api('POST', '/api/undo/' + undo)).status).toBe(200)
+  await writesBoard.goto(served.url + '/tickets/sample/CF-3')
+  await expect(panel(writesBoard, 'CF-3')).toBeVisible()
+  expect(await served.fields('CF-3')).toMatchObject({ title: before.title, branch: before.branch })
 })
 
 test('e2e_typing_survives_another_field_saving', async ({ served, writesBoard }) => {

@@ -437,3 +437,34 @@ def test_existing_tickets_survive_blueprint_upgrade_without_implicit_locks(
         assert asyncio.run(_scalar(settings, "SELECT title FROM tickets")) == "Existing"
         assert asyncio.run(_scalar(settings, "SELECT count(*) FROM check_spec_locks")) == 0
         assert asyncio.run(_scalar(settings, "SELECT count(*) FROM check_blueprints")) == 0
+
+
+def test_legacy_setup_failure_moves_to_machine_health(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
+    config = alembic_config()
+    command.downgrade(config, "c95d5010ad98")
+
+    async def seed() -> None:
+        engine = create_migration_engine(settings)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("""
+                    insert into check_main_records(repository,"commit",exit_code,log_path,at,step)
+                    values ('broken','tip',1,'setup.log',now(),'setup'),
+                           ('healthy','tip',0,'main.log',now(),'main')
+                """)
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "head")
+    assert asyncio.run(_scalar(settings, "select repository from check_main_records")) == "healthy"
+    assert asyncio.run(_scalar(settings, "select failure->>'log' from check_health")) == "setup.log"
+    command.downgrade(config, "c95d5010ad98")
+    assert asyncio.run(_scalar(settings, "select count(*) from check_main_records")) == 2
+    command.upgrade(config, "head")

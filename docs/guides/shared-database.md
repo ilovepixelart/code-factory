@@ -21,13 +21,26 @@ Untracking a checkout removes only that installation’s registration. The name 
 visible while another installation tracks it or tickets still reference it.
 Upgrade each board to see the shared list.
 
+Verify both reports on [Team → Swarm](../follower.md#operating-a-shared-board) before enabling automatic work.
+
 ## Plan connection capacity
 
 Each board has its own connection pool. The defaults allow up to 10 pooled connections
 plus 5 temporary overflow connections per engine. Six boards can therefore use up to
-90 pooled and overflow connections together. Allow extra room for notification listeners,
+90 pooled and overflow connections together, plus six dedicated leader connections. Allow extra room for notification listeners,
 CLI commands, other services, tests and PostgreSQL reserved slots. Separate schemas
 on one PostgreSQL server still share its connection limit.
+
+Named boards hold new automatic agent starts and main checks if the combined
+limits of online boards reach the server's non-reserved capacity, or if at most
+one ordinary slot remains available. The next scheduler pass rechecks capacity.
+Running work continues. Lower the pool or overflow limits if the warning persists.
+
+Each named board checks the runtime and local credential requirements of named
+agents before selection. Missing API keys and unreadable or malformed Codex
+logins exclude the affected candidates. The Swarm page shows agent names only.
+This local check makes no provider request. Use the agent's model check to verify
+provider acceptance, permissions and model availability.
 
 Before adding another board, run `code-factory db check --capacity` from a configured
 installation. It checks the schema first, then counts clients across all databases on
@@ -77,7 +90,7 @@ owner is offline, the last recorded evidence remains visible. Reconnect the owne
 
 ## Stop, reconnect, and hand off
 
-A stop requested on a peer board waits in PostgreSQL until the owner can act on its local process. Logs and live preview addresses belong to that owner. A ticket with an active run remains claimed when its machine disconnects. Restart the owning installation with its original state and checkout to reconcile the process.
+A stop requested on a peer board waits in PostgreSQL until the owner can act on its local process. Full logs and live preview addresses belong to that owner. For newly completed runs on named machines, peers can read up to 8,192 characters of redacted output in the shared database. Treat that output as team-visible and keep secrets out of logs. A ticket with an active run remains claimed when its machine disconnects. Restart the owning installation with its original state and checkout to reconcile the process.
 
 If a machine disconnects after claiming a ticket and before attaching a run, another Factory can claim it after the 60-second starting lease expires. A late start from the previous owner is refused. Dirty worktrees remain reserved to their owner. Publish or preserve pending changes before removing an owned worktree or moving work to another machine.
 

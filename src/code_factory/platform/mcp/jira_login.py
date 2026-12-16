@@ -90,9 +90,18 @@ async def _register(http: httpx.AsyncClient, callback: str) -> str:
             },
         )
     )
-    if not registered.get("client_id") or registered.get("client_secret"):
-        raise ValueError
-    return str(registered["client_id"])
+    # Atlassian can issue an unused secret even for an explicit public registration.
+    # Keep only the client ID. Never authenticate with or persist the returned secret.
+    client = registered.get("client_id")
+    if (
+        not isinstance(client, str)
+        or not client.strip()
+        or registered.get("token_endpoint_auth_method") != "none"
+        or registered.get("disabled")
+        or registered.get("redirect_uris") != [callback]
+    ):
+        raise ValueError("Expected a public registration for the board callback.")
+    return client
 
 
 async def _exchange(client: str, **fields: str) -> Grant:
@@ -178,7 +187,10 @@ class JiraLogin:
             async with httpx.AsyncClient(timeout=15) as http:
                 client = await _register(http, callback)
         except Exception:  # noqa: BLE001
-            raise UnavailableError(FAILED) from None
+            raise UnavailableError(
+                "Atlassian sign-in failed before authorization. Factory could not register "
+                "this browser callback with Atlassian. Retry Connect Jira."
+            ) from None
         attempt = Challenge(
             client,
             secrets.token_urlsafe(48),

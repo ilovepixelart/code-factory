@@ -172,7 +172,7 @@ async def serve_env(settings: Settings, migrated: None) -> AsyncGenerator[dict[s
     that count rows.
     """
     schema = f"serve_{uuid.uuid4().hex[:10]}"
-    env = {**os.environ, "CODE_FACTORY_DB_SCHEMA": schema}
+    env = {**os.environ, "CODE_FACTORY_DB_SCHEMA": schema, "CODE_FACTORY_FACTORY_ID": ""}
     admin = create_engine(settings)
     try:
         async with admin.begin() as admin_connection:

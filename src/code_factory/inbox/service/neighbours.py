@@ -57,7 +57,11 @@ class _InboxRead:
             except NotFoundError:
                 self._refs[ticket_id] = None
             else:
-                self._refs[ticket_id] = TicketRef(repository=t.repository, id=t.id, title=t.title)
+                self._refs[ticket_id] = (
+                    None
+                    if t.archived
+                    else TicketRef(repository=t.repository, id=t.id, title=t.title)
+                )
         return self._refs[ticket_id]
 
     async def sections(self, *, compact: bool) -> Sections:
@@ -124,7 +128,10 @@ class _InboxRead:
     async def _main(self) -> list[Item]:
         failing = await self._services.get(CheckService).failing_default_branches()
         return [
-            Item(since=f.at.timestamp(), main=f.model_dump(mode="json", exclude={"at"}))
+            Item(
+                since=f.at.timestamp(),
+                main={**f.model_dump(mode="json", exclude={"at"}), "health": not f.project_failure},
+            )
             for f in failing
         ]
 
@@ -146,7 +153,9 @@ class _InboxRead:
                 )
             for q in page.items:
                 ref = self._refs[q.ticket_id]
-                question = {"text": q.text} if compact else q.shown()
+                if ref is None:
+                    continue
+                question = {"text": q.text} if compact else {"id": q.id, **q.shown()}
                 items.append(Item(since=q.created_at.timestamp(), ticket=ref, question=question))
             cursor = page.next_cursor
             if cursor is None:
@@ -176,11 +185,12 @@ class _InboxRead:
             Item(
                 since=shot.at.timestamp(),
                 kind="screens",
-                ticket=await self._ref(shot.ticket),
+                ticket=ref,
                 reason=shot.tree,
                 images=[] if compact else list(shot.images),
             )
             for shot in waiting
+            if (ref := await self._ref(shot.ticket)) is not None
         ]
 
     async def _rules(self) -> list[Item]:
@@ -315,10 +325,11 @@ class _InboxRead:
         return [
             Item(
                 since=d.at.timestamp(),
-                ticket=await self._ref(d.ticket_id),
+                ticket=ref,
                 diagnosis={"author": d.author, "text": d.text},
             )
             for d in found
+            if (ref := await self._ref(d.ticket_id)) is not None
         ]
 
 

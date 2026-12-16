@@ -284,3 +284,23 @@ Every error is one sentence that names the repair. The ones met at start:
 | `/` answers `503`: `the web app is not built; ...` | `src/code_factory/platform/web/dist` is missing | `pnpm --dir web install && pnpm --dir web build`; the API works meanwhile |
 | A tab says `The board was updated; reload the page to see it.` | the board was rebuilt and restarted under it (`X-Code-Factory-Build` differs) | reload; the tab never reloads by itself |
 | `403` on every `/api` call | no owner session in this browser | `uv run code-factory open`, or `sign-in` for a link |
+
+## Paired local workspaces
+
+Run one Factory process per PostgreSQL schema. Set
+`CODE_FACTORY_WORKSPACE_PEER_PORT` to the other board's port on both
+processes to show the sidebar switcher at `127.0.0.1`. The default of zero
+leaves standalone boards unchanged.
+
+| Workspace | CODE_FACTORY_DB_SCHEMA | CODE_FACTORY_PORT | CODE_FACTORY_WORKSPACE_PEER_PORT |
+| --- | --- | --- | --- |
+| Private | private | 4000 | 4001 |
+| Public | public | 4001 | 4000 |
+
+Give the two processes separate state and runtime directories. Run
+`code-factory sign-in` with each board's settings and open both links once.
+Switching opens the other board at its root, leaving the current repository
+filter behind. Both processes continue to run jobs independently.
+The two labels organize work. The same database user and operating system
+account can still access both workspaces. Use separate accounts and access
+controls when different people need different permissions.

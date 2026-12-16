@@ -133,7 +133,11 @@ onMounted(async () => {
   <div
     class="page-wide **:data-[section-content]:grid **:data-[section-content]:gap-3 **:data-[section-content]:grid-cols-1 grid min-w-0 grid-cols-1 gap-6 text-sm"
   >
-    <SectionCard heading="mcp-heading" title="Atlassian MCP">
+    <SectionCard
+      class="rounded-xl border bg-card p-4 shadow-xs sm:p-5"
+      heading="mcp-heading"
+      title="Atlassian MCP"
+    >
       <template #action>
         <Button
           v-if="settings && ready"

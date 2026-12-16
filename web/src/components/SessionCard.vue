@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import ContentCard from './ContentCard.vue'
 import { computed } from 'vue'
 import type { Card as BoardCard } from '../lib/board'
@@ -21,6 +22,7 @@ const { session, usage, now, ticket, first } = defineProps<{
   first?: boolean
 }>()
 const ticketLink = computed(() => (ticket ? ticketHref(ticket.repository, ticket.id) : ''))
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -32,7 +34,9 @@ const ticketLink = computed(() => (ticket ? ticketHref(ticket.repository, ticket
             v-if="ticket"
             :to="ticketLink"
             class="flex min-w-0 items-baseline gap-2 hover:underline"
-            ><span class="shrink-0 font-mono text-muted-foreground">{{ ticket.id }}</span
+            ><span class="shrink-0 font-mono text-muted-foreground">{{
+              ticketLabel(ticket.repository, ticket.id)
+            }}</span
             ><CutText :text="ticket.title"
           /></RouterLink>
           <span v-else class="truncate font-mono" :title="placeOf(session)">

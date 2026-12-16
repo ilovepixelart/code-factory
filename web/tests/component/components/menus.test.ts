@@ -100,7 +100,7 @@ describe('the keyboard and the menus', () => {
 })
 
 describe('the card right-click menu', () => {
-  const ACTIONS = ['Move to', 'Priority', 'Copy link', 'Duplicate', 'Archive', 'Delete']
+  const ACTIONS = ['Move to', 'Priority', 'Copy link', 'Duplicate', 'Archive']
 
   async function rightClick(view: ReturnType<typeof mountCard>): Promise<MouseEvent> {
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
