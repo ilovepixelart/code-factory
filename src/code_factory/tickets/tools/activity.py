@@ -33,7 +33,7 @@ def register(mcp: FastMCP, services: Services) -> None:
         limit: PageLimit = 20,
         cursor: Annotated[str | None, Field(description="next_cursor of the last page.")] = None,
     ) -> ActivityPage:
-        """List a ticket's activity newest first (moves, documents, runs, checks, answers, notes, findings), filtered by kind. Use to see what happened and why work was sent back; get_ticket has only the latest few."""  # noqa: E501
+        """Use to trace ticket history by kind, newest first, including checks, notes and review findings."""  # noqa: E501
         ticket = await scope_ticket(current_actor(), ticket_id, repository_of)
         return await activity.list_activity(
             ticket, kinds=kinds, limit=limit, cursor=cursor, newest_first=True
@@ -47,7 +47,7 @@ def register(mcp: FastMCP, services: Services) -> None:
             NoteKind, Field(description="diagnosis is for the owner and coordinator.")
         ] = "note",
     ) -> NoteRecorded:
-        """Record a note on a ticket's activity under your name; the owner reads it. Use to leave a finding that is not a change to any field. A diagnosis (why work is stuck) is for the owner and coordinator."""  # noqa: E501
+        """Use to leave a visible ticket note under your name. Only owners and coordinators can post diagnoses."""  # noqa: E501
         actor = current_actor()
         if kind == "diagnosis" and actor.role is Role.RUN:
             msg = "forbidden: a run may post notes, not diagnoses. Use kind note."

@@ -121,7 +121,6 @@ async function answer(): Promise<void> {
                 v-if="question.choices.length"
                 v-model="picking"
                 :question="question"
-                @enter="answer()"
               />
               <Field v-else>
                 <FieldLabel :for="`${uid}-answer`">Your answer</FieldLabel>

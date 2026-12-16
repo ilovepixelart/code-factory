@@ -23,11 +23,13 @@ from code_factory.delivery.service.neighbours import (
     PlacesAdapter,
     TicketsAdapter,
 )
+from code_factory.delivery.tools import register_tools
 from code_factory.factory.models import AutonomyClass, PullFact, PullState
 from code_factory.git.models import PullRef
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.mcp.atlassian import Atlassian
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.team.models import OpenChange
@@ -173,6 +175,11 @@ class CardDeliveryAdapter:
 
 
 def _provide(services: Services, resources: Resources) -> None:
+    settings = resources.settings
+    services.add(
+        Atlassian,
+        Atlassian(settings.atlassian_site, settings.atlassian_repository, settings.atlassian_email),
+    )
     ports = DeliveryPorts(
         tickets=TicketsAdapter(services),
         git=GitAdapter(services),
@@ -212,6 +219,7 @@ def _background(services: Services, tasks: BackgroundTasks) -> None:
 
 module = Module(
     name="delivery",
+    register_tools=register_tools,
     provide=_provide,
     commands=(delivery_command,),
     background=_background,

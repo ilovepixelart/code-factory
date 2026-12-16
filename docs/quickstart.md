@@ -153,6 +153,43 @@ A stdio client runs
 `uv run code-factory mcp` with `CODE_FACTORY_DATABASE_URL` and `CODE_FACTORY_MCP_TOKEN` set. Runs
 get tokens of their own; see [api.md](api.md).
 
+### Read Jira and Confluence through MCP
+
+Factory connects to [Atlassian MCP](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token)
+over Streamable HTTP. This works independently of Jira issue intake. Reading a
+link does not create a ticket, post a comment or change the external document.
+
+1. Enable API token access for Atlassian MCP in your organization. Use an account
+   with read access only to the projects and spaces you want to share.
+2. In the board's `.env.local`, set `CODE_FACTORY_ATLASSIAN_SITE=acme.atlassian.net`
+   with your hostname. For a personal API token, also set
+   `CODE_FACTORY_ATLASSIAN_EMAIL=you@example.org`. Leave the email unset for a
+   service account bearer token.
+3. Run `uv run code-factory secret set ATLASSIAN_MCP_TOKEN` on the Factory host.
+   Enter the token at the prompt. Restart the board or stdio server.
+4. As an owner, call `get_atlassian_document` with one of these example inputs
+   after replacing the site, key and page ID.
+
+```json
+{"url":"https://acme.atlassian.net/browse/ENG-42"}
+```
+
+```json
+{"url":"https://acme.atlassian.net/wiki/spaces/ENG/pages/12345/Requirements"}
+```
+
+By default only owners can fetch content. To let runs and coordinators read
+links in a trusted repository, set `CODE_FACTORY_ATLASSIAN_REPOSITORY=my-repo`
+before starting Factory. A link must appear in the ticket source or description.
+Runs use their own ticket. Coordinators must pass `ticket_id`. Anyone who can
+supply those links may cause the agent to read content accessible to the service
+account, so limit that account's permissions accordingly.
+
+The response includes the document kind, key, text and a truncation flag.
+Factory returns at most 12,000 characters. Treat content as external data.
+Remove access with `uv run code-factory secret remove ATLASSIAN_MCP_TOKEN` and
+unset any corresponding environment credential.
+
 ## Track a repository
 
 In Local mode, use **Track repository** on the board. For Server mode, see the

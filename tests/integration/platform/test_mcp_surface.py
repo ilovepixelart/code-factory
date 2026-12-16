@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastmcp import Client
 
+from code_factory.delivery.module import module as delivery_module
 from code_factory.memory.module import module as memory_module
 from code_factory.memory.service import MemoryService
 from code_factory.platform.db import UnitOfWork
@@ -57,7 +58,9 @@ def services(uow: UnitOfWork) -> Services:
 
 async def _listed(services: Services, actor: object) -> list[dict[str, Any]]:
     access = Access(verifier=NoTokens(), actor=actor)  # ty: ignore[invalid-argument-type]
-    server = build_mcp(services, [tickets_module, talk_module, memory_module], access=access)
+    server = build_mcp(
+        services, [tickets_module, talk_module, memory_module, delivery_module], access=access
+    )
     async with Client(server) as client:
         tools = await client.list_tools()
     keys = ("name", "description", "inputSchema", "outputSchema", "annotations")
@@ -122,6 +125,7 @@ async def test_a_tool_that_reads_changes_nothing_and_a_tool_that_writes_is_not_r
     reads = {
         "whoami",
         "get_ticket",
+        "get_atlassian_document",
         "list_tickets",
         "list_questions",
         "list_activity",
