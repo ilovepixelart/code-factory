@@ -205,5 +205,6 @@ async def test_discovery_errors_hide_upstream_details(monkeypatch: pytest.Monkey
     with pytest.raises(UnavailableError, match="Could not list") as error:
         await SITE.discover(TOKEN)
     assert "private" not in str(error.value)
+    invalid = Atlassian("invalid", "", "")
     with pytest.raises(BadRequestError):
-        Atlassian("invalid", "", "").validate_site()
+        invalid.validate_site()

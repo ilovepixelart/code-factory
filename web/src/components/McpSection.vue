@@ -86,7 +86,7 @@ onMounted(() => void run('load'))
         >
         <Button v-else-if="error" key="retry" type="button" @click="run('load')">Retry</Button>
       </template>
-      <p v-if="busy === 'load'" role="status">Reading MCP settings…</p>
+      <output v-if="busy === 'load'" aria-label="MCP settings status">Reading MCP settings…</output>
       <div v-if="settings" class="grid min-w-0 gap-3">
         <div class="flex flex-wrap items-center gap-2">
           <Badge :variant="ready ? 'info' : 'warning'">{{
@@ -164,6 +164,7 @@ uv run code-factory secret set ATLASSIAN_MCP_TOKEN</pre>
           <Input
             id="mcp-url"
             v-model="url"
+            aria-label="Jira issue or Confluence page URL"
             type="url"
             required
             maxlength="2048"
