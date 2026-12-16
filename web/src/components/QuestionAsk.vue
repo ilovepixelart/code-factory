@@ -83,9 +83,14 @@ const sendTyped = (): void => {
       <span v-if="choices.length">{{ several ? 'Pick any' : 'Pick one' }}</span>
       <span v-if="asked.document" class="wrap-anywhere">Asked in {{ asked.document }}</span>
     </div>
-    <p v-if="answer" class="flex items-start gap-1.5 text-sm" data-answered>
-      <HugeiconsIcon :icon="Tick02Icon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span class="whitespace-pre-wrap wrap-anywhere">{{ answer }}</span>
+    <p
+      v-if="answer"
+      class="flex items-start gap-1.5 text-sm whitespace-pre-wrap wrap-anywhere"
+      data-answered
+    >
+      <HugeiconsIcon :icon="Tick02Icon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{{
+        answer
+      }}
       <span class="text-muted-foreground">{{
         answeredBy ? `answered via ${answeredBy}` : 'answered'
       }}</span>
