@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import type Fuse from 'fuse.js'
@@ -33,6 +34,7 @@ import { InputGroup, InputGroupAddon } from '@/components/ui/input-group'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 
 interface Result {
+  canonical?: string
   key: string
   label: string
   hint: string
@@ -89,7 +91,8 @@ const archived = computed<Result[]>(() =>
   shown.value && typedQuery.value.length >= 2
     ? (archiveRead.data.value?.rows ?? []).map((row) => ({
         key: `archived:${row.repository}/${row.id}`,
-        label: `${row.id} ${row.title}`,
+        canonical: row.id,
+        label: `${ticketLabel(row.repository, row.id)} ${row.title}`,
         hint: row.stage === 'released' ? `Released ${row.release}` : 'Archived',
         to: ticketHref(row.repository, row.id),
       }))
@@ -99,7 +102,8 @@ const archived = computed<Result[]>(() =>
 const tickets = computed<Result[]>(() =>
   STAGES.flatMap((s) => live?.board.value?.columns[s] ?? []).map((c) => ({
     key: `${c.repository}/${c.id}`,
-    label: `${c.id} ${c.title}`,
+    canonical: c.id,
+    label: `${ticketLabel(c.repository, c.id)} ${c.title}`,
     hint: c.repository,
     to: ticketHref(c.repository, c.id),
   })),
@@ -203,7 +207,7 @@ const entries = computed(() => [...tickets.value, ...commands.value])
 const finder = computed(() =>
   fuse.value
     ? new fuse.value(entries.value, {
-        keys: ['label'],
+        keys: ['label', 'canonical'],
         useTokenSearch: true,
         tokenMatch: 'all',
         threshold: 0.4,
@@ -215,7 +219,11 @@ function search(needle: string): Result[] {
   if (finder.value) return finder.value.search(needle, { limit: 8 }).map((r) => r.item)
   const words = needle.toLowerCase().split(/\s+/)
   return entries.value
-    .filter((e) => words.every((w) => e.label.toLowerCase().includes(w)))
+    .filter((e) =>
+      words.every(
+        (w) => e.label.toLowerCase().includes(w) || e.canonical?.toLowerCase().includes(w),
+      ),
+    )
     .slice(0, 8)
 }
 
@@ -253,6 +261,7 @@ async function go(result: Result | undefined): Promise<void> {
 }
 
 defineExpose({ open })
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>

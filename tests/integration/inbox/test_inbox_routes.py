@@ -126,3 +126,57 @@ async def test_a_browser_that_is_not_signed_in_gets_no_inbox(
     answer = await guarded_client.post("/api/permissions/aaaaaaaaaaaa/allow")
 
     assert (page.status_code, answer.status_code) == (403, 403)
+
+
+async def test_delete_question_after_ticket_deletion(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    ticket = await _ticket_with_question(app)
+    [item] = (await client.get("/api/inbox")).json()["questions"]
+    path = f"/api/inbox/questions/{item['question']['id']}"
+    deleted = await client.delete(f"/api/tickets/sample/{ticket}")
+    assert deleted.status_code == 200
+    assert (await client.get("/api/inbox")).json()["questions"] == []
+    assert (await client.get("/api/inbox/count")).json()["count"] == 0
+    assert (await client.delete(path)).status_code == 200
+    assert (await client.delete(path)).status_code == 200
+    assert (await client.post(f"/api/undo/{deleted.json()['undo']}")).status_code == 200
+    assert (await client.get("/api/inbox")).json()["questions"] == []
+
+
+async def test_undo_restores_pending_question(client: httpx.AsyncClient, app: FastAPI) -> None:
+    ticket = await _ticket_with_question(app)
+    deleted = await client.delete(f"/api/tickets/sample/{ticket}")
+    assert (await client.post(f"/api/undo/{deleted.json()['undo']}")).status_code == 200
+    assert (await client.get("/api/inbox/count")).json()["count"] == 1
+
+
+async def test_archiving_suspends_questions_and_expires_pending_permissions(
+    client: httpx.AsyncClient, app: FastAPI, db_session: AsyncSession
+) -> None:
+    ticket = await _ticket_with_question(app)
+    path = f"/api/tickets/sample/{ticket}"
+    permissions = PermissionRepository(db_session)
+    await permissions.add_request(
+        PermissionRequest(
+            id="baaaaaaaaaaa",
+            repository="sample",
+            ticket_key=ticket,
+            tool="Bash",
+            summary="run tests",
+            kind=None,
+            requested_at=datetime.now(UTC),
+        )
+    )
+    assert (await client.get("/api/inbox/count")).json()["count"] == 2
+    response = await client.patch(path, json={"archived": "true"})
+    assert response.status_code == 200, response.text
+    assert (await client.get("/api/inbox/count")).json()["count"] == 0
+    inbox = (await client.get("/api/inbox")).json()
+    assert inbox["questions"] == inbox["permissions"] == []
+    expired = await permissions.get_request("baaaaaaaaaaa")
+    assert expired is not None
+    assert expired.status == "expired"
+    assert (await client.patch(path, json={"archived": ""})).status_code == 200
+    assert (await client.get("/api/inbox/count")).json()["count"] == 1
+    assert (await client.get("/api/inbox")).json()["permissions"] == []

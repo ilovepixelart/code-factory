@@ -152,6 +152,16 @@ class IntakeLinks(ActivityQueries):
 
     async def blockers(self, numbers: Sequence[int]) -> dict[int, list[str]]:
         """The source URLs of blockers whose ticket links are still pending."""
+        target = aliased(TicketRow)
+        deleted = (
+            select(target.number)
+            .where(
+                target.repository == IntakeLinkRow.repository,
+                target.source == IntakeLinkRow.target,
+                target.trashed,
+            )
+            .exists()
+        )
         rows = await self._session.execute(
             select(TicketRow.number, IntakeLinkRow.target)
             .join(
@@ -161,6 +171,8 @@ class IntakeLinks(ActivityQueries):
             )
             .where(
                 TicketRow.number.in_(numbers),
+                ~TicketRow.trashed,
+                ~deleted,
                 ~IntakeLinkRow.settled,
                 IntakeLinkRow.kind == "blocked_by",
             )

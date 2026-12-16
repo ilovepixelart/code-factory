@@ -165,6 +165,7 @@ code-factory
 │   │   ├── check_blueprints
 │   │   ├── check_claims
 │   │   ├── check_declines
+│   │   ├── check_health
 │   │   ├── check_main_records
 │   │   ├── check_offers
 │   │   ├── check_runs
@@ -318,8 +319,11 @@ code-factory
 │   ├── commands
 │   │   └── follower: run one board pass, or show the queue plan
 │   ├── background work, started with the served app
-│   └── tables
-│       └── follower_queue_plan
+│   ├── tables
+│   │   ├── factory_presence
+│   │   └── follower_queue_plan
+│   └── routes
+│       └── GET /api/swarm
 ├── screens: A ui ticket's screens: captures waiting on the owner's approval, and their images.
 │   ├── commands
 │   │   └── shoot: capture a ticket's pages from the running board, light and dark
@@ -330,7 +334,8 @@ code-factory
 ├── inbox: The inbox: everything that waits on the owner, in one page.
 │   └── routes
 │       ├── GET /api/inbox
-│       └── GET /api/inbox/count
+│       ├── GET /api/inbox/count
+│       └── DELETE /api/inbox/questions/{question_id}
 ├── push: Push notifications of what waits on the owner, and the reply links they carry.
 │   ├── commands
 │   │   └── push: push what waits on you to ntfy or a webhook

@@ -19,6 +19,7 @@ from code_factory.checks.rules import (
 from code_factory.checks.service.base import ACTOR
 from code_factory.checks.service.queries import QueryMixin
 from code_factory.platform.errors import BadRequestError, CodeFactoryError, ConflictError
+from code_factory.platform.text import masked
 
 logger = logging.getLogger(__name__)
 TAIL_BYTES = 65_536
@@ -93,18 +94,22 @@ class RemoteMixin(QueryMixin):
 
     async def _next_main_commit(
         self, repository: str, recorded: MainRecord | None, tip: str
-    ) -> str:
+    ) -> str | None:
         """Catch up on first-parent merges after the last checked revision, oldest first."""
         if recorded is None or recorded.commit == tip:
             return tip
         git = self._deps.git
         if not await git.is_ancestor(repository, recorded.commit, tip):
+            if await git.is_ancestor(repository, tip, recorded.commit):
+                return None  # A lagging checkout cannot supersede a newer shared result.
             return tip
         entries = await git.read_new_commits(repository, recorded.commit, tip)
         merges = first_parent_merges({entry.commit: entry.parents for entry in entries}, tip)
         return merges[0] if merges else tip
 
     async def _claim_main(self, runner: str, repository: str) -> Claim | None:
+        if self._eligible is not None and not await self._eligible(repository):
+            return None
         config = await self._config(repository)
         tip = await self._deps.git.base_tip(repository)
         if tip is None or config.commands[Scope.FULL] is None:
@@ -112,21 +117,57 @@ class RemoteMixin(QueryMixin):
         async with self._db() as store:
             recorded = await store.records.main(repository)
             active = {row.subject for row in await store.runs.active(repository)}
-        if (recorded is not None and recorded.commit == tip) or MAIN in active:
+        if (
+            recorded is not None
+            and recorded.commit == tip
+            and recorded.config_revision == config.main_revision()
+        ) or MAIN in active:
             return None
         if await self._next_main_commit(repository, recorded, tip) != tip:
             return None  # The board runs earlier merges locally before offering the current tip.
-        if await self._won(runner, repository, MAIN, tip):
+        if await self._won(
+            runner, repository, MAIN, tip, revision=config.main_revision(), observed=recorded
+        ):
             tree_id = await self._deps.git.tree_id(repository, tip)
             return Claim(repository=repository, id=MAIN, head=tip, tree_id=tree_id)
         return None
 
-    async def _won(self, runner: str, repository: str, subject: str, head: str) -> bool:
+    async def _won(  # noqa: PLR0913  # claim identity and observed main state
+        self,
+        runner: str,
+        repository: str,
+        subject: str,
+        head: str,
+        *,
+        revision: str = "",
+        observed: MainRecord | None = None,
+    ) -> bool:
         now = self._now()
         async with self._db() as store:
+            if subject == MAIN:
+                await store.remote.lock_main(repository)
+                now = self._now()
+                if any(
+                    row.subject == MAIN for row in await store.runs.active(repository)
+                ) or await store.remote.main_claimed(repository, now):
+                    return False
+                latest = await store.records.main(repository)
+                if latest != observed:
+                    return False
+                issue = await store.records.health(repository, f"runner:{runner}")
+                if issue is not None and issue.commit == head and issue.config_revision == revision:
+                    return False
+                if (
+                    latest is not None
+                    and latest.commit == head
+                    and latest.config_revision == revision
+                ):
+                    return False
             if await store.remote.declined(repository, subject, head, now):
                 return False
-            return await store.remote.claim(repository, subject, head, f"runner:{runner}", now)
+            return await store.remote.claim(
+                repository, subject, head, f"runner:{runner}", now, revision=revision
+            )
 
     async def beat(self, runner: str, repository: str, subject: str, head: str) -> bool:
         """Keep the claim `runner` holds on the head; False when it does not hold one."""
@@ -192,9 +233,9 @@ class RemoteMixin(QueryMixin):
         log = self._logs.path_for(repository, subject, int(self._now().timestamp()))
         await self._logs.write(log, clean_log_tail(result.log_tail))
         if subject == MAIN:
-            await self._record_remote_main(repository, claimed_head, result.exit_code, log)
-        else:
-            await self._record_remote_ticket(repository, subject, expected, result, log)
+            await self._record_remote_main(repository, claimed_head, result.exit_code, log, runner)
+            return
+        await self._record_remote_ticket(repository, subject, expected, result, log)
         await self.release_quietly(runner, claimed)
 
     async def release_quietly(self, runner: str, claimed: tuple[str, str, str]) -> None:
@@ -203,19 +244,40 @@ class RemoteMixin(QueryMixin):
         async with self._db() as store:
             await store.remote.release(repository, subject, head, f"runner:{runner}", self._now())
 
-    async def _record_remote_main(self, repository: str, commit: str, code: int, log: Path) -> None:
+    async def _record_remote_main(
+        self, repository: str, commit: str, code: int, log: Path, runner: str
+    ) -> None:
         text = await self._logs.text_of(log) or ""
         reading = self._deps.stages.read_log(text)
+        revision = (await self._config(repository)).main_revision()
         run = MainRecord(
-            repository=repository, commit=commit, exit_code=code, log=str(log), at=self._now()
+            repository=repository,
+            commit=commit,
+            exit_code=code,
+            log=str(log),
+            at=self._now(),
+            factory_id=f"runner:{runner}",
+            config_revision=revision,
+            diagnostic=masked(text)[-4096:] if code else "",
         )
         step = ""
         if code != 0:
             step = failed_step(reading.reported_steps) or cause_before_any_step(text)
         async with self._db() as store:
-            previous = await store.records.main(repository)
-            done = complete_main(previous, run, step=step, reason=reading.failure_reason)
-            await store.records.put_main(done)
+            await store.remote.lock_main(repository)
+            pinned = await store.remote.take_main_result(
+                repository, commit, f"runner:{runner}", self._now()
+            )
+            if pinned is None:
+                raise ConflictError(refusal_sentence("not_yours", MAIN))
+            if pinned == revision:
+                previous = await store.records.main(repository)
+                if previous is not None and previous.config_revision != revision:
+                    previous = None
+                done = complete_main(previous, run, step=step, reason=reading.failure_reason)
+                await store.records.put_main(done)
+        if pinned != revision:
+            raise ConflictError("main check configuration changed since claim")
 
     async def _record_remote_ticket(
         self, repository: str, ticket: str, tree_id: str, result: RunnerResult, log: Path

@@ -92,6 +92,12 @@ def address_refusal(format_: str, url: str) -> str | None:
 
 def identity(section: str, item: Item) -> tuple[str, ...] | None:
     """What names an item while it waits; None for a section that needs no reply."""
+    if section == "main" and (item.get("main") or {}).get("health"):
+        return (
+            "health",
+            _text_at(item, ("main", "repository")),
+            _text_at(item, ("main", "factory_id")),
+        )
     fields = _IDENTITY.get(section)
     if fields is None:
         return None
@@ -109,7 +115,10 @@ def anchor(section: str, item: Item) -> str:
     if section == "sessions":
         return f"sessions-{_text_at(item, ('session', 'session_id'))}"
     if section == "main":
-        return f"main-{_text_at(item, ('main', 'repository'))}"
+        name = _text_at(item, ("main", "repository"))
+        if (item.get("main") or {}).get("health"):
+            return f"health-{name}-{_text_at(item, ('main', 'factory_id'))}"
+        return f"main-{name}"
     return f"{section}-{repository}-{ticket}"
 
 
@@ -121,6 +130,8 @@ def _sentence(section: str, item: Item, ticket: str | None, repository: str | No
     if named and section != "sessions":
         return f"{ticket}{words}"
     if section == "main" and repository is not None and repository != "":
+        if (item.get("main") or {}).get("health"):
+            return f"{repository}: check environment needs attention"
         return f"{repository}{words}"
     return words
 

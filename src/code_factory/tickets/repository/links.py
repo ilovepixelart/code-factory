@@ -2,8 +2,9 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import and_, delete, or_, select, text
+from sqlalchemy import and_, delete, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from code_factory.platform.errors import NotFoundError
 from code_factory.tickets.models import PullRequestState
@@ -59,12 +60,14 @@ class LinkQueries:
 
     async def link_graph(self, repository: str) -> list[tuple[int, int | None]]:
         """`(number, parent number or None)` of each ticket on the board of the repository."""
+        target = aliased(TicketRow)
         parent = and_(
             TicketLinkRow.ticket_number == TicketRow.number, TicketLinkRow.kind == "parent"
         )
         rows = await self._session.execute(
-            select(TicketRow.number, TicketLinkRow.linked_number)
+            select(TicketRow.number, target.number)
             .outerjoin(TicketLinkRow, parent)
+            .outerjoin(target, (target.number == TicketLinkRow.linked_number) & ~target.trashed)
             .where(TicketRow.repository == repository, VISIBLE)
             .order_by(TicketRow.number)
         )
@@ -90,11 +93,17 @@ class LinkQueries:
         rows = await self._session.execute(_ANCESTORS, {"number": number})
         return {row[0] for row in rows}
 
-    async def links_of(self, numbers: list[int]) -> dict[int, Links]:
+    async def links_of(
+        self, numbers: list[int], *, include_deleted: bool = False
+    ) -> dict[int, Links]:
         """Each ticket's links by kind, in the order they were written."""
         rows = await self._session.scalars(
             select(TicketLinkRow)
-            .where(TicketLinkRow.ticket_number.in_(numbers))
+            .join(TicketRow, TicketRow.number == TicketLinkRow.linked_number)
+            .where(
+                TicketLinkRow.ticket_number.in_(numbers),
+                true() if include_deleted else ~TicketRow.trashed,
+            )
             .order_by(TicketLinkRow.ticket_number, TicketLinkRow.kind, TicketLinkRow.position)
         )
         links: dict[int, Links] = {number: {} for number in numbers}
@@ -106,7 +115,10 @@ class LinkQueries:
         """Tickets that name this number as their parent or blocker."""
         return list(
             await self._session.scalars(
-                select(TicketLinkRow.ticket_number).where(
+                select(TicketLinkRow.ticket_number)
+                .join(TicketRow, TicketRow.number == TicketLinkRow.ticket_number)
+                .where(
+                    ~TicketRow.trashed,
                     TicketLinkRow.linked_number == number,
                     TicketLinkRow.kind.in_(("parent", "blocked_by")),
                 )

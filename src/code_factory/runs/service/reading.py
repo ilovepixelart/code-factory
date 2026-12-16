@@ -201,7 +201,14 @@ class Reading(ServiceBase):
             run = await RunRepository(session).get(run_id)
         if run is None:
             raise NotFoundError(msg)
+        if run.ticket_id is not None:
+            await self._ports.tickets.facts(run.ticket_key)
         if run.factory_id != self._factory_id:
+            if run.exit_code is not None:
+                async with self._uow() as session:
+                    tail = await RunRepository(session).shared_tail(run.id)
+                if tail:
+                    return f"Last output from {run.factory_id} (redacted)\n{tail}"
             raise NotFoundError("the run log is on its originating Factory")
         return await files.read_tail(Path(run.log), LOG_SERVED) or ""
 

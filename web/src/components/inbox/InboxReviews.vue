@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import ContentCard from '../ContentCard.vue'
 import SectionCard from '../SectionCard.vue'
 import type { InboxItem } from '../../lib/metrics'
@@ -12,6 +13,7 @@ const { items } = defineProps<{ items: InboxItem[] }>()
 const { now } = useInbox()
 const { paged } = useSectionPage('reviews', () => items)
 const { rows } = paged
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -29,7 +31,9 @@ const { rows } = paged
             <ItemContent>
               <ItemTitle>
                 <RouterLink :to="page(item)" class="min-w-0 truncate hover:underline"
-                  ><span class="font-mono text-muted-foreground">{{ item.ticket?.id }}</span>
+                  ><span class="font-mono text-muted-foreground">{{
+                    ticketLabel(item.ticket?.repository, item.ticket?.id)
+                  }}</span>
                   {{ item.ticket?.title }}</RouterLink
                 >
               </ItemTitle>

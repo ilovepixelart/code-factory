@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.platform.db.ticket_lifecycle import admit_work
 from code_factory.platform.errors import ConflictError, StaleDispatchError
 from code_factory.platform.text.numbers import MAX_BIGINT
 from code_factory.runs.models import Run
@@ -104,6 +105,8 @@ class RunRepository:
         `ConflictError` when the ticket and attempt already have an active run, or the repository
         an active coordinator: the database's partial unique indexes decide, not a prior read.
         """
+        if run.ticket_id is not None and run.exit_code is None:
+            await admit_work(self._session, run.ticket_id)
         row = RunRow(**run.model_dump())
         try:
             async with self._session.begin_nested():
@@ -169,9 +172,16 @@ class RunRepository:
         )
         return done is not None
 
-    async def end(self, run_id: str, end: RunEnd) -> Run | None:
+    async def shared_tail(self, run_id: str) -> str:
+        """Read the bounded peer diagnostic without resolving another host's path."""
+        return (
+            await self._session.scalar(select(RunRow.shared_tail).where(RunRow.id == run_id)) or ""
+        )
+
+    async def end(self, run_id: str, end: RunEnd, *, shared_tail: str = "") -> Run | None:
         """End the run when it has no exit yet: the winner gets the run, any other `None`."""
         values = _end_values(run_id, end)
+        values["shared_tail"] = shared_tail
         if values["tokens"] is None:
             del values["tokens"]  # A stopped runtime may never write its final usage.
         row = (

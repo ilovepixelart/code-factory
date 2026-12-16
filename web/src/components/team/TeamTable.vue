@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { age, alsoLine, pullDot, pullWords, rowLine, type TeamRow } from '../../lib/teamNow'
 import TeamActor from './TeamActor.vue'
 import { Button } from '@/components/ui/button'
@@ -72,6 +73,7 @@ const rowAttrs = (row: TeamRow) => ({
   'data-team-selected': String(row.key === selected),
 })
 const title = (row: TeamRow) => (row.ticket ? row.ticket.title || 'Ticket details' : row.actor.name)
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -95,7 +97,7 @@ const title = (row: TeamRow) => (row.ticket ? row.ticket.title || 'Ticket detail
         :repository="row.ticket.repository"
         :ticket="row.ticket.id"
         class="font-mono underline-offset-4 hover:underline"
-        >{{ row.ticket.id }}</TicketHoverCard
+        >{{ ticketLabel(row.ticket.repository, row.ticket.id) }}</TicketHoverCard
       >
     </template>
     <template #cell-title="{ row }">

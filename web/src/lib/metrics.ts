@@ -93,7 +93,7 @@ export interface InboxItem {
   count: number
   images: string[]
   ticket: { repository: string; id: string; title: string } | null
-  question: Asked | null
+  question: (Asked & { id?: number }) | null
   session: {
     session_id: string
     cwd: string
@@ -112,6 +112,9 @@ export interface InboxItem {
 
 /** A default branch's own run that failed. */
 interface MainRun {
+  health?: boolean
+  factory_id?: string
+  config_revision?: string
   repository: string
   commit: string
   /** The gate step that failed, `setup` for the worktree setup; empty when the log names none. */

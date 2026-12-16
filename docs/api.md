@@ -119,6 +119,19 @@ evals module's (`evals/routes.py`).
 a git repository, and the repository's main checkout is tracked, so a worktree's folder tracks its
 repository. Each refusal is a 400 sentence naming the path and what to give instead.
 
+Archive and restore use the ticket PATCH endpoint. Archiving refuses an active run.
+It releases the ticket claim, removes queue entries, cancels queued checks and expires
+pending permissions. The inbox and notification reader skip archived questions.
+Restoring makes unanswered questions eligible again. Expired permissions stay expired.
+Ticket history, run costs and external Jira issues remain intact.
+
+When a Jira source belongs to an archived or previously deleted ticket, `POST /api/tickets` returns 409 with its ID.
+Repeat the request with `source_ticket` set to that ID and `source_action` set to `restore`
+to reopen the original without applying draft fields, or `replace` to create a fresh ticket.
+Replacement moves the source and matching intake receipt in one transaction. The old ticket
+keeps the source in its activity history. Undoing its deletion does not reclaim the link.
+An active owner still prevents creation. Both tickets record the replacement in their history.
+
 Every ticket write goes through the ticket-writes service (`ticket_writes/routes.py`), which holds
 the stage rules, undo and refusals. A move to Build needs a branch. The Review column also expects
 a pushed branch and a recorded pull request. The ticket's **Review with an agent** action can

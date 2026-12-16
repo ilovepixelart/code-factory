@@ -5,6 +5,7 @@ import json
 import shlex
 import subprocess
 import sys
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import asyncpg
@@ -21,6 +22,7 @@ from git_support import commit, make_repo
 AGENT = """
 import os
 import sys
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import httpx
@@ -111,3 +113,44 @@ async def test_peer_with_the_checkout_runs_the_shared_ticket(
                     release.touch()
     finally:
         await conn.close()
+
+
+@pytest.mark.timeout(90)
+async def test_two_boards_replace_an_archived_jira_source_once(
+    tmp_path: Path, serve_env: dict[str, str]
+) -> None:
+
+    async with AsyncExitStack() as stack:
+        clients = []
+        for name in ("alice", "bob"):
+            home = tmp_path / name
+            home.mkdir()
+            repo = make_repo(home, "trial")
+            port = free_port()
+            env = {**board_env(serve_env, home, port), "CODE_FACTORY_FACTORY_ID": name}
+            await asyncio.to_thread(subprocess.check_call, [COMMAND, "track", str(repo)], env=env)
+            stack.enter_context(board(env, port))
+            base = f"http://127.0.0.1:{port}"
+            client = await stack.enter_async_context(
+                httpx.AsyncClient(base_url=base, headers={"Origin": base}, timeout=20)
+            )
+            link = await asyncio.to_thread(
+                subprocess.check_output, [COMMAND, "sign-in"], env=env, text=True
+            )
+            assert isinstance(link, str)
+            assert (await client.get(link.splitlines()[0])).status_code == 303
+            clients.append(client)
+
+        body = {
+            "repository": "trial",
+            "title": "Original",
+            "source": "https://example.atlassian.net/browse/SI-965",
+        }
+        created = await clients[0].post("/api/tickets", json=body)
+        assert created.status_code == 201, created.text
+        old = created.json()["id"]
+        archived = await clients[0].patch(f"/api/tickets/trial/{old}", json={"archived": "true"})
+        assert archived.status_code == 200, archived.text
+        fresh = {**body, "source_action": "replace", "source_ticket": old, "title": "New"}
+        results = await asyncio.gather(*(c.post("/api/tickets", json=fresh) for c in clients))
+        assert sorted(r.status_code for r in results) == [201, 409], [r.text for r in results]

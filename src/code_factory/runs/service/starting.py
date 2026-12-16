@@ -8,6 +8,7 @@ from pathlib import Path
 
 import anyio
 
+from code_factory.platform.db.ticket_lifecycle import ARCHIVED
 from code_factory.platform.errors import (
     BadRequestError,
     CodeFactoryError,
@@ -28,7 +29,7 @@ from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
-from code_factory.runs.service.start_attempt import StartAttempt, recovery_handoff
+from code_factory.runs.service.start_attempt import StartAttempt, blocked_refusal, recovery_handoff
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +45,6 @@ START_BEAT_S = 10.0
 UNKNOWN = -1
 
 
-def blocked_refusal(waiting: tuple[str, ...]) -> str | None:
-    """Why a ticket waiting on unfinished blockers cannot start an agent."""
-    if not waiting:
-        return None
-    verb = "which is" if len(waiting) == 1 else "which are"
-    return f"blocked by {', '.join(waiting)}, {verb} not done"
-
-
 class Starting(Reading):
     """The start of a run."""
 
@@ -60,6 +53,8 @@ class Starting(Reading):
             return await HaltRepository(session).halted() is not None
 
     def _check_ask(self, facts: TicketFacts, stage: str, options: StartOptions) -> None:
+        if facts.archived:
+            raise ConflictError(ARCHIVED)
         if options.permissions not in PERMISSION_MODES:
             msg = "unknown permission mode"
             raise BadRequestError(msg)
@@ -85,6 +80,8 @@ class Starting(Reading):
     async def start_refusal(self, ticket_id: str, stage: str | None = None) -> str | None:
         """Why a start would be refused, `None` when it would not; read only."""
         facts = await self._ports.tickets.facts(ticket_id)
+        if facts.archived:
+            return ARCHIVED
         if await self._halted():
             return HALTED
         if (why := blocked_refusal(facts.blockers)) is not None:

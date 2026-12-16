@@ -95,6 +95,7 @@ class TicketsAdapter:
             labels=tuple(ticket.labels),
             branch=ticket.branch,
             column=str(ticket.column),
+            archived=ticket.archived and not ticket.source.startswith("scratch:"),
             source=ticket.source,
             budget=ticket.budget,
             parallel=ticket.parallel,

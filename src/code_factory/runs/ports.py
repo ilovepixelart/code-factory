@@ -54,6 +54,7 @@ class TicketFacts(_Frozen):
     budget: str = ""
     parallel: str = ""
     blockers: tuple[str, ...] = ()
+    archived: bool = False
 
 
 class Tree(_Frozen):

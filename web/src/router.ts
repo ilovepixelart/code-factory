@@ -27,6 +27,7 @@ const NotFound = () => import('./pages/NotFound.vue')
 const ReplyPage = () => import('./pages/ReplyPage.vue')
 const SessionPage = () => import('./pages/SessionPage.vue')
 const SessionsPage = () => import('./pages/SessionsPage.vue')
+const SwarmPage = () => import('./pages/SwarmPage.vue')
 const TeamPage = () => import('./pages/TeamPage.vue')
 const TicketPage = () => import('./pages/TicketPage.vue')
 const TicketsPage = () => import('./pages/TicketsPage.vue')
@@ -86,6 +87,7 @@ export const router = createRouter({
     { path: '/archive', component: ArchivePage, meta: { title: 'Archive' } },
     { path: '/memory', component: MemoryPage, meta: { title: 'Memory' } },
     { path: '/agents', component: AgentsPage, meta: { title: 'Agents' } },
+    { path: '/swarm', component: SwarmPage, meta: { title: 'Swarm' } },
     { path: '/team', component: TeamPage, meta: { title: 'Team' } },
     { path: '/design', component: DesignPage, meta: { title: 'Design', teamLive: false } },
     {

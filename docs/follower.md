@@ -2,12 +2,38 @@
 
 `src/code_factory/follower` is the board's loop. On every pass it ends finished runs, reads each
 ticket's stage, decides which queued ticket starts next and files the tickets the board files by
-itself. It owns one table, the queue plan, and no ticket data: everything else it reads and drives
+itself. It owns the queue plan and machine presence reports. It reads ticket data and drives work
 through other modules' services (`follower/ports.py`, `follower/service/neighbours.py`).
 The service is `follower/service/`; the pure rules are `follower/rules/` (tests in
 `tests/unit/follower/` and `tests/integration/follower/`).
 
 The [factory loop](diagrams/factory-loop.md) diagram shows the pass and the start decision.
+
+## Operating a shared board
+
+Give each installation a unique `CODE_FACTORY_FACTORY_ID`. Open **Team → Swarm**
+(`/swarm`, or `GET /api/swarm`) to inspect each machine's last report, agents,
+repository readiness, workload and PostgreSQL connection headroom. Reserve room for
+other applications and migrations when sizing pools. Each named board also uses
+one dedicated connection for leader election.
+
+A scan runs every 30 seconds. After 120 seconds without a report, measured by
+PostgreSQL, the machine is offline. Its last report remains visible. Reconnect
+the owning machine and reconcile active runs before transferring work. Expiry
+alone never authorizes a second copy of a running agent.
+
+Named boards wait for a fresh local report before dispatch. Keep Factory versions
+and migrations aligned across machines. Commit repository check and agent settings
+and dependency locks. Local slot counts and Git authors may differ. When online
+checkouts disagree on settings or on root lockfiles for the same commit, resolve
+the difference and wait for fresh reports. A missing tool or setup failure needs
+repair on the affected host. Rerun its main check to clear the incident. A passing
+peer cannot establish that the affected host has recovered.
+
+The database stores a bounded, redacted tail of completed agent output for peers.
+Full logs and worktree files stay with the owner. During an upgrade, drain work,
+stop the boards, back up the shared database, migrate once, then restart all
+boards on the same build and verify their reports before resuming dispatch.
 
 ## The loop
 
