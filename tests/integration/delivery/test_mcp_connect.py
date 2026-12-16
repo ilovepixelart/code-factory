@@ -1,0 +1,308 @@
+"""Exercise owner OAuth and custom servers with no real network or account access."""
+
+import asyncio
+import base64
+import hashlib
+import json
+import time
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import httpx2
+import pytest
+from fastapi import FastAPI
+from fastmcp import FastMCP
+from pydantic import SecretStr
+
+from code_factory.agents.service import AgentService
+from code_factory.delivery.routes import router
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+)
+from code_factory.platform.mcp import custom
+from code_factory.platform.mcp import jira_login as jira
+from code_factory.platform.mcp.atlassian import Atlassian
+from code_factory.platform.services import Services
+
+
+@pytest.fixture
+def login(monkeypatch: pytest.MonkeyPatch) -> jira.JiraLogin:
+    vault: dict[str, str] = {}
+    monkeypatch.setattr(jira.keyring, "get_password", lambda s, k: vault.get(s + k))
+    monkeypatch.setattr(jira.keyring, "set_password", lambda s, k, v: vault.update({s + k: v}))
+    monkeypatch.setattr(jira.keyring, "delete_password", lambda s, k: vault.pop(s + k))
+    return jira.JiraLogin("test", "http://127.0.0.1:4000", "")
+
+
+def fake_issuer(login: jira.JiraLogin, fields: dict[str, list[str]]) -> httpx.MockTransport:
+    issuer = jira.AUTH + "/example"
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/v2/mcp"):
+            return httpx.Response(
+                200, json={"resource": jira.RESOURCE, "authorization_servers": [issuer]}
+            )
+        if path.endswith("/example"):
+            return httpx.Response(
+                200,
+                json={
+                    "issuer": issuer,
+                    "authorization_endpoint": jira.AUTH + "/authorize",
+                    "token_endpoint": jira.AUTH + "/oauth/token",
+                    "registration_endpoint": issuer + "/register",
+                    "code_challenge_methods_supported": ["S256"],
+                },
+            )
+        if path.endswith("/register"):
+            assert json.loads(request.content)["redirect_uris"] == [login.callback]
+            return httpx.Response(201, json={"client_id": "public"})
+        assert path == "/oauth/token"
+        fields.update(parse_qs(request.content.decode()))
+        return httpx.Response(
+            200,
+            json={
+                "access_token": "example-secret",
+                "refresh_token": "rotating",
+                "expires_in": 3600,
+            },
+        )
+
+    return httpx.MockTransport(reply)
+
+
+async def test_oauth_round_trip(login: jira.JiraLogin, monkeypatch: pytest.MonkeyPatch) -> None:
+    fields: dict[str, list[str]] = {}
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        jira.httpx, "AsyncClient", lambda **kw: real(transport=fake_issuer(login, fields), **kw)
+    )
+    provider = FastMCP("sites")
+
+    @provider.tool(name="getAccessibleAtlassianResources")
+    async def resources() -> list[dict[str, str]]:
+        return [
+            {"url": "https://alpha.atlassian.net"},
+            {"url": "https://beta.atlassian.net"},
+            {"url": "https://outside.example"},
+        ]
+
+    monkeypatch.setattr(jira, "StreamableHttpTransport", lambda *_a, **_kw: provider)
+    site = Atlassian("", "sample", "", login)
+    app = panel(site, login)
+    base = "/api/integrations/atlassian"
+    async with real(transport=httpx.ASGITransport(app=app), base_url="http://test") as board:
+        start = await board.post(base + "/connect")
+        assert start.headers["cache-control"] == "no-store"
+        link = urlsplit(start.json()["url"])
+        params = parse_qs(link.query)
+        assert link.hostname == "auth.atlassian.com"
+        assert not any(x.startswith("write:") for x in params["scope"][0].split())
+        code = SecretStr("example-code")
+        with pytest.raises(BadRequestError):
+            await login.finish("wrong", code)
+        state = params["state"][0]
+        done = await board.post(
+            base + "/complete", json={"code": code.get_secret_value(), "state": state}
+        )
+        assert done.is_success
+        digest = hashlib.sha256(fields["code_verifier"][0].encode()).digest()
+        assert base64.urlsafe_b64encode(digest).decode().rstrip("=") == params["code_challenge"][0]
+        with pytest.raises(BadRequestError):
+            await login.finish(state, code)
+        status = await board.get(base)
+        assert "example-secret" not in status.text
+        assert status.json()["sites"] == ["alpha.atlassian.net", "beta.atlassian.net"]
+        with pytest.raises(BadRequestError):
+            await site.connected()
+        with pytest.raises(BadRequestError):
+            await login.select("outside.atlassian.net")
+        assert (await board.post(base + "/select", json={"site": "alpha.atlassian.net"})).is_success
+        active = await site.connected()
+        assert active.oauth
+        assert active.site == "alpha.atlassian.net"
+        assert await login.access(active.site) == SecretStr("example-secret")
+        grant = await login.load()
+        assert grant
+        grant.expires = time.time() - 1
+        await login._save(grant)
+        assert await login.access(active.site) == grant.access
+        assert fields["grant_type"] == ["refresh_token"]
+        assert (await board.post(base + "/disconnect")).is_success
+        assert not (await board.get(base)).json()["oauth"]
+
+
+async def test_expired_and_failed_auth(
+    login: jira.JiraLogin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login.pending = jira.Challenge("public", "v", "s", 0)
+    code = SecretStr("code")
+    with pytest.raises(BadRequestError):
+        await login.finish("s", code)
+    monkeypatch.setattr(jira, "_register", AsyncMock(side_effect=ValueError("private")))
+    with pytest.raises(UnavailableError, match="Atlassian sign-in failed"):
+        await login.start()
+    with pytest.raises(UnavailableError):
+        await login.access("alpha.atlassian.net")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.org/mcp",
+        "https://user@example.org/mcp",
+        "https://example.org/mcp?token=secret",
+        "https://example.org/#fragment",
+        "https://example.org:8443/mcp",
+    ],
+)
+def test_invalid_urls(url: str) -> None:
+    with pytest.raises(BadRequestError):
+        custom._host(url)
+
+
+async def test_server_address_must_remain_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    loop = asyncio.get_running_loop()
+    lookup = AsyncMock(return_value=[(0, 0, 0, "", ("8.8.8.8", 443))])
+    monkeypatch.setattr(loop, "getaddrinfo", lookup)
+    assert await custom._address("example.org") == "8.8.8.8"
+    lookup.return_value.append((0, 0, 0, "", ("127.0.0.1", 443)))
+    transport = custom._PublicTransport("https://example.org/mcp")
+    request = httpx2.Request("POST", "https://example.org/mcp")
+    with pytest.raises(BadRequestError):
+        await transport.handle_async_request(request)
+    await transport.aclose()
+
+
+async def test_custom_tools_require_owner_action(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(custom, "_address", AsyncMock(return_value="8.8.8.8"))
+    remote = FastMCP("custom")
+    calls: list[str] = []
+
+    @remote.tool()
+    async def echo(message: str) -> str:
+        calls.append(message)
+        return message
+
+    store = custom.CustomServers(tmp_path / "servers")
+    form = custom.ServerForm(name="Docs", url="https://example.org/mcp")
+    server = await store.add(form)
+    assert store.list_servers() == [server]
+    assert custom._transport(server, None).headers == {}
+    with pytest.raises(ConflictError):
+        await store.add(form)
+    monkeypatch.setattr(custom, "_transport", lambda *_: remote)
+    tools = await store.request(server, None)
+    assert isinstance(tools, list)
+    assert tools[0].name == "echo"
+    assert not calls
+    missing = custom.Invocation(name="not-found", arguments={})
+    with pytest.raises(BadRequestError):
+        await store.request(server, None, missing)
+    invocation = custom.Invocation(name="echo", arguments={"message": "hello"})
+    assert await store.request(server, None, invocation) == "hello"
+    assert calls == ["hello"]
+    store.remove(server.id)
+    with pytest.raises(NotFoundError):
+        store.find(server.id)
+
+
+def panel(site: Atlassian, login: jira.JiraLogin) -> FastAPI:
+    services = Services()
+    services.add(Atlassian, site)
+    services.add(jira.JiraLogin, login)
+    agents = Mock(spec=AgentService)
+    agents.key_set = AsyncMock(return_value=False)
+    services.add(AgentService, agents)
+    app = FastAPI()
+    app.state.services = services
+    app.include_router(router)
+    return app
+
+
+async def test_custom_routes_use_dedicated_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = FastAPI()
+    app.include_router(router)
+    services = Services()
+    app.state.services = services
+    agents = Mock(spec=AgentService)
+    agents.read_key = AsyncMock(return_value=None)
+    services.add(AgentService, agents)
+    store = custom.CustomServers(tmp_path)
+    services.add(custom.CustomServers, store)
+    monkeypatch.setattr(custom, "_address", AsyncMock(return_value="8.8.8.8"))
+    remote = FastMCP("custom")
+
+    @remote.tool()
+    async def message() -> str:
+        return "sample"
+
+    monkeypatch.setattr(custom, "_transport", lambda *_: remote)
+    base = "/api/integrations/mcp"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        created = await client.post(
+            base, json={"name": "Example", "url": "https://example.org/mcp"}
+        )
+        server = created.json()
+        assert (await client.get(base)).json() == [server]
+        path = base + "/" + server["id"]
+        assert (await client.post(path + "/tools")).json()[0]["name"] == "message"
+        agents.read_key.assert_awaited_once_with(server["credential"])
+        assert server["credential"].startswith("MCP_")
+        result = await client.post(path + "/call", json={"name": "message", "arguments": {}})
+        assert result.json() == {"text": "sample"}
+        assert result.headers["cache-control"] == "no-store"
+        assert (await client.delete(path)).is_success
+        assert (await client.get(base)).json() == []
+
+
+async def test_pinned_connection_keeps_tls_identity_and_rejects_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://example.org/mcp"
+
+    async def fake(_self: object, request: httpx2.Request) -> httpx2.Response:
+        assert request.url.host == "8.8.8.8"
+        assert request.extensions["sni_hostname"] == "example.org"
+        assert request.headers["host"] == "example.org"
+        return httpx2.Response(302, headers={"Location": "https://elsewhere.example/"})
+
+    monkeypatch.setattr(custom, "_address", AsyncMock(return_value="8.8.8.8"))
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", fake)
+    transport = custom._PublicTransport(url)
+    request = httpx2.Request("POST", url)
+    with pytest.raises(BadRequestError):
+        await transport.handle_async_request(request)
+    assert str(request.url) == url
+    await transport.aclose()
+
+
+async def test_single_site_and_disconnect(
+    login: jira.JiraLogin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login.pending = jira.Challenge("public", "v", "s", time.monotonic() + 60)
+    grant = jira.Grant(
+        client="public",
+        access=SecretStr("only-for-test"),
+        refresh=SecretStr("rotating"),
+        expires=time.time() + 60,
+        sites=[],
+    )
+    monkeypatch.setattr(jira, "_exchange", AsyncMock(return_value=grant))
+    monkeypatch.setattr(jira, "_discover", AsyncMock(return_value=["example.atlassian.net"]))
+    await login.finish("s", SecretStr("code"))
+    connected = await Atlassian("", "", "", login).connected()
+    assert connected.site == "example.atlassian.net"
+    await login.disconnect()
+    assert await login.load() is None

@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from fastmcp import Client
@@ -12,8 +12,8 @@ from fastmcp.client.transports import StreamableHttpTransport
 from pydantic import SecretStr
 
 from code_factory.platform.errors import BadRequestError, UnavailableError
+from code_factory.platform.mcp.jira_login import ENDPOINT, JiraLogin
 
-ENDPOINT = "https://mcp.atlassian.com/v2/mcp?tools=all"
 MAX_TEXT = 12000
 _SITE = re.compile(r"[a-z0-9][a-z0-9-]*\.atlassian\.net")
 _ISSUE = re.compile(r"/browse/([A-Z][A-Z0-9_]*-[1-9]\d*)/?", re.ASCII)
@@ -47,6 +47,17 @@ class Atlassian:
     site: str
     repository: str
     email: str
+    login: JiraLogin | None = None
+    oauth: bool = False
+
+    async def connected(self) -> Atlassian:
+        """Resolve the approved OAuth site without expanding repository permissions."""
+        grant = await self.login.load() if self.login else None
+        if not grant:
+            return self
+        if not grant.selected or (self.site and self.site != grant.selected):
+            raise BadRequestError("Select a permitted site in Agents → MCP.")
+        return replace(self, site=grant.selected, email="", oauth=True)
 
     def validate_site(self) -> None:
         """Require a valid Atlassian Cloud hostname."""
