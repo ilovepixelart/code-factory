@@ -2,12 +2,13 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import and_, delete, select, text, true
+from sqlalchemy import and_, delete, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from code_factory.platform.errors import NotFoundError
 from code_factory.tickets.models import PullRequestState
-from code_factory.tickets.rules import MAX_NUMBER
+from code_factory.tickets.rules import MAX_NUMBER, ticket_id
 from code_factory.tickets.tables import VISIBLE, TicketLinkRow, TicketPullRequestRow, TicketRow
 
 Links = dict[str, list[int]]
@@ -34,20 +35,28 @@ class LinkQueries:
         """Number, repository and branch of each blocker still open, including archived ones."""
         link, ticket, pull = TicketLinkRow, TicketRow, TicketPullRequestRow
         rows = await self._session.execute(
-            select(ticket.number, ticket.repository, ticket.branch)
+            select(ticket.number, ticket.repository, ticket.branch, ticket.trashed)
             .select_from(link)
             .join(ticket, ticket.number == link.linked_number)
             .outerjoin(pull, pull.ticket_number == ticket.number)
             .where(
                 link.ticket_number == number,
                 link.kind == "blocked_by",
-                ~ticket.trashed,
-                ~ticket.merged,
-                pull.state.is_distinct_from(PullRequestState.MERGED),
+                or_(
+                    ticket.trashed,
+                    ~ticket.merged & pull.state.is_distinct_from(PullRequestState.MERGED),
+                ),
             )
             .order_by(link.position)
         )
-        return [(number, repository, branch) for number, repository, branch in rows]
+        found = []
+        for blocker, repository, branch, trashed in rows:
+            if trashed:
+                raise NotFoundError(
+                    f"{ticket_id(blocker)} does not exist; list the tickets to find its id"
+                )
+            found.append((blocker, repository, branch))
+        return found
 
     async def link_graph(self, repository: str) -> list[tuple[int, int | None]]:
         """`(number, parent number or None)` of each ticket on the board of the repository."""

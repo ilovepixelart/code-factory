@@ -243,6 +243,8 @@ class SwarmService:
 
     async def monitor(self) -> None:
         """Do not turn a transient database disconnect into a permanently missing heartbeat."""
+        if not self._settings.factory_id:
+            return
         while True:
             try:
                 async with asyncio.timeout(60):

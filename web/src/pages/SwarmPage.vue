@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask } from '@/lib/actions'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -59,15 +60,17 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
 </script>
 
 <template>
-  <div class="page-wide space-y-6">
+  <div class="page-wide flex flex-col gap-6">
     <header class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl font-semibold">Swarm</h1>
+        <h1 class="text-lg font-semibold">Swarm</h1>
         <p class="text-sm text-muted-foreground">
           Machines report every 30 seconds. Reports expire after two minutes.
         </p>
       </div>
-      <Button variant="outline" :disabled="isFetching" @click="refetch()">Refresh</Button>
+      <Button type="button" variant="outline" :disabled="isFetching" @click="refetch()"
+        >Refresh</Button
+      >
     </header>
     <Alert v-if="error" variant="destructive"
       ><AlertDescription
@@ -102,14 +105,18 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
         ></Alert
       >
       <p v-if="!data.machines.length">Waiting for the first machine report.</p>
-      <section v-for="m in data.machines" :key="m.name" class="space-y-3 rounded-lg border p-4">
+      <section
+        v-for="m in data.machines"
+        :key="m.name"
+        class="flex flex-col gap-3 rounded-lg border p-4"
+      >
         <header class="flex flex-wrap items-center gap-2">
-          <h2 class="text-base font-semibold">{{ m.name || 'Local Factory' }}</h2>
+          <h2 class="text-sm font-semibold">{{ m.name || 'Local Factory' }}</h2>
           <Badge :variant="m.online ? 'secondary' : 'destructive'">{{
             m.online ? 'Online' : 'Offline'
           }}</Badge>
           <Badge v-if="data.local === m.name" variant="outline">This board</Badge>
-          <span class="ml-auto text-xs text-muted-foreground"
+          <span class="ml-auto text-sm text-muted-foreground"
             >Last seen {{ new Date(m.last_seen).toLocaleString() }}</span
           >
         </header>
@@ -132,19 +139,25 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
           · Available runtimes
           {{ m.runtimes.join(', ') || 'none' }}
         </p>
-        <p v-if="m.unavailable_agents.length" class="text-sm text-destructive">
-          Unavailable agents {{ m.unavailable_agents.join(', ') }}
-        </p>
-        <p v-if="m.missing_credentials?.length" class="text-sm text-destructive">
-          Check local credentials for {{ m.missing_credentials.join(', ') }}
-        </p>
-        <p v-if="!m.online && m.running.length" class="text-sm text-destructive">
-          Reconnect the owning machine before handing off unfinished work.
-        </p>
+        <Alert v-if="m.unavailable_agents.length" key="unavailable" variant="destructive"
+          ><AlertDescription>
+            Unavailable agents {{ m.unavailable_agents.join(', ') }}
+          </AlertDescription></Alert
+        >
+        <Alert v-if="m.missing_credentials?.length" key="credentials" variant="destructive"
+          ><AlertDescription>
+            Check local credentials for {{ m.missing_credentials.join(', ') }}
+          </AlertDescription></Alert
+        >
+        <Alert v-if="!m.online && m.running.length" key="offline" variant="destructive"
+          ><AlertDescription>
+            Reconnect the owning machine before handing off unfinished work.
+          </AlertDescription></Alert
+        >
         <div
           v-for="repo in m.repositories"
           :key="repo.name"
-          class="space-y-1 border-t pt-3 text-sm"
+          class="flex flex-col gap-1 border-t pt-3 text-sm"
         >
           <div class="flex flex-wrap items-center gap-2">
             <strong>{{ repo.name }}</strong>
@@ -165,17 +178,26 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
             Commit {{ short(repo.commit) }} · Config {{ short(repo.revision) }} · Lock
             {{ short(repo.lockfile) }} · {{ repo.tools.join(', ') }} · {{ repo.dependencies }}
           </p>
-          <p v-for="reason in repo.blockers" :key="reason" class="text-destructive">{{ reason }}</p>
+          <Alert v-for="reason in repo.blockers" :key="reason" variant="destructive"
+            ><AlertDescription>{{ reason }}</AlertDescription></Alert
+          >
         </div>
-        <details v-if="m.running.length || m.waiting.length" class="border-t pt-3 text-sm">
-          <summary class="cursor-pointer">
-            {{ m.running.length }} active · {{ m.waiting.length }} waiting
-          </summary>
-          <p v-for="run in m.running" :key="run" class="mt-2">{{ run }}</p>
-          <p v-for="reason in m.waiting" :key="reason" class="mt-2 text-muted-foreground">
-            {{ reason }}
-          </p>
-        </details>
+        <Collapsible
+          v-if="m.running.length || m.waiting.length"
+          default-open
+          class="border-t pt-3 text-sm"
+        >
+          <CollapsibleTrigger as-child
+            ><Button type="button" variant="ghost">
+              {{ m.running.length }} active · {{ m.waiting.length }} waiting
+            </Button></CollapsibleTrigger
+          ><CollapsibleContent>
+            <p v-for="run in m.running" :key="run" class="mt-2">{{ run }}</p>
+            <p v-for="reason in m.waiting" :key="reason" class="mt-2 text-muted-foreground">
+              {{ reason }}
+            </p>
+          </CollapsibleContent></Collapsible
+        >
       </section>
     </template>
     <p v-else-if="!error" role="status">Reading machine reports…</p>
