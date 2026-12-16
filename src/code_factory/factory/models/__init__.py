@@ -1,9 +1,11 @@
 """Factory facts and figures use epoch seconds, durations in seconds and costs in USD."""
 
-from enum import StrEnum
-
 from pydantic import BaseModel, ConfigDict, Field
 
+from code_factory.factory.models.categories import AutonomyClass as AutonomyClass
+from code_factory.factory.models.categories import Component as Component
+from code_factory.factory.models.categories import PullState as PullState
+from code_factory.factory.models.categories import Size as Size
 from code_factory.factory.models.outcomes import Observation as Observation
 
 MAX_SAFE_JSON_INT = 2**53 - 1
@@ -13,41 +15,6 @@ class Frozen(BaseModel):
     """A value that never changes after it is built."""
 
     model_config = ConfigDict(frozen=True)
-
-
-class PullState(StrEnum):
-    """Where a pull request stands on its host."""
-
-    OPEN = "open"
-    MERGED = "merged"
-    CLOSED = "closed"
-
-
-class AutonomyClass(StrEnum):
-    """Whether a merged pull request got a human code push."""
-
-    AUTONOMOUS = "autonomous"
-    ASSISTED = "assisted"
-    UNKNOWN = "unknown"
-
-
-class Component(StrEnum):
-    """Which part of the work a run's cost belongs to."""
-
-    SPEC = "spec"
-    BUILD = "build"
-    REVIEW = "review"
-    OTHER = "other"
-
-
-class Size(StrEnum):
-    """A pull request's size by changed lines."""
-
-    S = "S"
-    M = "M"
-    L = "L"
-    XL = "XL"
-    UNKNOWN = "unknown"
 
 
 class RunFact(Frozen):
