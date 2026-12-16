@@ -27,7 +27,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `ticket_writes` | Every change the board's app makes to a ticket card, held to the board's rules. |  |  |  | `column_limits` |
 | `sessions` | Agent sessions: the capture hook, the event ledger, derived session views, usage, the stream. | `sessions` |  | yes | `session_events`<br>`session_rejects`<br>`session_run_requests`<br>`session_spool_progress`<br>`session_views` |
 | `broker` | The key broker. | `broker` |  | yes | `broker_tokens` |
-| `runs` | The runs module: agent runs, their processes, permission requests and previews. | `halt`<br>`resume`<br>`runs`<br>`run-agent` |  | yes | `agent_halt`<br>`permission_decisions`<br>`permission_requests`<br>`permission_reviews`<br>`permission_rules`<br>`run_previews`<br>`runs` |
+| `runs` | The runs module: agent runs, their processes, permission requests and previews. | `halt`<br>`resume`<br>`runs`<br>`run-agent`<br>`skills` |  | yes | `agent_halt`<br>`permission_decisions`<br>`permission_requests`<br>`permission_reviews`<br>`permission_rules`<br>`run_previews`<br>`runs` |
 | `hooks` | The hooks module: what an agent runtime runs by itself, and the owner's small commands. | `sign-out`<br>`audit`<br>`error`<br>`recall` |  |  |  |
 | `delivery` | The delivery module: pull requests on GitHub, the board merge and issue intake. | `delivery` | tools | yes | `delivery_events`<br>`delivery_intake`<br>`delivery_issue_status`<br>`delivery_polls`<br>`delivery_pull_history`<br>`delivery_pulls` |
 | `evals` | The evals module: eval suites, review evals, the judge, scorers and consolidation. | `eval` |  |  | `eval_improvement_links`<br>`eval_judge_days`<br>`eval_judgements`<br>`eval_records`<br>`eval_task_runs` |
@@ -156,6 +156,14 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `DELETE /api/tickets/{repository}/{ticket_id}/preview`
 - `POST /api/permissions/rules`
 - `POST /api/permissions/{request_id}/{verdict}`
+- `GET /api/plugin-skills`
+- `GET /api/plugin-skills/projects/{project}`
+- `POST /api/plugin-skills/catalog`
+- `POST /api/plugin-skills/preview`
+- `POST /api/plugin-skills/projects/{project}`
+- `DELETE /api/plugin-skills/projects/{project}/{name}`
+- `GET /api/tickets/{repository}/{ticket_id}/plugin-skills`
+- `PUT /api/tickets/{repository}/{ticket_id}/plugin-skills`
 
 ## hooks
 
