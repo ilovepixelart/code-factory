@@ -17,7 +17,12 @@ def _review_detail(branch: str, pushed: bool, opened: str | None, present: bool)
 
 
 def derive_evidence(
-    branch: str, facts: BranchFacts, opened: str | None, release: str | None
+    branch: str,
+    facts: BranchFacts,
+    opened: str | None,
+    release: str | None,
+    *,
+    local_review: bool = False,
 ) -> list[EvidenceItem]:
     """The five items in order spec, build, review, merged, released.
 
@@ -28,7 +33,7 @@ def derive_evidence(
     started = bool(branch) and (facts.local or pushed or facts.in_worktree)
     in_review = pushed and opened is not None
     committed = started and facts.has_commits
-    reviewed = facts.merged or in_review
+    reviewed = facts.merged or in_review or local_review
     merged_into = facts.default_branch if facts.merged else f"a merge into {facts.default_branch}"
     return [
         EvidenceItem(
@@ -44,7 +49,11 @@ def derive_evidence(
             stage="review",
             required=True,
             present=reviewed,
-            detail=_review_detail(branch, pushed, opened, reviewed),
+            detail=(
+                f"Local branch {branch} passed checks at {facts.head[:12]}"
+                if local_review
+                else _review_detail(branch, pushed, opened, reviewed)
+            ),
         ),
         EvidenceItem(
             stage="merged",

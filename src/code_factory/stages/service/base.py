@@ -3,16 +3,16 @@
 The services it reads, the settings it reads from them and the ledger records the fix loop reads.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import NotFoundError
+from code_factory.platform.errors import CodeFactoryError, NotFoundError
 from code_factory.releases.service import ReleaseService
 from code_factory.repositories.service import RepositoryService
-from code_factory.settings.models import reviews
+from code_factory.settings.models import reviews, ships
 from code_factory.settings.service import SettingsService
 from code_factory.stages.adapters import GitRunner, config_has_content
 from code_factory.stages.models import BranchFacts, Record
@@ -83,6 +83,33 @@ class StageBase:
         self._git = git or GitRunner()
         self._facts = ports.facts
         self._shared_database = shared_database
+        self._verdict: Callable[[str, str, str], Awaitable[str]] | None = None
+
+    def bind_verdict(self, verdict: Callable[[str, str, str], Awaitable[str]]) -> None:
+        """Use the same required gate as automatic delivery."""
+        self._verdict = verdict
+
+    async def _local_review(self, ticket: Ticket, facts: BranchFacts) -> bool:
+        """Only a verified local commit can substitute for a published pull request."""
+        if (
+            self._verdict is None
+            or ticket.pull_request is not None
+            or not ticket.branch
+            or not facts.known
+            or not facts.local
+            or not facts.has_commits
+            or not facts.head
+            or facts.merged
+        ):
+            return False
+        try:
+            config = await self._ports.settings.load(await self._root(ticket.repository))
+            if ships(config.agents):
+                return False
+            return await self._verdict(ticket.repository, ticket.id, facts.head) == "passed"
+        except CodeFactoryError, OSError:
+            # Unavailable evidence must never grant a local review.
+            return False
 
     async def _number(self, ticket: str) -> int:
         """The number of the ticket `CF-<n>`; `NotFoundError` when there is none."""

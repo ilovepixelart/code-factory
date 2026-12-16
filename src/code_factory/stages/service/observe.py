@@ -106,6 +106,7 @@ class Observing(StageBase):
         Two observers of one ticket can read git in one order and reach the lock in another: the
         older snapshot must not overwrite the newer or append a false reversal.
         """
+        local_review = await self._local_review(ticket, found)
         async with self._uow() as session:
             store = StageRepository(session)
             await store.lock(ticket.number)
@@ -118,7 +119,9 @@ class Observing(StageBase):
             await store.save_facts(ticket.number, ticket.branch, found, at)
             stored = (await store.facts_of([ticket.number]))[ticket.number]
             facts, _ = ticket_facts(ticket, stored)
-            items = rules.derive_evidence(ticket.branch, facts, opened_address(ticket), release)
+            items = rules.derive_evidence(
+                ticket.branch, facts, opened_address(ticket), release, local_review=local_review
+            )
             seen = await store.last_presence(ticket.number)
             changes = [(i.stage, i.present) for i in items if seen.get(i.stage, False) != i.present]
             await store.append_changes(ticket.number, changes, at)

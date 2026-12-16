@@ -23,9 +23,13 @@ def _assessment(
     row: StageFactsRow | None,
     declared: str,
     release: str | None,
+    *,
+    local_review: bool = False,
 ) -> StageAssessment:
     facts, own = ticket_facts(ticket, row)
-    items = rules.derive_evidence(ticket.branch, facts, opened_address(ticket), release)
+    items = rules.derive_evidence(
+        ticket.branch, facts, opened_address(ticket), release, local_review=local_review
+    )
     derived = rules.stage_of(items)
     stage = rules.effective_stage(declared, derived)
     return StageAssessment(
@@ -82,6 +86,7 @@ class Assessing(StageBase):
                 rows.get(t.number),
                 declared.get(t.number, ""),
                 named[(t.repository, t.id)].version if (t.repository, t.id) in named else None,
+                local_review=await self._local_review(t, ticket_facts(t, rows.get(t.number))[0]),
             )
             for t in found
         }

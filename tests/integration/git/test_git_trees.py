@@ -112,6 +112,21 @@ async def test_start_cuts_a_clone_from_origin_default_records_the_branch_and_the
     assert (await service.validate_tree("sample", "CF-1")).is_clone
 
 
+async def test_ticket_clone_accepts_a_shallow_local_default_branch(
+    service: GitService, root: Path
+) -> None:
+    git(root, "remote", "remove", "origin")
+    head = commit(root, "Local snapshot")
+    (root / ".git/shallow").write_text(head + "\n")
+
+    info = await service.start_worktree(root.name, "CF-1")
+    tree = Path(info.path)
+    assert git(tree, "rev-parse", "--is-shallow-repository") == "true"
+    assert git(tree, "branch", "--show-current") == "ticket/cf-1"
+    assert git(tree, "rev-parse", "HEAD") == head
+    assert git(tree, "remote") == ""
+
+
 async def test_start_again_returns_the_same_tree(service: GitService) -> None:
     first = await service.start_worktree("sample", "CF-1")
     again = await service.start_worktree("sample", "CF-1")

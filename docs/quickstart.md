@@ -264,13 +264,16 @@ a first ticket could say “Keep the header row when exporting zero records. Pre
 output for nonempty exports. Add tests for both cases.” The agent can work from the behavior,
 and the reviewer can check whether the change meets it.
 
-File the ticket. Set its test pattern before starting Spec if the repository puts tests
-outside `tests/`. Read the requirements and spec, and answer any questions in Inbox. When the
-ticket reaches Build and the Spec agent has finished, start the Build agent. Once checks pass, use
-**Review with an agent** in the ticket's Agent section. With shipping disabled, merge the branch
-yourself after reviewing the result. For Factory's pull request and merge actions, use a GitHub
-remote, sign in with `gh`, and enable `ship` on that repository. The board waits for owner merge
-approval by default.
+File the ticket and set its test pattern if the repository puts tests outside `tests/`.
+The scheduler starts eligible work and hands completed Spec work to Build. Answer open
+questions in Inbox and check the card's queue reason if work pauses. A manually pinned
+stage stays in place until you move it.
+
+With `ship = false`, a local ticket branch enters Review when its current commit passes
+the required ticket check. A fast check alone is insufficient. A new commit needs its own
+passing check. You can inspect the branch and stop there without pushing or opening a PR.
+For automatic pull requests, use a GitHub remote, sign in with `gh`, and enable `ship`
+on that repository. The board waits for owner merge approval by default.
 
 See the [host checks example](../.code-factory/config.example.toml) for the fast and full
 commands used by this project. For a network-disabled checks container, see the
