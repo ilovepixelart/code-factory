@@ -168,6 +168,9 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 - `POST /api/tickets/{repository}/{ticket_id}/merge`
 - `POST /api/tickets/{repository}/{ticket_id}/ship`
+- `GET /api/integrations/atlassian`
+- `POST /api/integrations/atlassian/check`
+- `POST /api/integrations/atlassian/preview`
 
 ## evals
 
