@@ -55,6 +55,54 @@ Only one local check can occupy a ticket’s slot. When a newer commit ships whi
 busy, a later delivery pass queues the shipped head once the older check ends. The pass reads
 the stored run and pull request, so a board restart can resume this work.
 
+## Try onboarding in a disposable playground
+
+From a source checkout with the [development dependencies](../CONTRIBUTING.md) installed,
+set `CODE_FACTORY_DATABASE_URL` to a local PostgreSQL database ending in `_test`.
+Use a dedicated test database. The browser fixture uses a known test login and creates a
+random schema, an isolated state directory and ten temporary Git repositories per round.
+
+```sh
+uv sync --locked
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web exec playwright install chromium
+pnpm --dir web playground
+```
+
+Choose **javascript**, review the proposed commands, then select **Apply and verify**.
+Try **broken** for a failing test, **existing** for a preserved config, or **mixed**
+to see how Factory selects the TypeScript project under `web/` alongside a Python project.
+The **ambiguous** example has two equally ranked projects and leaves command selection to you.
+
+**Reset playground** stops the sample, drops its schema and removes its temporary projects
+before starting a fresh round. **Finish playground** cleans up and exits. Use these buttons
+inside the Playwright window. Keep real repositories and credentials out of the playground.
+
+For all verification scenarios, install Node 26 with npm, pytest, Go 1.21 or later, Rust
+with Cargo and the sandbox runtime on the trusted PATH. A checkout in a shared temporary
+directory needs a separate trusted installation of pytest. The Go recommendation places
+its build cache inside the checkout so the sandbox can write to it.
+
+Run the same scenarios unattended with `pnpm --dir web exec playwright test vue_onboarding --workers=2`.
+Set `CODE_FACTORY_DESIGN_CAPTURES` to an absolute output directory to save screenshots.
+
+### Check the environment before applying settings
+
+Select **preflight** in the playground to see a missing container engine, a
+dependency warning and a reminder about registry access. The sample uses an
+intentionally unavailable engine. No registry login is needed.
+
+Factory checks known executables on its trusted PATH, including host setup
+tools when the main check runs in a container. Install missing tools on the
+Factory machine. If you change its PATH, restart Factory, then select **Scan again**.
+Factory repeats this check before creating starter settings. Missing tools
+block creation. Existing settings remain available for manual verification.
+
+The scan does not run scripts, install packages, read registry credentials
+or test registry access. Finding a command does not guarantee a compatible
+version, a working container image or all the tools used by a custom script.
+Use **Verify** to test the configured check in a clean checkout.
+
 ## Format a Build and enforce quality before review
 
 Put the commands your repository already uses in the main checkout's

@@ -17,6 +17,7 @@
     "test": "vitest run --coverage --project unit",
     "test:coverage": "vitest run --coverage --project unit --project component",
     "test:component": "vitest run --project component",
+    "playground": "CODE_FACTORY_PLAYGROUND=interactive playwright test vue_onboarding_playground.spec.ts --headed --workers=1 --timeout=0 --output=playwright-report/playground",
     "e2e": "playwright test",
     "demo": "playwright test --config playwright.demo.config.ts",
     "perf": "playwright test --config playwright.perf.config.ts"

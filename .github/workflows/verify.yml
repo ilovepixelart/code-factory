@@ -133,6 +133,18 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-web
       - uses: ./.github/actions/runtime
+      - name: Prepare trusted npm and Go for onboarding checks
+        run: |
+          # The hosted tool cache can be excluded from the checks runner's PATH.
+          sudo apt-get install -y golang-go
+          npm install --global --prefix "$HOME/.local/code-factory-ci" "npm@$(npm --version)"
+          uv run --locked python - <<'PYTHON'
+          from code_factory.platform.programs import trusted_program
+
+          for tool in ("node", "npm", "go", "cargo", "rustc", "pytest", "srt"):
+              if trusted_program(tool, ()) is None:
+                  raise SystemExit(f"Missing trusted onboarding tool: {tool}")
+          PYTHON
       - name: Run the backend-e2e tests
         run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part backend-e2e
       - name: Verify core workflows in Chromium
@@ -143,7 +155,8 @@ jobs:
             pnpm --dir web exec playwright test --workers=2 \
               delivery_journey.spec.ts vue_ticket_page.spec.ts vue_memory_proposals.spec.ts \
               vue_memory_review.spec.ts team_live.spec.ts vue_reply.spec.ts \
-              vue_actions.spec.ts vue_drag.spec.ts vue_pagination.spec.ts
+              vue_actions.spec.ts vue_drag.spec.ts vue_pagination.spec.ts \
+              vue_onboarding.spec.ts vue_onboarding_playground.spec.ts vue_onboarding_stacks.spec.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-e2e

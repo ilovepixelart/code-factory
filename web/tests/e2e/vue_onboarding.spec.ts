@@ -1,38 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { captureDesign, expect, git, serve, test } from './fixtures'
+import { createProject, projects } from './onboardingProjects'
 
 const verificationTimeout = 30_000
-
-function project(root: string, broken = false) {
-  mkdirSync(root, { recursive: true })
-  git(root, 'init', '-b', 'main')
-  writeFileSync(
-    join(root, 'package.json'),
-    JSON.stringify({
-      name: 'sample',
-      version: '1.0.0',
-      private: true,
-      scripts: { test: 'node test.js', check: 'npm run test' },
-    }),
-  )
-  writeFileSync(
-    join(root, 'package-lock.json'),
-    JSON.stringify({
-      name: 'sample',
-      version: '1.0.0',
-      lockfileVersion: 3,
-      packages: { '': { name: 'sample', version: '1.0.0' } },
-    }),
-  )
-  writeFileSync(
-    join(root, 'test.js'),
-    broken ? 'throw new Error("fixture failure")' : 'console.log("ok")',
-  )
-  git(root, 'add', '.')
-  git(root, 'commit', '-m', 'Initial test')
-  return join(root, '.code-factory', 'config.toml')
-}
 
 test('e2e_onboarding_reviews_then_applies_and_verifies_a_clean_checkout', async ({
   page,
@@ -40,7 +11,7 @@ test('e2e_onboarding_reviews_then_applies_and_verifies_a_clean_checkout', async 
   const { served, stop } = await serve('empty')
   try {
     const root = info.outputPath('starter')
-    const config = project(root)
+    const config = createProject(root, projects.javascript)
     served.command(['track', root])
     await page.goto(`${served.url}/tickets`)
     const apply = page.getByRole('button', { name: 'Apply and verify starter' })
@@ -74,7 +45,7 @@ test('e2e_onboarding_preserves_settings_and_recovers_on_a_new_commit', async ({ 
   const { served, stop } = await serve('empty')
   try {
     const root = info.outputPath('repair')
-    const config = project(root, true)
+    const config = createProject(root, projects.broken)
     const original = '[checks]\nmain = "node test.js"\n'
     mkdirSync(join(root, '.code-factory'))
     writeFileSync(config, original)
