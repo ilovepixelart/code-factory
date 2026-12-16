@@ -43,6 +43,7 @@ def _summary(rows: list[Row]) -> Row:
         "passed": passed,
         "failed": failed,
         "unknown": len(rows) - passed - failed,
+        "verified_share": (passed + failed) / len(rows),
         "pass_rate": passed / (passed + failed) if passed + failed else None,
         "priced": len(costs),
         "unpriced_rate": 1 - len(costs) / len(rows),
@@ -124,7 +125,9 @@ def _verification(report: Row, scope: str) -> list[str]:
         if not head:
             result.append("unknown")
         elif exact:
-            result.append("passed" if exact[-1]["verdict"] == "passed" else "not_passed")
+            result.append(
+                {"passed": "passed", "failed": "not_passed"}.get(exact[-1]["verdict"], "unknown")
+            )
         elif any(c["verdict"] == "passed" for c in checks):
             result.append("other_head_only")
         else:

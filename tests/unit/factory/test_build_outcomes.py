@@ -56,6 +56,7 @@ def test_build_comparison_uses_the_first_decisive_check_on_the_produced_tip() ->
     assert first["median_seconds"] == 120
     assert later["unknown"] == 1
     assert later["pass_rate"] is None
+    assert later["verified_share"] == 0
     assert later["median_usd"] is None
     assert result["weekly"][0]["week"] == "2026-W50"
     assert [(r["entry"], r["receipt"], r["failed"]) for r in result["memory"]] == [
@@ -184,6 +185,8 @@ def test_repeat_and_merge_review_require_specific_heads_and_timely_checks() -> N
         "other_head_only": 1,
         "unknown": 1,
     }
+    report["checks"].append({**report["checks"][-1], "verdict": None})
+    assert compare([report], "full")["delivery"][0]["merge_checks"]["unknown"] == 2
     assert result["weekly"][1]["repeat_comparable"] == 2
     assert result["weekly"][1]["repeat_rate"] == 0.5
     assert compare([report], "fast")["weekly"][1]["repeat_rate"] is None

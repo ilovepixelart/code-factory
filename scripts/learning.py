@@ -1,0 +1,130 @@
+"""Conservative review suggestions for comparable first Build prompts."""
+
+from collections import defaultdict
+from math import sqrt
+from typing import Any
+
+type Row = dict[str, Any]
+MIN_VERDICTS = 20
+MAX_UNKNOWN = 0.2
+DIMENSIONS = ("repository", "category", "agent", "model", "runtime")
+METRICS = (
+    "runs",
+    "passed",
+    "failed",
+    "unknown",
+    "pass_rate",
+    "median_prompt_bytes",
+    "median_run_tokens",
+    "median_usd",
+    "median_seconds",
+    "priced",
+    "estimated",
+)
+
+
+def interval(row: Row) -> tuple[float, float]:
+    """Wilson score interval for a decisive pass, with 95 percent nominal coverage."""
+    n = int(row["passed"]) + int(row["failed"])
+    p = int(row["passed"]) / n
+    z = 1.96
+    center = p + z * z / (2 * n)
+    radius = z * sqrt((p * (1 - p) + z * z / (4 * n)) / n)
+    scale = 1 + z * z / n
+    return (center - radius) / scale, (center + radius) / scale
+
+
+def advice(before: Row, after: Row) -> str:
+    """Keep insufficient, conflicting and incomplete results out of promotion decisions."""
+    if any(
+        r["passed"] + r["failed"] < MIN_VERDICTS or r["unknown"] / r["runs"] > MAX_UNKNOWN
+        for r in (before, after)
+    ):
+        return "collect more verified results"
+    old_low, old_high = interval(before)
+    new_low, new_high = interval(after)
+    if new_high < old_low:
+        return "investigate regression before further use"
+    if new_low <= old_high:
+        return "inconclusive"
+    if any(
+        r["priced"] != r["runs"] or r["estimated"] or r["timed"] != r["runs"]
+        for r in (before, after)
+    ):
+        return "verify cost and duration"
+    if any(after[m] > before[m] for m in ("median_usd", "median_seconds")):
+        return "review quality and cost tradeoff"
+    return "review for promotion"
+
+
+def comparisons(rows: list[Row], versions: tuple[str, str]) -> list[Row]:
+    """Never combine models, agents, task types, repositories, runtimes or retries."""
+    groups: dict[tuple[str, ...], dict[str, Row]] = defaultdict(dict)
+    for row in rows:
+        key = tuple(row[k] for k in DIMENSIONS)
+        if (
+            row["stage"] == "build"
+            and row["attempt"] == "first"
+            and row["template"] in versions
+            and "unknown" not in key
+            and all(key)
+        ):
+            groups[key][row["template"]] = row
+    result = []
+    for key, group in sorted(groups.items()):
+        if not all(version in group for version in versions):
+            continue
+        before, after = (group[v] for v in versions)
+        result.append(
+            {
+                **dict(zip(DIMENSIONS, key, strict=True)),
+                "baseline": {k: before[k] for k in METRICS},
+                "candidate": {k: after[k] for k in METRICS},
+                "suggestion": advice(before, after),
+            }
+        )
+    return result
+
+
+def memory_reviews(snapshots: list[Row]) -> list[Row]:
+    """Surface identical emitted lines and mixed versions without retaining their text."""
+    contents: dict[tuple[str, str], set[str]] = defaultdict(set)
+    versions: dict[tuple[str, str], set[str]] = defaultdict(set)
+    duplicates: dict[tuple[str, str], int] = defaultdict(int)
+    for snapshot in snapshots:
+        repo = snapshot["ticket"]["repository"]
+        for event in snapshot.get("context_receipts", []):
+            if event["kind"] != "context_formatted":
+                continue
+            seen = set()
+            for entry in event["data"].get("emitted", []):
+                digest = entry.get("digest")
+                if not digest:
+                    continue
+                key = (repo, digest)
+                contents[key].add(entry["id"])
+                versions[repo, entry["id"]].add(digest)
+                if digest in seen:
+                    duplicates[key] += 1
+                seen.add(digest)
+    reviews = [
+        {
+            "repository": repo,
+            "entries": sorted(ids),
+            "extra_emissions": duplicates[repo, digest],
+            "suggestion": "review duplicate content",
+        }
+        for (repo, digest), ids in sorted(contents.items())
+        if len(ids) > 1 and duplicates[repo, digest]
+    ]
+    reviews.extend(
+        {
+            "repository": repo,
+            "entries": [entry],
+            "versions": len(digests),
+            "suggestion": "separate versions before evaluating",
+        }
+        for (repo, entry), digests in sorted(versions.items())
+        if len(digests) > 1
+    )
+    return reviews

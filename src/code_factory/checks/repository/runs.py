@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, any_, bindparam, delete, func, or_, select, text, update
+from sqlalchemy import BigInteger, any_, bindparam, delete, func, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,6 +77,28 @@ class RunStore:
         """The run `check_id`."""
         row = await self._session.get(CheckRunRow, check_id)
         return None if row is None else to_run(row)
+
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive ticket check per revision on this factory. Ignore fast checks."""
+        c = CheckRunRow
+        statement = (
+            select(c.repository, c.subject, c.commit, c.queued_at, c.verdict)
+            .where(
+                c.factory_id == self._factory_id,
+                c.scope == Scope.REACHED.value,
+                c.verdict.in_((Verdict.PASSED.value, Verdict.FAILED.value)),
+                tuple_(c.repository, c.subject, c.commit).in_(tips),
+            )
+            .order_by(c.queued_at, c.id)
+        )
+        found = {}
+        for repo, ticket, head, at, verdict in await self._session.execute(statement):
+            found.setdefault(
+                (repo, ticket, head), (at.timestamp(), verdict == Verdict.PASSED.value)
+            )
+        return found
 
     async def latest(
         self, repository: str, subject: str, *, commit: str | None = None

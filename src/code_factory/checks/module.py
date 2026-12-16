@@ -62,6 +62,12 @@ class _TeamGates:
     def __init__(self, checks: CheckService) -> None:
         self._checks = checks
 
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive reached check per repository, ticket and commit."""
+        return await self._checks.first_checks(tips)
+
     async def running_gates(self) -> list[RunningGate]:
         return await self._checks.running_gates()
 

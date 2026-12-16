@@ -95,3 +95,28 @@ async def test_the_keeper_makes_its_first_pass_one_interval_in(
     with pytest.raises(asyncio.CancelledError):
         await keeper
     assert await team.list_claims() == []
+
+
+async def test_verified_tips_outweigh_cheaper_clean_exits_and_duplicate_producers_abstain(
+    team: TeamService, fakes: Fakes, ticket: Ticket
+) -> None:
+    fakes.agents.agents = [agent("cheap", "build"), agent("reliable", "build")]
+    for i in range(6):
+        name = "cheap" if i < 3 else "reliable"
+        key = f"CF-{200 + i}"
+        head = f"tip-{i}"
+        fakes.runs.runs.append(
+            ended(str(i), key, name, repository="sample", cost=1 if i < 3 else 3, commits=(head,))
+        )
+        fakes.gates.results["sample", key, head] = (NOW - 1, i >= 3)
+    fakes.runs.runs.append(
+        ended("duplicate", "CF-200", "other", repository="sample", commits=("tip-0",))
+    )
+    first = await team.claim_for_run(ticket.id, "build")
+    assert first.agent is not None
+    assert first.agent.name == "cheap"
+    await team.force_release(ticket.id)
+    fakes.runs.runs.pop()
+    second = await team.claim_for_run(ticket.id, "build")
+    assert second.agent is not None
+    assert second.agent.name == "reliable"
