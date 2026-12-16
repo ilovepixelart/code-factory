@@ -3,9 +3,13 @@
 Expected values: the golden answers G[0] to G[6], `ticket_fields.rs` and hand-worked cases.
 """
 
+from pathlib import Path
+
 import pytest
 
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError
+from code_factory.repositories.service import RepositoryService
 from code_factory.ticket_writes.service import TicketWriteService
 from code_factory.tickets.models import Column, TicketFilter
 from code_factory.tickets.service import ActivityService, TicketService
@@ -209,3 +213,11 @@ async def test_an_unbound_duplicate_question_asks_nothing(
     made = await writes.create("sample", {"title": "Same"}, OWNER)
 
     assert (await tickets.get(made.id)).description == ""
+
+
+async def test_file_first_ticket_for_a_repository_tracked_only_by_a_peer(
+    writes: TicketWriteService, tickets: TicketService, uow: UnitOfWork, tmp_path: Path
+) -> None:
+    await RepositoryService(uow, "peer").track(tmp_path / "example-lib")
+    made = await writes.create("example-lib", {"title": "First ticket"}, OWNER)
+    assert (await tickets.get(made.id)).repository == "example-lib"

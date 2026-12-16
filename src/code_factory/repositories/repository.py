@@ -53,6 +53,10 @@ class RepositoryStore:
             .limit(1)
         )
 
+    async def registered_names(self) -> set[str]:
+        """Names across the shared schema, without any machine's checkout paths."""
+        return set(await self._session.scalars(select(RepositoryRow.name).distinct()))
+
     async def all(self) -> list[RepositoryRow]:
         """Every repository, ordered by name."""
         rows = await self._session.scalars(
