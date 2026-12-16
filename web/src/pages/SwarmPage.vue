@@ -200,6 +200,6 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
         >
       </section>
     </template>
-    <p v-else-if="!error" role="status">Reading machine reports…</p>
+    <output v-else-if="!error">Reading machine reports…</output>
   </div>
 </template>

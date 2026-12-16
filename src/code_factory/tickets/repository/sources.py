@@ -10,7 +10,7 @@ from code_factory.platform.errors import ConflictError
 from code_factory.tickets.rules import ticket_id
 from code_factory.tickets.tables import TicketActivityRow, TicketRow
 
-_JIRA = re.compile(r"(?:https?://[^/?#]+/browse/)?([A-Z][A-Z0-9_]*-[0-9]+)(?:/?(?:[?#].*)?)?")
+_JIRA = re.compile(r"(?:https?://[^/?#]+/browse/)?([A-Z][A-Z0-9_]*-\d+)/?(?:[?#].*)?", re.ASCII)
 
 
 class SourceQueries:
