@@ -15,7 +15,11 @@ def test_the_review_is_told_which_roles_ran_before_it_and_to_carry_their_finding
         "Before this review, the security, qa review ran as runs of their own and recorded "
         "their findings as notes in the ticket's activity. Read them with `list_activity`: carry "
         "each that still holds on this diff into the `review` document as a finding of yours "
-        "with its severity, rule and note_id from the activity; leave out one the diff disproves."
+        "with its severity, rule and note_id from the activity; leave out one the diff disproves. "
+        "When reviewers disagree, resolve it against the requirements and tests. If two "
+        "interpretations still change promised behavior, check prior answers and open questions. "
+        "Use `ask_question` once with both interpretations, the evidence and your recommendation. "
+        "Wait for the decision before submitting a verdict."
     )
     assert role_notes(["nope"]) == ""
 

@@ -157,7 +157,7 @@ async def test_receipt_matches_the_final_text_after_the_ticket_displaces_memory(
     assert receipt["digest"] == sha256(output.text.encode()).hexdigest()
     assert receipt["characters"] == len(output.text)
     assert receipt["emitted"] == [
-        {"id": key, "digest": sha256(line.encode()).hexdigest()}
+        {"id": key, "digest": sha256(line.encode()).hexdigest(), "characters": len(line)}
         for key, line in lines
         if line in output.text
     ]

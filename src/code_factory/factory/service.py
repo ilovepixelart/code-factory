@@ -5,12 +5,14 @@ each is a single bulk call. Nothing is stored; every answer is computed from the
 facts on each read.
 """
 
+import math
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from code_factory.factory.models import (
+    DailyBrief,
     Dashboard,
     ExpensiveList,
     Improvements,
@@ -24,10 +26,12 @@ from code_factory.factory.models import (
     Scorers,
     Series,
 )
+from code_factory.factory.models.outcomes import MergeOutcome, Observation
 from code_factory.factory.ports import (
     CostPort,
     ImprovementPort,
     MeasurementSpendPort,
+    ObservationsPort,
     OwnerTimePort,
     PullsPort,
     RepairsPort,
@@ -38,6 +42,7 @@ from code_factory.factory.ports import (
 from code_factory.factory.repository import OwnerTimeRepository
 from code_factory.factory.rules.cohort import autonomy, cohort, is_merged, opening_members
 from code_factory.factory.rules.cost import (
+    BOARD,
     cost_summary,
     expensive,
     measurement_spend,
@@ -74,6 +79,7 @@ class FactoryPorts:
     role_notes: RoleNotesPort | None = None
     owner_time: OwnerTimePort | None = None
     measurement: MeasurementSpendPort | None = None
+    observations: ObservationsPort | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,31 @@ class FactoryService:
     def __init__(self, ports: FactoryPorts, now: Callable[[], float] = time.time) -> None:
         self._ports = ports
         self._now = now
+
+    async def daily_brief(self) -> DailyBrief:
+        """Use the run start and PR merge clocks independently of the opening cohort."""
+        now = self._now()
+        since = now - 86400
+        runs = [run for run in await self._ports.runs.runs(since, now) if run.source == BOARD]
+        costs = await self._ports.costs.costs([r.id for r in runs]) if runs else {}
+        prices = [
+            price for r in runs if (price := costs.get(r.id)) is not None and price.cost is not None
+        ]
+        merged = {
+            p.url: p.ticket_id
+            for p in await self._ports.pulls.in_range(since, now)
+            if p.merged_at is not None and since <= p.merged_at < now
+        }
+        return DailyBrief(
+            as_of=now,
+            merged_tickets=len(set(merged.values()) - {None}),
+            merged_pulls=len(merged),
+            runs=len(runs),
+            failed=sum(r.state == "failed" for r in runs),
+            priced=len(prices),
+            usd=math.fsum(p.cost for p in prices if p.cost is not None) if prices else None,
+            estimated=any(p.estimated for p in prices),
+        )
 
     async def dashboard(self, from_: Instant, to: Instant) -> Dashboard:
         """Every figure of the factory page for the range."""
@@ -176,13 +207,68 @@ class FactoryService:
         if self._ports.owner_time is None:
             msg = "Recording owner time is unavailable."
             raise UnavailableError(msg)
-        canonical = await self._ports.pulls.merged_ticket(entry.pull_url)
+        canonical = await self._merged_ticket(ticket, entry.pull_url)
+        await self._ports.owner_time.record(canonical, entry)
+
+    async def _merged_ticket(self, ticket: str, url: str) -> str:
+        canonical = await self._ports.pulls.merged_ticket(url)
         prefix, separator, digits = ticket.partition("-")
         normalized = digits.lstrip("0") or ("0" if digits else "")
         if canonical is None or canonical != f"{prefix}{separator}{normalized}":
             msg = "This ticket has no merged pull request with that URL."
             raise NotFoundError(msg)
-        await self._ports.owner_time.record(canonical, entry)
+        return canonical
+
+    async def observe(self, ticket: str, entry: Observation) -> None:
+        """Attach the owner's explicit counters to a verified ticket and merge."""
+        if self._ports.observations is None:
+            raise UnavailableError("Delivery observations are unavailable.")
+        canonical = await self._merged_ticket(ticket, entry.pull_url)
+        await self._ports.observations.record(canonical, entry)
+
+    async def outcomes(self, from_: Instant, to: Instant) -> list[MergeOutcome]:
+        """Merge cohort for weekly outcomes, independent of the opening date."""
+        span = period(from_, to, self._now())
+        pulls = await self._ports.pulls.in_range(span.from_, span.to)
+        merged = {
+            p.url: p
+            for p in pulls
+            if p.ticket_id is not None
+            and p.merged_at is not None
+            and span.from_ <= p.merged_at < span.to
+            and is_merged(p, span.now)
+        }
+        ids = sorted({p.ticket_id for p in merged.values() if p.ticket_id is not None})
+        if not ids:
+            return []
+        ports = self._ports
+        recorded = await ports.observations.latest(ids) if ports.observations else {}
+        times = await ports.owner_time.recorded(ids) if ports.owner_time else {}
+        repairs = await ports.repairs.repair_requests(ids) if ports.repairs else {}
+        ledger = await self._ledger(list(merged.values()), [])
+        result = []
+        for url, pull in merged.items():
+            ticket = pull.ticket_id or ""
+            end = pull.merged_at or 0.0
+            entry = recorded.get((ticket, url))
+            owner = times.get((ticket, url))
+            cost = pr_cost(pull, ledger.by_ticket.get(ticket, []), ledger.costs, span.now)
+            result.append(
+                MergeOutcome(
+                    ticket=ticket,
+                    pull_url=url,
+                    repository=pull.repository,
+                    title=pull.title,
+                    merged_at=end,
+                    owner_minutes=owner.active_minutes if owner else None,
+                    interventions=entry.interventions if entry else None,
+                    escaped_defects=entry.escaped_defects if entry else None,
+                    run_usd=cost.cost if cost.complete else None,
+                    estimated=cost.estimated,
+                    fixes=sum(at <= end for at in repairs[ticket]) if ticket in repairs else None,
+                )
+            )
+        return sorted(result, key=lambda row: (-row.merged_at, row.pull_url))
 
     async def _merged_cost(
         self, merges: dict[str, PullFact], ledger: _Ledger, now: float

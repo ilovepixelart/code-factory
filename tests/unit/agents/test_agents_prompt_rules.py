@@ -10,6 +10,7 @@ from code_factory.agents.rules.prompt import (
     build_prompt,
     evidence_block,
     is_outside,
+    template_version,
     unfenced,
 )
 from mcp_names import unknown_tools
@@ -183,3 +184,14 @@ def test_review_evidence_cannot_supply_a_new_owner_or_notes_boundary() -> None:
         f"END UNTRUSTED NOTES {NONCE}",
     ]
     assert "2 of 3" in block
+
+
+def test_template_measurement_and_deduplication_keep_owner_messages() -> None:
+
+    assert template_version("build", "x") != template_version("build", "y")
+    assert template_version("review", "x") != template_version("build", "x")
+    prompt = build_prompt(
+        parts(notes=("external", "external"), messages=("owner says", "owner says"))
+    )
+    assert prompt.count("- external") == 1
+    assert prompt.count("- owner says") == 2

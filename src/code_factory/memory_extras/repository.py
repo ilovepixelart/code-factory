@@ -46,19 +46,24 @@ class DeliveryRepository:
 
         An entry cut by the budget was not given, so it has no receipt.
         """
-        rows = await self._session.scalars(
-            select(MemoryDeliveryRow)
-            .where(
-                MemoryDeliveryRow.repository == repository, MemoryDeliveryRow.left_out.is_(False)
-            )
-            .order_by(
-                MemoryDeliveryRow.delivered_at, MemoryDeliveryRow.run_id, MemoryDeliveryRow.entry_id
-            )
+        return (await self.receipts_for([repository])).get(repository, [])
+
+    async def receipts_for(self, repositories: Sequence[str]) -> dict[str, list[Receipt]]:
+        """Read selection evidence for the whole page in one query."""
+        if not repositories:
+            return {}
+        row = MemoryDeliveryRow
+        rows = await self._session.execute(
+            select(row.repository, row.entry_id, row.run_id, row.ticket_id, row.delivered_at)
+            .where(row.repository.in_(repositories), row.left_out.is_(False))
+            .order_by(row.delivered_at, row.run_id, row.entry_id)
         )
-        return [
-            Receipt(entry_id=r.entry_id, run_id=r.run_id, ticket_id=r.ticket_id, at=r.delivered_at)
-            for r in rows
-        ]
+        result: dict[str, list[Receipt]] = {}
+        for repo, entry, run, ticket, at in rows:
+            result.setdefault(repo, []).append(
+                Receipt(entry_id=entry, run_id=run, ticket_id=ticket, at=at)
+            )
+        return result
 
     async def of_run(self, run_id: str) -> list[Delivery]:
         """Everything a run was handed, given or cut, by entry."""

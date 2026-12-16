@@ -50,6 +50,7 @@ export interface MemoryRecord {
   /** How many runs received it and the day of the latest, empty for never (CF-1403). */
   received_count?: number
   last_received?: string
+  expires?: string
 }
 
 export interface RetiredRecord {
@@ -63,6 +64,7 @@ export interface RetiredRecord {
   guard: string
   retired: string
   merged_into: string
+  expired_on?: string
 }
 
 export interface Found {

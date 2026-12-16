@@ -241,3 +241,15 @@ def test_the_newest_record_of_the_commit_decides() -> None:
 
 def test_a_remote_log_tail_loses_its_control_characters_but_not_tabs_and_newlines() -> None:
     assert clean_log_tail("a\tb\nc\x1b[31md\x00e\r\n") == "a\tb\nc[31mde\n"
+
+
+def test_failed_test_comparison_keeps_only_the_digest_on_real_failures() -> None:
+    judged = Judged(head=COMMIT, tree="t")
+    reading = _reading(failing_tests=["b", "a"])
+    one = checks_record(judged, 1, "log", reading)
+    two = checks_record(judged, 1, "log", _reading(failing_tests=["a", "b"]))
+    assert one["failed_tests_digest"] == two["failed_tests_digest"]
+    assert "failed_tests_digest" not in checks_record(judged, 0, "log", reading)
+    assert "failed_tests_digest" not in checks_record(
+        judged, 1, "log", reading, extra={"outcome": "infrastructure"}
+    )

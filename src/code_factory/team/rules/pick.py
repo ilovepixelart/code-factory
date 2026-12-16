@@ -245,7 +245,7 @@ class Team:
 
 
 class QueueRule:
-    """The queue's rule over a team: `(key, stage, kind, labels) -> reason` ('' when it starts).
+    """Queue rule `(key, stage, kind, labels, repository) -> reason` ('' when it starts).
 
     A ticket that gets an agent makes that agent busy for the rest of one plan.
     """
@@ -274,7 +274,7 @@ class QueueRule:
         """Whether a card parked on a usage limit is asked too: with agents defined."""
         return bool(self._team.agents)
 
-    def __call__(self, key: str, stage: str, kind: str, labels: str) -> str:
+    def __call__(self, key: str, stage: str, kind: str, labels: str, repository: str = "") -> str:
         """Why the ticket waits, or `''` when an agent takes it."""
         team = self._team
         ask = Ask(
@@ -286,6 +286,7 @@ class QueueRule:
             now=team.now,
             agent_limits=self._limits,
             history=self._history,
+            repository=repository,
         )
         try:
             agent = pick(team.agents, self._busy, ask)

@@ -289,7 +289,7 @@ onScopeDispose(search.cancel)
       :hashed="hashed"
       @changed="refresh()"
     />
-    <MemoryHistory :retired="memory.retired" :active="active" />
+    <MemoryHistory :retired="memory.retired" :active="active" @changed="refresh()" />
   </div>
   <ReadState v-else shape="list" what="the memory" :failed="failed" @retry="void refresh()" />
 </template>

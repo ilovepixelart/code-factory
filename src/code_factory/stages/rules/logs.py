@@ -15,6 +15,12 @@ _KILLS = frozenset({137, 143, -9, -15})
 _STEP = re.compile(r"[A-Za-z0-9-]+")
 _FAILURE = re.compile(r"\b(fail|failed|error|panicked)\b", re.IGNORECASE)
 _LIBTEST_FAILED = re.compile(r"^\s*test (\S+) \.\.\. FAILED\s*$", re.MULTILINE)
+# TAP test points, Go test names and named JS runner failures.
+_NAMED_FAILURE = re.compile(
+    r"^(?:not ok [0-9]+ - |[ \t]*--- FAIL: |[ \t]*FAIL[ \t]+)([^\n\r]+?)"
+    r"(?: \([0-9.]+s\))?[ \t]*$",
+    re.MULTILINE,
+)
 _PYTEST_FAILED = re.compile(r"^FAILED (\S+)", re.MULTILINE)
 # A line that starts FAIL or FAILED, or one that ends "... FAILED".
 _TEST_FAILED = (
@@ -103,7 +109,7 @@ def _failing_lines(log: str) -> list[str]:
 
 def _failing_tests(log: str) -> list[str]:
     names = _LIBTEST_FAILED.findall(log) + _PYTEST_FAILED.findall(log)
-    return sorted(set(names))
+    return sorted(set(names + _NAMED_FAILURE.findall(log)))
 
 
 def _environmental(log: str) -> bool:

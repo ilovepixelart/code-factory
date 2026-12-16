@@ -1,5 +1,7 @@
 """The migrated table keeps the latest input per pull and reads only named tickets."""
 
+from datetime import timedelta
+
 import httpx
 import pytest
 
@@ -7,6 +9,8 @@ from code_factory.delivery.models import PullReading
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.factory.models import OwnerTime
 from code_factory.factory.service import OwnerTimeService
+from code_factory.metrics.models import Autonomy, ChecksVerdict, MergeFact
+from code_factory.metrics.repository import MetricsRepository
 from code_factory.platform.db import UnitOfWork
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import ActivityService, TicketService
@@ -83,6 +87,24 @@ async def test_replacing_the_current_pull_preserves_the_earlier_merge(
         await repo.record_pull(ticket.id, ticket.repository, second, PullReading(state="open"), NOW)
         assert (await repo.pulls([ticket.id]))[ticket.id].url == second
 
+        history = await repo.history(NOW, NOW + timedelta(days=1))
+        assert [(h.ticket_pulls, h.ticket_ends) for h in history] == [(2, (NOW,))] * 2
+        fact = MergeFact(
+            repository=ticket.repository,
+            commit="a" * 40,
+            head="b" * 40,
+            pull=1,
+            branch="feature",
+            ticket=ticket.id,
+            at=NOW.timestamp(),
+            started=NOW.timestamp(),
+            reverted=False,
+            autonomy=Autonomy.AUTONOMOUS,
+            checks=ChecksVerdict.PASSED,
+        )
+        metrics = MetricsRepository(session)
+        await metrics.upsert_merges([fact], NOW.timestamp())
+
     entry = {"pull_url": first, "active_minutes": 30, "hourly_rate_usd": 120}
     recorded = await client.put(f"/api/factory/tickets/{ticket.id}/owner-time", json=entry)
     assert recorded.status_code == 200
@@ -97,3 +119,39 @@ async def test_replacing_the_current_pull_preserves_the_earlier_merge(
         "merged_in_period": 1,
     }
     assert payload["merged_cost"]["owner_recorded"] == 1
+    assert payload["merged_cost"]["median_owner_minutes"] == 30
+    assert payload["autonomy"]["autonomous"] == 1
+    async with uow() as session:
+        metrics = MetricsRepository(session)
+        duplicate = fact.model_copy(update={"commit": "c" * 40})
+        await metrics.upsert_merges([duplicate], NOW.timestamp())
+        assert await metrics.pull_autonomy([ticket.id]) == {
+            (ticket.repository, ticket.id, 1): Autonomy.UNKNOWN
+        }
+
+
+async def test_observations_require_the_actual_merge_and_keep_unknown_distinct_from_zero(
+    client: httpx.AsyncClient, uow: UnitOfWork, tickets: TicketService
+) -> None:
+    ticket = await tickets.create(NewTicket(repository="sample", title="Observe work"), by=OWNER)
+    path = f"/api/factory/tickets/{ticket.id}/outcome"
+    url = f"{PULLS}/42"
+    entry = {"pull_url": url, "interventions": 0, "escaped_defects": None}
+    assert (await client.put(path, json=entry)).status_code == 404
+    async with uow() as session:
+        await DeliveryRepository(session).record_pull(
+            ticket.id,
+            ticket.repository,
+            url,
+            PullReading(state="merged", created_on_host=NOW, merged_on_host=NOW),
+            NOW,
+        )
+    read = "/api/factory/outcomes?from=2026-11-23&to=2026-11-24"
+    assert (await client.get(read)).json()[0]["interventions"] is None
+    assert (await client.put(path, json=entry)).json() == entry
+    assert (await client.get(read)).json()[0]["interventions"] == 0
+    assert (await client.put(path, json={**entry, "interventions": -1})).status_code == 400
+    corrected = {**entry, "interventions": 1, "escaped_defects": 2}
+    assert (await client.put(path, json=corrected)).json() == corrected
+    (row,) = (await client.get(read)).json()
+    assert (row["ticket"], row["interventions"], row["escaped_defects"]) == (ticket.id, 1, 2)

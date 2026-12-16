@@ -6,6 +6,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ESTIMATE_NOTE } from '@/lib/format'
 import { dashboard, emptyDashboard, improvements } from '../../support/factory'
+import { testQueryClient } from '../../support/unstubbed-fetch'
 import { present } from '../../support/present'
 import {
   json,
@@ -96,12 +97,15 @@ describe('the tiles', () => {
         priced: 2,
         merged: 4,
         owner_recorded: 3,
+        median_owner_minutes: 0,
         estimated: false,
       }
     })
     const text =
       document.getElementById('merged-cost-heading')?.closest('section')?.textContent ?? ''
     expect(text).toContain('$126.25')
+    expect(tileText('Owner time per merge')).toBe('0 min')
+    expect(tileText('Agent-only commits')).toBe('67%')
     expect(text).toContain('2 of 4 merges have complete costs.')
     expect(text).toContain('Owner time recorded for 3.')
   })
@@ -109,6 +113,7 @@ describe('the tiles', () => {
   test('analytics shows fix-round outcomes and role notes linked to fixed findings', async () => {
     await show('/analytics/factory?role_notes_sort=share&role_notes_dir=desc', (dashboard) => {
       dashboard.fix_rounds = [
+        { rounds: 0, merged: 1, closed: 5, open: 0, merge_rate: 1 / 6 },
         { rounds: 1, merged: 2, closed: 1, open: 1, merge_rate: 2 / 3 },
         { rounds: 2, merged: 0, closed: 0, open: 1, merge_rate: null },
       ]
@@ -120,6 +125,7 @@ describe('the tiles', () => {
 
     const text = (id: string): string =>
       document.getElementById(id)?.closest('section')?.textContent ?? ''
+    expect(tileText('Merged without a fix request')).toBe('33%')
     expect(text('fix-rounds-heading')).toContain('66.7%')
     expect(text('fix-rounds-heading')).toContain('No completed PRs')
     expect(text('fix-rounds-heading')).toContain('Closed unmerged')
@@ -160,7 +166,6 @@ describe('the tiles', () => {
     expect(tileNote('Runs')).toBe('9 finished, 2 failed, 1 stopped')
     expect(tileText('PRs opened')).toBe('7')
     expect(tileNote('PRs opened')).toBe('2 open, 1 closed unmerged')
-    // Merges, cycle time and autonomy are the Flow page's.
     expect([
       tile('PRs merged'),
       tile('PR cycle time'),
@@ -719,4 +724,61 @@ describe('the states of the page', () => {
 
     expect(document.querySelector('[data-factory-notice]')).toBeNull()
   })
+})
+
+test('weekly outcomes count only assessed PRs and preserve blank versus zero', async () => {
+  let shift = 0
+  const pull = {
+    ticket: 'CF-1',
+    repository: 'shop',
+    pull_url: 'pr1',
+    merged_at: Date.parse('2026-11-09T00:00:00Z') / 1000,
+    interventions: null,
+    escaped_defects: null,
+    fixes: 0,
+    owner_minutes: 0,
+    run_usd: 2,
+  }
+  const { wrapper, sent } = await pageAt(FactoryPage, '/analytics/factory', (url) => {
+    if (url.startsWith('/api/factory/outcomes?'))
+      return json([
+        pull,
+        {
+          ...pull,
+          pull_url: 'pr2',
+          interventions: 0,
+          escaped_defects: 2,
+          owner_minutes: 6,
+          run_usd: null,
+        },
+      ])
+    if (url.endsWith('/outcome')) return json({})
+    const answer = dashboard()
+    return json({ ...answer, from: answer.from + shift, to: answer.to + shift })
+  })
+  const click = async (label: string) => {
+    await present(
+      wrapper.findAll('button').find((b) => b.text() === label),
+      label,
+    ).trigger('click')
+    await flushPromises()
+  }
+  await click('Weekly outcomes')
+  expect(rows('weekly-heading')).toEqual([
+    ['2026-11-09', '2', '1 / 1', '1 / 1', '2 / 2', '3.00', '2.00'],
+  ])
+  await wrapper.get('#observed-pull').setValue('pr1')
+  await wrapper.get('#interventions').setValue('0')
+  shift = 60
+  await testQueryClient().invalidateQueries({ queryKey: ['factory', '/api/factory/dashboard'] })
+  await flushPromises()
+  expect(sent.filter((request) => request.url.startsWith('/api/factory/dashboard'))).toHaveLength(2)
+  expect(wrapper.get<HTMLInputElement>('#interventions').element.value).toBe('0')
+  await click('Save outcome')
+  expect(sent).toContainEqual({
+    method: 'PUT',
+    url: '/api/factory/tickets/CF-1/outcome',
+    body: { pull_url: 'pr1', interventions: 0, escaped_defects: null },
+  })
+  expect(wrapper.text()).toContain('Outcome saved')
 })

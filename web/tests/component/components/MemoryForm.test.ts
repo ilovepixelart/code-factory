@@ -3,7 +3,7 @@
 // click, only for the first.
 
 import { mount } from '@vue/test-utils'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { labelled } from '../../support/form'
 import { MEMORY_KINDS, type MemoryKind } from '@/lib/memory'
 import MemoryForm from '@/components/MemoryForm.vue'
@@ -48,4 +48,15 @@ test('an_entry_edited_without_a_source_stays_savable_and_shows_no_requirement', 
 
   expect(view.text()).not.toContain('Required')
   expect(submit(view).attributes('disabled')).toBeUndefined()
+})
+
+test('an owner can clear the last active day when keeping a lesson', async () => {
+  const view = form({ ...start('lesson'), expires: '2027-05-15' }, false)
+  const expires = view.get<HTMLInputElement>('input[name="expires"]')
+  expect(expires.element.value).toBe('2027-05-15')
+  await expires.setValue('')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => {
+    expect(view.emitted('save')?.[0]?.[0]).toMatchObject({ expires: '' })
+  })
 })

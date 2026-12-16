@@ -6,7 +6,7 @@ RECORD_KEYS = [
     "id", "kind", "date", "source", "statement", "why", "guard", "repository", "reviewed",
     "guard_state", "loaded", "left_out", "superseded_by", "scope", "supersedes", "loads", "chars",
     "proposed", "stale", "incomplete", "review_due", "filing", "cites", "stale_cites",
-    "received_by", "received_count", "last_received", "unused",
+    "received_by", "received_count", "last_received", "expires", "unused",
 ]  # fmt: skip
 
 

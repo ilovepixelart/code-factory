@@ -18,6 +18,7 @@ from code_factory.factory.models import (
     RunFact,
     ScorerCards,
 )
+from code_factory.factory.models.outcomes import Observation
 
 
 @runtime_checkable
@@ -106,4 +107,16 @@ class OwnerTimePort(Protocol):
 
     async def recorded(self, tickets: list[str]) -> dict[tuple[str, str], OwnerTime]:
         """Read the latest entry for each named ticket and pull request."""
+        ...
+
+
+class ObservationsPort(Protocol):
+    """Owner reports retained with the ticket's history."""
+
+    async def record(self, ticket: str, observation: Observation) -> None:
+        """Append a correction without rewriting earlier feedback."""
+        ...
+
+    async def latest(self, tickets: list[str]) -> dict[tuple[str, str], Observation]:
+        """Read the latest owner report per ticket and pull URL."""
         ...

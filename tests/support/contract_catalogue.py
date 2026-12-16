@@ -111,11 +111,12 @@ _RECORD = {
     "left_out": bool, "superseded_by": str, "scope": str, "supersedes": str, "loads": str,
     "chars": int, "proposed": bool, "stale": bool, "incomplete": bool, "review_due": str,
     "filing": str, "received_by": [{"run": str, "ticket_id": str}], "cites?": str,
+    "expires?": str,
     "stale_cites?": [str], "unused?": bool, "received_count?": int, "last_received?": str,
 }  # fmt: skip
 _RETIRED = {
     "repository": str, "id": str, "kind": str, "date": str, "source": str, "statement": str,
-    "why": str, "guard": str, "retired": str, "merged_into": str,
+    "why": str, "guard": str, "retired": str, "merged_into": str, "expired_on?": str,
 }  # fmt: skip
 
 
@@ -204,6 +205,7 @@ _FACTORY_DASHBOARD = {
     },
     "merged_cost": {
         "median": float | None, "priced": int, "owner_recorded": int,
+        "median_owner_minutes": float | None,
         "merged": int, "estimated": bool,
     },
     "expensive": [_FACTORY_PR],
@@ -487,6 +489,53 @@ ROUTES: tuple[Route, ...] = (
         "connections",
         _hand(_CONNECTION_STATUS),
         "/api/connection-status",
+    ),
+    Route(
+        "GET",
+        "/api/factory/outcomes",
+        "factory",
+        _hand(
+            [
+                {
+                    "pull_url": str,
+                    "interventions": int | None,
+                    "escaped_defects": int | None,
+                    "ticket": str,
+                    "repository": str,
+                    "title": str,
+                    "merged_at": float,
+                    "owner_minutes": int | None,
+                    "run_usd": float | None,
+                    "estimated": bool,
+                    "fixes": int | None,
+                }
+            ]
+        ),
+        "/api/factory/outcomes",
+    ),
+    Route(
+        "PUT",
+        "/api/factory/tickets/{ticket_id}/outcome",
+        "factory",
+        _hand({"pull_url": str, "interventions": int | None, "escaped_defects": int | None}),
+    ),
+    Route(
+        "GET",
+        "/api/factory/daily",
+        "factory",
+        _hand(
+            {
+                "as_of": float,
+                "merged_tickets": int,
+                "merged_pulls": int,
+                "runs": int,
+                "failed": int,
+                "priced": int,
+                "usd": float | None,
+                "estimated": bool,
+            }
+        ),
+        "/api/factory/daily",
     ),
     Route(
         "GET",

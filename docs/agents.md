@@ -367,3 +367,34 @@ Review returns use the separate `review_rounds` setting.
 For a failed GitHub Actions check, Factory reads job evidence on the board when dispatching the
 repair. The repair prompt includes the job name, URL, commit SHA and a short redacted diagnostic
 when available. The agent can use this evidence even when its sandbox cannot access GitHub.
+
+For local checks, the repair prompt uses the gate's build, environment and flakiness
+diagnostics. When the same named pytest or Rust tests fail on consecutive checked commits
+in the same scope and steps, the agent is asked to inspect the diff and try a different
+hypothesis. A passing check breaks the sequence. Only the current log contributes quoted
+text. This guidance does not change the repair limit or start additional runs.
+
+Before another automatic CI repair, Factory checks for an unchanged local failure. It
+pauses when two consecutive recorded CI repairs have left the same named tests and
+diagnostic lines failing across three different commits. The queue explains the hold.
+No new round is charged. Inspect the logs, then fix the cause or rerun the checks.
+A passing check, different evidence, a different scope or missing logs cannot establish
+this hold. The configured lifetime cap still applies.
+
+### Repair evidence and owner decisions
+
+The board compares named failures from TAP, Go, JavaScript test runners, pytest and
+Rust test output when available. Other tools can report named TAP test points
+(`not ok 3 - refund limit`). Ordinary check exit codes work regardless of language.
+A job name or nonzero exit alone cannot establish a repeated test failure.
+
+For hosted Actions, the repair launch records a digest of job names and diagnostics
+without the job URLs or head header. A match on the preceding Build's CI repair on a
+different head asks the agent to reproduce the failure and test a different explanation.
+Hosted evidence alone does not pause a queue. The configured round cap still applies.
+Reviewers resolve conflicting advice against the spec and tests first. When conflicting
+interpretations change promised behavior, the final reviewer checks existing questions
+and asks for one owner decision before submitting the verdict.
+
+Each standard launch records prompt size and a template identifier in ticket activity.
+See [measuring a prompt change](factory.md#measuring-a-prompt-change) for comparisons.

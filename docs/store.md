@@ -135,3 +135,15 @@ Gotchas the code cannot say:
 services against the test database, inside the rolled-back transaction `tests/conftest.py` sets up.
 Sequences are not transactional: a rolled-back test still moves numbering on, so number expectations
 are relative to a number the test was issued.
+
+### Reviewing lesson use and expiry
+
+The Memory page and its single-entry API use the recall budget and selection history.
+A selection means the entry made the initial budget. The formatted receipt in
+[build outcomes](factory.md#comparing-builds-agents-and-lessons) shows whether it reached
+the hook response. Neither establishes that the agent followed it.
+
+Use **Last active day (UTC)** to limit a temporary lesson. It remains available through
+that day and moves to History the following day. Clear the date to keep it indefinitely,
+or use **Clear expiry and restore** in History after it expires. Explicit retirement,
+merging and ticket-based endings are separate and have no date restoration action.

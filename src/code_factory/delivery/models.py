@@ -182,6 +182,7 @@ class PullHistory(Frozen):
     first_review_at: datetime | None = None
     changed_lines: int | None = None
     ticket_pulls: int = 1
+    ticket_ends: tuple[datetime, ...] = ()
 
 
 class PassReport(Frozen):

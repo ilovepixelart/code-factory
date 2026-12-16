@@ -39,3 +39,25 @@ def test_routine_cost_and_complex_reliability_with_hard_constraints() -> None:
     assert plan("CF-42", "build", "bug", "") == ""
     assert plan("CF-43", "build", "bug", "") == ""
     assert plan("CF-44", "build", "bug", "") == "a working CF-43"
+
+
+def test_repository_history_overrides_global_only_with_comparable_samples() -> None:
+    local = tuple(
+        r.model_copy(update={"repository": "api", "model": "M"})
+        for r in (*sample(A, 0, 1)[:3], *sample(B, 3, 1)[:3])
+    )
+    other = tuple(
+        r.model_copy(update={"repository": "web", "model": "M"})
+        for r in (*sample(A, 20, 1), *sample(B, 0, 1))
+    )
+    a, b = (agent.model_copy(update={"model": "m"}) for agent in (A, B))
+    ask = Ask(stage="build", key="CF-42", repository="api", runs=local + other, now=3)
+    assert pick([a, b], {}, ask) == b
+    assert pick([a, b], {}, replace(ask, repository="web")) == a
+    assert pick([a, b], {}, replace(ask, runs=local[:-1] + other)) == a
+    changed = a.model_copy(update={"model": "replacement"})
+    assert pick([changed, b], {}, ask) == changed
+    plan = QueueRule(Team((a, b), ask.runs, {}, 3))
+    assert plan("CF-42", "build", "bug", "", "api") == ""
+    assert plan("CF-43", "build", "bug", "", "web") == ""
+    assert plan("CF-44", "build", "bug", "", "api") == "a working CF-43"

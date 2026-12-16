@@ -336,8 +336,21 @@ class Starting(Reading):
                 "agent": run.agent,
                 "model": run.model,
                 "harness": given.runtime,
+                **(
+                    {
+                        "prompt_bytes": launch.prompt_bytes,
+                        "template_version": launch.template_version,
+                    }
+                    if launch.prompt_bytes is not None
+                    else {}
+                ),
                 **({"skills": launch.skills.model_dump(mode="json")} if launch.skills else {}),
                 "head": run.head,
+                **(
+                    {"hosted_digest": repair.hosted_digest}
+                    if (repair := begin.options.repair) and repair.hosted_digest
+                    else {}
+                ),
                 **({"recovery_strategy": "diagnose"} if begin.diagnostic_retry else {}),
                 **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
             },

@@ -147,6 +147,7 @@ async def test_merged_cost_needs_owner_time_and_complete_run_costs() -> None:
 
     got = (await world.service.dashboard("2026-11-01", "2026-11-08")).merged_cost
 
+    assert got.median_owner_minutes == 15
     assert (got.merged, got.owner_recorded, got.priced) == (3, 3, 2)
     assert got.median == 48.5  # ($2 + $30) for the old PR, ($5 + $60) for the other.
     assert got.estimated is True
@@ -310,3 +311,29 @@ async def test_standalone_series_matches_dashboard_for_repeated_pull_observation
     chart = await world.service.pull_series("2026-11-01", "2026-11-08")
     assert chart == dashboard.series
     assert sum(point.opened for point in chart.points) == 2
+
+
+async def test_daily_brief_uses_merge_time_and_known_board_prices_only() -> None:
+    world = World(now=nov(7))
+    world.runs.holding(
+        [
+            run("zero", "CF-1", "build", "a", "m", "finished", nov(6)),
+            run("missing", "CF-1", "build", "a", "m", "failed", nov(6, 1)),
+            run("judge", None, "judge", "a", "m", "finished", nov(6), source="eval"),
+            run("late", None, "build", "a", "m", "failed", nov(7)),
+        ]
+    )
+    world.costs.holding({"zero": RunCost(cost=0), "judge": RunCost(cost=10)})
+    world.pulls.holding(
+        [
+            pull(1, "CF-1", nov(1), merged=nov(6)),
+            pull(2, "CF-1", nov(1), merged=nov(6, 1)),
+            pull(3, "CF-2", nov(6), merged=nov(7)),
+        ]
+    )
+    summary = await world.service.daily_brief()
+    assert (summary.merged_tickets, summary.merged_pulls) == (1, 2)
+    assert (summary.runs, summary.failed, summary.priced, summary.usd) == (2, 1, 1, 0)
+    assert world.calls() == ["runs", "in_range", "costs"]
+    world.costs.holding({})
+    assert (await world.service.daily_brief()).usd is None

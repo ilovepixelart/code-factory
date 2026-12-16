@@ -211,6 +211,9 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 ## factory
 
+- `GET /api/factory/outcomes`
+- `PUT /api/factory/tickets/{ticket_id}/outcome`
+- `GET /api/factory/daily`
 - `GET /api/factory/dashboard`
 - `GET /api/factory/prs/series`
 - `PUT /api/factory/tickets/{ticket_id}/owner-time`

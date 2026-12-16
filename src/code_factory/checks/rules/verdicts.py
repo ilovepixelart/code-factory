@@ -1,5 +1,7 @@
 """The commit status, the judged exit, the sleep excuse and the ledger record of a run."""
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
@@ -97,6 +99,13 @@ def checks_record(  # noqa: PLR0913  # the facts of one record, named by the cal
         data["reason"] = CONTAINER_UNAVAILABLE
     elif code > 0 and reading.failure_reason and "reason" not in data:
         data["reason"] = reading.failure_reason
+    if (
+        code > 0
+        and reading.failing_tests
+        and data.get("outcome") not in {"infrastructure", "killed"}
+    ):
+        names = json.dumps(sorted(set(reading.failing_tests)), ensure_ascii=True)
+        data["failed_tests_digest"] = hashlib.sha256(names.encode()).hexdigest()
     if reading.flaky_steps:
         data["retried"] = list(reading.flaky_steps)
     if reading.reported_steps:

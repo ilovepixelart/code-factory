@@ -59,6 +59,7 @@ const start = computed<MemoryDraft>(() => ({
   source: record.source,
   guard: record.guard,
   scope: record.scope,
+  ...(record.expires ? { expires: record.expires } : {}),
 }))
 const live = inject(BOARD, undefined)
 const today = computed(() => live?.board.value?.today ?? dateOf(Date.now() / 1000))
@@ -152,6 +153,7 @@ function save(draft: MemoryDraft): void {
     </span>
   </DefineMeta>
   <DefineGuard>
+    <span v-if="record.expires">Active through {{ record.expires }} UTC</span>
     <span v-if="loadsElsewhere(record)">{{ record.loads }}</span>
     <StatusBadge v-if="record.guard_state === 'enforced'" key="badge-1" tone="success"
       >Enforced by <span class="font-mono text-sm">{{ record.guard }}</span></StatusBadge

@@ -328,3 +328,59 @@ async def test_ci_and_conflict_repairs_share_the_cap_and_a_failed_launch_gives_i
         ("conflict", "run-2"),
     ]
     assert [(h.head, h.reason, h.rounds) for h in ledger.halts] == [("head-next", "ci", 2)]
+
+
+async def test_repeated_failed_test_changes_the_next_repair_task(
+    stages: StageService, activity: ActivityService, started: Ticket
+) -> None:
+    logs = Logs("FAILED tests/test_example.py::test_delivery - assertion failed")
+    stages.bind_log_reader(logs)
+    for head in ("one", "two"):
+        await record(activity, started, "checks", commit=head, exit_code=1, log=f"{head}.log")
+    task = await stages.checks_task(started.id, "two")
+    assert logs.asked == ["two.log", "one.log"]
+    assert task is not None
+    assert "different hypothesis" in task
+
+
+async def test_same_diagnostics_after_two_ci_repairs_pause_without_spending_another_round(
+    stages: StageService, activity: ActivityService, started: Ticket
+) -> None:
+    services = Services()
+    services.add(StageService, stages)
+    flow = FlowAdapter(services)
+    logs = Logs("FAILED tests/test_delivery.py::test_url - assertion failed")
+    stages.bind_log_reader(logs)
+    for i, head in enumerate(("one", "two", "three")):
+        at = NOW + timedelta(minutes=i)
+        await record(
+            activity, started, "checks", at=at, commit=head, exit_code=1, log=f"{head}.log"
+        )
+        if head != "three":
+            await stages.begin_fix_round(started.id, head, "ci", run_id=f"run-{head}", now=at)
+    repair = Repair(head="three", reason="ci", task="Fix CI.")
+    with pytest.raises(ConflictError, match="same tests and diagnostics"):
+        await flow.admit_repair(started.id, repair)
+    assert logs.asked == ["three.log", "two.log", "one.log"]
+    assert len((await stages.ledger(started.id)).rounds) == 2
+    logs.text = None
+    await flow.admit_repair(started.id, repair)
+    await record(
+        activity, started, "checks", at=NOW + timedelta(minutes=3), commit="three", exit_code=0
+    )
+    logs.text = "FAILED tests/test_delivery.py::test_url - assertion failed"
+    await flow.admit_repair(started.id, repair)
+
+
+async def test_hosted_strategy_requires_the_last_build_to_have_repaired_matching_evidence(
+    stages: StageService, activity: ActivityService, started: Ticket
+) -> None:
+    await stages.begin_fix_round(started.id, "a", "ci", run_id="r")
+    await record(
+        activity, started, "run.started", run="r", stage="build", head="a", hosted_digest="d"
+    )
+    assert "different hypothesis" in await stages.hosted_strategy(started.id, "b", "d")
+    assert not await stages.hosted_strategy(started.id, "a", "d")
+    assert not await stages.hosted_strategy(started.id, "b", "other")
+    await record(activity, started, "run.started", run="new", stage="build", head="b")
+    assert not await stages.hosted_strategy(started.id, "c", "d")

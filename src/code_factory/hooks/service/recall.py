@@ -60,7 +60,11 @@ class RecallMixin(Collaborators):
                     "characters": len(output.text),
                     "digest": sha256(output.text.encode()).hexdigest(),
                     "emitted": [
-                        {"id": entry, "digest": sha256(line.encode()).hexdigest()}
+                        {
+                            "id": entry,
+                            "digest": sha256(line.encode()).hexdigest(),
+                            "characters": len(line),
+                        }
                         for entry, line in emitted
                     ],
                     "omitted": [entry for entry, _ in omitted],

@@ -985,3 +985,17 @@ test('add_an_entry_shows_the_first_repository_as_the_one_it_adds_to', async () =
   expect(posts).toMatchObject([{ repository: 'sample', statement: 'Gate it' }])
   page.unmount()
 })
+
+test('only a date-expired entry can be restored from History', async () => {
+  const expired = { ...retired, id: 'old', expired_on: '2026-01-01', retired: 'expired 2026-01-01' }
+  const page = await opened(memory([], [retired, expired]))
+  const button = page.findAll('button').filter((item) => item.text() === 'Clear expiry and restore')
+  expect(button).toHaveLength(1)
+  await present(button[0], 'Restore expired entry').trigger('click')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/memory/sample/old',
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ expires: '' }) }),
+  )
+  page.unmount()
+})

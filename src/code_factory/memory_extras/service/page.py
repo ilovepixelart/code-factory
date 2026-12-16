@@ -35,15 +35,6 @@ from code_factory.platform.text import Paging
 
 
 @dataclass
-class PageDetails:
-    """Consolidation suggestions and the test names checked for each repository."""
-
-    pairs: builtins.list[PairRecord] = field(default_factory=list)
-    proposals: builtins.list[MergeProposal | RetireProposal] = field(default_factory=list)
-    defined: dict[str, frozenset[str]] = field(default_factory=dict)
-
-
-@dataclass
 class RepositoryRead:
     """One repository's part of the page."""
 
@@ -119,21 +110,28 @@ class PageMixin(KnowledgeMixin):
         view = await self._view(repository, now)
         return proposal_records(view, self._day(now))
 
-    async def details_for(self, active: builtins.list[MemoryEntry]) -> PageDetails:
-        """Find pairs and proposals from the active entries the HTTP page already read."""
-        by_repository: defaultdict[str, builtins.list[MemoryEntry]] = defaultdict(list)
-        for entry in active:
-            by_repository[entry.repository].append(entry)
+    async def details_for(
+        self, entries: builtins.list[MemoryEntry], names: builtins.list[str]
+    ) -> MemoryPage:
+        """Use the recall rules on the HTTP page, including entries of untracked repositories."""
+        grouped: defaultdict[str, builtins.list[MemoryEntry]] = defaultdict(list)
+        for entry in entries:
+            grouped[entry.repository].append(entry)
         now = self._clock()
         day = self._day(now)
-        details = PageDetails()
-        for repository, entries in sorted(by_repository.items()):
-            view = await self._view_of(repository, entries, now)
-            proposed = proposal_records(view, day)
-            details.proposals.extend(proposed)
-            details.pairs.extend(pair_records(view, day, excluded={p.id for p in proposed}))
-            details.defined[repository] = view.defined
-        return details
+        async with self._uow() as session:
+            receipts = await DeliveryRepository(session).receipts_for(list(grouped))
+        reads = []
+        for repo, group in sorted(grouped.items()):
+            view = await self._view_of(repo, [e for e in group if e.status != "proposed"], now)
+            if any(e.cites for e in view.current) and await self._root_if_tracked(repo) is not None:
+                view = await self.with_cites(view)
+            read = read_repository(view, receipts.get(repo, []), day)
+            read.records[:0] = [
+                record_of(e, view, frozenset(), [], day) for e in group if e.status == "proposed"
+            ]
+            reads.append(read)
+        return _assemble(names, reads, [], 0, Paging.FIRST)
 
     async def review_queue(
         self, repository: str, now: datetime | None = None
@@ -161,32 +159,43 @@ class PageMixin(KnowledgeMixin):
         stamp = now or self._clock()
         names = [r.name for r in await self._repositories.list()]
         reads = [await self._read(name, stamp) for name in names]
-        records = [r for read in reads for r in read.records]
-        reviewed = [r for r in records if r.reviewed]
         results, matched = (
             await self._results(names, query.strip(), paging or Paging.FIRST)
             if query.strip()
             else ([], 0)
         )
-        shown = (paging or Paging.FIRST).within(matched)
-        start = (shown.page - 1) * shown.size
-        queue = [r for read in reads for r in read.queue]
-        return MemoryPage(
-            repositories=names,
-            unreviewed=[r for r in records if not r.reviewed],
-            rules=[r for r in reviewed if r.kind == "rule"],
-            decisions=[r for r in reviewed if r.kind == "decision"],
-            lessons=[r for r in reviewed if r.kind == "lesson"],
-            retired=[h for read in reads for h in read.history],
-            loaded_chars=sum(read.loaded_chars for read in reads),
-            ceiling=BUDGET,
-            rules_over=sum(read.rules_over for read in reads),
-            left_out=[x for read in reads for x in read.left_out],
-            pairs=[p for read in reads for p in read.pairs],
-            results=results[start : start + shown.size],
-            matched=matched,
-            page=shown.page,
-            size=shown.size,
-            proposals=[p for read in reads for p in read.proposals],
-            review_queue=sorted(queue, key=lambda r: (r.review_due, r.id)),
-        )
+        return _assemble(names, reads, results, matched, paging or Paging.FIRST)
+
+
+def _assemble(
+    names: list[str],
+    reads: list[RepositoryRead],
+    results: list[Found],
+    matched: int,
+    paging: Paging,
+) -> MemoryPage:
+    """Share grouping, budget and review status between the CLI and the HTTP page."""
+    records = [r for read in reads for r in read.records]
+    reviewed = [r for r in records if r.reviewed]
+    shown = paging.within(matched)
+    start = (shown.page - 1) * shown.size
+    queue = [r for read in reads for r in read.queue]
+    return MemoryPage(
+        repositories=names,
+        unreviewed=[r for r in records if not r.reviewed],
+        rules=[r for r in reviewed if r.kind == "rule"],
+        decisions=[r for r in reviewed if r.kind == "decision"],
+        lessons=[r for r in reviewed if r.kind == "lesson"],
+        retired=[h for read in reads for h in read.history],
+        loaded_chars=sum(read.loaded_chars for read in reads),
+        ceiling=BUDGET,
+        rules_over=sum(read.rules_over for read in reads),
+        left_out=[x for read in reads for x in read.left_out],
+        pairs=[p for read in reads for p in read.pairs],
+        results=results[start : start + shown.size],
+        matched=matched,
+        page=shown.page,
+        size=shown.size,
+        proposals=[p for read in reads for p in read.proposals],
+        review_queue=sorted(queue, key=lambda r: (r.review_due, r.id)),
+    )

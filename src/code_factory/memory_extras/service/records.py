@@ -74,6 +74,7 @@ def record_of(
         received_by=[ReceivedBy(run=r.run_id, ticket_id=r.ticket_id) for r in received],
         received_count=len(received),
         last_received=last,
+        expires=entry.expires,
         unused=not held and unused(entry, last or None, now),
     )
 
@@ -102,6 +103,7 @@ def history_of(entry: MemoryEntry, *, ended: bool) -> History:
         repository=entry.repository,
         retired=_lapse_text(entry) if ended else entry.retired,
         merged_into="" if ended else entry.merged_into,
+        expired_on=entry.expires if ended and not entry.until else "",
     )
 
 

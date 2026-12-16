@@ -19,7 +19,7 @@ RECORD_KEYS = [
     "id", "kind", "date", "source", "statement", "why", "guard", "repository", "reviewed",
     "guard_state", "loaded", "left_out", "superseded_by", "scope", "supersedes", "loads", "chars",
     "proposed", "stale", "incomplete", "review_due", "filing", "cites", "stale_cites",
-    "received_by", "received_count", "last_received", "unused",
+    "received_by", "received_count", "last_received", "expires", "unused",
 ]  # fmt: skip
 EARLY = datetime(2026, 10, 5, 12, 0, tzinfo=UTC)
 
@@ -77,7 +77,7 @@ async def test_the_records_of_the_sample_are_the_previous_golden_records(bench: 
             "scope": "", "supersedes": "", "loads": "every session", "chars": chars,
             "proposed": False, "stale": False, "incomplete": True, "review_due": due,
             "filing": "committed", "cites": "", "stale_cites": [], "received_by": [],
-            "received_count": 0, "last_received": "", "unused": False,
+            "received_count": 0, "last_received": "", "unused": False, "expires": "",
         }  # fmt: skip
     assert (page.rules, page.decisions, page.lessons, page.retired) == ([], [], [], [])
     assert page.loaded_chars == 91

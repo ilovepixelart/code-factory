@@ -101,6 +101,7 @@ class StartKit:
     guardrail_note = staticmethod(tasks.guardrail_note)
     code_map = staticmethod(codemap.code_map)
     stage_task = staticmethod(tasks.stage_task)
+    template_version = staticmethod(prompt.template_version)
     build_prompt = staticmethod(prompt.build_prompt)
     evidence_block = staticmethod(prompt.evidence_block)
     is_outside = staticmethod(prompt.is_outside)

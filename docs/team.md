@@ -19,7 +19,10 @@ missing. `claim`, `beat` and `release` need no port at all. A provider imports `
 
 The queue and the final claim use the same rule. Role, ticket filters, availability, caps,
 independent review and explicit retry routing still apply first. The factory then compares
-completed runs for that stage on this machine since midnight UTC. With fewer than three
+completed runs for that stage on this machine since midnight UTC. A configured model uses
+only runs of that model under that agent name. With three samples per candidate in the
+ticket repository, only those local results are compared. Otherwise all candidates use
+their history across repositories. With fewer than three
 samples for any candidate it keeps roster order. Running, halted and rate-limited runs are
 excluded. A clean exit with no uncommitted work counts as a success. This measures run
 completion, not whether the ticket ultimately merged.

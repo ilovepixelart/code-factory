@@ -291,3 +291,9 @@ def test_invalid_duration_does_not_hide_other_steps(malformed: str) -> None:
     result = read_log(log)
     assert result.step_seconds == [("test", 3)]
     assert result.lock_waits == []
+
+
+def test_named_failures_from_tap_go_and_javascript() -> None:
+    assert read_log(
+        "not ok 2 - refund\n--- FAIL: TestRefund (0.04s)\n FAIL cart.test.ts > refund"
+    ).failing_tests == ["TestRefund", "cart.test.ts > refund", "refund"]

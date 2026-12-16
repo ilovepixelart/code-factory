@@ -103,6 +103,7 @@ class Repair(_Frozen):
 
     head: str
     base_branch: str = ""
+    hosted_digest: str = ""
     reason: Literal["ci", "conflict"]
     task: str
 
