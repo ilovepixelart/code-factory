@@ -21,7 +21,9 @@ from code_factory.platform.mcp.custom import (
     RemoteTool,
     Server,
     ServerForm,
+    ServerSettings,
 )
+from code_factory.platform.mcp.grants import Decisions, GrantRule, Grants
 from code_factory.platform.mcp.jira_login import JiraLogin
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
@@ -203,6 +205,12 @@ async def add_mcp_server(body: ServerForm, servers: CustomDep) -> Server:
     return await servers.add(body)
 
 
+@router.post("/integrations/mcp/{server_id}/settings")
+def configure_mcp_server(server_id: str, body: ServerSettings, servers: CustomDep) -> Server:
+    """Enable, disable or edit a server without moving its credentials."""
+    return servers.configure(server_id, body)
+
+
 @router.delete("/integrations/mcp/{server_id}")
 async def remove_mcp_server(server_id: str, servers: CustomDep) -> Changed:
     """Unregister a custom server."""
@@ -231,3 +239,18 @@ async def call_mcp_server(
     server = servers.find(server_id)
     result = await servers.request(server, await agents.read_key(server.credential), body)
     return {"text": str(result)}
+
+
+@router.get("/integrations/mcp/{server_id}/controls")
+def mcp_controls(server_id: str, servers: CustomDep) -> Decisions:
+    """Owner decisions and aggregate usage without payloads."""
+    servers.find(server_id)
+    return Grants(servers.root, server_id).read()
+
+
+@router.post("/integrations/mcp/{server_id}/controls")
+def mcp_grant(server_id: str, body: GrantRule, servers: CustomDep) -> Changed:
+    """Store a decision for the exact tool definition reviewed."""
+    servers.find(server_id)
+    Grants(servers.root, server_id).update(rule=body)
+    return Changed(notice="Tool permission saved", undo=None)

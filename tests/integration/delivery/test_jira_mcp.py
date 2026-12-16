@@ -1,6 +1,7 @@
 """Exercise both MCP connections with an in-process Atlassian stand-in."""
 
 from functools import partial
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -17,7 +18,10 @@ from code_factory.delivery.module import module
 from code_factory.delivery.routes import router
 from code_factory.platform.errors import BadRequestError, UnavailableError
 from code_factory.platform.mcp.atlassian import MAX_TEXT, Atlassian
+from code_factory.platform.mcp.custom import CustomServers, ServerForm
+from code_factory.platform.mcp.grants import GrantRule, Grants
 from code_factory.platform.services import Services
+from code_factory.runs.service import RunService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
 from mcp_support import OWNER, call, run_actor
@@ -210,3 +214,28 @@ async def test_discovery_errors_hide_upstream_details(monkeypatch: pytest.Monkey
     invalid = Atlassian("invalid", "", "")
     with pytest.raises(BadRequestError):
         invalid.validate_site()
+
+
+async def test_run_lists_only_exact_grants(tmp_path: Path, services: Services) -> None:
+    registry = CustomServers(tmp_path)
+    item = await registry.add(ServerForm(name="Local", url="docker://sha256:" + "a" * 64))
+    services.add(CustomServers, registry)
+    runs = Mock(spec=RunService)
+    active = Mock(repository="sample", agent="writer", stage="build", exit_code=None)
+    runs.get = AsyncMock(return_value=active)
+    services.add(RunService, runs)
+    actor = run_actor("build", "CF-1")
+    tool = "run_mcp_tool"
+    assert (await call(services, [module], actor, tool)).data == {"tools": []}
+    Grants(registry.root, item.id).update(
+        rule=GrantRule(
+            name="fetch", mode="allow", agent="writer", repository="sample", fingerprint="a" * 64
+        )
+    )
+    assert (await call(services, [module], actor, tool)).data == {
+        "tools": [{"server": item.id, "name": "Local", "tool": "fetch"}]
+    }
+    active.agent = "reviewer"
+    assert (await call(services, [module], actor, tool)).data == {"tools": []}
+    active.exit_code = 0
+    assert not (await call(services, [module], actor, tool)).ok

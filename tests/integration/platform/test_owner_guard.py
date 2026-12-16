@@ -134,3 +134,29 @@ async def test_agent_and_connection_changes_need_an_origin_header(
     )
     again = await client.post(path, json={}, headers={**SIGNED, "origin": "http://127.0.0.1"})
     assert again.status_code != 403  # past the guard: the route answers for itself
+
+
+@pytest.mark.parametrize(("name", "other"), [("private", "public"), ("public", "private")])
+async def test_paired_workspaces_require_their_own_cookie(
+    offline_settings: Settings, tmp_path: Path, name: str, other: str
+) -> None:
+    (tmp_path / "index.html").write_text("<html><head></head></html>")
+    settings = offline_settings.model_copy(update={"db_schema": name, "workspace_peer_port": 4042})
+    resources = build_resources(settings)
+    services = build_services(resources)
+    app = create_web_app(
+        resources,
+        services=services,
+        modules=MODULES,
+        mcp_access=Access(verifier=services.get(AuthService)),
+        options=WebOptions(app_dir=tmp_path, session_check=_check),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+    ) as client:
+        page = await client.get("/")
+        assert f'name="factory-workspace" content="{name}:4042"' in page.text
+        client.cookies.set(f"code_factory_owner_{other}", GOOD)
+        assert (await client.get("/api/about")).status_code == 403
+        client.cookies.set(f"code_factory_owner_{name}", GOOD)
+        assert (await client.get("/api/about")).status_code == 200
