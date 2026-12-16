@@ -29,7 +29,7 @@ function choices(several: boolean) {
   return { view, picked }
 }
 
-const other = 'input[aria-label="Other answer to Which page?"]'
+const other = 'textarea[aria-label="Other answer to Which page?"]'
 
 test('ticking_choices_after_other_drops_its_text', async () => {
   const { view, picked } = choices(true)

@@ -138,7 +138,7 @@ async def test_a_question_link_answers_the_question(board: Board) -> None:
 
     read = await board.client.get(path)
     empty = await board.client.post(path, json={"answer": " "})
-    multiline = await board.client.post(path, json={"answer": "blue\nand red"})
+    multiline = await board.client.post(path, json={"answer": "blue\vand red"})
     assert (multiline.status_code, multiline.json()["detail"]) == (
         400,
         "the answer holds a line break",
@@ -209,3 +209,16 @@ async def test_push_worker_resumes_after_transient_pass_failure(
         await board.push.run(0, board_url)
     assert len(board.recorder.sent) == 2
     assert attempts == 3
+
+
+async def test_other_preserves_newlines_through_a_reply_link(board: Board) -> None:
+    await board.push.push_once(BOARD)
+    path = f"/api/reply/{_token(board, 'question')}"
+    result = await board.client.post(path, json={"answer": "blue\nand red"})
+    assert result.json()["notice"] == "Answered"
+    talk = board.app.state.services.get(TalkService)
+    assert isinstance(talk, TalkService)
+    (question,) = await talk.list_for_ticket(board.ticket)
+    assert question.answer is not None
+    assert question.answer.text == "blue\nand red"
+    assert (await board.client.get(path)).status_code == 404

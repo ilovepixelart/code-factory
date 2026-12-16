@@ -166,6 +166,11 @@ test('e2e_a_question_is_answered_from_its_reply_link', async ({ page }) => {
     await other.press('Enter')
     await expect(send).toBeDisabled()
     await expect(other).toBeVisible()
+    await other.fill('First line')
+    await other.press('Enter')
+    await other.pressSequentially('Second line')
+    await expect(other).toHaveValue('First line\nSecond line')
+    expect(posted).toHaveLength(0)
     await page.getByRole('radio', { name: 'Flow' }).check()
     await send.click()
 

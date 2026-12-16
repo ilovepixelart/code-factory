@@ -84,15 +84,14 @@ const sendTyped = (): void => {
       <span v-if="asked.document" class="wrap-anywhere">Asked in {{ asked.document }}</span>
     </div>
     <p v-if="answer" class="flex items-start gap-1.5 text-sm" data-answered>
-      <HugeiconsIcon :icon="Tick02Icon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{{
-        answer
-      }}
+      <HugeiconsIcon :icon="Tick02Icon" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span class="whitespace-pre-wrap wrap-anywhere">{{ answer }}</span>
       <span class="text-muted-foreground">{{
         answeredBy ? `answered via ${answeredBy}` : 'answered'
       }}</span>
     </p>
     <form v-if="choices.length" class="grid gap-2" @submit.prevent="sendPicked()">
-      <QuestionChoices v-model="picking" :question="asked" @enter="sendPicked()" />
+      <QuestionChoices v-model="picking" :question="asked" />
       <div class="flex items-center justify-between gap-2">
         <Button
           v-if="several"
