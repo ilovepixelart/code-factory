@@ -3,7 +3,8 @@ import { ref, useId } from 'vue'
 import { act, ask } from '@/lib/actions'
 import { refusalText } from '@/lib/notice'
 import { Button } from '@/components/ui/button'
-import { FieldLabel } from '@/components/ui/field'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FieldLabel, FieldError } from '@/components/ui/field'
 import { Checkbox } from '@/components/ui/checkbox'
 
 const { base } = defineProps<{ base: string }>()
@@ -53,10 +54,12 @@ function toggle(path: string) {
 }
 </script>
 <template>
-  <details class="text-sm" @toggle="($event.target as HTMLDetailsElement).open && update(false)">
-    <summary class="cursor-pointer font-medium">Plugin skills</summary>
-    <div class="mt-3 grid gap-3">
-      <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+  <Collapsible class="text-sm" @update:open="$event && update(false)">
+    <CollapsibleTrigger as-child
+      ><Button type="button" variant="outline" size="sm">Plugin skills</Button></CollapsibleTrigger
+    >
+    <CollapsibleContent class="mt-3 grid gap-3">
+      <FieldError v-if="error">{{ error }}</FieldError>
       <p v-if="busy" role="status">Working…</p>
       <template v-if="loaded">
         <FieldLabel :for="uid" class="flex items-center gap-3"
@@ -92,6 +95,6 @@ function toggle(path: string) {
           <span role="status">{{ status }}</span>
         </div>
       </template>
-    </div>
-  </details>
+    </CollapsibleContent>
+  </Collapsible>
 </template>

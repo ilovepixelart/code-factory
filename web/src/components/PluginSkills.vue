@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePluginSkills } from '@/lib/pluginSkills'
+import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -73,19 +74,26 @@ const {
             <div class="flex flex-wrap items-center gap-2">
               <strong class="text-sm">{{ alias }}</strong
               ><Badge variant="secondary">{{ item.paths.length }} enabled</Badge
-              ><code class="text-xs" :title="item.revision">{{ item.revision.slice(0, 10) }}</code>
+              ><code class="text-sm" :title="item.revision">{{ item.revision.slice(0, 10) }}</code>
             </div>
             <p class="mt-1 truncate text-sm text-muted-foreground">
               {{ item.source || 'Enter checkout path to reconnect' }}
             </p>
           </div>
-          <Button variant="outline" size="sm" :disabled="busy" @click="browse(alias)"
+          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="browse(alias)"
             >Manage</Button
           >
-          <Button variant="outline" size="sm" :disabled="busy" @click="browse(alias, true)"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="browse(alias, true)"
             >Check updates</Button
           >
-          <Button variant="ghost" size="sm" :disabled="busy" @click="remove(alias)">Remove</Button>
+          <Button type="button" variant="ghost" size="sm" :disabled="busy" @click="remove(alias)"
+            >Remove</Button
+          >
         </div>
       </div>
     </SectionCard>
@@ -96,7 +104,13 @@ const {
       :title="installed ? 'Manage source' : 'Connect a plugin repository'"
     >
       <template #action
-        ><Button v-if="name || source" variant="ghost" size="sm" :disabled="busy" @click="reset()"
+        ><Button
+          v-if="name || source"
+          type="button"
+          variant="ghost"
+          size="sm"
+          :disabled="busy"
+          @click="reset()"
           >Clear</Button
         ></template
       >
@@ -133,14 +147,15 @@ const {
         /></label>
         <Button type="submit" :disabled="busy">Browse skills</Button>
       </form>
-      <p class="mt-2 text-xs text-muted-foreground">
+      <p class="mt-2 text-sm text-muted-foreground">
         Updates compare the installed commit with local HEAD. Pull changes in the plugin checkout
         first.
       </p>
     </SectionCard>
     <p v-if="busy" role="status" class="text-sm">Working…</p>
     <div v-if="error" role="alert" class="text-sm text-destructive">
-      {{ error }} <Button v-if="!project" variant="outline" @click="start()">Retry</Button>
+      {{ error }}
+      <Button v-if="!project" type="button" variant="outline" @click="start()">Retry</Button>
     </div>
     <p v-if="message" role="status" class="text-sm">{{ message }}</p>
     <SectionCard
@@ -151,7 +166,7 @@ const {
       :count="visible.length + ' of ' + catalog.paths.length"
     >
       <template #action
-        ><Button :disabled="busy || !selected.length" @click="save()"
+        ><Button type="button" :disabled="busy || !selected.length" @click="save()"
           >Save selection ({{ selected.length }})</Button
         ></template
       >
@@ -164,7 +179,9 @@ const {
             placeholder="Search by skill or plugin"
             @update:model-value="filter = String($event)"
           />
-          <p v-if="!visible.length" class="text-sm text-muted-foreground">No matching skills.</p>
+          <Empty v-if="!visible.length"
+            ><EmptyDescription>No matching skills.</EmptyDescription></Empty
+          >
           <div class="max-h-96 divide-y overflow-auto">
             <div v-for="path in visible" :key="path" class="flex items-center gap-3 p-3">
               <Checkbox
@@ -175,9 +192,10 @@ const {
               />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium">{{ path.split('/').at(-2) }}</p>
-                <p class="truncate text-xs text-muted-foreground" :title="path">{{ path }}</p>
+                <p class="truncate text-sm text-muted-foreground" :title="path">{{ path }}</p>
               </div>
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 :disabled="busy"
@@ -198,7 +216,7 @@ const {
                   : 'Claude and Codex · Markdown instructions only'
               }}
             </p>
-            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{{
+            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-sm">{{
               preview.text
             }}</pre>
           </template>

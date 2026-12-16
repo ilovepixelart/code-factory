@@ -48,13 +48,11 @@ test('ticket picker overrides defaults with an empty selection', async () => {
     props: { base: '/api/tickets/web/CF-1' },
     global: { stubs: { RouterLink: true } },
   })
-  const details = page.get('details')
-  details.element.setAttribute('open', '')
-  await details.trigger('toggle')
+  await page.get('button[aria-expanded]').trigger('click')
   await flushPromises()
   await page.get('[role="checkbox"]').trigger('click')
   await page.get('[role="checkbox"][aria-checked="true"]').trigger('click')
-  await page.get('button:not([role])').trigger('click')
+  await page.get('button:not([role]):not([aria-expanded])').trigger('click')
   await flushPromises()
   expect(sent.at(-1)?.body).toEqual({ selected: [] })
 })
