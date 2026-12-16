@@ -41,7 +41,9 @@ def login(monkeypatch: pytest.MonkeyPatch) -> jira.JiraLogin:
     return jira.JiraLogin("test", "http://127.0.0.1:4000", "")
 
 
-def fake_issuer(login: jira.JiraLogin, fields: dict[str, list[str]]) -> httpx.MockTransport:
+def fake_issuer(
+    login: jira.JiraLogin, fields: dict[str, list[str]], method: str = "none"
+) -> httpx.MockTransport:
     issuer = jira.AUTH + "/example"
 
     def reply(request: httpx.Request) -> httpx.Response:
@@ -63,9 +65,19 @@ def fake_issuer(login: jira.JiraLogin, fields: dict[str, list[str]]) -> httpx.Mo
             )
         if path.endswith("/register"):
             assert json.loads(request.content)["redirect_uris"] == [login.callback]
-            return httpx.Response(201, json={"client_id": "public"})
+            return httpx.Response(
+                201,
+                json={
+                    "client_id": "public",
+                    "token_endpoint_auth_method": method,
+                    "client_secret": "unused-test-secret",
+                    "redirect_uris": [login.callback],
+                    "disabled": False,
+                },
+            )
         assert path == "/oauth/token"
         fields.update(parse_qs(request.content.decode()))
+        assert "client_secret" not in fields
         return httpx.Response(
             200,
             json={
@@ -101,6 +113,7 @@ async def test_oauth_round_trip(login: jira.JiraLogin, monkeypatch: pytest.Monke
     async with real(transport=httpx.ASGITransport(app=app), base_url="http://test") as board:
         start = await board.post(base + "/connect")
         assert start.headers["cache-control"] == "no-store"
+        assert "unused-test-secret" not in start.text
         link = urlsplit(start.json()["url"])
         params = parse_qs(link.query)
         assert link.hostname == "auth.atlassian.com"
@@ -455,3 +468,9 @@ async def test_docker_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
         )
         name = transport.args[transport.args.index("--name") + 1]
     cleanup.assert_awaited_once_with(["/usr/bin/docker", "rm", "-f", name], timeout_s=8)
+
+
+async def test_jira_rejects_confidential_client(login: jira.JiraLogin) -> None:
+    async with httpx.AsyncClient(transport=fake_issuer(login, {}, "client_secret_post")) as http:
+        with pytest.raises(ValueError, match="public registration"):
+            await jira._register(http, login.callback)
