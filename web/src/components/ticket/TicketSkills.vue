@@ -60,7 +60,7 @@ function toggle(path: string) {
     >
     <CollapsibleContent class="mt-3 grid gap-3">
       <FieldError v-if="error">{{ error }}</FieldError>
-      <p v-if="busy" role="status">Working…</p>
+      <output v-if="busy" aria-label="Skill request">Working…</output>
       <template v-if="loaded">
         <FieldLabel :for="uid" class="flex items-center gap-3"
           ><Checkbox
@@ -92,7 +92,7 @@ function toggle(path: string) {
             >Save ticket skills</Button
           >
           <RouterLink to="/agents?tab=skills" class="underline">Manage project skills</RouterLink>
-          <span role="status">{{ status }}</span>
+          <output aria-label="Ticket skills status">{{ status }}</output>
         </div>
       </template>
     </CollapsibleContent>

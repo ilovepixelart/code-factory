@@ -129,7 +129,12 @@ def _run_skills(args: argparse.Namespace) -> int:
         sys.stdout.write(revision + "\n")
         for path in tree.paths(blobs):
             sys.stdout.write(path + "\n")
-        return 0
+    else:
+        _manage_skills(args)
+    return 0
+
+
+def _manage_skills(args: argparse.Namespace) -> None:
     state = load_settings(database=False).state_dir
     store = plugin_store(state, args.project)
     if args.action == "remove":
@@ -142,7 +147,6 @@ def _run_skills(args: argparse.Namespace) -> int:
         for name, snapshot in store.read().items():
             for path in snapshot.skills:
                 sys.stdout.write(f"{name}@{snapshot.revision}:{path}\n")
-    return 0
 
 
 skills_command = Command(

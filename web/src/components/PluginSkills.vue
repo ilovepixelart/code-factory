@@ -152,12 +152,12 @@ const {
         first.
       </p>
     </SectionCard>
-    <p v-if="busy" role="status" class="text-sm">Working…</p>
+    <output v-if="busy" aria-label="Skill request" class="text-sm">Working…</output>
     <div v-if="error" role="alert" class="text-sm text-destructive">
       {{ error }}
       <Button v-if="!project" type="button" variant="outline" @click="start()">Retry</Button>
     </div>
-    <p v-if="message" role="status" class="text-sm">{{ message }}</p>
+    <output v-if="message" aria-label="Source status" class="text-sm">{{ message }}</output>
     <SectionCard
       v-if="catalog"
       key="catalog"
