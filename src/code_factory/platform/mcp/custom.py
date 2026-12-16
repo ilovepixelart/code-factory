@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import socket
+import tempfile
 import time
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 import httpx2
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
+from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from code_factory.platform.errors import (
@@ -32,11 +34,18 @@ INVALID = "Enter a public HTTPS MCP URL without credentials, query or fragment."
 LIMIT = 12000
 
 
-class ServerForm(BaseModel):
+class ServerSettings(BaseModel):
     """Custom endpoints are owner-supplied and contain no auth material."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=64)
+    enabled: bool = True
+    timeout_seconds: int = Field(default=25, ge=1, le=120, strict=True)
+
+
+class ServerForm(ServerSettings):
+    """A new connection has a fixed credential destination."""
+
     url: str = Field(min_length=1, max_length=512)
 
 
@@ -168,7 +177,9 @@ class CustomServers:
         result = []
         for path in sorted(self.root.glob("*.json")):
             saved = Server.model_validate_json(path.read_bytes())
-            expected = self._definition(ServerForm(name=saved.name, url=saved.url))
+            expected = self._definition(
+                ServerForm.model_validate(saved.model_dump(include=set(ServerForm.model_fields)))
+            )
             if path.stem != expected.id or saved != expected:
                 raise BadRequestError("The stored server does not match its credential binding.")
             result.append(saved)
@@ -210,11 +221,28 @@ class CustomServers:
             raise ConflictError("This MCP server is already registered.") from None
         return server
 
+    def configure(self, server_id: str, body: ServerSettings) -> Server:
+        """Keep credentials and grants bound to the original destination."""
+        with FileLock(str(self.root / ".registry.lock"), timeout=4):
+            current = self.find(server_id)
+            updated = current.model_copy(update=body.model_dump())
+            with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as out:
+                out.write(updated.model_dump_json().encode())
+            Path(out.name).replace(self.root / f"{current.id}.json")
+            return updated
+
     def remove(self, server_id: str) -> None:
         """Leave separately managed OS credentials untouched."""
-        self.find(server_id)
-        Grants(self.root, server_id).update(clear=True)
-        (self.root / f"{server_id}.json").unlink()
+        with FileLock(str(self.root / ".registry.lock"), timeout=4):
+            self.find(server_id)
+            Grants(self.root, server_id).update(clear=True)
+            (self.root / f"{server_id}.json").unlink()
+
+    def _enabled(self, server_id: str) -> Server:
+        server = self.find(server_id)
+        if not server.enabled:
+            raise ForbiddenError("Enable this MCP server before connecting.")
+        return server
 
     async def request(
         self,
@@ -224,12 +252,13 @@ class CustomServers:
         scope: tuple[str, str] | None = None,
     ) -> list[RemoteTool] | str:
         """Tool discovery never invokes tools. Calls are limited to advertised operations."""
+        server = self._enabled(server.id)
         started = time.monotonic()
         stats = Usage(calls=1, failures=1)
         grants = Grants(self.root, server.id)
         try:
             async with (
-                asyncio.timeout(25),
+                asyncio.timeout(server.timeout_seconds),
                 _connection(server, token) as endpoint,
                 Client(endpoint) as remote,
             ):
@@ -251,6 +280,7 @@ class CustomServers:
                 digest = fingerprint(found.name, found.description or "", found.input_schema)
                 _same(call.fingerprint, digest)
                 grants.check(call.name, digest, scope, automatic=call.automatic)
+                self._enabled(server.id)
                 result = await remote.call_tool(call.name, call.arguments)
                 text = "\n".join(i.text for i in result.content if i.type == "text")
                 output = str(text or json.dumps(result.structured_content, ensure_ascii=False))[

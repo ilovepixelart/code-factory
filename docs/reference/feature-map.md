@@ -287,6 +287,7 @@ code-factory
 │       ├── POST /api/integrations/atlassian/disconnect
 │       ├── GET /api/integrations/mcp
 │       ├── POST /api/integrations/mcp
+│       ├── POST /api/integrations/mcp/{server_id}/settings
 │       ├── DELETE /api/integrations/mcp/{server_id}
 │       ├── POST /api/integrations/mcp/{server_id}/tools
 │       ├── POST /api/integrations/mcp/{server_id}/call

@@ -157,16 +157,16 @@ async function save() {
           Leave both fields empty for owner access only. A matching agent can use any arguments
           across all tickets in the repository. This can include writes.
         </p>
-        <FieldLabel for="grant-repo">Repository name</FieldLabel>
+        <FieldLabel :for="'grant-repo-' + id">Repository name</FieldLabel>
         <Input
-          id="grant-repo"
+          :id="'grant-repo-' + id"
           aria-label="Repository name"
           :model-value="repository"
           @update:model-value="repository = String($event)"
         />
-        <FieldLabel for="grant-agent">Agent name</FieldLabel>
+        <FieldLabel :for="'grant-agent-' + id">Agent name</FieldLabel>
         <Input
-          id="grant-agent"
+          :id="'grant-agent-' + id"
           aria-label="Agent name"
           :model-value="agent"
           @update:model-value="agent = String($event)"

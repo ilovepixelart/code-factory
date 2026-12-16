@@ -503,14 +503,49 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         "/api/integrations/mcp",
         "delivery",
-        _hand([{"name": str, "url": str, "id": str, "credential": str}]),
+        _hand(
+            [
+                {
+                    "name": str,
+                    "url": str,
+                    "id": str,
+                    "credential": str,
+                    "enabled": bool,
+                    "timeout_seconds": int,
+                }
+            ]
+        ),
         "/api/integrations/mcp",
     ),
     Route(
         "POST",
         "/api/integrations/mcp",
         "delivery",
-        _hand({"name": str, "url": str, "id": str, "credential": str}),
+        _hand(
+            {
+                "name": str,
+                "url": str,
+                "id": str,
+                "credential": str,
+                "enabled": bool,
+                "timeout_seconds": int,
+            }
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/integrations/mcp/{server_id}/settings",
+        "delivery",
+        _hand(
+            {
+                "name": str,
+                "url": str,
+                "id": str,
+                "credential": str,
+                "enabled": bool,
+                "timeout_seconds": int,
+            }
+        ),
     ),
     Route("DELETE", "/api/integrations/mcp/{server_id}", "delivery", _hand(CHANGED)),
     Route(

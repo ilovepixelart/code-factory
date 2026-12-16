@@ -278,6 +278,16 @@ async def test_custom_routes_use_dedicated_credential(
         rule["agent"] = "writer"
         assert (await client.post(url, json=rule)).is_success
         assert (await client.get(url)).json()["rules"]["message"] == rule
+        settings = path + "/settings"
+        edit = {"name": "Archive", "timeout_seconds": 10, "enabled": False}
+        assert (
+            await client.post(settings, json={**edit, "url": "https://example.com"})
+        ).status_code == 422
+        assert (await client.post(settings, json={**edit, "timeout_seconds": 0})).status_code == 422
+        assert (await client.post(settings, json=edit)).json() == {**server, **edit}
+        with pytest.raises(ForbiddenError):
+            await store.request(store.find(server["id"]), None)
+        assert (await client.get(base)).json() == [{**server, **edit}]
         assert (await client.delete(path)).is_success
         assert (await client.get(base)).json() == []
 

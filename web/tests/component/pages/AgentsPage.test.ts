@@ -2393,6 +2393,8 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
           ? {
               id: 'docs',
               name: 'Docs',
+              enabled: true,
+              timeout_seconds: 25,
               url: 'https://example.org/mcp',
               credential: 'MCP_DOCS_TOKEN',
             }
@@ -2438,23 +2440,24 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
   await flushPromises()
   expect(wrapper.text()).toContain('example result')
   await button('Always allow').trigger('click')
-  await wrapper.get('#grant-repo').setValue('sample')
+  await wrapper.get('#grant-repo-docs').setValue('sample')
   await button('Save permission').trigger('click')
   expect(wrapper.text()).toContain('Enter both a repository and an agent')
-  await wrapper.get('#grant-agent').setValue('writer')
+  await wrapper.get('#grant-agent-docs').setValue('writer')
   await button('Save permission').trigger('click')
   confirmAnswer(false)
   await flushPromises()
   expect(calls.some((c) => c.url.endsWith('/controls') && c.method === 'POST')).toBe(false)
-  await wrapper.get('#mcp-args').setValue('[]')
+  await wrapper.get('#mcp-args-docs').setValue('[]')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(wrapper.text()).toContain('Enter a JSON object')
+  await button('Configure').trigger('click')
   await button('Remove').trigger('click')
   confirmAnswer(true)
   await flushPromises()
   expect(calls.at(-1)?.method).toBe('DELETE')
-  expect(wrapper.find('#mcp-args').exists()).toBe(false)
+  expect(wrapper.find('#mcp-args-docs').exists()).toBe(false)
 })
 
 test('Jira sign-in redirects only to the verified authorization page', async () => {
@@ -2519,4 +2522,61 @@ test('MCP owner selects an authorized site and can cancel or confirm disconnect'
   await flushPromises()
   expect(oauth).toBe(false)
   expect(wrapper.text()).toContain('Connect Jira')
+})
+
+test('MCP cards isolate edits, disabled connections and JSON configuration', async () => {
+  const other = withClaude([])
+  const base = '/api/integrations/mcp'
+  const first = {
+    name: 'First',
+    url: 'https://first.example/mcp',
+    enabled: true,
+    id: 'one',
+    credential: 'FIRST',
+    timeout_seconds: 25,
+  }
+  const second = { ...first, name: 'Second', id: 'two', url: 'https://second.example/mcp' }
+  const calls = stubFetch((url, init) => {
+    if (url === '/api/integrations/atlassian') return answer({ site: '', token_set: false })
+    if (url === base)
+      return answer(
+        init?.method === 'POST'
+          ? { ...first, id: 'three', name: 'Third', enabled: false }
+          : [first, second],
+      )
+    if (url === base + '/one/settings') return answer({ ...first, enabled: false })
+    return other(url)
+  })
+  const wrapper = await shown('/agents?tab=mcp')
+  const cards = () => wrapper.findAll('article[aria-labelledby^="mcp-title-"]')
+  expect(cards()).toHaveLength(2)
+  const [one, two] = cards()
+  if (!one || !two) throw new Error('Expected two server cards')
+  const click = async (name: string) => {
+    const button = wrapper.findAll('button').find((b) => b.text() === name)
+    if (!button) throw new Error('Missing button ' + name)
+    await button.trigger('click')
+    await flushPromises()
+  }
+  await click('Configure')
+  expect(one.find('#label-one').exists()).toBe(true)
+  expect(two.find('form').exists()).toBe(false)
+  await click('Disable')
+  expect(one.text()).toContain('Disabled')
+  expect(two.text()).toContain('Enabled')
+  expect(calls.some((c) => c.url.endsWith('/tools'))).toBe(false)
+  await click('Add server')
+  await click('JSON')
+  await wrapper
+    .get('#mcp-json')
+    .setValue('{"name":"Third","url":"https://third.example","token":"sample"}')
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.text()).toContain('Keep secrets')
+  await wrapper
+    .get('#mcp-json')
+    .setValue('{"name":"Third","url":"https://third.example","enabled":false}')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(cards()).toHaveLength(3)
+  expect(calls.some((c) => c.url.endsWith('/tools'))).toBe(false)
 })

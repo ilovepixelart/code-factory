@@ -92,7 +92,7 @@ Cancelling the confirmation sends no tool call.
 | Network | Public HTTPS on the default port, no redirects, embedded credentials, query strings or fragments. Resolve and check addresses again at connection time. Preserve TLS hostname verification. | A server URL must not grant access to local services, private networks or cloud metadata. |
 | Identity | A different credential name for each endpoint and installation. No Atlassian token forwarding. | An unrelated server must never acquire another provider's bearer token. |
 | Execution | Owner-only setup, confirmation by default and a fingerprint check before delegated execution. | Tool descriptions, annotations, schemas and replies come from the remote server. Treat them as untrusted content. |
-| Limits | First 100 tools displayed, schema preview up to 4,000 characters, result up to 12,000 characters and a 25-second call timeout. | Bound the UI. These display limits do not limit every byte received over the network. |
+| Limits | First 100 tools displayed, schema preview up to 4,000 characters, result up to 12,000 characters and a configurable call timeout (25 seconds by default). | Bound the UI. These display limits do not limit every byte received over the network. |
 
 These decisions follow [MCP authorization guidance](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
 and [MCP security best practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices).
@@ -140,3 +140,39 @@ Discovery counts as a request. The result estimate divides returned text
 length by four. Enter a price per million input tokens to estimate the cost
 of including every result in a prompt. Language, tokenizer and actual prompt
 assembly affect billed usage. The counters retain neither payloads nor keys.
+
+## Configure server cards
+
+Each server has a separate card. **Configure** changes its name and timeout
+(1–120 seconds, default 25). **Disable** blocks new discoveries and calls,
+including agent calls, while preserving rules and credentials. It cannot
+undo a call already dispatched. Add another card to change the destination.
+
+Under **Add server**, select a preset, enter a public HTTPS endpoint or
+choose **Docker stdio** and enter a local image ID. **JSON** accepts a
+single Factory configuration such as the following.
+
+```json
+{
+  "name": "Team docs",
+  "url": "https://docs.example.org/mcp",
+  "enabled": false,
+  "timeout_seconds": 30
+}
+```
+
+Omitting `enabled` enables discovery immediately on save. A disabled server
+stays idle until enabled and inspected. Factory rejects unknown JSON keys,
+including tokens, commands and environment variables.
+
+### How other clients approach configuration
+
+[Claude connectors](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)
+put permissions and authentication on the connection.
+[Claude Code](https://code.claude.com/docs/en/mcp) adds local, project and
+user configuration scopes and tool search. [Codex](https://developers.openai.com/codex/mcp)
+shares host settings across clients and exposes transport choice and authentication
+state. Its [connection manager](https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/connection_manager.rs)
+separates startup, status and the tool catalog. Factory distinguishes saved
+configuration from discovery. A card marked **Enabled** has permission to connect.
+**Inspect tools** tests discovery. Only a successful call verifies a particular operation.

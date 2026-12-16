@@ -89,6 +89,7 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         allowed = {
             (s.id, r.name): s
             for s in registry.list_servers()
+            if s.enabled
             for r in Grants(registry.root, s.id).read().rules.values()
             if r.permits(*scope)
         }

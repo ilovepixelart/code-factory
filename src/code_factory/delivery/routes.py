@@ -21,6 +21,7 @@ from code_factory.platform.mcp.custom import (
     RemoteTool,
     Server,
     ServerForm,
+    ServerSettings,
 )
 from code_factory.platform.mcp.grants import Decisions, GrantRule, Grants
 from code_factory.platform.mcp.jira_login import JiraLogin
@@ -202,6 +203,12 @@ async def list_mcp_servers(servers: CustomDep) -> list[Server]:
 async def add_mcp_server(body: ServerForm, servers: CustomDep) -> Server:
     """Save a public HTTPS endpoint without giving agent runs access."""
     return await servers.add(body)
+
+
+@router.post("/integrations/mcp/{server_id}/settings")
+def configure_mcp_server(server_id: str, body: ServerSettings, servers: CustomDep) -> Server:
+    """Enable, disable or edit a server without moving its credentials."""
+    return servers.configure(server_id, body)
 
 
 @router.delete("/integrations/mcp/{server_id}")
