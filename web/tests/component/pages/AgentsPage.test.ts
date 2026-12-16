@@ -2029,9 +2029,11 @@ test('the_agents_tab_holds_agents_and_claude_code_agents_only', async () => {
     ['Agents', '/agents'],
     ['Connections', '/agents?tab=connections'],
     ['MCP', '/agents?tab=mcp'],
+    ['Skills', '/agents?tab=skills'],
   ])
   expect(tabs.map((tab) => tab.attributes('aria-current'))).toStrictEqual([
     'page',
+    undefined,
     undefined,
     undefined,
   ])
@@ -2047,7 +2049,7 @@ test('the_connections_tab_holds_connections_only', async () => {
   expect(wrapper.find('#claude-agents-heading').exists()).toBe(false)
   expect(
     wrapper.findAll('[role="tablist"] a').map((tab) => tab.attributes('aria-current')),
-  ).toStrictEqual([undefined, 'page', undefined])
+  ).toStrictEqual([undefined, 'page', undefined, undefined])
 })
 
 test('a_claude_code_agent_a_closer_copy_overrides_says_so', async () => {

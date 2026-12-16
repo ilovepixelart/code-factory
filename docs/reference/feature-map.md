@@ -227,7 +227,8 @@ code-factory
 │   │   ├── halt: stop every agent and hold them until `resume`
 │   │   ├── resume: let agents start again
 │   │   ├── runs: list the runs, or stop one
-│   │   └── run-agent: ==SUPPRESS==
+│   │   ├── run-agent: ==SUPPRESS==
+│   │   └── skills: load skills from plugin repositories
 │   ├── background work, started with the served app
 │   ├── tables
 │   │   ├── agent_halt
@@ -251,7 +252,15 @@ code-factory
 │       ├── POST /api/tickets/{repository}/{ticket_id}/preview
 │       ├── DELETE /api/tickets/{repository}/{ticket_id}/preview
 │       ├── POST /api/permissions/rules
-│       └── POST /api/permissions/{request_id}/{verdict}
+│       ├── POST /api/permissions/{request_id}/{verdict}
+│       ├── GET /api/plugin-skills
+│       ├── GET /api/plugin-skills/projects/{project}
+│       ├── POST /api/plugin-skills/catalog
+│       ├── POST /api/plugin-skills/preview
+│       ├── POST /api/plugin-skills/projects/{project}
+│       ├── DELETE /api/plugin-skills/projects/{project}/{name}
+│       ├── GET /api/tickets/{repository}/{ticket_id}/plugin-skills
+│       └── PUT /api/tickets/{repository}/{ticket_id}/plugin-skills
 ├── hooks: The hooks module: what an agent runtime runs by itself, and the owner's small commands.
 │   ├── commands
 │   │   ├── sign-out: end every owner browser session
