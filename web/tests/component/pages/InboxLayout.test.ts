@@ -215,6 +215,10 @@ test('summary counts all pages and jumps to the selected decision group', async 
 test('daily recap fetches only on demand and keeps partial prices visible', async () => {
   const { page } = await open(listing({}))
   expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/factory/daily')).toBe(false)
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('Recap unavailable'))
+  await page.get('button[aria-expanded="false"]').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('The board did not answer')
   vi.mocked(fetch).mockResolvedValueOnce(
     new Response(
       JSON.stringify({
@@ -230,7 +234,10 @@ test('daily recap fetches only on demand and keeps partial prices visible', asyn
       { headers: { 'Content-Type': 'application/json' } },
     ),
   )
-  await page.get('button[aria-expanded="false"]').trigger('click')
+  await page
+    .findAll('button')
+    .find((button) => button.text() === 'Retry')
+    ?.trigger('click')
   await flushPromises()
   const recap = page.get('[aria-label="Delivery recap"]').text()
   expect(recap).toContain('2 tickets merged across 3 PRs')

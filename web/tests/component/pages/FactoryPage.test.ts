@@ -782,3 +782,24 @@ test('weekly outcomes count only assessed PRs and preserve blank versus zero', a
   })
   expect(wrapper.text()).toContain('Outcome saved')
 })
+
+test('weekly outcomes retry a failed read and show an empty range', async () => {
+  let failed = true
+  const { wrapper } = await pageAt(FactoryPage, '/analytics/factory', (url) => {
+    if (!url.startsWith('/api/factory/outcomes?')) return json(dashboard())
+    return failed ? json({ detail: 'Outcomes unavailable' }, 503) : json([])
+  })
+  const click = async (label: string) => {
+    await present(
+      wrapper.findAll('button').find((button) => button.text() === label),
+      label,
+    ).trigger('click')
+    await flushPromises()
+  }
+  await click('Weekly outcomes')
+  expect(wrapper.text()).toContain('Outcomes unavailable')
+  failed = false
+  await click('Retry')
+  expect(wrapper.text()).toContain('No merged pull requests in this range')
+  expect(wrapper.text()).not.toContain('Outcomes unavailable')
+})
