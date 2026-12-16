@@ -244,8 +244,22 @@ The initial screening rule requires at least 20 decisive checks and at most 20% 
 results per group. Overlapping 95% Wilson intervals are inconclusive. A clearly lower
 pass rate triggers a regression review. A higher rate warrants promotion review only
 when all prices and durations are known, prices are measured, and neither median
-increases. Inspect the ticket mix and downstream failures before acting. Historical
+increases. Review also requires complete input token counts and no increase in
+median input tokens. Inspect the ticket mix and downstream failures before acting. Historical
 comparisons are observational. The report cannot publish or roll back a template.
+
+The report automatically compares `current_build_template` with each matching
+historical built-in version in `recommendations`. This identifies the template in the
+code running the report. Confirm it matches the deployed version before acting.
+
+Add `--run-logs /path/to/runs` to measure input and output separately. Only logs
+whose token totals match the stored run contribute. Each stage reports remaining
+pricing gaps by model. To model missing costs, also pass `--rates rates.json`.
+Use exact model IDs with USD per million tokens. For example, a fictional rate file
+might contain `{"example-model":{"input":2,"output":5}}`. These estimates apply
+flat rates across the period, preserve recorded zeroes and never update the database.
+They cannot qualify a prompt for promotion. The report counts them in
+`scenario_estimates` per stage.
 
 Add `--lesson-rules rules.json` to evaluate lessons in the same read-only snapshot.
 The memory report flags identical lines repeated in one hook response and entries

@@ -190,6 +190,8 @@ _FACTORY_SERIES = {"bucket": str, "points": [{"start": float, "opened": int, "me
 _FACTORY_DASHBOARD = {
     "from": float, "to": float, "now": float,
     "runs": _FACTORY_RUNS,
+    "stage_usage": [{"stage":str,"runs":int,"tokens":int|None,"measured":int,"usd":float|None,
+                     "priced":int,"estimated":bool,"finished":int,"ended":int}],
     "prs": {"opened": int, "merged": int, "merged_in_period": int, "open": int, "closed": int},
     "series": _FACTORY_SERIES,
     "autonomy": {"share": float | None, "autonomous": int, "assisted": int, "unknown": int},

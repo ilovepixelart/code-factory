@@ -170,7 +170,7 @@ async def test_a_claude_run_starts_in_the_wrapper_with_its_sandbox_hooks_and_boa
 
     assert len(launch.template_version) == 12
     assert launch.prompt_bytes == len(
-        next(arg for arg in launch.argv if "Develop the ticket, tests first" in arg).encode()
+        next(arg for arg in launch.argv if "Write the spec's tests first" in arg).encode()
     )
     argv = launch.argv
     assert argv[:7] == (
@@ -200,7 +200,7 @@ async def test_a_claude_run_starts_in_the_wrapper_with_its_sandbox_hooks_and_boa
     }  # fmt: skip
     assert "run-token" not in " ".join(argv)
     assert any(plan.ticket.id in word and "ticket/cf-1" in word for word in argv)
-    assert "Develop the ticket, tests first" in " ".join(argv)
+    assert "Write the spec's tests first" in " ".join(argv)
     assert "build-ticket" not in " ".join(argv)
     assert "the repository's existing test layout" in " ".join(argv)
     assert "tests/*" not in " ".join(argv)
