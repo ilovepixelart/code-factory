@@ -1,0 +1,107 @@
+"""Delivery and stage measurements for the first-build cohort in factory_baseline."""
+
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from build_outcomes import first_verdicts
+
+from code_factory.agents.rules.logs import log_usage
+
+type Row = dict[str, Any]
+MAX_BYTES = 8 * 1024 * 1024
+
+
+def _split(run: Row, directory: Path | None) -> tuple[int, int] | None:
+    """Use only matching local run logs under a directory the operator selected."""
+    if directory is None or run.get("tokens") is None:
+        return None
+    name = str(run["id"]) + ".log"
+    path = directory / name
+    if Path(name).name != name or path.is_symlink() or not path.is_file():
+        return None
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            return None
+        usage = log_usage(raw.decode().splitlines())
+    except OSError, ValueError, RecursionError:
+        return None
+    if usage.tokens != run["tokens"] or usage.input_tokens is None or usage.output_tokens is None:
+        return None
+    return usage.input_tokens, usage.output_tokens
+
+
+def _usage(rows: list[Row], directory: Path | None) -> Row:
+    tokens = [r["tokens"] for r in rows if r.get("tokens") is not None]
+    pairs = [pair for r in rows if (pair := _split(r, directory)) is not None]
+    priced = [float(r["cost"]) for r in rows if r.get("cost") is not None]
+    return {
+        "runs": len(rows),
+        "tokens": sum(tokens) if tokens else None,
+        "measured": len(tokens),
+        "split_runs": len(pairs),
+        "input": sum(i for i, _ in pairs) if pairs else None,
+        "output": sum(o for _, o in pairs) if pairs else None,
+        "priced": len(priced),
+        "usd": sum(priced) if priced else None,
+    }
+
+
+def _merged(report: Row) -> Row | None:
+    pulls = [p for p in report["pull_requests"] if p.get("merged_at")]
+    if not pulls:
+        return None
+    end: datetime = max(p["merged_at"] for p in pulls)
+    rows = [r for r in report["runs"] if r["started_at"] < end]
+    start = min((r["started_at"] for r in rows if r["stage"] == "spec"), default=None)
+    complete = bool(rows) and all(r.get("cost") is not None for r in rows)
+    observed = all(p.get("interventions") is not None for p in pulls)
+    return {
+        "usd": sum(float(r["cost"]) for r in rows) if complete else None,
+        "estimated": complete and any(r.get("cost_estimated") for r in rows),
+        "seconds": (end - start).total_seconds() if start else None,
+        "assisted": any(p["interventions"] > 0 for p in pulls) if observed else None,
+    }
+
+
+def efficiency(reports: list[Row], scope: str, directory: Path | None = None) -> Row:
+    """Count repeats separately from check failures and unknown verdicts."""
+    stages: dict[str, list[Row]] = defaultdict(list)
+    verdicts = []
+    repeats = 0
+    for report in reports:
+        for row in report["runs"]:
+            stages[row["stage"]].append(row)
+        builds = [r for r in report["runs"] if r["stage"] == "build"]
+        repeats += len(builds) - 1
+        first = builds[0]
+        if first.get("commits"):
+            key = (first["id"], first["commits"][-1])
+            check = first_verdicts(report, scope).get(key)
+            if check is not None:
+                verdicts.append(check["verdict"] == "passed")
+    merged = [m for report in reports if (m := _merged(report)) is not None]
+    costs = [m["usd"] for m in merged if m["usd"] is not None]
+    durations = [m["seconds"] for m in merged if m["seconds"] is not None]
+    observed = [m["assisted"] for m in merged if m["assisted"] is not None]
+    return {
+        "tickets": len(reports),
+        "merged": len(merged),
+        "priced": len(costs),
+        "estimated": sum(m["estimated"] for m in merged),
+        "median_ticket_usd": median(costs) if costs else None,
+        "timed": len(durations),
+        "median_spec_to_merge_s": median(durations) if durations else None,
+        "observed": len(observed),
+        "intervention_rate": sum(observed) / len(observed) if observed else None,
+        "first_build_checked": len(verdicts),
+        "first_build_passed": sum(verdicts),
+        "first_build_pass_rate": sum(verdicts) / len(verdicts) if verdicts else None,
+        "additional_builds": repeats,
+        "additional_builds_per_ticket": repeats / len(reports) if reports else None,
+        "stages": {stage: _usage(rows, directory) for stage, rows in sorted(stages.items())},
+    }

@@ -16,14 +16,14 @@ _TOOLS = (
     "`whoami` (role and limits). Paths are relative to this ticket checkout. Work only inside it."
 )
 _ASK = (
-    " Resolve routine choices within your role using the spec, prior owner answers and repository "
-    "conventions. Finish independent authorized work first. If behavior, scope or permission "
-    'blocks progress, check `list_questions` with status="all" across all next_cursor pages. '
-    "Match by meaning. If answered, reuse the answer and continue. If the same decision is "
-    "pending, stop without asking again. Never guess who gets access. If the owner must decide, "
-    "before dependent requirements or code explain what you checked and what would change with "
-    "the answer. For one decision, ask it with `ask_question` using a short topic and 2 to 4 "
-    "labeled choices with descriptions. Mark your recommendation, then stop."
+    " Use the spec, prior owner answers and repo norms for routine choices within your role. "
+    "Finish independent authorized work first. If blocked by scope, behavior or permission, check "
+    '`list_questions` with status="all" on all next_cursor pages. Match by meaning. '
+    "If answered, reuse the answer. "
+    "If the same decision is pending, stop without asking again. Never guess access rights. "
+    "Before dependent work, explain what you checked and what would change with the answer. "
+    "For one owner decision, ask it with `ask_question` using a short topic and 2 to 4 labeled, "
+    "described choices. Recommend one, then stop."
 )
 
 

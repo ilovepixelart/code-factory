@@ -2,6 +2,7 @@
 import SectionCard from '../components/SectionCard.vue'
 import { Analytics01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
+import StageUsageTable from '../components/factory/StageUsageTable.vue'
 import WeeklyOutcomes from '../components/factory/WeeklyOutcomes.vue'
 import { Button } from '@/components/ui/button'
 import { computed, ref } from 'vue'
@@ -46,6 +47,7 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
   >
     <template v-if="dashboard">
       <FactoryTiles :dashboard="dashboard" />
+      <StageUsageTable v-if="dashboard.stage_usage?.length" :rows="dashboard.stage_usage" />
 
       <Button
         type="button"

@@ -366,6 +366,20 @@ class RoleNoteOutcome(Frozen):
     fixed: int
 
 
+class StageUsage(Frozen):
+    """Board runs started in the window with explicit measurement coverage."""
+
+    stage: str
+    runs: int
+    tokens: int | None
+    measured: int
+    usd: float | None
+    priced: int
+    estimated: bool
+    finished: int
+    ended: int
+
+
 class Dashboard(Frozen):
     """Everything the factory page shows for one range."""
 
@@ -373,6 +387,7 @@ class Dashboard(Frozen):
     to: float
     now: float
     runs: RunBreakdowns
+    stage_usage: list[StageUsage] = Field(default_factory=list)
     prs: PrCounts
     series: Series
     autonomy: Autonomy

@@ -204,3 +204,13 @@ def test_non_build_prompts_never_request_a_commit(stage: str) -> None:
     assert "Do not commit. Do not push." in prompt
     assert "Commit when done" not in prompt
     assert "Commit after each" not in prompt
+
+
+@pytest.mark.parametrize("stage", ["spec", "build", "review"])
+def test_prompt_budget_preserves_multilingual_ticket_details(stage: str) -> None:
+    title = "修复导出"
+    prompt = build_prompt(parts(stage=stage, title=title))
+    assert title in prompt
+    assert len(prompt.encode()) <= 1100
+    assert "Never guess access rights" in prompt
+    assert "Finish independent authorized work first" in prompt
