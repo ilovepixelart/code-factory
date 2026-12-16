@@ -55,7 +55,7 @@ const { data, error, refetch, isFetching } = useQuery({
 })
 const online = computed(() => (data.value?.machines ?? []).filter((m) => m.online))
 const poolLimit = computed(() => online.value.reduce((total, m) => total + m.connection_limit, 0))
-const short = (value: string) => value.slice(0, 10) || '—'
+const short = (value: string) => value.slice(0, 10) || 'Unknown'
 </script>
 
 <template>

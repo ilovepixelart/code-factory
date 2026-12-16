@@ -129,3 +129,11 @@ def recovery_handoff(stage: str, *, diagnostic: bool = False) -> str:
         "and save the smallest missing part of the specification. If blocked, record "
         "the evidence and the exact decision needed without repeating an open question."
     )
+
+
+def blocked_refusal(waiting: tuple[str, ...]) -> str | None:
+    """Why a ticket waiting on unfinished blockers cannot start an agent."""
+    if not waiting:
+        return None
+    verb = "which is" if len(waiting) == 1 else "which are"
+    return f"blocked by {', '.join(waiting)}, {verb} not done"

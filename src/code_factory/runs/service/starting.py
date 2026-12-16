@@ -29,7 +29,7 @@ from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
-from code_factory.runs.service.start_attempt import StartAttempt, recovery_handoff
+from code_factory.runs.service.start_attempt import StartAttempt, blocked_refusal, recovery_handoff
 
 logger = logging.getLogger(__name__)
 
@@ -43,14 +43,6 @@ STAGES_WITH_NO_AGENT = ("merged",)
 TOKEN_GRACE_S = 300
 START_BEAT_S = 10.0
 UNKNOWN = -1
-
-
-def blocked_refusal(waiting: tuple[str, ...]) -> str | None:
-    """Why a ticket waiting on unfinished blockers cannot start an agent."""
-    if not waiting:
-        return None
-    verb = "which is" if len(waiting) == 1 else "which are"
-    return f"blocked by {', '.join(waiting)}, {verb} not done"
 
 
 class Starting(Reading):

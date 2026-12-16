@@ -9,7 +9,8 @@ const button = (view: ReturnType<typeof actions>, name: string) =>
   view.get(`[aria-label="${name}"]`)
 
 describe('an archived row being sent', () => {
-  test('the_pressed_button_shows_a_spinner_and_is_disabled', async () => {
+  // Historical test ID. The UI now offers only archive or restore, never delete.
+  test('the_pressed_button_shows_a_spinner_and_both_are_disabled', async () => {
     const view = actions(false)
 
     await button(view, 'Restore CF-7').trigger('click')

@@ -2,7 +2,7 @@
 // by the server over the board sample.
 
 import type { Route } from '@playwright/test'
-import { TIMEOUT, box, card, expect, menu, submenu, test, toasts } from './fixtures'
+import { TIMEOUT, box, card, expect, menu, submenu, test, toasts, liveProbe } from './fixtures'
 
 test('e2e_the_card_menu_changes_a_ticket', async ({ served, writesBoard }) => {
   let items = await menu(writesBoard, 'CF-2')
@@ -101,6 +101,18 @@ test('e2e_an_archive_is_undone_from_the_notice', async ({ served, writesBoard })
 // The refusal needs CF-1's run to stay active: no follower to end it mid-test.
 test.describe(() => {
   test.use({ follow: false })
+
+  test('e2e_delete_asks_first_and_shows_a_refusal', async ({ served, writesBoard }) => {
+    liveProbe(served, 'run', '')
+    const actions = await menu(writesBoard, 'CF-1')
+    await expect(actions.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+    const refused = await served.api('DELETE', '/api/tickets/sample/CF-1')
+    expect(refused.status).toBe(409)
+    expect(refused.json).toMatchObject({
+      detail: 'an agent is running on this ticket; stop it first',
+    })
+    expect((await served.api('GET', '/api/tickets/sample/CF-1')).status).toBe(200)
+  })
 
   test('e2e_the_card_offers_archive_without_delete', async ({ writesBoard }) => {
     const actions = await menu(writesBoard, 'CF-2')

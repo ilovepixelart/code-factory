@@ -21,6 +21,7 @@ from code_factory.checks.models import (
 )
 from code_factory.checks.rules import failed_step, log_tail, main_due
 from code_factory.checks.service.blueprints import BlueprintMixin
+from code_factory.checks.service.row_state import row_leads, row_state
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
@@ -31,28 +32,6 @@ logger = logging.getLogger(__name__)
 NO_BRANCH = "the ticket has no branch"
 NO_COMMIT = "the ticket's branch holds no commit"
 RECORDS_READ = 50
-_STATES = {
-    Verdict.PASSED: ViewState.PASSED,
-    Verdict.FAILED: ViewState.FAILED,
-    Verdict.NO_VERDICT: ViewState.NO_VERDICT,
-}
-
-
-def _row_leads(row: CheckRun, newest_at: datetime | None) -> bool:
-    """Whether the run row, not the newest record, tells the state."""
-    ended = row.finished_at
-    return (
-        newest_at is None
-        or row.state in {RunState.QUEUED, RunState.RUNNING}
-        or (ended is not None and ended >= newest_at)
-    )
-
-
-def _row_state(row: CheckRun) -> ViewState:
-    """The state a run row stands for."""
-    if row.state is RunState.LOST:
-        return ViewState.NO_VERDICT
-    return ViewState(row.state.value) if row.verdict is None else _STATES[row.verdict]
 
 
 def _code(data: Mapping[str, Any]) -> int | None:
@@ -359,9 +338,9 @@ class QueryMixin(BlueprintMixin):
     async def _view(self, ticket: Ticket, row: CheckRun | None, records: list[Any]) -> ChecksView:
         """The state, commit, code and reasons of the newer of the row and the record."""
         newest = records[0] if records else None
-        if row is not None and _row_leads(row, None if newest is None else newest.at):
+        if row is not None and row_leads(row, None if newest is None else newest.at):
             commit, code, log = row.commit, row.exit_code, row.log_path
-            state = _row_state(row)
+            state = row_state(row)
             at, check_id = row.finished_at, row.id
         elif newest is not None:
             commit, code, log = (

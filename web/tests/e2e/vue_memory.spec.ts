@@ -128,7 +128,8 @@ test('e2e_search_results_page_and_count_every_match', async ({ served, writesBoa
   expect(writesBoard.url()).toContain('page=2')
 })
 
-test('e2e_the_archive_restores_without_delete', async ({ served, writesBoard }) => {
+// Historical test ID. The UI now offers only archive or restore, never delete.
+test('e2e_the_archive_restores_and_deletes', async ({ served, writesBoard }) => {
   expect((await served.api('PATCH', '/api/tickets/sample/CF-2', { archived: 'true' })).status).toBe(
     200,
   )

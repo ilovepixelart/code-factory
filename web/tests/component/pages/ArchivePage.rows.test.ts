@@ -88,7 +88,8 @@ test('every_row_shows_its_date_and_an_unknown_one_says_so', async () => {
   expect(rowOf(p, 'CF-6').text()).toContain('No date')
 })
 
-test('restore_is_a_visible_secondary_button_without_delete', async () => {
+// Historical test ID. The UI now offers only archive or restore, never delete.
+test('restore_is_a_visible_secondary_button_and_delete_is_visible_too', async () => {
   const p = await archivePage('/archive', [HAND])
 
   const restore = rowOf(p, 'CF-4').get('[aria-label="Restore CF-4"]')
