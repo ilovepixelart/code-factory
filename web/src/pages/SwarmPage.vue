@@ -200,6 +200,6 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
         >
       </section>
     </template>
-    <output v-else-if="!error">Reading machine reports…</output>
+    <output v-else-if="!error" aria-label="Swarm status">Reading machine reports…</output>
   </div>
 </template>
