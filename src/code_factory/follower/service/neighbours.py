@@ -352,7 +352,7 @@ class FilingAdapter(_Neighbour):
                 ticket=f.ticket,
             )
             for f in failing
-            if f.repository == repository
+            if f.repository == repository and f.project_failure
         ]
         flow = await self._services.get(MetricsService).flow()
         fields += [

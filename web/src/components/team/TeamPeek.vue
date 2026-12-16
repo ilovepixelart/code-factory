@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { useMediaQuery } from '@vueuse/core'
@@ -46,6 +47,7 @@ function elapsed(at: number | null): number | null {
   if (filed.value === null) return null
   return (at ?? now) - filed.value
 }
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -62,7 +64,9 @@ function elapsed(at: number | null): number | null {
     @keydown.tab="sheet && trapTab($event, aside)"
   >
     <div class="mb-3 flex items-center gap-2">
-      <span class="font-mono text-xs text-muted-foreground">{{ row.ticket?.id }}</span>
+      <span class="font-mono text-xs text-muted-foreground">{{
+        ticketLabel(row.ticket?.repository, row.ticket?.id)
+      }}</span>
       <StatusBadge :state="row.state" :quiet="!attention" />
       <Button
         type="button"
@@ -143,7 +147,9 @@ function elapsed(at: number | null): number | null {
     </template>
     <div v-if="href" class="mt-6 flex flex-wrap items-center gap-2">
       <Button as-child size="sm">
-        <RouterLink :to="href">Open {{ row.ticket?.id }}</RouterLink>
+        <RouterLink :to="href"
+          >Open {{ ticketLabel(row.ticket?.repository, row.ticket?.id) }}</RouterLink
+        >
       </Button>
       <Button as-child size="sm" variant="ghost">
         <RouterLink :to="`${href}#activity-heading`">All its activity</RouterLink>

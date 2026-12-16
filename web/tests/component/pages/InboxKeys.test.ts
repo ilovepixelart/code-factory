@@ -218,3 +218,13 @@ test('the_shortcut_sheet_lists_the_inbox_keys', () => {
 
   expect(keys).toEqual(expect.arrayContaining(['j k', '1 … 9', 'a', 'y n', 'enter']))
 })
+
+test('an unavailable ticket offers no answer or delete action', async () => {
+  if (!expiry.question) throw new Error('Missing fixture')
+  await shown([{ ...expiry, ticket: null, question: { ...expiry.question, id: 42 } }])
+  if (!page) throw new Error('Inbox did not mount')
+  const row = page.get('#question-42')
+  expect(row.find('a,textarea').exists()).toBe(false)
+  expect(page.text()).not.toContain('Accept 1 recommended')
+  expect(row.find('button').exists()).toBe(false)
+})

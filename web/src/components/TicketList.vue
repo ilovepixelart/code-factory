@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { sentence } from '../lib/format'
 import { Badge } from '@/components/ui/badge'
 import { computed } from 'vue'
@@ -67,6 +68,7 @@ const columns = computed(() =>
   }),
 )
 const rowId = (card: Card): string => keyOf(card.repository, card.id)
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -80,7 +82,7 @@ const rowId = (card: Card): string => keyOf(card.repository, card.id)
       :data="rows"
       :row-id="rowId"
       caption="Tickets"
-      :row-label="(card: Card) => `${card.id} ${card.title}`"
+      :row-label="(card: Card) => `${ticketLabel(card.repository, card.id)} ${card.title}`"
       :selected="chosen"
       :manual="{ sort: [sort, direction], sortHref: (key: string) => sortUrl(key as Sort) }"
       :row-attrs="(card: Card) => ({ 'data-ticket': card.id, 'data-repository': card.repository })"
@@ -89,6 +91,7 @@ const rowId = (card: Card): string => keyOf(card.repository, card.id)
       stacked
       header-class="sticky top-0 z-10"
     >
+      <template #cell-id="{ row: card }">{{ ticketLabel(card.repository, card.id) }}</template>
       <template #cell-title="{ row: card }">
         <RouterLink :to="ticketHref(card.repository, card.id)" class="hover:underline">{{
           card.title

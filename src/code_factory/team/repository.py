@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
+from code_factory.platform.db.ticket_lifecycle import admit_work
 from code_factory.platform.errors import NotFoundError, StaleDispatchError
 from code_factory.team.models import Lease
 from code_factory.team.rules import claim_ticket
@@ -82,6 +83,7 @@ class LeaseRepository:
         `ConflictError` when it has one (the unique ticket is the guard against a double claim),
         `NotFoundError` when the ticket does not exist.
         """
+        await admit_work(self._session, number)
         try:
             async with self._session.begin_nested():
                 row = TeamLeaseRow(

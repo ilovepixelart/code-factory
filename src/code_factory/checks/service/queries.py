@@ -7,6 +7,7 @@ from typing import Any
 
 from code_factory.checks.models import (
     FIX_CHECK_REQUEST,
+    MAIN,
     NO_VERDICT_CODES,
     CheckRecord,
     CheckRun,
@@ -18,7 +19,7 @@ from code_factory.checks.models import (
     Verdict,
     ViewState,
 )
-from code_factory.checks.rules import failed_step, log_tail
+from code_factory.checks.rules import failed_step, log_tail, main_due
 from code_factory.checks.service.blueprints import BlueprintMixin
 from code_factory.platform.errors import (
     BadRequestError,
@@ -75,10 +76,27 @@ def _record(ticket_id: str, at: datetime, data: Mapping[str, Any]) -> CheckRecor
 class QueryMixin(BlueprintMixin):
     """Start a check; read the newest verdicts, logs and runs."""
 
-    async def _insert(
-        self, repository: str, subject: str, commit: str, details: tuple[Scope, Containment, str]
+    async def _insert(  # noqa: PLR0913  # run identity and admission policy
+        self,
+        repository: str,
+        subject: str,
+        commit: str,
+        details: tuple[Scope, Containment, str],
+        *,
+        revision: str = "",
+        automatic: bool = False,
     ) -> CheckRun | None:
         scope, contained, by = details
+        observed = None
+        if automatic and subject == MAIN:
+            async with self._db() as store:
+                observed = await store.records.main(repository)
+            if (
+                observed is not None
+                and observed.commit != commit
+                and await self._deps.git.is_ancestor(repository, commit, observed.commit)
+            ):
+                return None
         now = self._now()
         values = {
             "repository": repository,
@@ -90,10 +108,32 @@ class QueryMixin(BlueprintMixin):
             "contained": contained.value,
             "owner": self._owner,
             "requested_by": by,
+            "config_revision": revision,
             "queued_at": now,
             "beat_at": now,
         }
         async with self._db() as store:
+            if subject == MAIN:
+                await store.remote.lock_main(repository)
+                if await store.remote.main_claimed(repository, self._now()):
+                    return None
+                if automatic:
+                    previous = await store.records.main(repository)
+                    if previous != observed:
+                        return None
+                    if (
+                        previous is not None
+                        and previous.config_revision == revision
+                        and not main_due(previous, commit)
+                    ):
+                        return None
+                    issue = await store.records.health(repository, self._opts.factory_id)
+                    if (
+                        issue is not None
+                        and issue.commit == commit
+                        and issue.config_revision == revision
+                    ):
+                        return None
             return await store.runs.insert(values)
 
     async def start(

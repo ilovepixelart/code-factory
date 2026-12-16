@@ -5,7 +5,6 @@ import { computed, inject, ref } from 'vue'
 import type { Changed } from '../generated/Changed'
 import { act } from './actions'
 import type { Card, Stage } from './board'
-import { confirm } from './confirm'
 import { BOARD } from './live'
 import { failed, perform } from './notice'
 import { ticketHref } from './ticket'
@@ -37,10 +36,6 @@ export function useCardActions(card: () => Card) {
     })
   const archive = () => run(() => setArchived(base.value, true))
 
-  async function remove(): Promise<void> {
-    if (await confirm(`${card().id} ${card().title}`)) await run(() => act('DELETE', base.value))
-  }
-
   // The menu stays open on Copy link, so it can say Copied.
   async function copyLink(event: Event): Promise<void> {
     event.preventDefault()
@@ -53,7 +48,7 @@ export function useCardActions(card: () => Card) {
     }
   }
 
-  return { busy, copied, move, prioritise, duplicate, archive, remove, copyLink }
+  return { busy, copied, move, prioritise, duplicate, archive, copyLink }
 }
 
 export type CardActions = ReturnType<typeof useCardActions>

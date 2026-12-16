@@ -30,7 +30,7 @@ from code_factory.agents.rules.connections import (
     runs_here,
 )
 from code_factory.agents.rules.environment import Variables, codex_config, run_environment
-from code_factory.agents.rules.login import login_reach
+from code_factory.agents.rules.login import login_problem, login_reach
 from code_factory.agents.rules.probes import reach
 from code_factory.agents.service import undo as inverse
 from code_factory.agents.service.base import Shared
@@ -65,6 +65,26 @@ class ConnectionsService(Shared):
             for c in known
         ]
         return ConnectionList(connections=views, kinds=KINDS)
+
+    async def ready_connections(self) -> set[str]:
+        """Validate local credentials without calling providers or returning secret material."""
+        ready = set()
+        login_ok = None
+        for view in (await self.list_connections()).connections:
+            try:
+                policy = rules(view.connection).key
+                if policy == "login" and login_ok is None:
+                    path, contents = await self._login.read()
+                    login_ok = login_problem(str(path), contents) is None
+            except BadRequestError, OSError:
+                continue
+            if (
+                policy == "none"
+                or (policy == "required" and view.key_set)
+                or (policy == "login" and login_ok is True)
+            ):
+                ready.add(view.connection.name)
+        return ready
 
     async def add_connection(self, change: ConnectionChange) -> Changed:
         """Add a connection at the end of the list."""

@@ -22,13 +22,16 @@ ROWS = """select id, state, "commit", verdict from check_runs where subject = 'C
 
 @contextmanager
 def board(env: dict[str, str], port: int) -> Generator[subprocess.Popen[str]]:
-    with subprocess.Popen(  # noqa: S603  # project console script
-        [COMMAND, "serve", "--no-open"],
-        env=env,
-        text=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    ) as process:
+    with (
+        (Path(env["CODE_FACTORY_STATE_DIR"]).parent / f"board-{port}.log").open("a") as log,
+        subprocess.Popen(  # noqa: S603  # project console script
+            [COMMAND, "serve", "--no-open"],
+            env=env,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=log,
+        ) as process,
+    ):
         try:
             assert wait_ready(port, process).status_code == 200
             yield process

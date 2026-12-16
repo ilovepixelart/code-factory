@@ -22,6 +22,8 @@ def describe(item: Item) -> str:  # noqa: PLR0911  # one sentence per kind of it
     if item.session is not None:
         return f"A session in {PurePosixPath(str(item.session.get('cwd', ''))).name} waits on you"
     if item.main is not None:
+        if item.main.get("health"):
+            return f"{item.main['repository']}: check environment needs attention"
         step = f" {item.main['step']}" if item.main.get("step") else ""
         return f"{item.main['repository']}: main fails{step} at {str(item.main['commit'])[:7]}"
     if item.kind == "failing":

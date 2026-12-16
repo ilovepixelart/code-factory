@@ -8,6 +8,7 @@ from pathlib import Path
 
 import anyio
 
+from code_factory.platform.db.ticket_lifecycle import ARCHIVED
 from code_factory.platform.errors import (
     BadRequestError,
     CodeFactoryError,
@@ -60,6 +61,8 @@ class Starting(Reading):
             return await HaltRepository(session).halted() is not None
 
     def _check_ask(self, facts: TicketFacts, stage: str, options: StartOptions) -> None:
+        if facts.archived:
+            raise ConflictError(ARCHIVED)
         if options.permissions not in PERMISSION_MODES:
             msg = "unknown permission mode"
             raise BadRequestError(msg)
@@ -85,6 +88,8 @@ class Starting(Reading):
     async def start_refusal(self, ticket_id: str, stage: str | None = None) -> str | None:
         """Why a start would be refused, `None` when it would not; read only."""
         facts = await self._ports.tickets.facts(ticket_id)
+        if facts.archived:
+            return ARCHIVED
         if await self._halted():
             return HALTED
         if (why := blocked_refusal(facts.blockers)) is not None:

@@ -820,3 +820,12 @@ async def test_plain_restart_after_two_empty_builds(
     data = fakes.tickets.events[0][3]
     assert (data.get("recovery_strategy") == "diagnose") is diagnose
     assert "retry_of" not in data
+
+
+async def test_archived_ticket_refuses_manual_and_retry_starts(
+    runs: RunService, facts: TicketFacts, fakes: Fakes
+) -> None:
+    fakes.tickets.facts_by_id[facts.id] = facts.model_copy(update={"archived": True})
+    assert await runs.start_refusal(facts.id) is not None
+    with pytest.raises(ConflictError, match="archived"):
+        await runs.start(facts.id)

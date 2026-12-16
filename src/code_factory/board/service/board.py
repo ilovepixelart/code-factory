@@ -79,7 +79,15 @@ class BoardService:
         """Every open ticket by column, compactly serialised, with its ETag."""
         world = await read_world(self._sources, self._clock())
         limits = await self._sources.limits.column_limits()
-        body = body_of(board_answer(await self._cards(world), limits, world.problems, world.now))
+        answer = board_answer(await self._cards(world), limits, world.problems, world.now)
+        prefixes = {
+            name: repo.ticket_prefix
+            for name, repo in world.repositories.items()
+            if repo.ticket_prefix
+        }
+        if prefixes:
+            answer["ticket_prefixes"] = prefixes
+        body = body_of(answer)
         return Tagged(body=body, etag=etag_of(body))
 
     async def tickets(self, filters: dict[str, list[str]]) -> dict[str, Any]:

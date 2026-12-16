@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import datetime
 
-from code_factory.platform.errors import BadRequestError
+from code_factory.platform.errors import BadRequestError, ConflictError
 from code_factory.tickets.models import (
     LinkGraph,
     NewTicket,
@@ -50,7 +50,8 @@ class TicketUnit:
         return row
 
     async def _core(self, row: TicketRow) -> TicketCore:
-        ticket = await read_ticket(self._tickets, row)
+        # An edit from a stale form can repeat a link that was valid when the form opened.
+        ticket = await read_ticket(self._tickets, row, include_deleted=True)
         return TicketCore(**ticket.model_dump(), trashed=row.trashed)
 
     async def get(self, address: TicketAddress) -> TicketCore | None:
@@ -76,6 +77,44 @@ class TicketUnit:
         row = await insert_ticket(self._tickets, new, self._clock())
         return TicketAddress(repository=row.repository, id=ticket_id(row.number))
 
+    async def file_tracker(
+        self, new: NewTicket, previous: str, action: str, by: str
+    ) -> TicketAddress:
+        """Resolve the old owner again inside the transaction that writes the replacement."""
+        source = (new.source or "").strip()
+        if not source:
+            raise ConflictError("A tracker source is required")
+        row = await self._tickets.tracker_owner(new.repository, source)
+        if row is None:
+            if previous or action:
+                raise ConflictError("The source changed. Check the ticket before retrying.")
+            return await self.insert(new)
+        current = ticket_id(row.number)
+        if not (row.trashed or row.archived):
+            raise ConflictError(f"{current} is active and already owns this source.")
+        if current != previous or action not in {"restore", "replace"}:
+            state = "in Trash" if row.trashed else "archived"
+            raise ConflictError(f"{current} is {state}. Restore it or create a fresh ticket.")
+        if action == "restore":
+            if row.trashed:
+                await self._move(row, trashed=False)
+            await self._set(row, "archived", False)
+            await self._tickets.append_activity(row.number, (self._clock(), "restored", by), {})
+            return TicketAddress(repository=row.repository, id=current)
+        original = row.source
+        await self._tickets.release_source(row, self._clock(), by)
+        ref = await self.insert(new.model_copy(update={"source": original}))
+        await self._tickets.transfer_receipt(
+            new.repository, original, row.number, ticket_number(ref.id)
+        )
+        await self._tickets.append_activity(
+            row.number, (self._clock(), "replaced_by", by), {"ticket": ref.id}
+        )
+        await self._tickets.append_activity(
+            ticket_number(ref.id), (self._clock(), "replaces", by), {"ticket": current}
+        )
+        return ref
+
     async def save_fields(self, address: TicketAddress, fields: TicketFields) -> list[str]:
         """Set the given fields; answers the names that changed (none: nothing is written)."""
         row = await self._locked(address)
@@ -85,6 +124,8 @@ class TicketUnit:
     async def set_archived(self, address: TicketAddress, *, archived: bool) -> bool:
         """Take the ticket off the board or put it back; `False` when it already was so."""
         row = await self._locked(address)
+        if archived and not row.archived:
+            await self._tickets.suspend(row)
         return await self._set(row, "archived", archived)
 
     async def set_branch(self, address: TicketAddress, branch: str) -> bool:

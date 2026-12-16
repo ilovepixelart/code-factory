@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.checks.models import MainRecord, VerifyRecord
-from code_factory.checks.tables import CheckMainRecordRow, CheckVerifyRunRow
+from code_factory.checks.tables import CheckHealthRow, CheckMainRecordRow, CheckVerifyRunRow
 
 KEPT_VERIFY_RUNS = 200
 
@@ -15,6 +15,9 @@ KEPT_VERIFY_RUNS = 200
 def _main(row: CheckMainRecordRow) -> MainRecord:
     return MainRecord(
         repository=row.repository,
+        factory_id=row.factory_id,
+        config_revision=row.config_revision,
+        diagnostic=row.diagnostic,
         commit=row.commit,
         exit_code=row.exit_code,
         log=row.log_path,
@@ -57,10 +60,42 @@ class RecordStore:
         )
         return [_main(row) for row in rows.scalars()]
 
+    async def health(self, repository: str, factory_id: str) -> MainRecord | None:
+        """Last unresolved environment failure for this installation."""
+        row = await self._session.get(CheckHealthRow, (repository, factory_id))
+        return None if row is None else MainRecord.model_validate(row.failure)
+
+    async def all_health(self) -> list[MainRecord]:
+        """Unresolved environment failures grouped by repository and installation."""
+        rows = await self._session.scalars(
+            select(CheckHealthRow).order_by(CheckHealthRow.repository, CheckHealthRow.factory_id)
+        )
+        return [MainRecord.model_validate(row.failure) for row in rows]
+
     async def put_main(self, record: MainRecord) -> None:
         """Keep `record` as the repository's latest run."""
+        if record.failed and not record.project_failure:
+            data = record.model_dump(mode="json")
+            statement = insert(CheckHealthRow).values(
+                repository=record.repository, factory_id=record.factory_id, failure=data
+            )
+            await self._session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["repository", "factory_id"], set_={"failure": data}
+                )
+            )
+            return
+        await self._session.execute(
+            delete(CheckHealthRow).where(
+                CheckHealthRow.repository == record.repository,
+                CheckHealthRow.factory_id == record.factory_id,
+            )
+        )
         values = {
             "repository": record.repository,
+            "factory_id": record.factory_id,
+            "config_revision": record.config_revision,
+            "diagnostic": record.diagnostic,
             "commit": record.commit,
             "exit_code": record.exit_code,
             "log_path": record.log,

@@ -19,6 +19,13 @@ def prepare(state: Path, repository: str, checkout: Path) -> Path:
         workspace = checkout / "pnpm-workspace.yaml"
         if workspace.is_file():
             shutil.copyfile(workspace, tree / workspace.name)
+        # pnpm verifies patch files relative to the lockfile, even during fetch.
+        patches = checkout / "patches"
+        if patches.is_dir() and not patches.is_symlink():
+            for patch in patches.glob("*.patch"):
+                if patch.is_file() and not patch.is_symlink():
+                    (tree / "patches").mkdir(exist_ok=True)
+                    shutil.copyfile(patch, tree / "patches" / patch.name)
         target = seed_path(state, repository, tree)
         if target.exists():
             return target

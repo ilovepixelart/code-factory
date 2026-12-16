@@ -21,3 +21,12 @@ class QueuePlanRow(Base):
     waiting_for_capacity: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PresenceRow(Base):
+    """One bounded, non-secret capability report per installation."""
+
+    __tablename__ = "factory_presence"
+    factory_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    beat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    report: Mapped[str] = mapped_column(Text)

@@ -1,5 +1,5 @@
 // CF-1207: an archive row says how the ticket left the board and when, opens the ticket, and
-// shows Restore and Delete without a hover; the kinds are links that keep the rest of the address.
+// shows Restore without a hover; the kinds are links that keep the rest of the address.
 
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -59,7 +59,7 @@ test('a_released_row_names_its_version_and_has_no_restore', async () => {
   const row = rowOf(p, 'CF-5')
   expect(row.text()).toContain('Released 0.4.0')
   expect(row.find('[aria-label="Restore CF-5"]').exists()).toBe(false)
-  expect(row.find('[aria-label="Delete CF-5"]').exists()).toBe(true)
+  expect(row.find('[aria-label="Delete CF-5"]').exists()).toBe(false)
 })
 
 // A released row draws its stage glyph, the finished circle in the muted tone.
@@ -88,15 +88,13 @@ test('every_row_shows_its_date_and_an_unknown_one_says_so', async () => {
   expect(rowOf(p, 'CF-6').text()).toContain('No date')
 })
 
-test('restore_is_a_visible_secondary_button_and_delete_is_visible_too', async () => {
+test('restore_is_a_visible_secondary_button_without_delete', async () => {
   const p = await archivePage('/archive', [HAND])
 
   const restore = rowOf(p, 'CF-4').get('[aria-label="Restore CF-4"]')
-  const remove = rowOf(p, 'CF-4').get('[aria-label="Delete CF-4"]')
-  for (const button of [restore, remove]) {
-    expect(button.classes()).not.toContain('opacity-0')
-    expect(button.classes()).not.toContain('group-hover:opacity-100')
-  }
+  expect(rowOf(p, 'CF-4').find('[aria-label="Delete CF-4"]').exists()).toBe(false)
+  expect(restore.classes()).not.toContain('opacity-0')
+  expect(restore.classes()).not.toContain('group-hover:opacity-100')
   expect(restore.attributes('data-variant')).toBe('outline')
   expect(restore.text()).toBe('Restore')
 })

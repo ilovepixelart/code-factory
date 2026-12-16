@@ -2,12 +2,12 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import and_, delete, or_, select, text
+from sqlalchemy import and_, delete, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from code_factory.platform.errors import NotFoundError
 from code_factory.tickets.models import PullRequestState
-from code_factory.tickets.rules import MAX_NUMBER, ticket_id
+from code_factory.tickets.rules import MAX_NUMBER
 from code_factory.tickets.tables import VISIBLE, TicketLinkRow, TicketPullRequestRow, TicketRow
 
 Links = dict[str, list[int]]
@@ -34,37 +34,31 @@ class LinkQueries:
         """Number, repository and branch of each blocker still open, including archived ones."""
         link, ticket, pull = TicketLinkRow, TicketRow, TicketPullRequestRow
         rows = await self._session.execute(
-            select(ticket.number, ticket.repository, ticket.branch, ticket.trashed)
+            select(ticket.number, ticket.repository, ticket.branch)
             .select_from(link)
             .join(ticket, ticket.number == link.linked_number)
             .outerjoin(pull, pull.ticket_number == ticket.number)
             .where(
                 link.ticket_number == number,
                 link.kind == "blocked_by",
-                or_(
-                    ticket.trashed,
-                    ~ticket.merged & pull.state.is_distinct_from(PullRequestState.MERGED),
-                ),
+                ~ticket.trashed,
+                ~ticket.merged,
+                pull.state.is_distinct_from(PullRequestState.MERGED),
             )
             .order_by(link.position)
         )
-        found = []
-        for blocker, repository, branch, trashed in rows:
-            if trashed:
-                raise NotFoundError(
-                    f"{ticket_id(blocker)} does not exist; list the tickets to find its id"
-                )
-            found.append((blocker, repository, branch))
-        return found
+        return [(number, repository, branch) for number, repository, branch in rows]
 
     async def link_graph(self, repository: str) -> list[tuple[int, int | None]]:
         """`(number, parent number or None)` of each ticket on the board of the repository."""
+        target = aliased(TicketRow)
         parent = and_(
             TicketLinkRow.ticket_number == TicketRow.number, TicketLinkRow.kind == "parent"
         )
         rows = await self._session.execute(
-            select(TicketRow.number, TicketLinkRow.linked_number)
+            select(TicketRow.number, target.number)
             .outerjoin(TicketLinkRow, parent)
+            .outerjoin(target, (target.number == TicketLinkRow.linked_number) & ~target.trashed)
             .where(TicketRow.repository == repository, VISIBLE)
             .order_by(TicketRow.number)
         )
@@ -90,11 +84,17 @@ class LinkQueries:
         rows = await self._session.execute(_ANCESTORS, {"number": number})
         return {row[0] for row in rows}
 
-    async def links_of(self, numbers: list[int]) -> dict[int, Links]:
+    async def links_of(
+        self, numbers: list[int], *, include_deleted: bool = False
+    ) -> dict[int, Links]:
         """Each ticket's links by kind, in the order they were written."""
         rows = await self._session.scalars(
             select(TicketLinkRow)
-            .where(TicketLinkRow.ticket_number.in_(numbers))
+            .join(TicketRow, TicketRow.number == TicketLinkRow.linked_number)
+            .where(
+                TicketLinkRow.ticket_number.in_(numbers),
+                true() if include_deleted else ~TicketRow.trashed,
+            )
             .order_by(TicketLinkRow.ticket_number, TicketLinkRow.kind, TicketLinkRow.position)
         )
         links: dict[int, Links] = {number: {} for number in numbers}
@@ -106,7 +106,10 @@ class LinkQueries:
         """Tickets that name this number as their parent or blocker."""
         return list(
             await self._session.scalars(
-                select(TicketLinkRow.ticket_number).where(
+                select(TicketLinkRow.ticket_number)
+                .join(TicketRow, TicketRow.number == TicketLinkRow.ticket_number)
+                .where(
+                    ~TicketRow.trashed,
                     TicketLinkRow.linked_number == number,
                     TicketLinkRow.kind.in_(("parent", "blocked_by")),
                 )

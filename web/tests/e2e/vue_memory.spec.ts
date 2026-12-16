@@ -128,7 +128,7 @@ test('e2e_search_results_page_and_count_every_match', async ({ served, writesBoa
   expect(writesBoard.url()).toContain('page=2')
 })
 
-test('e2e_the_archive_restores_and_deletes', async ({ served, writesBoard }) => {
+test('e2e_the_archive_restores_without_delete', async ({ served, writesBoard }) => {
   expect((await served.api('PATCH', '/api/tickets/sample/CF-2', { archived: 'true' })).status).toBe(
     200,
   )
@@ -144,13 +144,11 @@ test('e2e_the_archive_restores_and_deletes', async ({ served, writesBoard }) => 
   const order = await ids.allTextContents()
   await table.getByRole('button', { name: 'Restore CF-2' }).click()
   await rows.filter({ hasText: 'CF-2' }).waitFor({ state: 'detached', timeout: TIMEOUT })
-  await table.getByRole('button', { name: 'Delete CF-4' }).click()
-  await writesBoard.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
-  await rows.filter({ hasText: 'CF-4' }).waitFor({ state: 'detached', timeout: TIMEOUT })
+  await expect(table.getByRole('button', { name: 'Delete CF-4' })).toHaveCount(0)
 
   expect(order).toStrictEqual(['CF-2', 'CF-4'])
   expect((await served.fields('CF-2')).archived).toBe(false)
-  expect((await served.api('GET', '/api/tickets/sample/CF-4')).status).toBe(404)
+  expect((await served.api('GET', '/api/tickets/sample/CF-4')).status).toBe(200)
 })
 
 test('e2e_the_design_page_shows_the_language', async ({ served, writesBoard }) => {

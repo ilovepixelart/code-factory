@@ -2,7 +2,7 @@
 // by the server over the board sample.
 
 import type { Route } from '@playwright/test'
-import { TIMEOUT, box, card, expect, menu, submenu, test, toasts, liveProbe } from './fixtures'
+import { TIMEOUT, box, card, expect, menu, submenu, test, toasts } from './fixtures'
 
 test('e2e_the_card_menu_changes_a_ticket', async ({ served, writesBoard }) => {
   let items = await menu(writesBoard, 'CF-2')
@@ -102,26 +102,10 @@ test('e2e_an_archive_is_undone_from_the_notice', async ({ served, writesBoard })
 test.describe(() => {
   test.use({ follow: false })
 
-  test('e2e_delete_asks_first_and_shows_a_refusal', async ({ served, writesBoard }) => {
-    liveProbe(served, 'run', '')
-    const dialog = writesBoard.getByRole('alertdialog', { name: 'Delete ticket' })
-    await (await menu(writesBoard, 'CF-1')).getByRole('menuitem', { name: 'Delete' }).click()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
-    await toasts(writesBoard)
-      .getByText('an agent is running on this ticket; stop it first')
-      .waitFor({ timeout: TIMEOUT })
-
-    await (await menu(writesBoard, 'CF-2')).getByRole('menuitem', { name: 'Delete' }).click()
-    await expect(dialog).toContainText('CF-2 A bug in flight')
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
-    expect(await served.fields('CF-2')).toMatchObject({ title: 'A bug in flight' })
-    await (await menu(writesBoard, 'CF-2')).getByRole('menuitem', { name: 'Delete' }).click()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
-    await toasts(writesBoard).getByText('Deleted CF-2').waitFor({ timeout: TIMEOUT })
-    await card(writesBoard, 'CF-2').waitFor({ state: 'detached', timeout: TIMEOUT })
-
-    expect((await served.api('GET', '/api/tickets/sample/CF-1')).status).toBe(200)
-    expect((await served.api('GET', '/api/tickets/sample/CF-2')).status).toBe(404)
+  test('e2e_the_card_offers_archive_without_delete', async ({ writesBoard }) => {
+    const actions = await menu(writesBoard, 'CF-2')
+    await expect(actions.getByRole('menuitem', { name: 'Archive' })).toBeVisible()
+    await expect(actions.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
   })
 })
 
