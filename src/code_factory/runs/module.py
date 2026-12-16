@@ -17,7 +17,13 @@ from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs import tables  # noqa: F401  # puts the tables on Base.metadata
 from code_factory.runs.adapters.processes import ProcessRegistry
-from code_factory.runs.cli import halt_command, resume_command, run_agent_command, runs_command
+from code_factory.runs.cli import (
+    halt_command,
+    resume_command,
+    run_agent_command,
+    runs_command,
+    skills_command,
+)
 from code_factory.runs.models import Run
 from code_factory.runs.ports import HookCommandSource, RunPorts
 from code_factory.runs.routes import router
@@ -38,6 +44,7 @@ from code_factory.runs.service.neighbours import (
     TreesAdapter,
 )
 from code_factory.runs.service.permissions import PermissionService
+from code_factory.runs.service.plugins import PluginService
 from code_factory.runs.service.previews import PreviewService
 from code_factory.runs.service.tokens import TokensAdapter
 from code_factory.settings.service import SettingsService
@@ -240,6 +247,9 @@ class CardRunsAdapter:
 def _provide(
     services: Services, resources: Resources, hooks_of: Callable[[Services], HookCommandSource]
 ) -> None:
+    services.add(
+        PluginService, PluginService(resources.settings.state_dir, services.get(RepositoryService))
+    )
     registry = ProcessRegistry()
     launcher = RunLauncher(services, resources.settings, hooks_of(services))
     ports = RunPorts(
@@ -310,7 +320,7 @@ def build_module(hooks_of: Callable[[Services], HookCommandSource]) -> Module:
     return Module(
         name="runs",
         provide=lambda services, resources: _provide(services, resources, hooks_of),
-        commands=(halt_command, resume_command, runs_command, run_agent_command),
+        commands=(halt_command, resume_command, runs_command, run_agent_command, skills_command),
         background=_background,
         router=router,
     )

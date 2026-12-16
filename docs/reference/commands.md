@@ -340,6 +340,40 @@ list the runs, or stop one
 - `--ticket`: list: only this ticket's runs, CF-n
 - `--active`: list: only runs with no exit yet
 
+## code-factory skills
+
+load skills from plugin repositories
+
+## code-factory skills list
+
+show available SKILL.md paths
+
+- `<source>`: plugin repository checkout root
+- `--ref`: Git revision (default HEAD)
+
+## code-factory skills load
+
+replace one source's selected skills
+
+- `--project`: project checkout root
+- `<name>`: local source name
+- `<source>`: plugin repository checkout root
+- `--ref`: Git revision (default HEAD)
+- `<paths>`: exact SKILL.md paths from list
+
+## code-factory skills installed
+
+show loaded skills and revisions
+
+- `--project`: project checkout root
+
+## code-factory skills remove
+
+forget one source
+
+- `--project`: project checkout root
+- `<name>`: local source name
+
 ## code-factory sign-out
 
 end every owner browser session
