@@ -2,11 +2,19 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, ConfigDict, Field
 
+from code_factory.agents.service import AgentService
 from code_factory.delivery.service import DeliveryService
+from code_factory.delivery.service.atlassian import (
+    CREDENTIAL_NAME,
+    Context,
+    credential,
+    read_document,
+)
 from code_factory.platform.errors import ConflictError
+from code_factory.platform.mcp.atlassian import Atlassian
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 from code_factory.tickets.service import TicketService
@@ -68,3 +76,50 @@ async def ship(
         msg = f"{ticket.id} did not ship: {shipped.reason}"
         raise ConflictError(msg)
     return Changed(notice=f"Shipped {shipped.url}", undo=None)
+
+
+SiteDep = Annotated[Atlassian, Depends(service_of(Atlassian))]
+AgentsDep = Annotated[AgentService, Depends(service_of(AgentService))]
+
+
+class McpStatus(BaseModel):
+    """Local installation information, without the secret or account address."""
+
+    site: str
+    repository: str
+    personal: bool
+    token_set: bool
+
+
+class PreviewRequest(BaseModel):
+    """One link for the configured Atlassian site."""
+
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048)
+
+
+@router.get("/integrations/atlassian", summary="Read local Atlassian MCP settings")
+async def mcp_status(site: SiteDep, agents: AgentsDep) -> McpStatus:
+    """Opening the panel never contacts the provider."""
+    return McpStatus(
+        site=site.site,
+        repository=site.repository,
+        personal=bool(site.email),
+        token_set=await agents.key_set(CREDENTIAL_NAME),
+    )
+
+
+@router.post("/integrations/atlassian/check", summary="Discover available Atlassian read tools")
+async def check_mcp(site: SiteDep, agents: AgentsDep) -> list[str]:
+    """Validate the site before sending the credential to Atlassian MCP."""
+    site.validate_site()
+    return await site.discover(await credential(agents))
+
+
+@router.post("/integrations/atlassian/preview", summary="Preview an Atlassian document as owner")
+async def preview_mcp(
+    body: PreviewRequest, site: SiteDep, agents: AgentsDep, response: Response
+) -> Context:
+    """Accept only the configured site, and keep document text out of browser caches."""
+    response.headers["Cache-Control"] = "no-store"
+    return await read_document(site, site.locate(body.url), agents)

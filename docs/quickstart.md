@@ -155,6 +155,13 @@ get tokens of their own; see [api.md](api.md).
 
 ### Read Jira and Confluence through MCP
 
+Open **Agents → MCP** (`/agents?tab=mcp`) to see the configured site, credential
+status and repository access. **Test connection** lists the two supported read
+tools that Atlassian advertises. Paste a Jira issue or Confluence page URL into
+**Document preview** to check access as the board owner. Preview text is limited
+to 12,000 characters. The last five checks and their durations disappear when
+you leave the tab.
+
 Factory connects to [Atlassian MCP](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token)
 over Streamable HTTP. This works independently of Jira issue intake. Reading a
 link does not create a ticket, post a comment or change the external document.

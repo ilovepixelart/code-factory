@@ -4,25 +4,16 @@ import re
 
 from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel
 
 from code_factory.agents.service import AgentService
-from code_factory.platform.errors import BadRequestError, ForbiddenError, UnavailableError
+from code_factory.delivery.service.atlassian import Context, read_document
+from code_factory.platform.errors import BadRequestError, ForbiddenError
 from code_factory.platform.identity import Role
 from code_factory.platform.mcp import current_actor
-from code_factory.platform.mcp.atlassian import MAX_TEXT, Atlassian, Document
+from code_factory.platform.mcp.atlassian import Atlassian, Document
 from code_factory.platform.mcp.scope import scope_ticket
 from code_factory.platform.services import Services
 from code_factory.tickets.service import TicketService
-
-
-class Context(BaseModel):
-    """A bounded external document."""
-
-    kind: str
-    key: str
-    text: str
-    truncated: bool
 
 
 def _linked(site: Atlassian, document: Document, text: str) -> bool:
@@ -69,13 +60,4 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         site = services.get(Atlassian)
         document = site.locate(url)
         await _authorize(services, site, document, ticket_id)
-        token = await services.get(AgentService).read_key("ATLASSIAN_MCP_TOKEN")
-        if token is None:
-            raise UnavailableError("Set ATLASSIAN_MCP_TOKEN in the Factory credential store.")
-        text = await site.fetch(document, token)
-        return Context(
-            kind=document.kind,
-            key=document.key,
-            text=text[:MAX_TEXT],
-            truncated=len(text) > MAX_TEXT,
-        )
+        return await read_document(site, document, services.get(AgentService))

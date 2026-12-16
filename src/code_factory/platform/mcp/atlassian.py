@@ -48,17 +48,23 @@ class Atlassian:
     repository: str
     email: str
 
-    def locate(self, url: str) -> Document:
-        """Accept only canonical issue and page paths on the configured site."""
+    def validate_site(self) -> None:
+        """Require a valid Atlassian Cloud hostname."""
         if not self.site:
             raise UnavailableError(
                 "Set CODE_FACTORY_ATLASSIAN_SITE to the Jira and Confluence hostname."
             )
+        if not _SITE.fullmatch(self.site):
+            raise BadRequestError("Use a hostname such as acme.atlassian.net.")
+
+    def locate(self, url: str) -> Document:
+        """Accept only canonical issue and page paths on the configured site."""
+        self.validate_site()
         try:
             parts = urlsplit(url)
         except ValueError as error:
             raise BadRequestError("Invalid Atlassian URL.") from error
-        if _SITE.fullmatch(self.site) and parts.scheme == "https" and parts.netloc == self.site:
+        if parts.scheme == "https" and parts.netloc == self.site:
             if issue := _ISSUE.fullmatch(parts.path):
                 return Document(self.site, "jira", issue[1])
             if page := _PAGE.fullmatch(parts.path):
@@ -76,6 +82,17 @@ class Atlassian:
         else:
             header = f"Bearer {secret}"
         return StreamableHttpTransport(ENDPOINT, headers={"Authorization": header})
+
+    async def discover(self, token: SecretStr) -> list[str]:
+        """Return only supported read operations, without invoking external tools."""
+        try:
+            async with asyncio.timeout(25), Client(self.transport(token)) as client:
+                names = {tool.name for tool in await client.list_tools()}
+        except Exception:  # noqa: BLE001  # never expose upstream details
+            raise UnavailableError(
+                "Could not list Atlassian tools. Check MCP access and credentials."
+            ) from None
+        return [name for name in ("getJiraIssue", "getConfluenceContent") if name in names]
 
     async def fetch(self, document: Document, token: SecretStr) -> str:
         """Use only named read operations. Never relay provider errors or credentials."""

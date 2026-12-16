@@ -2027,8 +2027,13 @@ test('the_agents_tab_holds_agents_and_claude_code_agents_only', async () => {
   expect(tabs.map((tab) => [tab.text(), tab.attributes('href')])).toStrictEqual([
     ['Agents', '/agents'],
     ['Connections', '/agents?tab=connections'],
+    ['MCP', '/agents?tab=mcp'],
   ])
-  expect(tabs.map((tab) => tab.attributes('aria-current'))).toStrictEqual(['page', undefined])
+  expect(tabs.map((tab) => tab.attributes('aria-current'))).toStrictEqual([
+    'page',
+    undefined,
+    undefined,
+  ])
 })
 
 test('the_connections_tab_holds_connections_only', async () => {
@@ -2041,7 +2046,7 @@ test('the_connections_tab_holds_connections_only', async () => {
   expect(wrapper.find('#claude-agents-heading').exists()).toBe(false)
   expect(
     wrapper.findAll('[role="tablist"] a').map((tab) => tab.attributes('aria-current')),
-  ).toStrictEqual([undefined, 'page'])
+  ).toStrictEqual([undefined, 'page', undefined])
 })
 
 test('a_claude_code_agent_a_closer_copy_overrides_says_so', async () => {
@@ -2267,4 +2272,73 @@ test('the_connections_tab_has_new_connection_as_its_headers_last_and_only_primar
   expect(last && variantOf(last)).toBe('default')
   expect(primaries).toStrictEqual(['New connection'])
   expect(section.findAll('button').map((b) => b.text().trim())).not.toContain('New connection')
+})
+
+test('MCP tab discovers only on demand and previews text without interpreting markup', async () => {
+  const base = '/api/integrations/atlassian'
+  const other = withClaude([])
+  const calls = stubFetch((url) => {
+    if (url === base)
+      return answer({
+        site: 'acme.atlassian.net',
+        token_set: true,
+        personal: false,
+        repository: 'sample',
+      })
+    if (url === base + '/check') return answer(['getJiraIssue'])
+    if (url === base + '/preview')
+      return answer({ kind: 'jira', key: 'APP-1', text: '<b>external</b>', truncated: true })
+    return other(url)
+  })
+  const wrapper = await shown('/agents?tab=mcp')
+  expect(wrapper.find('#agents-heading').exists()).toBe(false)
+  expect(calls.filter((c) => c.url.startsWith(base))).toHaveLength(1)
+  await wrapper.get('section button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Unavailable')
+  const url = 'https://acme.atlassian.net/browse/APP-1'
+  await wrapper.get('#mcp-url').setValue(url)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(calls.at(-1)?.body).toEqual({ url })
+  expect(wrapper.text()).toContain('<b>external</b>')
+  expect(wrapper.find('pre b').exists()).toBe(false)
+  expect(wrapper.text()).toContain('12,000')
+})
+
+test('unconfigured MCP explains setup without taking credentials in the browser', async () => {
+  const other = withClaude([])
+  stubFetch((url) =>
+    url === '/api/integrations/atlassian'
+      ? answer({ site: '', token_set: false, personal: false, repository: '' })
+      : other(url),
+  )
+  const wrapper = await shown('/agents?tab=mcp')
+  expect(wrapper.text()).toContain('secret set ATLASSIAN_MCP_TOKEN')
+  expect(wrapper.get('section button').attributes('disabled')).toBeDefined()
+  expect(wrapper.find('input').exists()).toBe(false)
+})
+
+test('MCP retries a failed settings read and reports discovery failures', async () => {
+  const base = '/api/integrations/atlassian'
+  const other = withClaude([])
+  let failed = false
+  stubFetch((url) => {
+    if (url === base && failed)
+      return answer({ site: 'acme.atlassian.net', token_set: true, personal: true, repository: '' })
+    if (url.startsWith(base)) {
+      failed = true
+      return answer({ detail: 'Unavailable' }, 503)
+    }
+    return other(url)
+  })
+  const wrapper = await shown('/agents?tab=mcp')
+  expect(wrapper.get('section button').text()).toBe('Retry')
+  await wrapper.get('section button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Personal token')
+  await wrapper.get('section button').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('Failed')
 })

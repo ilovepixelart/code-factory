@@ -277,7 +277,10 @@ code-factory
 │   │   └── delivery_pulls
 │   └── routes
 │       ├── POST /api/tickets/{repository}/{ticket_id}/merge
-│       └── POST /api/tickets/{repository}/{ticket_id}/ship
+│       ├── POST /api/tickets/{repository}/{ticket_id}/ship
+│       ├── GET /api/integrations/atlassian
+│       ├── POST /api/integrations/atlassian/check
+│       └── POST /api/integrations/atlassian/preview
 ├── evals: The evals module: eval suites, review evals, the judge, scorers and consolidation.
 │   ├── commands
 │   │   └── eval: record, report or compare completed eval runs

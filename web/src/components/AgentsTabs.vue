@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-// The Agents page's two tabs (CF-1208): what runs (the agents and Claude Code's) and where it runs
-// (connections). Each is a link: the address names the tab.
-const { connections } = defineProps<{ connections: boolean }>()
+const { connections, mcp } = defineProps<{ connections: boolean; mcp: boolean }>()
 const current = (on: boolean) => (on ? 'page' : undefined)
 </script>
 
 <template>
-  <Tabs :model-value="connections ? 'connections' : 'agents'" activation-mode="manual">
+  <Tabs
+    :model-value="mcp ? 'mcp' : connections ? 'connections' : 'agents'"
+    activation-mode="manual"
+  >
     <TabsList aria-label="Show">
       <TabsTrigger value="agents" as-child>
-        <RouterLink to="/agents" :aria-current="current(!connections)">Agents</RouterLink>
+        <RouterLink to="/agents" :aria-current="current(!connections && !mcp)">Agents</RouterLink>
       </TabsTrigger>
       <TabsTrigger value="connections" as-child>
         <RouterLink to="/agents?tab=connections" :aria-current="current(connections)"
           >Connections</RouterLink
         >
+      </TabsTrigger>
+      <TabsTrigger value="mcp" as-child>
+        <RouterLink to="/agents?tab=mcp" :aria-current="current(mcp)">MCP</RouterLink>
       </TabsTrigger>
     </TabsList>
   </Tabs>

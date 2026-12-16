@@ -112,6 +112,7 @@ describe('the fuzzy command menu', () => {
       'Go to Agentspagegg',
       'Go to Teampagege',
       'Agents: Connectionspage',
+      'Agents: MCP · Jira and Confluencepage',
       'Stop every agentagent',
       'Resume agentsagent',
     ])
@@ -280,6 +281,15 @@ describe('the entries for the common actions', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/agents?tab=connections')
+  })
+
+  test('the MCP command opens the Atlassian tab', async () => {
+    const { menu, router } = await menuAt('/tickets')
+
+    await row(menu, 'Agents: MCP · Jira and Confluence').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/agents?tab=mcp')
   })
 
   // CF-1272-R8
