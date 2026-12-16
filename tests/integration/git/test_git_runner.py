@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from code_factory.git.adapters.runner import GitRunner, child_env
+from code_factory.git.adapters.trees import make_clone, new_token
 from code_factory.platform.errors import UnavailableError
 
 
@@ -137,3 +138,30 @@ async def test_a_missing_program_is_one_sentence(tmp_path: Path) -> None:
     runner = GitRunner(program=tmp_path / "no-git")
     with pytest.raises(UnavailableError, match="cannot start"):
         await runner.run(tmp_path, ["log"])
+
+
+@pytest.mark.parametrize(
+    ("diagnostic", "attempts"), [("Another git process", 3), ("Authentication failed", 1)]
+)
+async def test_clone_retries_only_transient_fetch_failures(
+    tmp_path: Path, diagnostic: str, attempts: int
+) -> None:
+    tree = tmp_path / "checkout"
+    (tree / ".git").mkdir(parents=True)
+    calls = tmp_path / "calls"
+    program = shim(
+        tmp_path,
+        f"""
+for arg in "$@"; do
+    if [ "$arg" = fetch ]; then
+    echo fetch >> "{calls}"
+    echo "{diagnostic}" >&2
+    exit 1
+    fi
+done
+exit 0
+""",
+    )
+    with pytest.raises(UnavailableError, match=diagnostic):
+        await make_clone(GitRunner(program=program), tmp_path, tree, "main", new_token())
+    assert calls.read_text().splitlines() == ["fetch"] * attempts

@@ -113,6 +113,9 @@ class Settings(BaseSettings):
     )
 
     factory_id: Annotated[str, Field(max_length=128)] = ""
+    atlassian_site: str = ""
+    atlassian_repository: str = ""
+    atlassian_email: str = ""
     database_url: SecretStr
     host: str = "127.0.0.1"
     port: Annotated[int, Field(ge=0, le=65535)] = 4000  # 0: a free port, printed at start

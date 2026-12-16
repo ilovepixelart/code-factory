@@ -386,3 +386,35 @@ async def test_two_factories_keep_separate_rosters_and_connections(uow: UnitOfWo
     assert (await bob.get_agent("writer")).connection == "bob-local"
     original = await alice.get_agent("writer")
     assert (original.connection, original.model) == ("local", "alice-model")
+
+
+async def test_local_credential_readiness_tracks_login_and_key_removal(
+    agents: AgentService, store: FakeStore, tmp_path: Path
+) -> None:
+    agents._login = CodexLoginFile(tmp_path)
+    await agents.add_connection(conn(name="local", kind="ollama"))
+    await agents.add_connection(conn(name="chatgpt", kind="codex-login"))
+    await agents.add_connection(conn(name="cloud", kind="openrouter", key_env="OPENROUTER_API_KEY"))
+    assert await agents.ready_connections() == {"local"}
+    store.keys["OPENROUTER_API_KEY"] = "example"
+    auth = tmp_path / "auth.json"
+    auth.write_text(json.dumps({"tokens": {"access_token": "example", "account_id": "test"}}))
+    assert await agents.ready_connections() == {"local", "chatgpt", "cloud"}
+    store.keys.clear()
+    auth.write_text("invalid")
+    assert await agents.ready_connections() == {"local"}
+
+
+async def test_dispatch_rejects_only_the_agent_with_missing_credentials(
+    agents: AgentService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def installed(_path: Path) -> dict[str, bool]:
+        return {"claude": True}
+
+    monkeypatch.setattr(agents, "local_harnesses", installed)
+    await agents.add_connection(conn(name="cloud", kind="openrouter", key_env="OPENROUTER_API_KEY"))
+    await agents.add_agent(agent(name="cloud-agent", connection="cloud"))
+    await agents.add_agent(agent(name="local-agent"))
+    roster = {a.name: a for a in await agents.dispatch_agents(tmp_path)}
+    assert "credentials" in roster["cloud-agent"].refusal
+    assert not roster["local-agent"].refusal

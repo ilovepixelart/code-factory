@@ -203,8 +203,17 @@ class Ending(BuildCollection):
         )
 
     async def _end(self, run: Run, facts: _Facts) -> Run | None:
+        diagnostic = ""
+        path = self.local_log(run)
+        if self._factory_id and path is not None and not path.is_symlink():
+            try:
+                tail = await files.read_tail(path, 32768)
+                if tail is not None:
+                    diagnostic = (await asyncio.to_thread(masked, tail))[-8192:].replace("\x00", "")
+            except OSError:
+                logger.warning("could not collect shared diagnostic for %s", run.id)
         async with self._uow() as session:
-            return await RunRepository(session).end(run.id, facts.end)
+            return await RunRepository(session).end(run.id, facts.end, shared_tail=diagnostic)
 
     async def _facts(self, run: Run, code: int, *, halted: str) -> _Facts:
         agents = self._ports.agents

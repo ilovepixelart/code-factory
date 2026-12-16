@@ -11,7 +11,7 @@ from code_factory.follower.repository import Leader, QueueRepository
 from code_factory.follower.rules import NOT_STARTED, recurring_due
 from code_factory.follower.rules.queue import iter_queue
 from code_factory.platform.background import PassObserver
-from code_factory.platform.db import UnitOfWork, lock_until_commit
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.deadlines import dispatch_timeout
 from code_factory.platform.errors import (
     CodeFactoryError,
@@ -87,7 +87,7 @@ class QueueService:
 class FollowerService:
     """One leader per installation runs the board loop in each schema."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # scheduler ports, installation and readiness
         self,
         uow: UnitOfWork,
         ports: FollowerPorts,
@@ -95,7 +95,9 @@ class FollowerService:
         clock: Callable[[], datetime] = utc_now,
         *,
         factory_id: str = "",
+        readiness: Callable[[], Awaitable[dict[str, str]]] | None = None,
     ) -> None:
+        self._readiness = readiness
         self._factory_id = factory_id
         self._uow = uow
         self._ports = ports
@@ -112,7 +114,10 @@ class FollowerService:
         if self._factory_id:
             async with self._uow() as session:
                 key = "shared-follower-pass" if DISPATCH in steps else "shared-follower-maintenance"
-                await lock_until_commit(session, key)
+                if not await QueueRepository(session, self._factory_id).try_pass(key):
+                    return PassReport(
+                        steps=dict.fromkeys(steps, "another Factory is running this pass")
+                    )
                 return await self._run_steps(steps)
         return await self._run_steps(steps)
 
@@ -160,11 +165,23 @@ class FollowerService:
             now=self._clock(),
             occupies_slot=occupied.__contains__,
         )
+        readiness = await self._readiness() if self._readiness is not None else None
         by_id = {card.id: card for card in cards}
         decisions: dict[str, Planned] = {}
         started = 0
         for planned in plan:
-            outcome = await self._start(planned, by_id[planned.id])
+            card = by_id[planned.id]
+            blocker = (
+                ""
+                if readiness is None
+                else readiness.get(
+                    card.repository, "Waiting for a current Factory readiness report"
+                )
+            )
+            if blocker and not planned.reason:
+                outcome = Planned(id=planned.id, reason=blocker, requires_owner=True)
+            else:
+                outcome = await self._start(planned, card)
             decisions[planned.id] = outcome
             if not outcome.reason:
                 occupied.add(planned.id)

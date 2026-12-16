@@ -24,6 +24,7 @@ class Creating(WriteBase):
         by: str,
         *,
         ask_duplicates: bool = True,
+        source_resolution: tuple[str, str] | None = None,
     ) -> TicketAddress:
         """File a ticket in `repository`; the first refusal wins and nothing is written.
 
@@ -44,7 +45,15 @@ class Creating(WriteBase):
             plan = plan_create(repository, asked, graph, self._ports.git.branch_refusal)
             if isinstance(plan, str):
                 raise BadRequestError(plan)
-            ref = await unit.insert(plan.ticket)
+            if source_resolution is not None and (
+                plan.ticket.source not in (None, "") or any(source_resolution)
+            ):
+                previous, action = source_resolution
+                ref = await unit.file_tracker(plan.ticket, previous, action, by)
+                if action == "restore":
+                    return ref
+            else:
+                ref = await unit.insert(plan.ticket)
             for record in plan.activity:
                 await unit.record(ref, record.kind, record.data, by=by)
             if plan.branch:

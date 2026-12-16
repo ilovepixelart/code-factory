@@ -367,6 +367,8 @@ class TicketService(TicketLookups):
             before = await read_ticket(tickets, row)
             if edit is not None:
                 edit(row)
+            if row.archived and not before.archived:
+                await tickets.suspend(row)
             if change is not None:
                 await change(tickets, row)
             await tickets.flush()

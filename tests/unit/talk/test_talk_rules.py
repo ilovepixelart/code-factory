@@ -135,7 +135,8 @@ def test_text_with_a_line_break_is_refused_only_when_choices_are_offered() -> No
     assert check_reply(question(), [], "a\nb") == ("a b", [])
     given = question("a", "b")
     with pytest.raises(BadRequestError, match=r"^the answer holds a line break$"):
-        check_reply(given, [], "a\nb")
+        check_reply(given, [], "a\vb")
+    assert check_reply(given, [], "a\r\n  b") == ("a\n  b", [])
 
 
 def test_picks_come_back_in_the_questions_order_joined_by_commas() -> None:
@@ -182,7 +183,8 @@ def test_the_reply_links_pre_check_words() -> None:
 
 
 def test_the_pre_check_refuses_what_the_full_check_refuses() -> None:
-    assert reply_gap(question("a"), [], "x\ny") == "the answer holds a line break"
+    assert reply_gap(question("a"), [], "x\ny") is None
+    assert reply_gap(question("a"), [], "x\vy") == "the answer holds a line break"
     assert reply_gap(question("a"), ["a\n"], "") == "a choice holds a line break"
 
 

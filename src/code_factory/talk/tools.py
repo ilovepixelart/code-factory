@@ -138,7 +138,7 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         limit: PageLimit = 25,
         cursor: Annotated[str | None, Field(description="next_cursor of the last page.")] = None,
     ) -> QuestionPage:
-        """List questions with their choices and answers, by status (open by default), for one ticket or, for the owner, all. Use to see what waits on the owner or what was decided; answer_question takes a question's id."""  # noqa: E501
+        """Use to see decisions and pending questions by status. Defaults to open. Only owners can list across tickets."""  # noqa: E501
         actor = current_actor()
         ticket = (
             None

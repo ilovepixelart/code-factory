@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import SectionHeading from './ticket/SectionHeading.vue'
-import { Archive02Icon, Delete02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { Archive02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, inject, nextTick, provide, reactive, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useTicketKeys } from '../lib/ticketKeys'
 import { act } from '../lib/actions'
-import { confirm } from '../lib/confirm'
 import { BOARD } from '../lib/live'
 import { perform, refusalText, refused } from '../lib/notice'
 import { vRendered } from '../lib/rendered'
@@ -17,6 +15,7 @@ import { setArchived } from '../lib/ticketActions'
 import { SECTION_LEVEL, TICKET_FORM, useTicketTasks } from './ticket/context'
 import TicketActivity from './ticket/TicketActivity.vue'
 import NewTicket from './NewTicket.vue'
+import TicketSkills from './ticket/TicketSkills.vue'
 import TicketAgent from './ticket/TicketAgent.vue'
 import TicketDocuments from './ticket/TicketDocuments.vue'
 import TicketEvidence from './ticket/TicketEvidence.vue'
@@ -37,7 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 
 // One form for the panel and the page: every field
-// saves itself when changed; comments, answers, archive and delete are
+// saves itself when changed; comments, answers and archive are
 // sent from it. Agent and checks controls come with CF-210.
 const { repository, id, page } = defineProps<{
   repository: string
@@ -52,7 +51,6 @@ const inset = computed(() => (page ? 'page-wide' : 'px-4 py-6 md:px-6'))
 const live = inject(BOARD)
 live?.follow()
 const child = useTemplateRef<InstanceType<typeof NewTicket>>('child')
-const router = useRouter()
 const view = ref<TicketView | null>(null)
 const model = reactive(fieldsOf({}))
 // The ticket's fields as the form loaded or last saved them: a save sends what differs.
@@ -156,21 +154,6 @@ async function archive(): Promise<void> {
   if (done && !page) emit('close')
 }
 
-async function remove(): Promise<void> {
-  if (!(await confirm(`${id} ${String(view.value?.ticket.title ?? '')}`))) return
-  busy.value = true
-  const done = await perform(
-    () => act('DELETE', base.value),
-    async () => {
-      await live?.refresh()
-    },
-  )
-  busy.value = false
-  if (!done) return
-  if (page) await router.push('/tickets')
-  else emit('close')
-}
-
 const ticket = computed(() => view.value?.ticket ?? {})
 const labelledUi = computed(() =>
   String(ticket.value.labels ?? '')
@@ -253,6 +236,7 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
             </Tabs>
           </section>
           <TicketAgent :view="view" :now="now" />
+          <TicketSkills :key="base" :base="base" />
           <TicketEvidence :view="view" />
           <TicketActivity :view="view" :now="now" />
           <TicketDocuments :id="id" :repository="repository" :view="view" />
@@ -289,21 +273,7 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
           ticket.archived ? 'Restore' : 'Archive'
         }}
       </Button>
-      <Button
-        type="button"
-        variant="destructive"
-        class="gap-1.5"
-        :disabled="busy"
-        @click="press('delete', remove)"
-      >
-        <Spinner v-if="spins('delete', busy)" data-icon="inline-start" />
-        <HugeiconsIcon
-          v-else
-          :icon="Delete02Icon"
-          data-icon="inline-start"
-          aria-hidden="true"
-        />Delete
-      </Button>
+
       <SaveStatus :saved="saved" />
     </footer>
     <NewTicket ref="child" prefix="child" />

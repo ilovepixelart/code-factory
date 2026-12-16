@@ -5,6 +5,7 @@ may be `main`, and a ticket's history is pruned by age.
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -19,7 +20,7 @@ from sqlalchemy import (
     desc,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from code_factory.checks.models import Containment, RunState, Scope, Verdict
@@ -86,6 +87,7 @@ class CheckRunRow(Base):
     verdict: Mapped[str | None] = mapped_column(Text)
     log_path: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    config_revision: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     workspace: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
 
 
@@ -106,6 +108,19 @@ class CheckMainRecordRow(Base):
     searched: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     reason: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
 
+    factory_id: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    config_revision: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    diagnostic: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+
+
+class CheckHealthRow(Base):
+    """One unresolved environment failure per machine and repository."""
+
+    __tablename__ = "check_health"
+    repository: Mapped[str] = mapped_column(Text, primary_key=True)
+    factory_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    failure: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
 
 class CheckClaimRow(Base):
     """A remote runner's claim on one head of one ticket (or `main`)."""
@@ -121,6 +136,7 @@ class CheckClaimRow(Base):
     repository: Mapped[str] = mapped_column(Text)
     subject: Mapped[str] = mapped_column(Text)
     head: Mapped[str] = mapped_column(Text)
+    config_revision: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     holder: Mapped[str] = mapped_column(Text)
     claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     beat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

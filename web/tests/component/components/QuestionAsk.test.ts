@@ -67,10 +67,24 @@ test('focusing_other_picks_it_in_place_of_the_choices', async () => {
   const radios = () => view.findAll('[role="radio"]').map((r) => r.attributes('aria-checked'))
   const before = radios()
 
-  await view.get('input[aria-label="Other answer to Which columns?"]').trigger('focus')
+  await view.get('textarea[aria-label="Other answer to Which columns?"]').trigger('focus')
 
   expect([before, radios()]).toEqual([
     ['true', 'false', 'false', 'false'],
     ['false', 'false', 'false', 'true'],
   ])
 })
+
+test.each([false, true])(
+  'Other keeps multiline text until submission (several=%s)',
+  async (several) => {
+    const view = mount(QuestionAsk, { props: { asked: asked(several) } })
+    const box = view.get('textarea[aria-label="Other answer to Which columns?"]')
+    await box.setValue('Item')
+    await box.trigger('keydown', { key: 'Enter' })
+    expect(view.emitted('send')).toBeUndefined()
+    await box.setValue('Item\nInclude totals')
+    await view.get('form').trigger('submit')
+    expect(view.emitted('send')).toEqual([[{ answer: 'Item\nInclude totals' }]])
+  },
+)

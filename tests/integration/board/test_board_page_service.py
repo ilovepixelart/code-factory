@@ -311,6 +311,24 @@ async def test_repositories_are_the_tracked_and_the_filed_in_by_name(
     assert await board.repositories() == ["sample", "second"]
 
 
+async def test_team_registrations_share_names_but_keep_paths_local(
+    sources: BoardSources, uow: UnitOfWork, tmp_path: Path
+) -> None:
+    alice, bob, carol = (RepositoryService(uow, name) for name in ("alice", "bob", "carol"))
+    await alice.track(tmp_path / "alice" / "example-app")
+    await bob.track(tmp_path / "bob" / "example-app")
+    await bob.track(tmp_path / "bob" / "example-lib")
+    for installation in (alice, bob, carol):
+        board = with_ports(sources, uow, repositories=installation)
+        assert await board.repositories() == ["example-app", "example-lib"]
+    assert await carol.list() == []
+    assert await alice.get("example-app") == tmp_path / "alice" / "example-app"
+    with pytest.raises(NotFoundError):
+        await alice.get("example-lib")
+    assert await bob.untrack(tmp_path / "bob" / "example-app")
+    assert await carol.registered_names() == {"example-app", "example-lib"}
+
+
 async def test_a_board_with_nothing_tracked_or_filed_names_no_repository(
     board: BoardService,
 ) -> None:

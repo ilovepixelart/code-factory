@@ -95,6 +95,7 @@ class TicketsAdapter:
             labels=tuple(ticket.labels),
             branch=ticket.branch,
             column=str(ticket.column),
+            archived=ticket.archived and not ticket.source.startswith("scratch:"),
             source=ticket.source,
             budget=ticket.budget,
             parallel=ticket.parallel,
@@ -343,15 +344,11 @@ class PreviewSetupAdapter:
         raise UnavailableError(PREVIEW_UNCONTAINED)
 
 
-def epoch(moment: datetime | None) -> float | None:
-    """Epoch seconds of a moment, `None` for none."""
-    return None if moment is None else moment.astimezone(UTC).timestamp()
-
-
 def team_run(run: Run) -> TeamRun:
     """A run as the team module reads it."""
     return TeamRun(
         model=run.model,
+        commits=tuple(run.commits or ()),
         factory_id=run.factory_id,
         id=run.id,
         ticket_id=run.ticket_key,
@@ -359,12 +356,12 @@ def team_run(run: Run) -> TeamRun:
         stage=run.stage,
         agent=run.agent,
         started_at=run.started_at.timestamp(),
-        ended_at=epoch(run.ended_at),
+        ended_at=run.ended_at.timestamp() if run.ended_at is not None else None,
         exit_code=run.exit_code,
         tokens=run.tokens,
         cost=run.cost,
         halted=run.halted,
-        limited_until=epoch(run.limited_until),
+        limited_until=run.limited_until.timestamp() if run.limited_until is not None else None,
         uncommitted=run.uncommitted,
         resume_refused=run.resume_refused,
         context_at=None if run.context_at is None else int(run.context_at.timestamp()),

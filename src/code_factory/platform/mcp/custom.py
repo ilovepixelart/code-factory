@@ -1,0 +1,231 @@
+"""Owner-managed remote MCP servers. Never forward the board's request headers."""
+
+import asyncio
+import hashlib
+import ipaddress
+import json
+import os
+import socket
+from pathlib import Path
+from typing import Any, override
+from urllib.parse import urlsplit
+
+import httpx2
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from code_factory.platform.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    UnavailableError,
+)
+
+INVALID = "Enter a public HTTPS MCP URL without credentials, query or fragment."
+LIMIT = 12000
+
+
+class ServerForm(BaseModel):
+    """Custom endpoints are owner-supplied and contain no auth material."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1, max_length=512)
+
+
+class Server(ServerForm):
+    """Only the credential name is visible to the UI."""
+
+    id: str
+    credential: str
+
+
+class RemoteTool(BaseModel):
+    """Untrusted descriptions and schemas are display-only."""
+
+    name: str
+    description: str
+    arguments: str
+
+
+class Invocation(BaseModel):
+    """Every tool call needs its own explicit owner request."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=256)
+    arguments: dict[str, Any]
+
+
+def _host(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+        if (
+            parts.scheme == "https"
+            and parts.hostname is not None
+            and parts.hostname != ""
+            and parts.netloc == parts.hostname
+            and parts.hostname.isascii()
+            and not parts.query
+            and not parts.fragment
+            and not any(c in url for c in ("\\", "@", "?", "#", "%00"))
+            and not any(c.isspace() for c in url)
+            and httpx2.URL(url).host == parts.hostname
+        ):
+            return parts.hostname
+    except ValueError, httpx2.InvalidURL:
+        pass
+    raise BadRequestError(INVALID)
+
+
+async def _address(host: str) -> str:
+    """Resolve once for each connection. Pin the actual TCP destination to a public IP."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise BadRequestError("The MCP host could not be resolved.") from None
+    ips = [ipaddress.ip_address(str(row[4][0])) for row in found]
+    if not ips or any(not ip.is_global or ip.is_multicast or ip.is_reserved for ip in ips):
+        raise BadRequestError(INVALID)
+    return str(min(ips, key=lambda ip: ip.version))
+
+
+class _PublicTransport(httpx2.AsyncHTTPTransport):
+    """Retain the original TLS server name and HTTP Host while pinning the socket."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(trust_env=False)
+        self.endpoint = httpx2.URL(url)
+
+    @override
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        if request.url != self.endpoint:
+            raise BadRequestError("MCP redirects are disabled.")
+        host = request.url.host
+        original = request.url
+        request.url = original.copy_with(host=await _address(host))
+        request.extensions["sni_hostname"] = host
+        try:
+            response = await super().handle_async_request(request)
+            if response.is_redirect:
+                await response.aclose()
+                raise BadRequestError("Use the final MCP URL without redirects.")
+            return response
+        finally:
+            request.url = original
+
+
+def _transport(server: Server, secret: SecretStr | None) -> StreamableHttpTransport:
+    _host(server.url)
+
+    def factory(
+        headers: dict[str, str] | None = None,
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+        **_options: object,
+    ) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            transport=_PublicTransport(server.url),
+            headers=headers,
+            auth=auth,
+            timeout=timeout or 15,
+            trust_env=False,
+            follow_redirects=False,
+        )
+
+    headers = {"Authorization": "Bearer " + secret.get_secret_value()} if secret is not None else {}
+    return StreamableHttpTransport(server.url, headers=headers, httpx_client_factory=factory)
+
+
+class CustomServers:
+    """Per-installation definitions outside project checkouts. No credential values on disk."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def list_servers(self) -> list[Server]:
+        """Display definitions without resolving names or contacting third parties."""
+        result = []
+        for path in sorted(self.root.glob("*.json")):
+            saved = Server.model_validate_json(path.read_bytes())
+            expected = self._definition(ServerForm(name=saved.name, url=saved.url))
+            if path.stem != expected.id or saved != expected:
+                raise BadRequestError("The stored server does not match its credential binding.")
+            result.append(saved)
+        return result
+
+    def find(self, server_id: str) -> Server:
+        """Look up a local id without using request data as a filesystem path."""
+        for server in self.list_servers():
+            if server.id == server_id:
+                return server
+        raise NotFoundError("No such MCP server.")
+
+    async def add(self, body: ServerForm) -> Server:
+        """Preserve the full endpoint path and bind optional credentials to this endpoint."""
+        try:
+            async with asyncio.timeout(10):
+                await _address(_host(body.url))
+        except TimeoutError:
+            raise UnavailableError("MCP host lookup timed out.") from None
+        return await asyncio.to_thread(self._store, body)
+
+    def _definition(self, body: ServerForm) -> Server:
+        digest = hashlib.sha256(f"{self.root}:{body.url}".encode()).hexdigest()[:24]
+        return Server(**body.model_dump(), id=digest, credential=f"MCP_{digest.upper()}_TOKEN")
+
+    def _store(self, body: ServerForm) -> Server:
+        server = self._definition(body)
+        digest = server.id
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            with open(
+                self.root / f"{digest}.json", "x", encoding="utf-8", opener=_private
+            ) as stream:
+                stream.write(server.model_dump_json())
+        except FileExistsError:
+            raise ConflictError("This MCP server is already registered.") from None
+        return server
+
+    def remove(self, server_id: str) -> None:
+        """Leave separately managed OS credentials untouched."""
+        self.find(server_id)
+        (self.root / f"{server_id}.json").unlink()
+
+    async def request(
+        self, server: Server, token: SecretStr | None, call: Invocation | None = None
+    ) -> list[RemoteTool] | str:
+        """Tool discovery never invokes tools. Calls are limited to advertised operations."""
+        try:
+            async with asyncio.timeout(25), Client(_transport(server, token)) as remote:
+                tools = (await remote.list_tools())[:100]
+                if call is None:
+                    return [
+                        RemoteTool(
+                            name=t.name,
+                            description=(t.description or "")[:600],
+                            arguments=json.dumps(t.input_schema, ensure_ascii=False)[:4000],
+                        )
+                        for t in tools
+                    ]
+                _listed(call.name, {t.name for t in tools})
+                result = await remote.call_tool(call.name, call.arguments)
+                text = "\n".join(i.text for i in result.content if i.type == "text")
+                return str(text or json.dumps(result.structured_content, ensure_ascii=False))[
+                    :LIMIT
+                ]
+        except BadRequestError:
+            raise
+        except Exception:  # noqa: BLE001
+            raise UnavailableError(
+                "MCP request failed. Check the URL, credential and arguments."
+            ) from None
+
+
+def _private(path: str, flags: int) -> int:
+    return os.open(path, flags, 0o600)
+
+
+def _listed(name: str, names: set[str]) -> None:
+    if name not in names:
+        raise BadRequestError("Refresh the tool list and choose a listed tool.")

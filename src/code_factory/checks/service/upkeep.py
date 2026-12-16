@@ -72,8 +72,8 @@ class UpkeepMixin(PipelineMixin):
     async def _start_due_main(self, repository: str) -> None:
         try:
             tip = await self.due_main(repository)
-            if tip is not None:
-                await self.start_main(repository, tip)
+            if tip is not None and (self._eligible is None or await self._eligible(repository)):
+                await self.start_main(repository, tip, automatic=True)
         except ConflictError, BadRequestError:
             logger.info("main's run of %s was not started", repository)
         except Exception:  # a repository that cannot be judged never stops the others

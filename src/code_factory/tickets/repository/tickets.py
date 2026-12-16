@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
+from code_factory.platform.db.ticket_lifecycle import suspend_work
 from code_factory.platform.errors import BadRequestError, ConflictError, UnavailableError
 from code_factory.tickets.models import (
     Column,
@@ -19,6 +20,7 @@ from code_factory.tickets.models import (
 from code_factory.tickets.repository.activity import ActivityQueries
 from code_factory.tickets.repository.feed import FeedQueries
 from code_factory.tickets.repository.links import LinkQueries
+from code_factory.tickets.repository.sources import SourceQueries
 from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id, ticket_number
 from code_factory.tickets.tables import (
     VISIBLE,
@@ -47,11 +49,15 @@ def _lock_timeout(error: DBAPIError) -> bool:
     )
 
 
-class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
+class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries):
     """Tickets, their links and their pull requests."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def suspend(self, row: TicketRow) -> None:
+        """Close transient work while holding the ticket write lock."""
+        await suspend_work(self._session, row.number, row.repository)
 
     async def insert(self, values: dict[str, Any]) -> TicketRow:
         """Insert a ticket; its number comes from the sequence."""
@@ -156,10 +162,10 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries):
         return set(rows)
 
     async def reference_fields(self, numbers: list[int]) -> list[tuple[int, str, str]]:
-        """Read the identity fields of requested tickets, including archived and scratch tickets."""
+        """Read identity fields for actionable inbox tickets."""
         rows = await self._session.execute(
             select(TicketRow.number, TicketRow.repository, TicketRow.title).where(
-                TicketRow.number.in_(numbers), TicketRow.trashed.is_(False)
+                TicketRow.number.in_(numbers), VISIBLE, ~TicketRow.archived
             )
         )
         return [(number, repository, title) for number, repository, title in rows]

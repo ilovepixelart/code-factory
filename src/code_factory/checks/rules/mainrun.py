@@ -14,7 +14,7 @@ def main_due(recorded: MainRecord | None, tip: str) -> bool:
     """Whether a run is due on `tip`: none ran on it, or a failing one's search was cut short."""
     if recorded is None or recorded.commit != tip:
         return True
-    return recorded.failed and bool(recorded.passed) and not recorded.searched
+    return recorded.project_failure and bool(recorded.passed) and not recorded.searched
 
 
 def failed_step(reported: Sequence[tuple[str, str]]) -> str:

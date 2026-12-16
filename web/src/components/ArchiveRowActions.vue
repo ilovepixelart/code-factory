@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ArrowLeft02Icon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { usePressed } from '../lib/pressed'
 
-// An archived ticket's actions in the Archive table: Restore while it is archived, and Delete.
+// An archived ticket's actions in the Archive table: Restore while it is archived.
 const { id, archived, busy } = defineProps<{ id: string; archived: boolean; busy: boolean }>()
-const emit = defineEmits<{ restore: []; remove: [] }>()
+const emit = defineEmits<{ restore: [] }>()
 const { press, spins } = usePressed()
 </script>
 
@@ -30,18 +30,6 @@ const { press, spins } = usePressed()
         data-icon="inline-start"
         aria-hidden="true"
       />Restore
-    </Button>
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      :aria-label="`Delete ${id}`"
-      :title="`Delete ${id}`"
-      :disabled="busy"
-      @click="press('remove', () => emit('remove'))"
-    >
-      <Spinner v-if="spins('remove', busy)" />
-      <HugeiconsIcon v-else :icon="Delete02Icon" aria-hidden="true" />
     </Button>
   </div>
 </template>

@@ -104,7 +104,7 @@ def _register_reads(mcp: FastMCP, tickets: TicketService) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_ticket(ticket_id: TicketId = None) -> TicketResult:
-        """Read a ticket's fields, state, its documents' names and versions and its latest activity, without document text. Use when starting work or judging one ticket; for a document's text use read_document, for older history list_activity."""  # noqa: E501
+        """Use when starting a ticket. Returns fields, state, document versions and recent activity. For text use read_document."""  # noqa: E501
         actor = current_actor()
         ticket = await scope_ticket(actor, ticket_id, tickets)
         view = await tickets.get_view(ticket)
@@ -160,7 +160,7 @@ def _register_writes(mcp: FastMCP, tickets: TicketService, activity: ActivitySer
         parent: Annotated[str | None, Field(description="Owner and coordinator only.")] = None,
         repository: Annotated[str | None, Field(description="Default: the caller's own.")] = None,
     ) -> Created:
-        """Create a ticket under the next number. A run files a follow-up for something found on the way (a few per run); the owner files any ticket. Use when new work should go on the board; for an existing ticket use update_ticket."""  # noqa: E501
+        """Use to file new work. Runs can file limited follow-ups. Owners can create any ticket."""
         actor = current_actor()
         repository = policy.scope_repository(actor, repository)
         if repository is None:

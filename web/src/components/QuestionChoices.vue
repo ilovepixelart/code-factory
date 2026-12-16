@@ -3,7 +3,7 @@ import { computed, useId } from 'vue'
 import type { Asked, Picking } from '../lib/questions'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import ChoiceCard from './ChoiceCard.vue'
 import QuestionChoice from './QuestionChoice.vue'
@@ -13,7 +13,6 @@ import QuestionChoice from './QuestionChoice.vue'
 // and several read alike. Other and the choices exclude each other, as the answer holds one or the
 // other.
 const { question } = defineProps<{ question: Asked }>()
-const emit = defineEmits<{ enter: [] }>()
 const picking = defineModel<Picking>({ required: true })
 
 const name = useId()
@@ -90,13 +89,14 @@ function typeOther(text: string | number): void {
         </template>
         <span class="flex min-w-0 flex-1 flex-col gap-2">
           <span class="font-medium">Other</span>
-          <Input
+          <Textarea
+            rows="3"
             :model-value="picking.other ?? ''"
             :aria-label="`Other answer to ${question.text}`"
             placeholder="Type your own answer"
             @update:model-value="typeOther($event)"
             @focus="picking.other === null && chooseOther(true)"
-            @keydown.enter.prevent="emit('enter')"
+            @keydown.stop
           />
         </span>
       </ChoiceCard>

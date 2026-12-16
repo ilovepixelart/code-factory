@@ -61,6 +61,8 @@ LEFT_EMPTY = {
     "check_declines": "remote check runners",
     "check_offers": "remote check runners",
     "check_verify_runs": "verification runs follow a fix round",
+    "factory_presence": "published only by a running installation",
+    "check_health": "only installations with unresolved check environment failures",
     "check_main_records": "main checks run on the default branch by the follower",
     "delivery_intake": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_issue_status": "delivery reads GitHub, which the demo repositories are not on",

@@ -65,7 +65,7 @@ async def test_ticket_report_keeps_exact_and_unknown_producers(
     benchmark = compare([json.loads(json.dumps(result, default=str))], "reached")
     monkeypatch.syspath_prepend(str(SCRIPT.parent))
     cohort = run_path(str(SCRIPT.with_name("factory_baseline.py")))["cohort"]
-    direct = await cohort(connection, "trial", 90, "reached")
+    direct = await cohort(connection, "trial", 90, "reached", {"a": "refund"})
     assert direct["tickets"] == 1
     assert direct["weekly"] == benchmark["weekly"]
     assert direct["delivery"] == benchmark["delivery"]

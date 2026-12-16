@@ -36,9 +36,11 @@ def differs(current: Ticket, name: str, value: object) -> bool:
     return bool(getattr(current, name) != value)
 
 
-async def read_ticket(tickets: TicketRepository, row: TicketRow) -> Ticket:
+async def read_ticket(
+    tickets: TicketRepository, row: TicketRow, *, include_deleted: bool = False
+) -> Ticket:
     """The ticket the row holds, with its links and pull request."""
-    links = await tickets.links_of([row.number])
+    links = await tickets.links_of([row.number], include_deleted=include_deleted)
     pulls = await tickets.pull_requests_of([row.number])
     return to_ticket(row, links[row.number], pulls.get(row.number))
 
@@ -80,7 +82,7 @@ async def write_fields(
 
     Writes no activity: the caller records what its own use case means by the change.
     """
-    current = await read_ticket(tickets, row)
+    current = await read_ticket(tickets, row, include_deleted=True)
     changed = [
         name for name in FIELD_ORDER if name in cleaned and differs(current, name, cleaned[name])
     ]

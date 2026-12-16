@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, any_, bindparam, delete, func, or_, select, text, update
+from sqlalchemy import BigInteger, any_, bindparam, delete, func, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,7 @@ from code_factory.checks.models import (
 from code_factory.checks.rules import CLAIM_HOLDS, claim_holds, next_turn
 from code_factory.checks.tables import ONE_ACTIVE_WHERE, CheckRunRow
 from code_factory.platform.db import lock_until_commit
+from code_factory.platform.db.ticket_lifecycle import admit_subject
 
 TURN_LOCK = "checks:turn"  # the advisory lock that orders the container turn
 LAPSE = CLAIM_HOLDS
@@ -46,6 +47,7 @@ def to_run(row: CheckRunRow) -> CheckRun:
         log_path=row.log_path,
         workspace=row.workspace,
         factory_id=row.factory_id,
+        config_revision=row.config_revision,
     )
 
 
@@ -58,6 +60,7 @@ class RunStore:
 
     async def insert(self, values: dict[str, Any]) -> CheckRun | None:
         """A queued row, or None when the subject already has an active one."""
+        await admit_subject(self._session, values["subject"])
         # Publish each owner's inserts in id order so a later admission cannot strand an older
         # container row behind it.
         await lock_until_commit(self._session, f"checks:admission:{values['owner']}")
@@ -77,6 +80,28 @@ class RunStore:
         """The run `check_id`."""
         row = await self._session.get(CheckRunRow, check_id)
         return None if row is None else to_run(row)
+
+    async def first_checks(
+        self, tips: Sequence[tuple[str, str, str]]
+    ) -> dict[tuple[str, str, str], tuple[float, bool]]:
+        """First decisive ticket check per revision on this factory. Ignore fast checks."""
+        c = CheckRunRow
+        statement = (
+            select(c.repository, c.subject, c.commit, c.queued_at, c.verdict)
+            .where(
+                c.factory_id == self._factory_id,
+                c.scope == Scope.REACHED.value,
+                c.verdict.in_((Verdict.PASSED.value, Verdict.FAILED.value)),
+                tuple_(c.repository, c.subject, c.commit).in_(tips),
+            )
+            .order_by(c.queued_at, c.id)
+        )
+        found = {}
+        for repo, ticket, head, at, verdict in await self._session.execute(statement):
+            found.setdefault(
+                (repo, ticket, head), (at.timestamp(), verdict == Verdict.PASSED.value)
+            )
+        return found
 
     async def latest(
         self, repository: str, subject: str, *, commit: str | None = None
@@ -178,6 +203,21 @@ class RunStore:
             .where(CheckRunRow.id == check_id, CheckRunRow.state.in_(_ACTIVE))
             .values(**values)
         )
+
+    async def owns_execution(self, check_id: int, owner: str) -> bool:
+        """Fence a late result against recovery until its transaction commits."""
+        statement = (
+            select(CheckRunRow.id)
+            .where(
+                CheckRunRow.id == check_id,
+                CheckRunRow.factory_id == self._factory_id,
+                CheckRunRow.owner == owner,
+                CheckRunRow.started_at.is_not(None),
+                CheckRunRow.state.in_(_ACTIVE),
+            )
+            .with_for_update()
+        )
+        return (await self._session.scalar(statement)) is not None
 
     async def finish(
         self, check_id: int, now: datetime, verdict: Verdict, values: dict[str, Any]

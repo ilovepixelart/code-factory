@@ -121,7 +121,9 @@ async def test_a_write_with_no_body_and_no_content_type_is_let_through(
     assert (await client.delete("/api/nowhere", headers=SIGNED)).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/api/agent-definitions", "/api/connections/x"])
+@pytest.mark.parametrize(
+    "path", ["/api/agent-definitions", "/api/connections/x", "/api/integrations/mcp"]
+)
 async def test_agent_and_connection_changes_need_an_origin_header(
     client: httpx.AsyncClient, path: str
 ) -> None:

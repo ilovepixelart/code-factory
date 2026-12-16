@@ -32,6 +32,7 @@ def test_routine_cost_and_complex_reliability_with_hard_constraints() -> None:
     assert pick([A, B], {}, replace(ask, labels="backend, complex")) == A
     assert pick([A, B], {"b": "CF-10"}, ask) == A
     assert pick([A, B], {}, replace(ask, runs=runs[:22])) == A
+    assert pick([A, B], {}, replace(ask, now=86400)) == B
     assert pick([A, B], {}, replace(ask, now=90000)) == A
     assert pick([A, B], {}, replace(ask, runs=sample(A, 9, None) + sample(B, 16, 1))) == B
     assert pick([A, B], {}, replace(ask, runs=sample(A, 17, None) + sample(B, 16, 1))) == A

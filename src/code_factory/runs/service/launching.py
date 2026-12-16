@@ -14,6 +14,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import anyio
+
 from code_factory.agents.models import PromptParts
 from code_factory.agents.service import AgentService, CommandParts
 from code_factory.broker.service import BrokerService
@@ -23,11 +25,13 @@ from code_factory.platform.errors import CodeFactoryError, NotFoundError, Unavai
 from code_factory.platform.served import Served
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.adapters.plugins import PluginStore
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
 from code_factory.runs.service.guidance import Guidance, ProjectGuidance
 from code_factory.runs.service.permissions import PermissionService
+from code_factory.runs.service.plugins import include_plugins
 from code_factory.runs.service.project_hooks import ProjectHooks, project_hooks
 from code_factory.sessions.service import SessionService
 from code_factory.settings.service import SettingsService
@@ -211,7 +215,19 @@ class RunLauncher:
             if edits or commits
             else {}
         )
+        if paths != []:
+            guidance = await self._plugin_guidance(root, plan.ticket.id, guidance, commit)
         return guidance, hooks
+
+    async def _plugin_guidance(
+        self, root: Path, ticket: str, guidance: Guidance, commit: str
+    ) -> Guidance:
+        store = PluginStore(Path(self._home), root)
+        installed = await store.installed()
+        if not installed:
+            return guidance
+        selected = await anyio.to_thread.run_sync(store.selection, ticket)
+        return include_plugins(guidance, installed, commit, selected)
 
     async def _review_feedback(self, ticket: str) -> str:
         """Give both runtimes the same open blockers, even on a custom build prompt."""

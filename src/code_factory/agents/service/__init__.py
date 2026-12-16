@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
-from code_factory.agents.models.answers import UndoStep
+from code_factory.agents.models.answers import AgentFacts, UndoStep
 from code_factory.agents.models.claude_agents import ClaudeAgentList
 from code_factory.agents.service.broker import BrokerSource
 from code_factory.agents.service.checks import ChecksService
@@ -20,6 +20,23 @@ __all__ = ["AgentService", "CommandParts", "StartKit"]
 
 class AgentService(RosterService, ConnectionsService, ChecksService, KitService, BrokerSource):
     """Agents, connections, model checks, keys, Claude Code's agent files and the broker's reads."""
+
+    async def dispatch_agents(self, state_dir: Path) -> list[AgentFacts]:
+        """Apply machine-local readiness to each candidate before the team chooses one."""
+        agents = await self.team_agents()
+        if not agents:
+            return []
+        installed = await self.local_harnesses(state_dir)
+        ready = await self.ready_connections() if any(a.connection for a in agents) else set()
+        result: list[AgentFacts] = []
+        for agent in agents:
+            reason = agent.refusal
+            if not reason and agent.connection and agent.connection not in ready:
+                reason = "Check local credentials for this agent"
+            if not reason and not installed.get(agent.runtime, False):
+                reason = f"Missing {agent.runtime} on this machine"
+            result.append(agent.model_copy(update={"refusal": reason}))
+        return result
 
     async def undo(self, step: UndoStep) -> None:
         """Apply the inverse of a write; `ConflictError` when its target changed since."""

@@ -19,15 +19,25 @@ missing. `claim`, `beat` and `release` need no port at all. A provider imports `
 
 The queue and the final claim use the same rule. Role, ticket filters, availability, caps,
 independent review and explicit retry routing still apply first. The factory then compares
-completed runs for that stage on this machine since midnight UTC. A configured model uses
+completed runs for that stage on this machine over the last 24 hours. Daily spending caps still
+reset at midnight UTC. A configured model uses
 only runs of that model under that agent name. With three samples per candidate in the
 ticket repository, only those local results are compared. Otherwise all candidates use
 their history across repositories. With fewer than three
 samples for any candidate it keeps roster order. Running, halted and rate-limited runs are
-excluded. A clean exit with no uncommitted work counts as a success. This measures run
-completion, not whether the ticket ultimately merged.
+excluded.
 
-For routine tickets the lower average cost wins within a ten percentage point success band.
+For Build, the scheduler looks up the first decisive `reached` check for each final
+commit produced by a single run in the loaded history. It requires the same factory,
+repository, ticket and commit. Each candidate needs at least three checked runs and
+verdicts on at least 80% of its eligible runs. When all candidates qualify, the exact
+share of checked runs that pass and exit cleanly with no uncommitted work ranks first.
+Mean cost breaks ties when every price is recorded. These thresholds are provisional.
+
+If any candidate lacks that evidence, all candidates use the same fallback. Success
+means a clean exit with no uncommitted work.
+
+In this fallback, the lower average cost on routine tickets wins within a ten percentage point success band.
 A retry or a label of `complex`, `large` or `high-risk` uses the exact success rate first.
 If any cost is unknown the comparison uses success rate alone. Ties preserve roster order.
 

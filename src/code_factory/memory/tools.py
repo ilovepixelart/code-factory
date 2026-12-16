@@ -84,7 +84,7 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         limit: PageLimit = 10,
         cursor: Annotated[str | None, Field(description="next_cursor of the last page.")] = None,
     ) -> Page[MemoryRow]:
-        """Search the owner's standing rules, decisions and lessons; every word of the query must match and an empty query lists them all. Use before asking or acting on a guess, to learn what is already decided; to record a lesson use propose_memory."""  # noqa: E501
+        """Use before guessing or asking. Search rules, decisions and lessons by all query words. An empty query lists all."""  # noqa: E501
         actor = current_actor()
         if actor.role is not Role.OWNER and status != "active":
             msg = "forbidden: a run reads active memory only. Leave status as it is."
@@ -128,7 +128,7 @@ def register_tools(mcp: FastMCP, services: Services) -> None:
         supersedes: Annotated[list[str] | None, Field(description="Entry ids it replaces.")] = None,
         repository: Annotated[str | None, Field(description="Default: the caller's own.")] = None,
     ) -> Proposed:
-        """Propose a lesson: what to do now, why (what went wrong), the guard that now prevents it and the paths or tests it is about. It is held until the owner approves it. Use when a mistake that could recur has been fixed; search_memory finds what exists."""  # noqa: E501
+        """Use when a fixed mistake may recur. Propose the lesson, cause, guard and relevant paths or tests for owner approval."""  # noqa: E501
         actor = current_actor()
         repository = policy.scope_repository(actor, repository)
         if repository is None:

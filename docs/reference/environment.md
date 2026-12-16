@@ -15,6 +15,9 @@ from the keychain item `code-factory-postgres`. A tracked repository's own setti
 | `CODE_FACTORY_PORT` | `4000` | port the server binds; `0` takes a free one and prints it |
 | `CODE_FACTORY_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
 | `CODE_FACTORY_OPEN` | `True` | whether `serve` opens the browser signed in (on a terminal only) |
+| `CODE_FACTORY_ATLASSIAN_SITE` | `` | Atlassian Cloud hostname for [MCP reads](../quickstart.md#read-jira-and-confluence-through-mcp) |
+| `CODE_FACTORY_ATLASSIAN_REPOSITORY` | `` | Repository allowed to fetch ticket links. Empty restricts access to owners. |
+| `CODE_FACTORY_ATLASSIAN_EMAIL` | `` | Personal token email. Empty selects bearer authentication. |
 | `CODE_FACTORY_FACTORY_ID` | `` | Stable, unique installation name for local checkouts, runs, previews and permission waiters. Empty preserves single-owner installations and their existing rows. |
 | `CODE_FACTORY_DB_SCHEMA` | `public` | schema every table lives in (the browser tests give each server its own) |
 | `CODE_FACTORY_DB_POOL_SIZE` | `10` | connections kept in the pool |

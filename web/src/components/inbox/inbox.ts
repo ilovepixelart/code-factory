@@ -110,7 +110,9 @@ export const ticketApi = (item: InboxItem): string =>
 
 /** The key a question's answer runs under. */
 export const questionKey = (item: InboxItem): string =>
-  `question-${String(item.ticket?.repository)}-${String(item.ticket?.id)}-${String(item.question?.document)}-${String(item.question?.index)}`
+  item.question?.id
+    ? `question-${String(item.question.id)}`
+    : `question-${String(item.ticket?.repository)}-${String(item.ticket?.id)}-${String(item.question?.document)}-${String(item.question?.index)}`
 
 /**
  * The id of a row a push links to after `#` (CF-761), as
@@ -119,6 +121,8 @@ export const questionKey = (item: InboxItem): string =>
  */
 export const rowId = (section: Section, item: InboxItem): string => {
   if (section === 'sessions') return `sessions-${String(item.session?.session_id)}`
+  if (section === 'main' && item.main?.health)
+    return `health-${item.main.repository}-${item.main.factory_id ?? ''}`
   if (section === 'main') return `main-${String(item.main?.repository)}`
   return `${section}-${String(item.ticket?.repository)}-${String(item.ticket?.id)}`
 }

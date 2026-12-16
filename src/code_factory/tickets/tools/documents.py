@@ -37,7 +37,7 @@ def register(mcp: FastMCP, services: Services) -> None:
             int, Field(description=f"1 to {MAX_PAGE_CHARS}.", ge=1, le=MAX_PAGE_CHARS)
         ] = PAGE_CHARS,
     ) -> DocumentPage:
-        """Read one ticket document (requirements, spec, uat, mock, review, notes) as text, a page at a time; next_offset continues it. Use when you need what a document says; get_ticket lists which exist and their versions."""  # noqa: E501
+        """Use to read a ticket document. Continue with next_offset. Find names and versions with get_ticket."""  # noqa: E501
         ticket = await scope_ticket(current_actor(), ticket_id, repository_of)
         return await documents.read_document(ticket, name, offset=offset, max_chars=max_chars)
 

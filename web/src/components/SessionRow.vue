@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import ContentCard from './ContentCard.vue'
 import {
   BotIcon,
@@ -49,6 +50,7 @@ const subagentLine = (a: Session['subagents'][number]): string =>
     ? ` · ${a.current_action.tool} ${trim(a.current_action.summary, 80)}`
     : '')
 const expandable = computed(() => session.current_action !== null || session.subagents.length > 0)
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -61,7 +63,9 @@ const expandable = computed(() => session.current_action !== null || session.sub
             v-if="ticket"
             :to="ticketLink"
             class="relative flex min-w-0 max-w-full items-baseline gap-2 hover:underline"
-            ><span class="font-mono shrink-0 text-sm text-muted-foreground">{{ ticket.id }}</span
+            ><span class="font-mono shrink-0 text-sm text-muted-foreground">{{
+              ticketLabel(ticket.repository, ticket.id)
+            }}</span
             ><CutText class="font-medium" :text="ticket.title"
           /></RouterLink>
           <PullLabel v-if="ticket" :card="ticket" />

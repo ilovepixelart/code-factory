@@ -43,6 +43,7 @@ def _summary(rows: list[Row]) -> Row:
         "passed": passed,
         "failed": failed,
         "unknown": len(rows) - passed - failed,
+        "verified_share": (passed + failed) / len(rows),
         "pass_rate": passed / (passed + failed) if passed + failed else None,
         "priced": len(costs),
         "unpriced_rate": 1 - len(costs) / len(rows),
@@ -78,7 +79,7 @@ def _exposure(rows: list[Row]) -> Row:
     }
 
 
-def _verdicts(report: Row, scope: str) -> dict[tuple[str, str], Row]:
+def first_verdicts(report: Row, scope: str) -> dict[tuple[str, str], Row]:
     """Reports order checks by queue time and ID. A rerun cannot erase the first verdict."""
     outcomes: dict[tuple[str, str], Row] = {}
     for check in report["checks"]:
@@ -124,7 +125,9 @@ def _verification(report: Row, scope: str) -> list[str]:
         if not head:
             result.append("unknown")
         elif exact:
-            result.append("passed" if exact[-1]["verdict"] == "passed" else "not_passed")
+            result.append(
+                {"passed": "passed", "failed": "not_passed"}.get(exact[-1]["verdict"], "unknown")
+            )
         elif any(c["verdict"] == "passed" for c in checks):
             result.append("other_head_only")
         else:
@@ -268,7 +271,7 @@ def compare(reports: list[Row], scope: str, lessons: dict[str, str] | None = Non
         ]
         if landed:
             deliveries[repo, max(landed).strftime("%G-W%V")].append(report)
-        outcomes = _verdicts(report, scope)
+        outcomes = first_verdicts(report, scope)
         receipts = _receipts(report)
         launches = {
             e["data"]["run"]: e["data"]

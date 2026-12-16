@@ -141,9 +141,14 @@ def check_reply(
     if picked:
         chosen = _chosen(question, picked)
         return one_line(", ".join(chosen)), chosen
-    if question.choices and has_line_break(text.strip()):
+    # Other is a textarea. Preserve its newlines and indentation in the stored answer.
+    words = (
+        text.strip().replace("\r\n", "\n").replace("\r", "\n")
+        if question.choices
+        else one_line(text)
+    )
+    if has_line_break(words.replace("\n", "")):
         raise BadRequestError("the answer holds a line break")
-    words = one_line(text)
     if not words:
         raise BadRequestError("an answer and a question are needed")
     return words, []
@@ -213,7 +218,7 @@ def route_notice(route: Route) -> str:
 
 def _fact(entry: NewsEntry, ticket: str) -> str:
     if entry.kind == "answer":
-        return f'The owner answered "{entry.question}" on {ticket}: {entry.text}'
+        return f'The owner answered "{entry.question}" on {ticket}: {one_line(entry.text)}'
     if entry.kind == "message":
         return (
             f"A message from the owner on {ticket}, sent while you work. "

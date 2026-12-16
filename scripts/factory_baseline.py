@@ -3,9 +3,12 @@
 import argparse
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 from build_outcomes import compare
+from build_recovery import recoveries
+from learning import comparisons, memory_reviews
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from ticket_evidence import report
@@ -16,18 +19,26 @@ from code_factory.platform.db import create_engine
 MAX_DAYS = 366
 
 
-async def baseline(repository: str, days: int, scope: str) -> dict[str, Any]:
+async def baseline(
+    repository: str, days: int, scope: str, lessons: dict[str, str] | None = None
+) -> dict[str, Any]:
     """Keep the cohort, attempts and latest observations in one read-only snapshot."""
     engine = create_engine(load_settings())
     try:
         async with engine.begin() as conn:
             await conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-            return await cohort(conn, repository, days, scope)
+            return await cohort(conn, repository, days, scope, lessons)
     finally:
         await engine.dispose()
 
 
-async def cohort(conn: AsyncConnection, repository: str, days: int, scope: str) -> dict[str, Any]:
+async def cohort(
+    conn: AsyncConnection,
+    repository: str,
+    days: int,
+    scope: str,
+    lessons: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Follow all attempts of each eligible ticket so retries never become first attempts."""
     tickets = await conn.scalars(
         text("""
@@ -62,8 +73,25 @@ async def cohort(conn: AsyncConnection, repository: str, days: int, scope: str) 
                 },
             }
         )
-    result = compare(snapshots, scope)
-    return {"repository": repository, "first_build_days": days, **result}
+        if bool(lessons):
+            snapshots[-1]["reviews"] = item["reviews"]
+            snapshots[-1]["findings"] = [
+                {
+                    "kind": f["kind"],
+                    "at": f["at"],
+                    "by": f["by"],
+                    "data": {"rule": f["data"].get("rule")},
+                }
+                for f in item["findings"]
+            ]
+    result = compare(snapshots, scope, lessons)
+    result["build_recovery"] = recoveries(snapshots, scope)
+    reviews = memory_reviews(snapshots)
+    mixed = {(r["repository"], r["entries"][0]) for r in reviews if "versions" in r}
+    for row in result["lesson_reviews"]:
+        if (row["repository"], row["entry"]) in mixed:
+            row["suggestion"] = "separate versions before evaluating"
+    return {"repository": repository, "first_build_days": days, "memory_reviews": reviews, **result}
 
 
 def main() -> None:
@@ -72,10 +100,30 @@ def main() -> None:
     parser.add_argument("repository")
     parser.add_argument("--days", type=int, default=90)
     parser.add_argument("--scope", choices=("full", "reached", "fast"), default="full")
+    parser.add_argument("--compare-prompts", nargs=2, metavar=("BASELINE", "CANDIDATE"))
+    parser.add_argument("--lesson-rules", type=Path, help="Map lesson IDs to stable review rules")
     args = parser.parse_args()
+    versions = args.compare_prompts
+    if versions and (versions[0] == versions[1] or {"unknown", "custom"} & set(versions)):
+        parser.error("Choose two distinct built-in template versions")
+    try:
+        lessons = (
+            json.loads(args.lesson_rules.read_text(encoding="utf-8")) if args.lesson_rules else {}
+        )
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    if not isinstance(lessons, dict) or not all(isinstance(v, str) and v for v in lessons.values()):
+        parser.error("Expected a JSON object mapping lesson IDs to rule names")
     if not 1 <= args.days <= MAX_DAYS:
         parser.error(f"--days must be between 1 and {MAX_DAYS}")
-    print(json.dumps(asyncio.run(baseline(args.repository, args.days, args.scope)), indent=2))
+    result = asyncio.run(baseline(args.repository, args.days, args.scope, lessons))
+    if versions:
+        result["experiment"] = {
+            "baseline": versions[0],
+            "candidate": versions[1],
+            "comparisons": comparisons(result["prompts"], (versions[0], versions[1])),
+        }
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

@@ -72,6 +72,8 @@ class TeamRun(_Frozen):
     uncommitted: bool = False
     resume_refused: str = ""
     context_at: int | None = None
+    commits: tuple[str, ...] = ()
+    verified: bool | None = None
 
     @property
     def active(self) -> bool:
@@ -104,6 +106,7 @@ class StagePerformance:
 
     rate: float
     cost: float | None
+    checked_rate: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
