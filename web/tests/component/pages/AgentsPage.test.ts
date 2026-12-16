@@ -2426,4 +2426,77 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
   confirmAnswer(true)
   await flushPromises()
   expect(wrapper.text()).toContain('example result')
+  await wrapper.get('#mcp-args').setValue('[]')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Enter a JSON object')
+  await button('Remove').trigger('click')
+  confirmAnswer(true)
+  await flushPromises()
+  expect(calls.at(-1)?.method).toBe('DELETE')
+  expect(wrapper.find('#mcp-args').exists()).toBe(false)
+})
+
+test('Jira sign-in redirects only to the verified authorization page', async () => {
+  const other = withClaude([])
+  const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+  const good = 'https://auth.atlassian.com/authorize?state=login-1'
+  let url = 'https://outside.example/authorize?state=wrong'
+  stubFetch((path) => {
+    if (path === '/api/integrations/atlassian') return answer({ site: '', token_set: false })
+    if (path.endsWith('/connect')) return answer({ url })
+    return other(path)
+  })
+  try {
+    const wrapper = await shown('/agents?tab=mcp')
+    await wrapper.get('section button').trigger('click')
+    await flushPromises()
+    expect(assign).not.toHaveBeenCalled()
+    url = good
+    await wrapper.get('section button').trigger('click')
+    await flushPromises()
+    expect(assign).toHaveBeenCalledWith(good)
+    expect(sessionStorage.getItem('factory-atlassian-state')).toBe('login-1')
+  } finally {
+    sessionStorage.removeItem('factory-atlassian-state')
+    assign.mockRestore()
+  }
+})
+
+test('MCP owner selects an authorized site and can cancel or confirm disconnect', async () => {
+  const other = withClaude([])
+  const base = '/api/integrations/atlassian'
+  const sites = ['one.atlassian.net', 'two.atlassian.net']
+  let site = ''
+  let oauth = true
+  const calls = stubFetch((path) => {
+    if (path === base) return answer({ site, oauth, token_set: oauth, sites })
+    if (path === base + '/select') {
+      site = 'two.atlassian.net'
+      return answer({})
+    }
+    if (path === base + '/disconnect') {
+      oauth = false
+      site = ''
+      return answer({})
+    }
+    return other(path)
+  })
+  const wrapper = await shown('/agents?tab=mcp')
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === 'two.atlassian.net')
+    ?.trigger('click')
+  await flushPromises()
+  expect(calls.find((c) => c.url === base + '/select')?.body).toEqual({ site: 'two.atlassian.net' })
+  const disconnect = wrapper.findAll('button').find((b) => b.text() === 'Disconnect')
+  await disconnect?.trigger('click')
+  confirmAnswer(false)
+  await flushPromises()
+  expect(oauth).toBe(true)
+  await disconnect?.trigger('click')
+  confirmAnswer(true)
+  await flushPromises()
+  expect(oauth).toBe(false)
+  expect(wrapper.text()).toContain('Connect Jira')
 })

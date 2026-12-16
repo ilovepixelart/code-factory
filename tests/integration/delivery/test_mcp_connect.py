@@ -306,3 +306,65 @@ async def test_single_site_and_disconnect(
     assert connected.site == "example.atlassian.net"
     await login.disconnect()
     assert await login.load() is None
+
+
+async def test_provider_failures_do_not_publish_a_connection(
+    login: jira.JiraLogin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = SecretStr("test-only")
+    with pytest.raises(BadRequestError):
+        await login.start("https://example.org")
+    login.pending = jira.Challenge("public", "v", "s", time.monotonic() + 60)
+    monkeypatch.setattr(jira, "_exchange", AsyncMock(side_effect=ValueError("private")))
+    with pytest.raises(UnavailableError, match="Atlassian sign-in failed"):
+        await login.finish("s", code)
+    grant = jira.Grant(
+        client="test",
+        access=code,
+        refresh=code,
+        expires=0,
+        sites=["allowed.atlassian.net"],
+        selected="allowed.atlassian.net",
+    )
+    await login._save(grant)
+    with pytest.raises(UnavailableError, match="Atlassian sign-in failed"):
+        await login.access(grant.selected)
+    login.site = "different.atlassian.net"
+    login.pending = jira.Challenge("public", "v", "s", time.monotonic() + 60)
+    monkeypatch.setattr(jira, "_exchange", AsyncMock(return_value=grant))
+    monkeypatch.setattr(jira, "_discover", AsyncMock(return_value=grant.sites))
+    with pytest.raises(BadRequestError, match="No permitted"):
+        await login.finish("s", code)
+
+
+async def test_locked_keyring_preserves_manual_setup(
+    login: jira.JiraLogin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocked = Mock(side_effect=jira.KeyringError("locked"))
+    monkeypatch.setattr(jira.keyring, "get_password", blocked)
+    monkeypatch.setattr(jira.keyring, "set_password", blocked)
+    monkeypatch.setattr(jira.keyring, "delete_password", blocked)
+    assert await login.load() is None
+    code = SecretStr("test-only")
+    grant = jira.Grant(client="test", access=code, refresh=code, expires=0, sites=[])
+    with pytest.raises(UnavailableError, match="Unlock"):
+        await login._save(grant)
+    with pytest.raises(UnavailableError, match="Unlock"):
+        await login.disconnect()
+
+
+async def test_custom_endpoint_cannot_reuse_a_modified_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookup = AsyncMock(return_value="8.8.8.8")
+    monkeypatch.setattr(custom, "_address", lookup)
+    store = custom.CustomServers(tmp_path)
+    form = custom.ServerForm(name="Example", url="https://example.org/mcp")
+    server = await store.add(form)
+    path = tmp_path / f"{server.id}.json"
+    path.write_text(server.model_copy(update={"credential": "ANOTHER_KEY"}).model_dump_json())
+    with pytest.raises(BadRequestError, match="credential binding"):
+        store.find(server.id)
+    lookup.side_effect = TimeoutError
+    with pytest.raises(UnavailableError, match="timed out"):
+        await store.add(form)
