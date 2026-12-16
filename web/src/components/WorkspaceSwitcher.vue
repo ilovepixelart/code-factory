@@ -28,9 +28,8 @@ const choices = [
         v-if="choice.id === workspace.active"
         key="button-1"
         as-child
-        variant="secondary"
+        variant="default"
         size="sm"
-        class="bg-background shadow-xs"
       >
         <span aria-current="true">{{ choice.name }}</span>
       </Button>
