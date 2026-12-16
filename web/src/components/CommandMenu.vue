@@ -166,6 +166,12 @@ const commands = computed<Result[]>(() => [
     hint: 'page',
     to: '/agents?tab=connections',
   },
+  {
+    key: 'agents-mcp',
+    label: 'Agents: MCP · Jira and Confluence',
+    hint: 'page',
+    to: '/agents?tab=mcp',
+  },
   ...AGENT_COMMANDS,
 ])
 

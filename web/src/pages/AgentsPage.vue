@@ -35,6 +35,7 @@ import { FieldError } from '@/components/ui/field'
 import { bodyOf, rosterCards, changesOf, type AgentDraft, type AgentList } from '../lib/roster'
 import { Button } from '@/components/ui/button'
 import LocalHarnesses from '../components/LocalHarnesses.vue'
+import McpSection from '../components/McpSection.vue'
 import AgentsTabs from '../components/AgentsTabs.vue'
 
 // The agents and the connections defined on this machine, added, changed and removed in place;
@@ -44,8 +45,8 @@ import AgentsTabs from '../components/AgentsTabs.vue'
 // the latest check applies its answer; a refused one says why and leaves the last answer shown.
 // A first read of the agents the board refuses says why in place of the page.
 
-// Two tabs (CF-1208): what runs (the agents and Claude Code's) and where it runs (connections).
 const route = useRoute()
+const onMcp = computed(() => route.query.tab === 'mcp')
 const onConnections = computed(() => route.query.tab === 'connections')
 
 const list = shallowRef<AgentList | null>(null)
@@ -193,13 +194,14 @@ async function add(draft: AgentDraft): Promise<void> {
 
 <template>
   <Teleport to="#header-controls">
-    <AgentsTabs :connections="onConnections" />
-    <Button v-if="!onConnections && list" type="button" @click="open()">
+    <AgentsTabs :mcp="onMcp" :connections="onConnections" />
+    <Button v-if="!onMcp && !onConnections && list" type="button" @click="open()">
       <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />New agent
     </Button>
   </Teleport>
   <output aria-label="Agent activity" aria-live="polite" class="sr-only">{{ said }}</output>
-  <div v-if="read" class="page-wide grid grid-cols-1 gap-6">
+  <McpSection v-if="onMcp" />
+  <div v-else-if="read" class="page-wide grid grid-cols-1 gap-6">
     <StaleReadNotice
       :reason="onConnections ? connectionsRefusal : listRefusal"
       @retry="void (onConnections ? readConnections() : agents.refresh())"

@@ -3,7 +3,9 @@
 from functools import partial
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.dependencies import get_http_headers
@@ -12,6 +14,8 @@ from pydantic import SecretStr
 
 from code_factory.agents.service import AgentService
 from code_factory.delivery.module import module
+from code_factory.delivery.routes import router
+from code_factory.platform.errors import BadRequestError, UnavailableError
 from code_factory.platform.mcp.atlassian import MAX_TEXT, Atlassian
 from code_factory.platform.services import Services
 from code_factory.tickets.models import NewTicket
@@ -151,3 +155,55 @@ async def test_missing_credential_requires_setup(services: Services) -> None:
     result = await call(services, [module], OWNER, TOOL, url=PAGE)
     assert not result.ok
     assert "ATLASSIAN_MCP_TOKEN" in result.text
+
+
+async def test_board_mcp_panel(services: Services, provider: FastMCP) -> None:
+    @provider.tool(name="getJiraIssue")
+    async def jira(cloudId: str, issueIdOrKey: str) -> str:  # noqa: N803, ARG001
+        return "issue body"
+
+    @provider.tool(name="updateJiraIssue")
+    async def write() -> str:
+        raise AssertionError("must never run")
+
+    app = FastAPI()
+    app.state.services = services
+    app.include_router(router)
+    base = "/api/integrations/atlassian"
+    agents = services.get(AgentService)
+    assert isinstance(agents, Mock)
+    agents.key_set = AsyncMock(return_value=True)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        status = await client.get(base)
+        assert status.json() == {
+            "site": HOST,
+            "repository": "sample",
+            "token_set": True,
+            "personal": False,
+        }
+        assert (await client.post(base + "/check")).json() == ["getJiraIssue"]
+        preview = await client.post(base + "/preview", json={"url": JIRA})
+        assert preview.headers["cache-control"] == "no-store"
+        assert preview.json() == {
+            "kind": "jira",
+            "key": "APP-42",
+            "text": "issue body",
+            "truncated": False,
+        }
+        assert (
+            await client.post(base + "/preview", json={"url": JIRA, "tool": "write"})
+        ).status_code == 422
+
+
+async def test_discovery_errors_hide_upstream_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: object) -> None:
+        raise RuntimeError("private detail")
+
+    monkeypatch.setattr(Atlassian, "transport", fail)
+    with pytest.raises(UnavailableError, match="Could not list") as error:
+        await SITE.discover(TOKEN)
+    assert "private" not in str(error.value)
+    with pytest.raises(BadRequestError):
+        Atlassian("invalid", "", "").validate_site()
