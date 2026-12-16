@@ -16,6 +16,8 @@ METRICS = (
     "pass_rate",
     "median_prompt_bytes",
     "median_run_tokens",
+    "median_input_tokens",
+    "inputs_recorded",
     "median_usd",
     "median_seconds",
     "priced",
@@ -54,6 +56,14 @@ def advice(before: Row, after: Row) -> str:
         return "verify cost and duration"
     if any(after[m] > before[m] for m in ("median_usd", "median_seconds")):
         return "review quality and cost tradeoff"
+    return _input_advice(before, after)
+
+
+def _input_advice(before: Row, after: Row) -> str:
+    if any(r.get("inputs_recorded") != r["runs"] for r in (before, after)):
+        return "verify input usage"
+    if after["median_input_tokens"] > before["median_input_tokens"]:
+        return "review increased input context"
     return "review for promotion"
 
 
@@ -78,8 +88,8 @@ def comparisons(rows: list[Row], versions: tuple[str, str]) -> list[Row]:
         result.append(
             {
                 **dict(zip(DIMENSIONS, key, strict=True)),
-                "baseline": {k: before[k] for k in METRICS},
-                "candidate": {k: after[k] for k in METRICS},
+                "baseline": {k: before.get(k) for k in METRICS},
+                "candidate": {k: after.get(k) for k in METRICS},
                 "suggestion": advice(before, after),
             }
         )
@@ -128,3 +138,21 @@ def memory_reviews(snapshots: list[Row]) -> list[Row]:
         if len(digests) > 1
     )
     return reviews
+
+
+def recommendations(rows: list[Row], candidate: str) -> list[Row]:
+    """Compare the current built-in build with each known alternative in matched cohorts."""
+    versions = sorted(
+        {
+            r["template"]
+            for r in rows
+            if r["stage"] == "build"
+            and r["attempt"] == "first"
+            and r["template"] not in ("custom", "unknown", candidate)
+        }
+    )
+    return [
+        {"baseline_version": version, "candidate_version": candidate, **match}
+        for version in versions
+        for match in comparisons(rows, (version, candidate))
+    ]

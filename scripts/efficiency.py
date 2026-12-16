@@ -1,17 +1,46 @@
 """Delivery and stage measurements for the first-build cohort in factory_baseline."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 from statistics import median
 from typing import Any
 
 from build_outcomes import first_verdicts
+from pydantic import ConfigDict, Field, TypeAdapter
 
+from code_factory.agents.models.usage import Price
 from code_factory.agents.rules.logs import log_usage
+from code_factory.agents.rules.spending import estimate
 
 type Row = dict[str, Any]
 MAX_BYTES = 8 * 1024 * 1024
+
+
+class Rate(Price):
+    """Explicit scenario prices in USD per million tokens."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+
+
+RATES = TypeAdapter(dict[str, Rate])
+
+
+def enrich(reports: list[Row], directory: Path | None, rates: dict[str, Rate]) -> None:
+    """Annotate in-memory snapshots only. Preserve every recorded cost, including zero."""
+    for report in reports:
+        for run in report["runs"]:
+            pair = _split(run, directory)
+            if pair is None:
+                continue
+            run["input_tokens"], run["output_tokens"] = pair
+            model = run.get("model")
+            if model and model != "unknown" and model in rates and run.get("cost") is None:
+                run["cost"] = estimate(rates[model], pair)
+                run["cost_estimated"] = True
+                run["scenario"] = True
 
 
 def _split(run: Row, directory: Path | None) -> tuple[int, int] | None:
@@ -35,9 +64,9 @@ def _split(run: Row, directory: Path | None) -> tuple[int, int] | None:
     return usage.input_tokens, usage.output_tokens
 
 
-def _usage(rows: list[Row], directory: Path | None) -> Row:
+def _usage(rows: list[Row]) -> Row:
     tokens = [r["tokens"] for r in rows if r.get("tokens") is not None]
-    pairs = [pair for r in rows if (pair := _split(r, directory)) is not None]
+    pairs = [(r["input_tokens"], r["output_tokens"]) for r in rows if "input_tokens" in r]
     priced = [float(r["cost"]) for r in rows if r.get("cost") is not None]
     return {
         "runs": len(rows),
@@ -47,6 +76,10 @@ def _usage(rows: list[Row], directory: Path | None) -> Row:
         "input": sum(i for i, _ in pairs) if pairs else None,
         "output": sum(o for _, o in pairs) if pairs else None,
         "priced": len(priced),
+        "scenario_estimates": sum(bool(r.get("scenario")) for r in rows),
+        "unpriced_by_model": dict(
+            Counter(r.get("model") or "unknown" for r in rows if r.get("cost") is None)
+        ),
         "usd": sum(priced) if priced else None,
     }
 
@@ -70,6 +103,9 @@ def _merged(report: Row) -> Row | None:
 
 def efficiency(reports: list[Row], scope: str, directory: Path | None = None) -> Row:
     """Count repeats separately from check failures and unknown verdicts."""
+    if directory is not None:
+        reports = [dict(r, runs=[dict(run) for run in r["runs"]]) for r in reports]
+        enrich(reports, directory, {})
     stages: dict[str, list[Row]] = defaultdict(list)
     verdicts = []
     repeats = 0
@@ -103,5 +139,5 @@ def efficiency(reports: list[Row], scope: str, directory: Path | None = None) ->
         "first_build_pass_rate": sum(verdicts) / len(verdicts) if verdicts else None,
         "additional_builds": repeats,
         "additional_builds_per_ticket": repeats / len(reports) if reports else None,
-        "stages": {stage: _usage(rows, directory) for stage, rows in sorted(stages.items())},
+        "stages": {stage: _usage(rows) for stage, rows in sorted(stages.items())},
     }

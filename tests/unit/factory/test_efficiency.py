@@ -53,3 +53,29 @@ def test_efficiency_uses_first_check_and_complete_prices_only(
     report["pull_requests"] = []
     row["tokens"] = 7
     assert measure([report], "full", tmp_path)["stages"]["build"]["split_runs"] == 0
+
+
+def test_scenario_requires_matching_usage_and_preserves_zero(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scripts = Path(__file__).resolve().parents[3] / "scripts"
+    monkeypatch.syspath_prepend(str(scripts))
+    api = run_path(str(scripts / "efficiency.py"))
+    rates = api["RATES"].validate_json('{"m":{"input":2,"output":5}}')
+    for raw in (
+        '{"input":-1,"output":0}',
+        '{"input":true,"output":1}',
+        '{"input":1}',
+        '{"input":NaN,"output":0}',
+    ):
+        with pytest.raises(ValueError, match="validation error"):
+            api["RATES"].validate_json('{"m":' + raw + "}")
+    (tmp_path / "x.log").write_text(
+        '{"type":"result","usage":{"input_tokens":3,"output_tokens":2}}'
+    )
+    row = {"model": "m", "tokens": 5, "id": "x", "cost": None}
+    runs = [row, row | {"cost": 0}, row | {"model": "m-v2"}, row | {"tokens": 4}]
+    api["enrich"]([{"runs": runs}], tmp_path, rates)
+    assert [r["cost"] for r in runs] == [pytest.approx(0.000016), 0, None, None]
+    assert runs[0]["cost_estimated"] is True
+    assert "input_tokens" not in runs[-1]
