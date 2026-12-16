@@ -517,21 +517,56 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         "/api/integrations/mcp",
         "delivery",
-        _hand([{"name": str, "url": str, "id": str, "credential": str}]),
+        _hand(
+            [
+                {
+                    "name": str,
+                    "url": str,
+                    "id": str,
+                    "credential": str,
+                    "enabled": bool,
+                    "timeout_seconds": int,
+                }
+            ]
+        ),
         "/api/integrations/mcp",
     ),
     Route(
         "POST",
         "/api/integrations/mcp",
         "delivery",
-        _hand({"name": str, "url": str, "id": str, "credential": str}),
+        _hand(
+            {
+                "name": str,
+                "url": str,
+                "id": str,
+                "credential": str,
+                "enabled": bool,
+                "timeout_seconds": int,
+            }
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/integrations/mcp/{server_id}/settings",
+        "delivery",
+        _hand(
+            {
+                "name": str,
+                "url": str,
+                "id": str,
+                "credential": str,
+                "enabled": bool,
+                "timeout_seconds": int,
+            }
+        ),
     ),
     Route("DELETE", "/api/integrations/mcp/{server_id}", "delivery", _hand(CHANGED)),
     Route(
         "POST",
         "/api/integrations/mcp/{server_id}/tools",
         "delivery",
-        _hand([{"name": str, "description": str, "arguments": str}]),
+        _hand([{"name": str, "description": str, "arguments": str, "fingerprint": str}]),
     ),
     Route("POST", "/api/integrations/mcp/{server_id}/call", "delivery", _hand({"text": str})),
     Route("POST", "/api/integrations/atlassian/check", "delivery", _hand([str])),
@@ -541,6 +576,20 @@ ROUTES: tuple[Route, ...] = (
         "delivery",
         _hand({"kind": str, "key": str, "text": str, "truncated": bool}),
     ),
+    Route(
+        "GET",
+        "/api/integrations/mcp/{server_id}/controls",
+        "delivery",
+        _hand(
+            {
+                "rules": Map(
+                    {"name": str, "fingerprint": str, "mode": str, "repository": str, "agent": str}
+                ),
+                "usage": {"calls": int, "failures": int, "elapsed_ms": int, "characters": int},
+            }
+        ),
+    ),
+    Route("POST", "/api/integrations/mcp/{server_id}/controls", "delivery", _hand(CHANGED)),
     Route("GET", "/api/connections", "connections", _hand(_CONNECTION_LIST), "/api/connections"),
     Route("POST", "/api/connections", "connections", _hand(CHANGED)),
     Route("PATCH", "/api/connections/{name}", "connections", _hand(CHANGED)),

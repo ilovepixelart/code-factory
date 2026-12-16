@@ -39,6 +39,7 @@ import { SHELL } from '../lib/shell'
 import { keysOf } from '../lib/shortcuts'
 import { PAGES } from '../router'
 import AppMark from './AppMark.vue'
+import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
 // The shell's sidebar on the page's own background, the page an inset panel beside it: the mark
 // and the repository switcher, New ticket and Search with their keys, the pages grouped by what
@@ -103,6 +104,7 @@ const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
   <Sidebar collapsible="icon" variant="inset">
     <aside aria-label="Sidebar" class="flex min-h-0 flex-1 flex-col">
       <SidebarHeader>
+        <WorkspaceSwitcher />
         <!-- sidebar-07's switcher: the mark, the board's name and the repository in view, one row. -->
         <SidebarMenu>
           <SidebarMenuItem>
