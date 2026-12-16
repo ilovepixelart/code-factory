@@ -11,7 +11,6 @@ import logging
 import os
 import secrets
 import sys
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -104,7 +103,15 @@ class RunLauncher:
         size = len(prompt.encode())
         if given.runtime == "codex":
             launch = await self._codex.launch(plan, prompt, skills=guidance.skills)
-            return replace(launch, prompt_bytes=size, template_version=version)
+            return Launch(
+                argv=launch.argv,
+                env=launch.env,
+                files=launch.files,
+                digest=launch.digest,
+                skills=launch.skills,
+                prompt_bytes=size,
+                template_version=version,
+            )
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(
             resolved.setup.template or kit.runtime_template(given.runtime),

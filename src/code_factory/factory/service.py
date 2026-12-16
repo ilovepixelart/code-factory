@@ -18,6 +18,7 @@ from code_factory.factory.models import (
     Improvements,
     MergedCost,
     OwnerTime,
+    Period,
     PullFact,
     RoleNoteOutcome,
     RunBreakdowns,
@@ -230,14 +231,7 @@ class FactoryService:
         """Merge cohort for weekly outcomes, independent of the opening date."""
         span = period(from_, to, self._now())
         pulls = await self._ports.pulls.in_range(span.from_, span.to)
-        merged = {
-            p.url: p
-            for p in pulls
-            if p.ticket_id is not None
-            and p.merged_at is not None
-            and span.from_ <= p.merged_at < span.to
-            and is_merged(p, span.now)
-        }
+        merged = _outcome_pulls(pulls, span)
         ids = sorted({p.ticket_id for p in merged.values() if p.ticket_id is not None})
         if not ids:
             return []
@@ -329,3 +323,14 @@ class FactoryService:
         ids = sorted({r.id for r in (*runs, *ticket_runs)})
         costs = await self._ports.costs.costs(ids) if ids else {}
         return _Ledger(by_ticket, costs)
+
+
+def _outcome_pulls(pulls: Sequence[PullFact], span: Period) -> dict[str, PullFact]:
+    return {
+        p.url: p
+        for p in pulls
+        if p.ticket_id is not None
+        and p.merged_at is not None
+        and span.from_ <= p.merged_at < span.to
+        and is_merged(p, span.now)
+    }

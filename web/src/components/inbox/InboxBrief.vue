@@ -100,7 +100,9 @@ function jump(section: Section) {
       >
         Past 24 hours
       </Button>
-      <span v-if="open && isFetching" role="status" class="text-sm">Loading recap…</span>
+      <output v-if="open && isFetching" aria-label="Delivery recap status" class="text-sm"
+        >Loading recap…</output
+      >
       <Button
         v-if="open && error"
         type="button"
@@ -115,9 +117,8 @@ function jump(section: Section) {
       >
     </div>
     <FieldError v-if="open && error">{{ refusalText(error) }}</FieldError>
-    <div
+    <section
       v-if="open && daily"
-      role="region"
       aria-label="Delivery recap"
       class="grid gap-2 text-sm sm:grid-cols-3"
     >
@@ -134,7 +135,7 @@ function jump(section: Section) {
         }}</strong>
         · {{ daily.priced }} of {{ daily.runs }} runs priced
       </p>
-    </div>
+    </section>
     <nav v-if="groups.length > 1" aria-label="Inbox summary" class="flex flex-wrap gap-2">
       <div v-for="batch in batches" :key="batch.label" class="flex flex-wrap items-center gap-2">
         <span class="text-sm font-medium">{{ batch.label }}</span>
