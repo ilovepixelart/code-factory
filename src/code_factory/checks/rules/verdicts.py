@@ -94,6 +94,12 @@ def checks_record(  # noqa: PLR0913  # the facts of one record, named by the cal
     if reading is None:
         data["log_unread"] = True
         return data
+    return _read_checks(data, code, reading, text)
+
+
+def _read_checks(
+    data: dict[str, Any], code: int, reading: LogReading, text: str | None
+) -> dict[str, Any]:
     lines = (text or "").splitlines()
     if code == -1 and CONTAINER_NOT_STARTED in lines:
         data["reason"] = CONTAINER_UNAVAILABLE

@@ -18,6 +18,7 @@ from code_factory.factory.models import (
     Improvements,
     MergedCost,
     OwnerTime,
+    Period,
     PullFact,
     RoleNoteOutcome,
     RunBreakdowns,
@@ -230,21 +231,11 @@ class FactoryService:
         """Merge cohort for weekly outcomes, independent of the opening date."""
         span = period(from_, to, self._now())
         pulls = await self._ports.pulls.in_range(span.from_, span.to)
-        merged = {
-            p.url: p
-            for p in pulls
-            if p.ticket_id is not None
-            and p.merged_at is not None
-            and span.from_ <= p.merged_at < span.to
-            and is_merged(p, span.now)
-        }
+        merged = _outcome_pulls(pulls, span)
         ids = sorted({p.ticket_id for p in merged.values() if p.ticket_id is not None})
         if not ids:
             return []
-        ports = self._ports
-        recorded = await ports.observations.latest(ids) if ports.observations else {}
-        times = await ports.owner_time.recorded(ids) if ports.owner_time else {}
-        repairs = await ports.repairs.repair_requests(ids) if ports.repairs else {}
+        recorded, times, repairs = await self._outcome_inputs(ids)
         ledger = await self._ledger(list(merged.values()), [])
         result = []
         for url, pull in merged.items():
@@ -265,10 +256,23 @@ class FactoryService:
                     escaped_defects=entry.escaped_defects if entry else None,
                     run_usd=cost.cost if cost.complete else None,
                     estimated=cost.estimated,
-                    fixes=sum(at <= end for at in repairs[ticket]) if ticket in repairs else None,
+                    fixes=_fix_count(repairs.get(ticket), end),
                 )
             )
         return sorted(result, key=lambda row: (-row.merged_at, row.pull_url))
+
+    async def _outcome_inputs(
+        self, ids: list[str]
+    ) -> tuple[
+        dict[tuple[str, str], Observation],
+        dict[tuple[str, str], OwnerTime],
+        dict[str, list[float]],
+    ]:
+        ports = self._ports
+        recorded = await ports.observations.latest(ids) if ports.observations else {}
+        times = await ports.owner_time.recorded(ids) if ports.owner_time else {}
+        repairs = await ports.repairs.repair_requests(ids) if ports.repairs else {}
+        return recorded, times, repairs
 
     async def _merged_cost(
         self, merges: dict[str, PullFact], ledger: _Ledger, now: float
@@ -329,3 +333,19 @@ class FactoryService:
         ids = sorted({r.id for r in (*runs, *ticket_runs)})
         costs = await self._ports.costs.costs(ids) if ids else {}
         return _Ledger(by_ticket, costs)
+
+
+def _outcome_pulls(pulls: Sequence[PullFact], span: Period) -> dict[str, PullFact]:
+    return {
+        p.url: p
+        for p in pulls
+        if p.ticket_id is not None
+        and p.merged_at is not None
+        and span.from_ <= p.merged_at < span.to
+        and is_merged(p, span.now)
+    }
+
+
+def _fix_count(requests: list[float] | None, end: float) -> int | None:
+    """Keep missing repair history distinct from zero requests before merge."""
+    return None if requests is None else sum(at <= end for at in requests)

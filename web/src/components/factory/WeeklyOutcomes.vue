@@ -137,7 +137,7 @@ async function save() {
   >
     <FieldError v-if="failed">{{ failed }}</FieldError>
     <Button v-if="failed" type="button" variant="outline" @click="void refresh()">Retry</Button>
-    <p v-if="busy" role="status">Loading outcomes…</p>
+    <output v-if="busy" aria-label="Weekly outcomes">Loading outcomes…</output>
     <template v-if="weeks.length">
       <DataTable
         :columns="columns"
@@ -169,20 +169,23 @@ async function save() {
           </p>
           <div class="grid gap-3 sm:grid-cols-2" @input="saved = false">
             <Field
-              ><FieldLabel for="interventions">Owner interventions</FieldLabel
+              ><FieldLabel id="interventions-label" for="interventions"
+                >Owner interventions</FieldLabel
               ><Input
                 id="interventions"
                 v-model="interventions"
+                aria-labelledby="interventions-label"
                 type="number"
                 min="0"
                 step="1"
                 :disabled="saving"
             /></Field>
             <Field
-              ><FieldLabel for="defects">Defects found after merge</FieldLabel
+              ><FieldLabel id="defects-label" for="defects">Defects found after merge</FieldLabel
               ><Input
                 id="defects"
                 v-model="defects"
+                aria-labelledby="defects-label"
                 type="number"
                 min="0"
                 step="1"
@@ -193,7 +196,7 @@ async function save() {
           <Button type="button" class="justify-self-start" :disabled="saving" @click="void save()"
             >Save outcome</Button
           >
-          <span v-if="saved" role="status">Outcome saved</span>
+          <output v-if="saved" aria-label="Save status">Outcome saved</output>
         </template>
       </div></template
     >
