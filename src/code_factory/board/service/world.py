@@ -9,6 +9,7 @@ from code_factory.board.models import Placement, QueueNote, RepositoryFacts, Ses
 from code_factory.board.rules.links import Relations
 from code_factory.board.rules.marks import entered_column
 from code_factory.board.rules.order import rank_key
+from code_factory.board.rules.prefix import repository_prefix
 from code_factory.board.service.sources import BoardSources
 from code_factory.sessions.models import AtWork
 from code_factory.settings.models import ConfigUnjudgedError
@@ -75,8 +76,11 @@ async def _repository_facts(
     for record in await sources.repositories.list():
         if repository is not None and record.name != repository:
             continue
+        prefix = repository_prefix(record.name)
         try:
             config = await sources.settings.load(Path(record.path))
+            if config.tickets is not None and config.tickets.prefix is not None:
+                prefix = config.tickets.prefix
             agents, checks = config.agents, config.checks
         except ConfigUnjudgedError as unjudged:
             agents = checks = None
@@ -90,6 +94,7 @@ async def _repository_facts(
             )
         found[record.name] = RepositoryFacts(
             name=record.name,
+            ticket_prefix=prefix,
             path=record.path,
             budget_usd=_dollars(agents.budget_usd if agents else None),
             monthly_budget_usd=_dollars(agents.monthly_budget_usd if agents else None),

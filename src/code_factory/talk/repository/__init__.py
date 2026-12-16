@@ -144,10 +144,18 @@ class TalkRepository(TalkReports):
         limit: int | None = None,
         after: int | None = None,
         newest: bool = False,
+        actionable: bool = False,
     ) -> list[tuple[QuestionRow, int]]:
         """Questions matching `conditions` by id, each with its position."""
         order = QuestionRow.id.desc() if newest else QuestionRow.id
         query = select(QuestionRow, _position()).where(*conditions).order_by(order)
+        if actionable:
+            query = query.where(
+                text(
+                    "EXISTS (SELECT 1 FROM tickets WHERE number=talk_questions.ticket_number "
+                    "AND NOT archived AND NOT trashed)"
+                )
+            )
         if after is not None:
             query = query.where(QuestionRow.id > after)
         if limit is not None:

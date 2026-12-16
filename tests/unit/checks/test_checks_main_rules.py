@@ -211,3 +211,18 @@ def test_the_merges_on_the_first_parent_line_come_oldest_first_and_skip_a_branch
 def test_a_tip_that_is_no_merge_and_commits_outside_the_range_end_the_line() -> None:
     assert first_parent_merges({"t": ["u"]}, "t") == []
     assert first_parent_merges({}, "t") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "step"), [(-1, "git fetch"), (137, ""), (125, ""), (126, ""), (127, ""), (1, "setup")]
+)
+def test_environment_failure_does_not_trigger_blame_or_repeat(code: int, step: str) -> None:
+    result = run("abc", code, passed="000", step=step)
+    assert result.failed
+    assert not result.project_failure
+    assert not main_due(result, "abc")
+    assert main_due(result, "def")
+
+
+def test_project_command_without_gate_markers_still_files() -> None:
+    assert run("abc", 1, step="before any step: assertion failed").project_failure

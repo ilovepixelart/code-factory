@@ -15,6 +15,13 @@ def _id(item: Item) -> str:
     return item.ticket.id if item.ticket else ""
 
 
+def _describe_main(main: Mapping[str, object]) -> str:
+    if main.get("health"):
+        return f"{main['repository']}: check environment needs attention"
+    step = f" {main['step']}" if main.get("step") else ""
+    return f"{main['repository']}: main fails{step} at {str(main['commit'])[:7]}"
+
+
 def describe(item: Item) -> str:  # noqa: PLR0911  # one sentence per kind of item
     """The one-line sentence of an item."""
     if item.question is not None:
@@ -22,8 +29,7 @@ def describe(item: Item) -> str:  # noqa: PLR0911  # one sentence per kind of it
     if item.session is not None:
         return f"A session in {PurePosixPath(str(item.session.get('cwd', ''))).name} waits on you"
     if item.main is not None:
-        step = f" {item.main['step']}" if item.main.get("step") else ""
-        return f"{item.main['repository']}: main fails{step} at {str(item.main['commit'])[:7]}"
+        return _describe_main(item.main)
     if item.kind == "failing":
         return f"{_id(item)}: {item.note or 'CI failed on its pull request'}"
     if item.kind == "idle":

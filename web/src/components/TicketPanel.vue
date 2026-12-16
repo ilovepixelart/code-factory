@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { ArrowExpand01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ref, useTemplateRef, watch } from 'vue'
@@ -39,6 +40,7 @@ watch(open, (now) => {
 })
 
 defineExpose({ open: show })
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -52,7 +54,7 @@ defineExpose({ open: show })
           <SheetTitle ref="title" tabindex="-1" class="flex min-w-0 items-center gap-1">
             <span class="text-muted-foreground">{{ shown.repository }}</span
             ><span class="text-muted-foreground">/</span
-            ><span class="font-mono text-sm">{{ shown.id }}</span>
+            ><span class="font-mono text-sm">{{ ticketLabel(shown.repository, shown.id) }}</span>
           </SheetTitle>
           <SheetDescription class="sr-only"
             >The ticket's fields, work and history.</SheetDescription

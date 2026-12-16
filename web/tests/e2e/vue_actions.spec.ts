@@ -104,24 +104,20 @@ test.describe(() => {
 
   test('e2e_delete_asks_first_and_shows_a_refusal', async ({ served, writesBoard }) => {
     liveProbe(served, 'run', '')
-    const dialog = writesBoard.getByRole('alertdialog', { name: 'Delete ticket' })
-    await (await menu(writesBoard, 'CF-1')).getByRole('menuitem', { name: 'Delete' }).click()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
-    await toasts(writesBoard)
-      .getByText('an agent is running on this ticket; stop it first')
-      .waitFor({ timeout: TIMEOUT })
-
-    await (await menu(writesBoard, 'CF-2')).getByRole('menuitem', { name: 'Delete' }).click()
-    await expect(dialog).toContainText('CF-2 A bug in flight')
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
-    expect(await served.fields('CF-2')).toMatchObject({ title: 'A bug in flight' })
-    await (await menu(writesBoard, 'CF-2')).getByRole('menuitem', { name: 'Delete' }).click()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
-    await toasts(writesBoard).getByText('Deleted CF-2').waitFor({ timeout: TIMEOUT })
-    await card(writesBoard, 'CF-2').waitFor({ state: 'detached', timeout: TIMEOUT })
-
+    const actions = await menu(writesBoard, 'CF-1')
+    await expect(actions.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+    const refused = await served.api('DELETE', '/api/tickets/sample/CF-1')
+    expect(refused.status).toBe(409)
+    expect(refused.json).toMatchObject({
+      detail: 'an agent is running on this ticket; stop it first',
+    })
     expect((await served.api('GET', '/api/tickets/sample/CF-1')).status).toBe(200)
-    expect((await served.api('GET', '/api/tickets/sample/CF-2')).status).toBe(404)
+  })
+
+  test('e2e_the_card_offers_archive_without_delete', async ({ writesBoard }) => {
+    const actions = await menu(writesBoard, 'CF-2')
+    await expect(actions.getByRole('menuitem', { name: 'Archive' })).toBeVisible()
+    await expect(actions.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
   })
 })
 

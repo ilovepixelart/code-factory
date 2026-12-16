@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.db import lock_until_commit
+from code_factory.platform.db.ticket_lifecycle import admit_subject
 from code_factory.runs.models import Decision, PermissionRequest, Review
 from code_factory.runs.tables import (
     PermissionDecisionRow,
@@ -30,6 +31,7 @@ class PermissionRepository:
 
     async def add_request(self, request: PermissionRequest) -> None:
         """Record a request."""
+        await admit_subject(self._session, request.ticket_key)
         self._session.add(PermissionRequestRow(**request.model_dump()))
         await self._session.flush()
 

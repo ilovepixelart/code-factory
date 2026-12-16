@@ -348,6 +348,7 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/memory/{repository}/{id}/merge", "memory", _hand(CHANGED)),
     Route("POST", "/api/memory/{repository}/{id}/retire", "memory", _hand(CHANGED)),
     Route("POST", "/api/memory/{repository}/{id}/supersede", "memory", _hand(CHANGED)),
+    Route("GET", "/api/swarm", "follower"),
     Route("GET", "/api/inbox", "inbox", _inbox, "/api/inbox"),
     Route(
         "GET",
@@ -705,6 +706,7 @@ PENDING_OWNERS: frozenset[str] = frozenset()
 # Served routes the web app does not call.
 NOT_CALLED = frozenset(
     {
+        ("DELETE", "/api/inbox/questions/{}"),
         ("PUT", "/api/evals/improvement-links"),
         ("GET", "/api/health"),
         ("GET", "/api/ready"),

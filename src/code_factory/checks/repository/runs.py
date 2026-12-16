@@ -18,6 +18,7 @@ from code_factory.checks.models import (
 from code_factory.checks.rules import CLAIM_HOLDS, claim_holds, next_turn
 from code_factory.checks.tables import ONE_ACTIVE_WHERE, CheckRunRow
 from code_factory.platform.db import lock_until_commit
+from code_factory.platform.db.ticket_lifecycle import admit_subject
 
 TURN_LOCK = "checks:turn"  # the advisory lock that orders the container turn
 LAPSE = CLAIM_HOLDS
@@ -46,6 +47,7 @@ def to_run(row: CheckRunRow) -> CheckRun:
         log_path=row.log_path,
         workspace=row.workspace,
         factory_id=row.factory_id,
+        config_revision=row.config_revision,
     )
 
 
@@ -58,6 +60,7 @@ class RunStore:
 
     async def insert(self, values: dict[str, Any]) -> CheckRun | None:
         """A queued row, or None when the subject already has an active one."""
+        await admit_subject(self._session, values["subject"])
         # Publish each owner's inserts in id order so a later admission cannot strand an older
         # container row behind it.
         await lock_until_commit(self._session, f"checks:admission:{values['owner']}")
@@ -200,6 +203,21 @@ class RunStore:
             .where(CheckRunRow.id == check_id, CheckRunRow.state.in_(_ACTIVE))
             .values(**values)
         )
+
+    async def owns_execution(self, check_id: int, owner: str) -> bool:
+        """Fence a late result against recovery until its transaction commits."""
+        statement = (
+            select(CheckRunRow.id)
+            .where(
+                CheckRunRow.id == check_id,
+                CheckRunRow.factory_id == self._factory_id,
+                CheckRunRow.owner == owner,
+                CheckRunRow.started_at.is_not(None),
+                CheckRunRow.state.in_(_ACTIVE),
+            )
+            .with_for_update()
+        )
+        return (await self._session.scalar(statement)) is not None
 
     async def finish(
         self, check_id: int, now: datetime, verdict: Verdict, values: dict[str, Any]

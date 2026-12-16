@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import TrackRepository from './TrackRepository.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { latest } from '../lib/latest'
 import { loadText, saveText } from '../lib/storage'
@@ -160,26 +161,49 @@ const sent = () => ({
 })
 
 /** A refusal stays in the form with every typed value; the dialog closes once the board took it. */
-const create = handleSubmit(async () => {
-  const repository = ticket.repository
-  if (!repositories.value.includes(repository)) return
-  await send('POST', '/api/tickets', sent(), async (answer) => {
-    saveText(LAST_REPOSITORY, repository)
-    const id = answer.id
-    if (id) {
-      const open = { label: `Open ${id}`, run: () => void router?.push(ticketHref(repository, id)) }
-      announce({ notice: `Created ${id}`, undo: null }, open)
-    }
-    await live?.refresh()
-    close()
-    discard()
-    // The new card is brought into view, as it lands at the bottom of its column.
-    await nextTick()
-    if (id) document.querySelector(`[data-ticket="${id}"]`)?.scrollIntoView({ block: 'nearest' })
-  })
-}, focusField)
+const replaceable = computed(() => /^(CF-\d+) is (?:in Trash|archived)\./u.exec(error.value)?.[1])
+const existing = computed(() => /^(CF-\d+) is active and already owns/u.exec(error.value)?.[1])
+watch(
+  () => [ticket.repository, ticket.source],
+  () => {
+    if (replaceable.value || existing.value) error.value = ''
+  },
+)
+
+const submit = (action?: 'replace' | 'restore') =>
+  handleSubmit(async () => {
+    const repository = ticket.repository
+    if (!repositories.value.includes(repository)) return
+    const body = action
+      ? { ...sent(), source_action: action, source_ticket: replaceable.value }
+      : sent()
+    await send('POST', '/api/tickets', body, async (answer) => {
+      saveText(LAST_REPOSITORY, repository)
+      const id = answer.id
+      if (id) {
+        const open = {
+          label: `Open ${ticketLabel(repository, id)}`,
+          run: () => void router?.push(ticketHref(repository, id)),
+        }
+        announce(
+          {
+            notice: `${action === 'restore' ? 'Restored' : 'Created'} ${ticketLabel(repository, id)}`,
+            undo: null,
+          },
+          open,
+        )
+      }
+      await live?.refresh()
+      close()
+      discard()
+      // The new card is brought into view, as it lands at the bottom of its column.
+      await nextTick()
+      if (id) document.querySelector(`[data-ticket="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    })
+  }, focusField)
 
 defineExpose({ open: show })
+const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -189,7 +213,7 @@ defineExpose({ open: show })
       class="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl"
       aria-label="New ticket"
       novalidate
-      @submit="create($event)"
+      @submit="submit()($event)"
       @open-auto-focus="focusTitle($event)"
     >
       <DialogHeader class="border-b p-4 pr-12 sm:px-6 sm:pr-12">
@@ -257,10 +281,25 @@ defineExpose({ open: show })
           </CollapsibleContent>
         </Collapsible>
         <FieldError v-if="error">{{ error }}</FieldError>
+        <a v-if="existing" :href="ticketHref(ticket.repository, existing)" class="underline"
+          >Open {{ existing }}</a
+        >
+        <p v-if="replaceable" class="text-sm text-muted-foreground">
+          Restore keeps the original ticket and discards this draft. A fresh ticket takes over the
+          issue link and leaves {{ replaceable }} in its current state.
+        </p>
       </FieldGroup>
       <DialogFooter class="flex-row justify-end border-t p-4 sm:px-6">
         <Button type="button" variant="outline" @click="cancel()">Cancel</Button>
-        <Button type="submit" :disabled="busy || !repositories.includes(ticket.repository)"
+        <template v-if="replaceable">
+          <Button type="button" variant="outline" :disabled="busy" @click="submit('restore')()"
+            >Restore {{ replaceable }}</Button
+          >
+          <Button type="button" :disabled="busy" @click="submit('replace')()"
+            >Create fresh ticket</Button
+          >
+        </template>
+        <Button v-else type="submit" :disabled="busy || !repositories.includes(ticket.repository)"
           ><Spinner v-if="busy" data-icon="inline-start" />Create ticket</Button
         >
       </DialogFooter>

@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, get_args
 
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.db.ticket_lifecycle import admit_work
 from code_factory.platform.errors import ConflictError
 from code_factory.talk.models import (
     Answered,
@@ -82,6 +83,7 @@ class TalkService(Reports):
         where = document_name(document)
         async with self._uow() as session:
             repository = TalkRepository(session)
+            await admit_work(session, number)
             await repository.lock_ticket(number)
             same = await repository.find_open(number, words, where)
             if same is not None:
@@ -142,6 +144,7 @@ class TalkService(Reports):
             repository = TalkRepository(session)
             found = await repository.questions(
                 question_conditions(where or QuestionFilter()),
+                actionable=where is None or where.status == "open",
                 limit=size + 1,
                 after=page_after(cursor),
             )
@@ -197,6 +200,7 @@ class TalkService(Reports):
             if found is None:
                 raise no_question(question_id)
             row, index = found
+            await admit_work(session, row.ticket_number)
             await repository.lock_ticket(row.ticket_number)
             latest = (await repository.latest_answers([question_id])).get(question_id)
             question = to_question(row, index, latest)

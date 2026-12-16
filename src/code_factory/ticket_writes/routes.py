@@ -62,6 +62,8 @@ class CreateBody(_Fields):
     """A new ticket: its repository, and any field a new ticket takes."""
 
     repository: str
+    source_ticket: str = ""
+    source_action: str = ""
 
 
 class EditBody(_Fields):
@@ -108,7 +110,13 @@ async def create(body: CreateBody, writes: WritesDep) -> JSONResponse:
     """`repository`, `title` and any field a new ticket takes; a new ticket starts in Spec."""
     fields = _texts(body)
     repository = fields.pop("repository")
-    return _created(await writes.create(repository, fields, OWNER))
+    previous = fields.pop("source_ticket", "")
+    action = fields.pop("source_action", "")
+    ref = await writes.create(repository, fields, OWNER, source_resolution=(previous, action))
+    response = _created(ref)
+    if action == "restore":
+        response.status_code = 200
+    return response
 
 
 STALE: Responses = {412: problem_doc("`If-Match` names fields the ticket has changed from.")}

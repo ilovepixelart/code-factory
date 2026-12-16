@@ -37,6 +37,11 @@ class RunConfig:
     formatter: str | None = None
     quality: str = ""
 
+    def main_revision(self) -> str:
+        """Hash only settings affecting main. Never store the commands or mounts."""
+        inputs = (self.commands[Scope.FULL], self.setup, self.timeout, self.spec, self.sandboxed)
+        return hashlib.sha256(repr(inputs).encode()).hexdigest()
+
     def command(self, scope: Scope) -> str:
         """The command of `scope`; `BadRequestError` names the key that is missing."""
         found = self.commands[scope]

@@ -596,6 +596,7 @@ One run of the checks: the queue, the container turn and the heartbeat in one ro
 | `verdict` | `TEXT` | yes |  |  |
 | `log_path` | `TEXT` | no | `''` |  |
 | `factory_id` | `TEXT` | no | `''` |  |
+| `config_revision` | `TEXT` | no | `''` |  |
 | `workspace` | `TEXT` | no | `''` |  |
 
 ### check_main_records
@@ -614,6 +615,19 @@ The latest run on a repository's default branch, upserted.
 | `broken_by` | `TEXT` | no | `''` |  |
 | `searched` | `BOOLEAN` | no | `false` |  |
 | `reason` | `TEXT` | no | `''` |  |
+| `factory_id` | `TEXT` | no | `''` |  |
+| `config_revision` | `TEXT` | no | `''` |  |
+| `diagnostic` | `TEXT` | no | `''` |  |
+
+### check_health
+
+One unresolved environment failure per machine and repository.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `repository` | `TEXT` | no |  | primary key |
+| `factory_id` | `TEXT` | no |  | primary key |
+| `failure` | `JSONB` | no |  |  |
 
 ### check_claims
 
@@ -625,6 +639,7 @@ A remote runner's claim on one head of one ticket (or `main`).
 | `repository` | `TEXT` | no |  |  |
 | `subject` | `TEXT` | no |  |  |
 | `head` | `TEXT` | no |  |  |
+| `config_revision` | `TEXT` | no | `''` |  |
 | `holder` | `TEXT` | no |  |  |
 | `claimed_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
 | `beat_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
@@ -839,6 +854,7 @@ One run of an agent.
 | `branch` | `TEXT` | no | `''` |  |
 | `worktree` | `TEXT` | no | `''` |  |
 | `log` | `TEXT` | no | `''` |  |
+| `shared_tail` | `TEXT` | no | `''` |  |
 | `stage` | `TEXT` | no |  |  |
 | `pid` | `BIGINT` | yes |  |  |
 | `pid_started_at` | `TIMESTAMP WITH TIME ZONE` | yes |  |  |
@@ -1169,6 +1185,16 @@ A queued ticket's note: the cap that holds it, empty when it starts next.
 | `waiting_for_capacity` | `BOOLEAN` | no | `false` |  |
 | `requires_owner` | `BOOLEAN` | no | `false` |  |
 | `planned_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
+
+### factory_presence
+
+One bounded, non-secret capability report per installation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `factory_id` | `TEXT` | no |  | primary key |
+| `beat_at` | `TIMESTAMP WITH TIME ZONE` | no |  |  |
+| `report` | `TEXT` | no |  |  |
 
 ## push
 

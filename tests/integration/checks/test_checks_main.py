@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from checks_support import REPO, Clock, write_config
+from code_factory.checks.cli import EXIT_NO_VERDICT, _main
 from code_factory.checks.models import ApplySetup
 from code_factory.checks.routes import apply_setup, setup_report, setup_result, verify_setup
 from code_factory.checks.service import CheckService, environment
@@ -342,3 +343,45 @@ setup = 'npm ci'
     assert "pytest" not in tools
     assert {"srt", "node", "npm"} <= tools
     assert "uninstalled-fixture-engine" not in result.model_dump_json()
+
+
+async def test_main_health_does_not_replace_a_project_verdict(
+    checks: CheckService, root: Path
+) -> None:
+    write_config(root, MAIN_ONLY)
+    await checks.run_now(await checks.start_main(REPO))
+    (passed,) = await checks.main_records()
+    write_config(root, MAIN_ONLY + "setup = 'exit 1'\n")
+    assert await checks.due_main(REPO) == passed.commit
+    await checks.run_now(await checks.start_main(REPO))
+    assert (await checks.main_records())[0] == passed
+    (incident,) = await checks.failing_default_branches()
+    assert not incident.project_failure
+    assert incident.step == "setup"
+    assert await checks.due_main(REPO) is None
+    write_config(root, MAIN_ONLY)
+    await checks.run_now(await checks.start_main(REPO))
+    assert not await checks.failing_default_branches()
+
+
+async def test_lagging_peer_cannot_queue_a_predecessor_of_a_checked_tip(
+    checks: CheckService, root: Path
+) -> None:
+    write_config(root, MAIN_ONLY)
+    old = git(root, "rev-parse", "origin/main")
+    moved = merge_feature(root, "forward", **{"more.txt": "new"})
+    await checks.run_now(await checks.start_main(REPO))
+    git(root, "update-ref", "refs/remotes/origin/main", old)
+    assert await checks.due_main(REPO) is None
+    with pytest.raises(ConflictError):
+        await checks.start_main(REPO, old, automatic=True)
+    assert await checks.main_check_status(REPO, moved) == "passed"
+
+
+async def test_cli_reports_duplicate_main_without_a_traceback(
+    checks: CheckService, root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_config(root, MAIN_ONLY)
+    await checks.start_main(REPO)
+    assert await _main(checks, REPO, None) == EXIT_NO_VERDICT
+    assert "already queued" in capsys.readouterr().err

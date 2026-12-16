@@ -221,3 +221,32 @@ async def test_remote_offer_cannot_replace_required_quality_checks(
     with pytest.raises(ConflictError, match="local verdict"):
         await checks.accept("r1", REPO, started.id, pull, report)
     assert await checks.claim_for_runner("r2", [REPO]) is None
+
+
+async def test_remote_main_claim_excludes_local_queue_until_release(
+    checks: CheckService, root: Path
+) -> None:
+    write_config(root, MAIN_CONFIG)
+    claim = await claimed(checks)
+    with pytest.raises(ConflictError):
+        await checks.start_main(REPO, claim.head)
+    assert await checks.claim_for_runner("r2", [REPO]) is None
+    await checks.accept("r1", REPO, MAIN, claim.head, result(claim))
+    assert await checks.start_main(REPO, claim.head)
+
+
+async def test_local_main_queue_excludes_remote_claim(checks: CheckService, root: Path) -> None:
+    write_config(root, MAIN_CONFIG)
+    await checks.start_main(REPO)
+    assert await checks.claim_for_runner("r1", [REPO]) is None
+
+
+async def test_changed_main_command_refuses_runner_result(checks: CheckService, root: Path) -> None:
+    write_config(root, MAIN_CONFIG)
+    claim = await claimed(checks)
+    write_config(root, MAIN_CONFIG.replace("main = 'true'", "main = 'false'"))
+    response = result(claim)
+    with pytest.raises(ConflictError, match="configuration changed"):
+        await checks.accept("r1", REPO, MAIN, claim.head, response)
+    assert not await checks.main_records()
+    assert await checks.claim_for_runner("r2", [REPO]) is not None

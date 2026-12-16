@@ -91,6 +91,7 @@ class RunRow(Base):
     branch: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     worktree: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
     log: Mapped[str] = mapped_column(Text, server_default=_EMPTY)
+    shared_tail: Mapped[str] = mapped_column(Text, server_default=_EMPTY, deferred=True)
     stage: Mapped[str] = mapped_column(Text)
     pid: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     pid_started_at: Mapped[datetime | None] = mapped_column(_TZ, nullable=True)

@@ -75,6 +75,9 @@ onBeforeUnmount(() => {
         </AlertDescription>
       </Alert>
       <template v-if="team">
+        <RouterLink to="/swarm" class="justify-self-end text-sm underline underline-offset-4"
+          >Swarm · Machines and capacity</RouterLink
+        >
         <TeamStages :stages="team.stages" :from="team.cycle.from" />
         <TeamGroup
           v-for="g in paged"

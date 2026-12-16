@@ -88,6 +88,9 @@ async def test_a_list_of_links_can_change_while_it_still_names_a_ticket_that_was
 
     await tickets.update(held.id, TicketFields(blocked_by=[gone.id]), by=OWNER)
 
-    assert (await tickets.get(held.id)).blocked_by == [gone.id]
+    assert (await tickets.get(held.id)).blocked_by == []
     with pytest.raises(BadRequestError, match=f"{gone.id} does not exist"):
         await tickets.update(held.id, TicketFields(caused_by=[gone.id]), by=OWNER)
+    async with tickets.unit([REPO], wait=WAIT) as unit:
+        await unit.restore(gone)
+    assert (await tickets.get(held.id)).blocked_by == [gone.id]

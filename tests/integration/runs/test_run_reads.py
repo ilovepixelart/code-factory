@@ -210,3 +210,12 @@ async def test_an_agent_with_half_a_price_is_not_priced(
     await run_repo.insert(a_run(facts.number, "aaaaaaaaaaaa", agent="writer", started_at=at(1)))
     await run_repo.end("aaaaaaaaaaaa", RunEnd(exit_code=0, ended_at=at(5)))
     assert await runs.review_unpaid(facts.id, NOW) is None
+
+
+async def test_deleted_ticket_log_is_unavailable(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository, fakes: Fakes
+) -> None:
+    await run_repo.insert(a_run(facts.number, "aaaaaaaaaaaa"))
+    del fakes.tickets.facts_by_id[facts.id]
+    with pytest.raises(NotFoundError):
+        await runs.log("aaaaaaaaaaaa")

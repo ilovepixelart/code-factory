@@ -103,6 +103,7 @@ class CheckRun(_Value):
     verdict: Verdict | None
     log_path: str
     factory_id: str = ""
+    config_revision: str = ""
     workspace: str = ""
 
 
@@ -158,17 +159,32 @@ class StepRun(_Value):
     slept: bool = False
 
 
-class MainRecord(_Value):
+class _MainOutcome(_Value):
+    factory_id: str = ""
+    config_revision: str = ""
+    exit_code: int
+    step: str = ""
+
+    @property
+    def project_failure(self) -> bool:
+        """Only a completed project command can implicate project code."""
+        return (
+            self.exit_code > 0
+            and self.exit_code not in NO_VERDICT_CODES | {125, 126, 127}
+            and self.step != "setup"
+        )
+
+
+class MainRecord(_MainOutcome):
     """The latest run on a repository's default branch."""
 
     repository: str
     commit: str
-    exit_code: int
     log: str
     at: datetime
-    step: str = ""
     passed: str = ""
     broken_by: str = ""
+    diagnostic: str = ""
     searched: bool = False
     reason: str = ""
 
@@ -178,14 +194,12 @@ class MainRecord(_Value):
         return self.exit_code != 0
 
 
-class MainFailure(_Value):
+class MainFailure(_MainOutcome):
     """A failing run on a default branch as the inbox shows it."""
 
     repository: str
     commit: str
-    step: str
     reason: str
-    exit_code: int
     log: str
     tail: str
     passed: str
