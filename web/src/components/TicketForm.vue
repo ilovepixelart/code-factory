@@ -17,6 +17,7 @@ import { setArchived } from '../lib/ticketActions'
 import { SECTION_LEVEL, TICKET_FORM, useTicketTasks } from './ticket/context'
 import TicketActivity from './ticket/TicketActivity.vue'
 import NewTicket from './NewTicket.vue'
+import TicketSkills from './ticket/TicketSkills.vue'
 import TicketAgent from './ticket/TicketAgent.vue'
 import TicketDocuments from './ticket/TicketDocuments.vue'
 import TicketEvidence from './ticket/TicketEvidence.vue'
@@ -253,6 +254,7 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
             </Tabs>
           </section>
           <TicketAgent :view="view" :now="now" />
+          <TicketSkills :key="base" :base="base" />
           <TicketEvidence :view="view" />
           <TicketActivity :view="view" :now="now" />
           <TicketDocuments :id="id" :repository="repository" :view="view" />

@@ -1,18 +1,21 @@
 """Agent runs from the board: starts, stops, holds, logs, usage, previews and permission answers."""
 
 import json
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from code_factory.git.service import PluginTree
 from code_factory.platform.errors import BadRequestError
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 from code_factory.runs.models import PreviewStatus, StartOptions
 from code_factory.runs.rules.split import BRIEF_LIMIT, STAGE, split_prompt
 from code_factory.runs.service import PermissionService, PreviewService, RunService
+from code_factory.runs.service.plugins import PluginService, instructions, load_plugins
 from code_factory.stages.service import StageService
 from code_factory.tickets.service import TicketService
 from code_factory.undo.models import Changed
@@ -246,3 +249,95 @@ async def answer(
     """`allow` or `deny`: the waiting agent hears it at once."""
     answered = await permissions.answer(request_id, allow=verdict == "allow", by=OWNER)
     return Changed(notice=f"{SAID[verdict]} {answered.tool} on {answered.ticket_key}", undo=None)
+
+
+PluginsDep = Annotated[PluginService, Depends(service_of(PluginService))]
+
+
+class PluginSource(_Body):
+    """A trusted checkout on the board host."""
+
+    source: str = Field(min_length=1, max_length=4096, pattern=r"^/[^\x00]+$")
+    revision: str = Field(default="HEAD", pattern=r"^(HEAD|[a-f0-9]{40}|[a-f0-9]{64})$")
+
+
+class PluginPreview(PluginSource):
+    """One skill at a reviewed revision."""
+
+    path: str
+
+
+class PluginLoad(PluginSource):
+    """Replace one project's selection at the reviewed commit."""
+
+    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    paths: list[str] = Field(min_length=1, max_length=128)
+
+
+class SkillChoice(_Body):
+    """Null inherits the project selection."""
+
+    selected: list[str] | None
+
+
+@router.get("/plugin-skills")
+async def plugin_projects(plugins: PluginsDep) -> list[str]:
+    """Tracked projects on this host."""
+    return [repo.name for repo in await plugins.repositories.list()]
+
+
+@router.get("/plugin-skills/projects/{project}")
+async def plugin_sources(project: str, plugins: PluginsDep) -> dict[str, dict[str, object]]:
+    """List sources and enabled paths."""
+    return await plugins.sources(project)
+
+
+@router.post("/plugin-skills/catalog")
+async def plugin_catalog(body: PluginSource) -> dict[str, object]:
+    """Browse committed skills without installing anything."""
+    tree = PluginTree(Path(body.source))
+    revision, blobs = await tree.catalog(body.revision)
+    return {"revision": revision, "paths": tree.paths(blobs)}
+
+
+@router.post("/plugin-skills/preview")
+async def plugin_preview(body: PluginPreview) -> dict[str, str]:
+    """Read one eligible Markdown file."""
+    tree = PluginTree(Path(body.source))
+    _, blobs = await tree.catalog(body.revision)
+    if body.path not in tree.paths(blobs):
+        raise BadRequestError("Unknown skill")
+    return {"text": await instructions(tree, blobs, body.path)}
+
+
+@router.post("/plugin-skills/projects/{project}")
+async def install_skills(project: str, body: PluginLoad, plugins: PluginsDep) -> Changed:
+    """Install the selected snapshot for future runs."""
+    store = await plugins.store(project)
+    await load_plugins(store, body.name, PluginTree(Path(body.source)), body.revision, body.paths)
+    return Changed(notice="Skills saved", undo=None)
+
+
+@router.delete("/plugin-skills/projects/{project}/{name}")
+async def remove_skills(project: str, name: str, plugins: PluginsDep) -> Changed:
+    """Remove a source from this project."""
+    await plugins.remove(project, name)
+    return Changed(notice="Source removed", undo=None)
+
+
+@router.get("/tickets/{repository}/{ticket_id}/plugin-skills")
+async def ticket_skills(
+    repository: str, ticket_id: str, tickets: TicketsDep, plugins: PluginsDep
+) -> dict[str, list[str] | None]:
+    """Read the local ticket override."""
+    return await plugins.selection(repository, await _ticket(tickets, repository, ticket_id))
+
+
+@router.put("/tickets/{repository}/{ticket_id}/plugin-skills")
+async def choose_skills(
+    repository: str, ticket_id: str, body: SkillChoice, tickets: TicketsDep, plugins: PluginsDep
+) -> Changed:
+    """Set the local ticket override."""
+    await plugins.choose(repository, await _ticket(tickets, repository, ticket_id), body.selected)
+    return Changed(notice="Ticket skills saved", undo=None)
