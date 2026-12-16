@@ -1,0 +1,117 @@
+# MCP connections in Factory
+
+## Recommendation
+
+Use a built-in Atlassian connection for Jira and Confluence, and a separate
+**Add server** action for custom endpoints. Keep the distinction visible.
+The Atlassian button knows the issuer, intended operations, and shape of a
+ticket link. With a custom server the owner supplies a new destination and
+decides whether to trust each operation.
+
+One click starts sign-in. Atlassian controls account selection, consent,
+organization policy and any MFA. A successful tool listing does not prove
+that a particular issue can be read. Finish setup by previewing a known
+issue and a known page.
+
+## What the reference products do
+
+| Decision | Evidence | Factory behavior |
+| --- | --- | --- |
+| Built-in connector or custom server | [Claude’s custom connector instructions](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) separate registering an endpoint from authenticating a user. | Connect Jira has a fixed destination. Add server takes a name and the full MCP endpoint. |
+| Who authorizes actions | [Claude’s permission controls](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) distinguish automatic, prompted and blocked operations. | The Atlassian bridge exposes two document reads. Custom tools require an owner action in the board. Agent runs cannot call them. |
+| Where a connection runs | [Claude Code’s MCP documentation](https://code.claude.com/docs/en/mcp) treats local processes, HTTP servers and project configuration separately. | The Factory host makes outbound requests. The browser starts consent and renders results. This version does not launch commands from a repository or UI. |
+| Which tools enter the prompt | [Anthropic’s MCP analysis](https://www.anthropic.com/engineering/code-execution-with-mcp) shows how loading many schemas and intermediate results can dominate input size. | Keep custom schemas in the board. The existing bounded document tool remains the agent interface. An added server contributes no new tool descriptions to agent prompts. |
+
+## Connect Jira and Confluence
+
+1. On the Mac running Factory, open **Agents → MCP → Connect Jira**.
+2. Check the Atlassian account and requested permissions in the consent screen.
+   Factory requests identity, offline refresh and read access for Jira and
+   Confluence. Cancel if the account or permissions are unexpected.
+3. Return to the same browser tab. One permitted site is selected automatically.
+   If you have several, choose the site explicitly. An installation configured
+   with `CODE_FACTORY_ATLASSIAN_SITE` continues to restrict selection.
+4. Test the connection. Preview a canonical URL such as
+   `https://acme.atlassian.net/browse/ENG-42` or
+   `https://acme.atlassian.net/wiki/spaces/ENG/pages/1234/Plan`.
+5. Keep agent access off unless a repository needs it. The existing
+   `CODE_FACTORY_ATLASSIAN_REPOSITORY` setting permits reads only for matching
+   links in the current ticket's description or source. Anyone who can place
+   a link there can influence what the authorized account reads.
+
+**Disconnect** forgets the local OAuth grant. Separately configured API tokens
+remain available. To withdraw access at the provider, remove the application
+in Atlassian as well. Connecting does not enable issue intake, create tickets,
+or synchronize data in the background.
+
+### Why this flow
+
+Atlassian [documents a specific failure mode](https://support.atlassian.com/rovo/kb/rovo-mcp-tool-execution-fails-with-generic-error-during-oauth-authentication/)
+where a generic OAuth connection lists tools but fails during execution.
+Factory uses the MCP server's [protected resource metadata](https://mcp.atlassian.com/.well-known/oauth-protected-resource/v2/mcp)
+and the referenced Atlassian authorization server. It registers a public
+client dynamically and uses authorization code with S256 PKCE. The verifier
+stays in the board process. The initiating browser tab and the server both
+check state. Sign-in expires after five minutes, a restart, or a newer attempt.
+
+This is a local board integration. Use the browser on the same machine as
+Factory. [Atlassian's allowed domains](https://support.atlassian.com/security-and-access-policies/docs/available-atlassian-mcp-server-domains/)
+can restrict loopback callbacks. [RFC 8252](https://datatracker.ietf.org/doc/html/rfc8252)
+describes this callback pattern. Remote hosting needs a separately registered
+HTTPS callback and per-user identity handling.
+
+After consent Factory calls `getAccessibleAtlassianResources`. The only
+document operations are `getJiraIssue` and `getConfluenceContent`. See
+[Atlassian's tool and permission groups](https://support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/).
+Access and refresh tokens use the OS keyring. Unlock the keyring before
+connecting. For unattended installations without a usable keyring, use
+[manual API token setup](quickstart.md#read-jira-and-confluence-through-mcp).
+Revoked or expired refresh credentials require reconnecting. A shared
+deployment should coordinate refresh across workers before using rotating
+tokens from multiple processes.
+
+## Add a custom server
+
+Open **Agents → MCP → Add server**. Enter a name and the exact public HTTPS
+Streamable HTTP URL. For a public example use
+[Microsoft Learn](https://learn.microsoft.com/training/support/mcp) at
+`https://learn.microsoft.com/api/mcp`. Save and inspect the tool names. If a
+server needs bearer authentication, run the credential command shown for
+that server on the Factory host, then inspect again. The UI shows the key
+name only. Removing the server keeps this separately managed credential.
+
+Select a tool, read its schema, enter a JSON object, and review the destination
+before confirming. For example, select `microsoft_docs_search` and enter
+`{"query":"Azure Database for PostgreSQL"}`. The remote operator receives
+the arguments. Never send passwords or private ticket text to a server that
+has not been approved to receive them. A tool can modify external data.
+Cancelling the confirmation sends no tool call.
+
+| Boundary | Current behavior | Reason |
+| --- | --- | --- |
+| Network | Public HTTPS on the default port, no redirects, embedded credentials, query strings or fragments. Resolve and check addresses again at connection time. Preserve TLS hostname verification. | A server URL must not grant access to local services, private networks or cloud metadata. |
+| Identity | A different credential name for each endpoint and installation. No Atlassian token forwarding. | An unrelated server must never acquire another provider's bearer token. |
+| Execution | Owner-only HTTP routes, manual confirmation in the UI, current tool list checked before invocation. No custom tools in the agent catalogue. | Tool descriptions, annotations, schemas and replies come from the remote server. Treat them as untrusted content. |
+| Limits | First 100 tools displayed, schema preview up to 4,000 characters, result up to 12,000 characters and a 25-second call timeout. | Bound the UI. These display limits do not limit every byte received over the network. |
+
+These decisions follow [MCP authorization guidance](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+and [MCP security best practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices).
+The fixed Atlassian client is provider-specific. Generic OAuth discovery for
+arbitrary servers would need separate issuer trust, audience validation and
+redirect checks at each step. This version supports public and bearer-auth
+custom servers only.
+
+## What to measure before broadening access
+
+| Question | Measure |
+| --- | --- |
+| Can a new user get to a real result? | Count sign-in starts, successful consent returns, site selections and first successful previews. Track median time to the first preview. Separate owner cancellation from provider failure. |
+| Can Factory reconnect reliably? | Test a cold restart, expired token, rotating refresh token, revoked grant, denied site and denied document. Record refresh success and latency by provider. |
+| Does adding tools affect prompts? | Compare the same ticket and model with zero, one and ten configured servers. Record input tokens, tool-schema tokens, result size and task success. Owner-only servers should leave agent tool listings unchanged. |
+| Is delegation safe? | Require zero successful cross-repository reads, unapproved writes, wrong-site calls or credential disclosures. Exercise a changed schema, private destination and cancelled approval. |
+
+Suggested next steps are per-repository grants for individually reviewed tools,
+approval records tied to the exact arguments and schema, then deferred tool
+discovery for agents. Keep local stdio launchers in a separate trusted-host
+workflow. Before enabling them, specify executable provenance, working
+directory, inherited environment, process lifetime and sandbox policy.

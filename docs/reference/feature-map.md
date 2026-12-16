@@ -280,7 +280,16 @@ code-factory
 │       ├── POST /api/tickets/{repository}/{ticket_id}/ship
 │       ├── GET /api/integrations/atlassian
 │       ├── POST /api/integrations/atlassian/check
-│       └── POST /api/integrations/atlassian/preview
+│       ├── POST /api/integrations/atlassian/preview
+│       ├── POST /api/integrations/atlassian/connect
+│       ├── POST /api/integrations/atlassian/complete
+│       ├── POST /api/integrations/atlassian/select
+│       ├── POST /api/integrations/atlassian/disconnect
+│       ├── GET /api/integrations/mcp
+│       ├── POST /api/integrations/mcp
+│       ├── DELETE /api/integrations/mcp/{server_id}
+│       ├── POST /api/integrations/mcp/{server_id}/tools
+│       └── POST /api/integrations/mcp/{server_id}/call
 ├── evals: The evals module: eval suites, review evals, the judge, scorers and consolidation.
 │   ├── commands
 │   │   └── eval: record, report or compare completed eval runs

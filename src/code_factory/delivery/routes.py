@@ -2,8 +2,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from code_factory.agents.service import AgentService
 from code_factory.delivery.service import DeliveryService
@@ -15,6 +15,14 @@ from code_factory.delivery.service.atlassian import (
 )
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.mcp.atlassian import Atlassian
+from code_factory.platform.mcp.custom import (
+    CustomServers,
+    Invocation,
+    RemoteTool,
+    Server,
+    ServerForm,
+)
+from code_factory.platform.mcp.jira_login import JiraLogin
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 from code_factory.tickets.service import TicketService
@@ -89,6 +97,8 @@ class McpStatus(BaseModel):
     repository: str
     personal: bool
     token_set: bool
+    oauth: bool
+    sites: list[str]
 
 
 class PreviewRequest(BaseModel):
@@ -101,19 +111,23 @@ class PreviewRequest(BaseModel):
 @router.get("/integrations/atlassian", summary="Read local Atlassian MCP settings")
 async def mcp_status(site: SiteDep, agents: AgentsDep) -> McpStatus:
     """Opening the panel never contacts the provider."""
+    grant = await site.login.load() if site.login else None
     return McpStatus(
-        site=site.site,
+        site=grant.selected if grant else site.site,
         repository=site.repository,
-        personal=bool(site.email),
-        token_set=await agents.key_set(CREDENTIAL_NAME),
+        personal=not grant and bool(site.email),
+        token_set=bool(grant) or await agents.key_set(CREDENTIAL_NAME),
+        oauth=bool(grant),
+        sites=grant.sites if grant else [],
     )
 
 
 @router.post("/integrations/atlassian/check", summary="Discover available Atlassian read tools")
 async def check_mcp(site: SiteDep, agents: AgentsDep) -> list[str]:
     """Validate the site before sending the credential to Atlassian MCP."""
+    site = await site.connected()
     site.validate_site()
-    return await site.discover(await credential(agents))
+    return await site.discover(await credential(site, agents))
 
 
 @router.post("/integrations/atlassian/preview", summary="Preview an Atlassian document as owner")
@@ -122,4 +136,98 @@ async def preview_mcp(
 ) -> Context:
     """Accept only the configured site, and keep document text out of browser caches."""
     response.headers["Cache-Control"] = "no-store"
+    site = await site.connected()
     return await read_document(site, site.locate(body.url), agents)
+
+
+LoginDep = Annotated[JiraLogin, Depends(service_of(JiraLogin))]
+
+
+class Authorization(BaseModel):
+    """One short-lived callback, bound to the initiating browser."""
+
+    model_config = ConfigDict(extra="forbid")
+    state: str = Field(min_length=1, max_length=128)
+    code: SecretStr = Field(min_length=1, max_length=8192)
+
+
+class SiteSelection(BaseModel):
+    """An installation-approved site."""
+
+    model_config = ConfigDict(extra="forbid")
+    site: str = Field(min_length=1, max_length=255)
+
+
+@router.post("/integrations/atlassian/connect")
+async def connect_atlassian(
+    login: LoginDep, request: Request, response: Response
+) -> dict[str, str]:
+    """Start an OAuth code flow without exposing the PKCE verifier."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"url": await login.start(request.headers.get("origin", ""))}
+
+
+@router.post("/integrations/atlassian/complete")
+async def complete_atlassian(body: Authorization, login: LoginDep) -> Changed:
+    """Exchange the single-use browser callback for an OS-stored grant."""
+    await login.finish(body.state, body.code)
+    return Changed(notice="Atlassian connected", undo=None)
+
+
+@router.post("/integrations/atlassian/select")
+async def select_atlassian(body: SiteSelection, login: LoginDep) -> Changed:
+    """Choose one of the sites returned by Atlassian."""
+    await login.select(body.site)
+    return Changed(notice="Site selected", undo=None)
+
+
+@router.post("/integrations/atlassian/disconnect")
+async def disconnect_atlassian(login: LoginDep) -> Changed:
+    """Forget local OAuth credentials, preserving any manual configuration."""
+    await login.disconnect()
+    return Changed(notice="Atlassian disconnected", undo=None)
+
+
+CustomDep = Annotated[CustomServers, Depends(service_of(CustomServers))]
+
+
+@router.get("/integrations/mcp")
+async def list_mcp_servers(servers: CustomDep) -> list[Server]:
+    """List the owner's registered custom endpoints."""
+    return servers.list_servers()
+
+
+@router.post("/integrations/mcp")
+async def add_mcp_server(body: ServerForm, servers: CustomDep) -> Server:
+    """Save a public HTTPS endpoint without giving agent runs access."""
+    return await servers.add(body)
+
+
+@router.delete("/integrations/mcp/{server_id}")
+async def remove_mcp_server(server_id: str, servers: CustomDep) -> Changed:
+    """Unregister a custom server."""
+    servers.remove(server_id)
+    return Changed(notice="Removed MCP server", undo=None)
+
+
+@router.post("/integrations/mcp/{server_id}/tools")
+async def inspect_mcp_server(
+    server_id: str, servers: CustomDep, agents: AgentsDep
+) -> list[RemoteTool]:
+    """List available tools. Do not call them."""
+    server = servers.find(server_id)
+    tools = await servers.request(server, await agents.read_key(server.credential))
+    if isinstance(tools, str):
+        raise TypeError
+    return tools
+
+
+@router.post("/integrations/mcp/{server_id}/call")
+async def call_mcp_server(
+    server_id: str, body: Invocation, servers: CustomDep, agents: AgentsDep, response: Response
+) -> dict[str, str]:
+    """Invoke the single tool selected by the owner."""
+    response.headers["Cache-Control"] = "no-store"
+    server = servers.find(server_id)
+    result = await servers.request(server, await agents.read_key(server.credential), body)
+    return {"text": str(result)}
