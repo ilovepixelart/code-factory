@@ -162,6 +162,7 @@ const {
       v-if="catalog"
       key="catalog"
       heading="plugin-catalog"
+      :empty="!visible.length"
       title="Available skills"
       :count="visible.length + ' of ' + catalog.paths.length"
     >
@@ -170,18 +171,20 @@ const {
           >Save selection ({{ selected.length }})</Button
         ></template
       >
-      <div class="grid min-w-0 gap-4 lg:grid-cols-2">
+      <template #toolbar>
+        <Input
+          :model-value="filter"
+          type="search"
+          aria-label="Search skills"
+          placeholder="Search by skill or plugin"
+          @update:model-value="filter = String($event)"
+        />
+      </template>
+      <template #empty
+        ><Empty><EmptyDescription>No matching skills.</EmptyDescription></Empty></template
+      >
+      <div v-if="visible.length" class="grid min-w-0 gap-4 lg:grid-cols-2">
         <div class="grid min-w-0 content-start gap-3">
-          <Input
-            :model-value="filter"
-            type="search"
-            aria-label="Search skills"
-            placeholder="Search by skill or plugin"
-            @update:model-value="filter = String($event)"
-          />
-          <Empty v-if="!visible.length"
-            ><EmptyDescription>No matching skills.</EmptyDescription></Empty
-          >
           <div class="max-h-96 divide-y overflow-auto">
             <div v-for="path in visible" :key="path" class="flex items-center gap-3 p-3">
               <Checkbox

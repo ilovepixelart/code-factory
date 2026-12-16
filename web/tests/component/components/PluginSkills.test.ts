@@ -24,6 +24,8 @@ test('review a skill, save the exact revision and switch projects', async () => 
   await page.get('#plugin-source').setValue(source)
   await page.get('form').trigger('submit')
   await flushPromises()
+  await page.get('input[type="search"]').setValue('unmatched')
+  expect(page.text()).toContain('No matching skills.')
   await page.get('input[type="search"]').setValue('contrast')
   expect(page.findAll('[role="checkbox"]')).toHaveLength(1)
   await page.get('[aria-label^="Preview "]').trigger('click')
