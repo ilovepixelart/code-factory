@@ -163,6 +163,7 @@ def build_module(forge_of: Callable[[Services], ForgePort]) -> Module:
         services.add(GateSource, _TeamGates(service))
         services.add(CardChecks, CardChecksAdapter(service))
         services.get(StageService).bind_log_reader(_StageLogs(service))
+        services.get(StageService).bind_verdict(service.verdict)
         resources.on_stop.append(service.drain)
 
     def background(services: Services, tasks: BackgroundTasks) -> None:

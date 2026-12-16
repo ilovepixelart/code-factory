@@ -65,7 +65,10 @@ async def make_clone(runner: GitRunner, root: Path, tree: Path, start: str, toke
     await runner.checked(root, ["init", "--quiet", str(tree)], timeout_s=WRITE_TIMEOUT_S)
     await threaded(lambda: _write_token(tree, token))
     by_id = [start] if is_commit_id(start) else []
-    fetch = ["fetch", "--quiet", "--no-tags", "--update-head-ok", str(root), *_REFSPECS, *by_id]
+    # Git can exit successfully while rejecting every ref from a shallow checkout.
+    # Accept its history boundary in this newly initialized clone only.
+    options = ["--quiet", "--no-tags", "--update-head-ok", "--update-shallow"]
+    fetch = ["fetch", *options, str(root), *_REFSPECS, *by_id]
     await runner.checked(tree, fetch, timeout_s=WRITE_TIMEOUT_S, clone=True)
     await runner.checked(
         tree,
