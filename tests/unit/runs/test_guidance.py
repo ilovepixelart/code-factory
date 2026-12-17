@@ -3,11 +3,13 @@
 import pytest
 
 from code_factory.runs.rules.guidance import (
+    MAX_CANDIDATES,
     allowed,
     candidates,
     complete_header,
     description,
     prompt,
+    skill_index,
 )
 
 
@@ -86,3 +88,41 @@ def test_escaped_control_characters_cannot_break_launch() -> None:
     content = '---\ndescription: "Check\\0forms\\uD800now"\n---'
     assert description(content, None) == "Check forms now"
     assert description("body", "#" * 20_000) is None
+
+
+def test_ticket_specific_hints_outrank_generic_stage_names() -> None:
+    generic = ".agents/skills/build/SKILL.md"
+    match = ".claude/skills/zzz/SKILL.md"
+    paths = {generic, match}
+    for task, phrase in (
+        ("修复 导出", "导出"),
+        ("Fix HTTPClient", "client"),
+        ("\uff21\uff30\uff29", "api"),
+    ):
+        prefixes = {match: f"---\ndescription: {phrase}\n---"}
+        assert candidates(paths, task, prefixes, stage="build") == [match, generic]
+    assert candidates(paths, "", {}, stage="build") == [generic, match]
+
+
+def test_compact_index_keeps_every_path_and_skips_oversized_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = [f".agents/skills/{i}/SKILL.md" for i in range(3)]
+    hint = "检查输出"
+    expected = f"- {paths[0]}, {paths[2]}  {hint}"
+    monkeypatch.setattr("code_factory.runs.rules.guidance.INDEX_BYTES", len(expected.encode()) + 1)
+    lines, offered = skill_index(
+        [(paths[0], hint), (paths[1], "語" * 240), (paths[2], hint)], partial=False
+    )
+    assert offered == (paths[0], paths[2])
+    assert lines[0] == expected
+    assert "Partial skill index" in lines[1]
+
+
+def test_specific_description_survives_stage_heavy_catalog() -> None:
+    target = ".claude/skills/zzz/SKILL.md"
+    files = {f".agents/skills/build-{i}/SKILL.md" for i in range(MAX_CANDIDATES)}
+    files.add(target)
+    prefixes = {target: "---\ndescription: Validate invoices\n---"}
+    ranked = candidates(files, "Generate invoice PDFs for invoices", prefixes, stage="build")
+    assert ranked[0] == target

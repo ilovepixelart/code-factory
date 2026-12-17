@@ -58,3 +58,11 @@ class QueueFacts:
     def pinned(self, ticket: Ticket) -> bool:
         """Whether the current pass has a finished Spec pinned to the ticket branch."""
         return pinned_spec(ticket, self.assessed.get(ticket.id), self.history.get(ticket.id, []))
+
+    def unchanged_builds(self, stalled: Mapping[str, str]) -> set[str]:
+        """Only pause when the observer still sees the commit of the empty Build streak."""
+        return {
+            key
+            for key, head in stalled.items()
+            if (facts := self.assessed.get(key)) and facts.observed_head == head
+        }

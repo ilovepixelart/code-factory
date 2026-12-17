@@ -184,6 +184,12 @@ async def test_checked_build_dispatches_one_reviewer(
     scenario: str,
 ) -> None:
     repo, config = project(tmp_path)
+    # This scenario tests published review. With shipping off, a green local commit
+    # can already trigger review, including just before the restart below.
+    settings_file = repo / ".code-factory/config.toml"
+    settings_file.write_text(
+        config.replace("ship = true", "ship = false").replace("review = true", "review = false")
+    )
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = board_env(serve_env, tmp_path, port)
@@ -218,7 +224,10 @@ async def test_checked_build_dispatches_one_reviewer(
                     stack.close()
                 if scenario == "new-head":
                     expected = replace_build(repo, config)
-                (repo / ".code-factory/config.toml").write_text(config)
+                assert not await conn.fetchval(
+                    "select exists(select 1 from runs where stage='review')"
+                )
+                settings_file.write_text(config)
                 if scenario != "ordinary":
                     stack.enter_context(board(env, port))
                 if scenario == "new-head":

@@ -829,3 +829,26 @@ async def test_archived_ticket_refuses_manual_and_retry_starts(
     assert await runs.start_refusal(facts.id) is not None
     with pytest.raises(ConflictError, match="archived"):
         await runs.start(facts.id)
+
+
+async def test_linked_build_records_inspection_before_diagnostic(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    previous = "abc000000001"
+    await run_repo.insert(
+        a_run(
+            facts.number,
+            previous,
+            head="head0",
+            commits=[],
+            exit_code=-257,
+            started_at=at(1),
+            ended_at=at(2),
+            settled_at=at(2),
+        )
+    )
+    await runs.start(facts.id, options=StartOptions(retry_run=previous))
+    assert "Inspect the current branch" in (fakes.agents.plans[0].nudge or "")
+    event = fakes.tickets.events[0][3]
+    assert event["recovery_strategy"] == "inspect"
+    assert event["retry_of"] == previous

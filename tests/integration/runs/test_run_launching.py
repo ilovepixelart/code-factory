@@ -520,6 +520,8 @@ async def test_partial_skill_index(app: FastAPI, tmp_path: Path) -> None:
     assert relevant in prompt
     assert generic in prompt
     assert "Partial skill index" in prompt
+    assert prompt.count("x" * 240) == 1
+    assert len(resolved.skills.offered) == 64
     assert "order-00" in prompt
     assert "order-64" not in prompt
     assert len(prompt.encode()) < 17_000
@@ -694,9 +696,13 @@ async def test_plugin_in_launch(
     )
     launcher = _launcher(app)
     launch = await launcher.launch(plan)
+    guidance, _ = await launcher._project_inputs(plan)
+    assert launch.guidance_bytes == len(guidance.text.encode())
     assert "Check keyboard focus." in " ".join(launch.argv)
     assert launch.skills is not None
     assert launch.skills.inline == (f"team@{snapshot.revision}:{path}",)
     store.choose(plan.ticket.id, [])
     disabled, _ = await launcher._project_inputs(plan)
     assert "Check keyboard focus." not in disabled.text
+    assert len(launch.context_version) == 12
+    assert (await launcher.launch(plan)).context_version != launch.context_version

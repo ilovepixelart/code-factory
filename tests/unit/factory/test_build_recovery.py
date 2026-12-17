@@ -115,3 +115,57 @@ def test_recheck_diagnostic_outcomes_by_template(monkeypatch: pytest.MonkeyPatch
     assert "selected scope" in unchecked["next_step"]
     cases[0]["runs"][0]["settled_at"] = "2026-01-02T00:00:00Z"
     assert not recoveries(cases[:1], "full")
+
+
+def test_first_inspection_and_repeated_empty_diagnostic_are_separate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    report = run_path(str(SCRIPT))["recoveries"]
+    case = snapshot(1)
+    case["launch_context"] = [
+        {"data": {"run": "1", "retry_of": "0", "recovery_strategy": "inspect"}},
+        {"data": {"run": "2", "retry_of": "1", "recovery_strategy": "diagnose"}},
+    ]
+    case["runs"][1].update(cost=0, tokens=0)
+    diagnostic, inspect = report([case], "full")
+    assert inspect["strategy"] == "inspect"
+    assert inspect["three_empty"] == 0
+    assert inspect["usd"] == inspect["tokens"] == 0
+    assert diagnostic["three_empty"] == 1
+    assert diagnostic["verified_rate"] is None
+    assert diagnostic["usd"] is None
+    case["launch_context"][0]["data"]["retry_of"] = "other"
+    assert report([case], "full") == [diagnostic]
+
+
+def test_recovery_rates_use_only_decisive_checks_and_settled_spend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    report = run_path(str(SCRIPT))["recoveries"]
+    cases = [snapshot(i) for i in range(4)]
+    for case, verdict in zip(cases, ("passed", "failed", None, "passed"), strict=True):
+        case["runs"][2].update(exit_code=0, commits=["new"], cost=1.5, cost_estimated=True)
+        case["launch_context"] = [{"data": {"run": "2", "recovery_strategy": "diagnose"}}]
+        case["checks"] = [
+            {
+                "scope": "full",
+                "attribution": "exact_commit",
+                "commit": "new",
+                "producer_run_ids": ["2"],
+                "verdict": verdict,
+            }
+        ]
+    cases[2]["runs"][2].update(cost=None, tokens=None)
+    cases[3]["runs"][2].update(settled_at=None)
+    [result] = report(cases, "full")
+    assert (result["passed"], result["failed"], result["unknown"], result["pending"]) == (
+        1,
+        1,
+        1,
+        1,
+    )
+    assert result["verified_rate"] == 0.5
+    assert (result["priced"], result["estimated"], result["usd"]) == (2, 2, 3)
+    assert (result["measured"], result["tokens"]) == (2, 144)

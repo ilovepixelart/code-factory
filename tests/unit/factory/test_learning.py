@@ -18,6 +18,8 @@ def sample(template: str, wins: int) -> dict[str, Any]:
         "agent": "agent",
         "model": "model",
         "runtime": "local",
+        "context_version": "guidance1",
+        "memory_version": "memory1",
         "attempt": "first",
         "stage": "build",
         "template": template,
@@ -63,7 +65,17 @@ def test_regression_and_inconclusive_results_are_distinct_from_unmatched_groups(
     first, second = sample("a", 39), sample("b", 15)
     assert "regression" in compare([first, second], ("a", "b"))[0]["suggestion"]
     assert compare([first, sample("b", 38)], ("a", "b"))[0]["suggestion"] == "inconclusive"
-    for key in ("model", "agent", "category", "repository", "runtime", "attempt", "stage"):
+    for key in (
+        "model",
+        "agent",
+        "category",
+        "repository",
+        "runtime",
+        "attempt",
+        "stage",
+        "context_version",
+        "memory_version",
+    ):
         assert compare([first, second | {key: "other"}], ("a", "b")) == []
 
 
@@ -95,3 +107,23 @@ def test_current_template_compares_only_matching_first_builds() -> None:
     results = learning["recommendations"](rows, "new")
     assert [r["baseline_version"] for r in results] == ["old"]
     assert results[0]["suggestion"] == "review for promotion"
+
+
+def test_older_snapshots_without_context_cannot_promote() -> None:
+    before, after = sample("a", 15), sample("b", 39)
+    for row in (before, after):
+        del row["context_version"]
+    assert compare([before, after], ("a", "b")) == []
+
+
+def test_coverage_accounts_for_first_builds_once_including_legacy_runs() -> None:
+    rows = [sample(v, 20) for v in ("unknown", "custom", "old", "new")]
+    rows.extend(
+        sample("new", 20) | {key: "unknown"}
+        for key in ("context_version", "memory_version", "agent")
+    )
+    rows.append(sample("new", 20) | {"attempt": "subsequent"})
+    rows.append(sample("new", 20) | {"stage": "spec"})
+    coverage = learning["prompt_coverage"](rows, "new")
+    assert set(coverage.values()) == {40}
+    assert sum(coverage.values()) == 280

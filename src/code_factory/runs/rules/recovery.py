@@ -1,13 +1,16 @@
 """Recognize repeated empty Builds from recorded facts alone."""
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run
 
 EMPTY_BUILD_LIMIT = 2
+STALL_LIMIT = EMPTY_BUILD_LIMIT + 1
 
 
-def _empty(run: Run) -> bool:
+def empty_build(run: Run) -> bool:
+    """Require positive evidence of no committed or pending work."""
     return (
         run.stage == "build"
         and run.exit_code == BUILD_UNVERIFIED_CODE
@@ -27,8 +30,21 @@ def empty_build_head(history: Sequence[Run], retry: str) -> str:
     if not retry or len(history) < EMPTY_BUILD_LIMIT:
         return ""
     latest, prior = history[:EMPTY_BUILD_LIMIT]
-    if latest.id != retry or not _empty(latest) or not _empty(prior):
+    if latest.id != retry or not empty_build(latest) or not empty_build(prior):
         return ""
     if prior.ended_at is None or prior.ended_at > latest.started_at:
         return ""
     return latest.head if prior.head == latest.head else ""
+
+
+def stalled_build_head(history: Sequence[Run]) -> str:
+    """Three serial, settled empty Builds on the same base, newest first."""
+    streak = history[:STALL_LIMIT]
+    if len(streak) != STALL_LIMIT:
+        return ""
+    for newer, older in pairwise(streak):
+        if not empty_build_head((newer, older), newer.id):
+            return ""
+        if older.settled_at is None or older.settled_at > newer.started_at:
+            return ""
+    return streak[0].head
