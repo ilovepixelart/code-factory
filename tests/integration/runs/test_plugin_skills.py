@@ -134,6 +134,12 @@ async def test_plugin_board(
     assert (await client.post(api + "/preview", json={**body, "path": "README.md"})).is_error
     assert (await client.post(target, json={**body, "paths": [PATH], "name": "team"})).is_success
     assert (await client.get(target)).json() == {"team": {**body, "paths": [PATH]}}
+    shared = api + "/marketplaces"
+    entry = {**body, "name": "team"}
+    assert (await client.get(shared)).json() == [
+        {**entry, "projects": {"app": {"revision": revision, "paths": [PATH]}}}
+    ]
+    assert (await client.delete(shared + "/team")).is_error
     picker = f"/api/tickets/app/{ticket.id}/plugin-skills"
     assert (await client.get(picker)).json() == {"available": ["team:" + PATH], "selected": None}
     assert (await client.put(picker, json={"selected": ["other"]})).is_error
@@ -142,6 +148,56 @@ async def test_plugin_board(
         assert (await client.get(picker)).json()["selected"] == selection
     assert (await client.delete(target + "/team")).is_success
     assert (await client.get(target)).json() == {}
+    assert (await client.get(shared)).json() == [{**entry, "projects": {}}]
+    assert (await client.delete(shared + "/team")).is_success
+    assert (await client.post(shared, json=entry)).is_success
+    assert (await client.post(shared, json=entry)).is_error
+    assert (await client.get(target)).json() == {}
+
+
+async def test_skill_metadata_and_safe_public_url(tmp_path: Path, client: AsyncClient) -> None:
+    source = make_repo(tmp_path)
+    manual = "skills/manual/SKILL.md"
+    revision = commit(
+        source,
+        "skills",
+        **{
+            PATH: "---\ndescription: Check style\n---\nRequires mcp__tools",
+            manual: "---\ndisable-model-invocation: true\n---\nmanual",
+        },
+    )
+    body = {"source": str(source), "revision": revision, "paths": [PATH, manual]}
+    details = (await client.post("/api/plugin-skills/details", json=body)).json()
+    assert details[PATH] == {"description": "Check style", "dependencies": True}
+    assert details[manual]["blocked"]
+    for invalid in [
+        "https://name@github.com/org/project",
+        "https://github.com/org/..",
+        "https://example.org/a/b",
+        "https://github.com/owner/project?token=x",
+    ]:
+        with pytest.raises(BadRequestError):
+            PluginTree.marketplace(tmp_path, invalid)
+    remote = PluginTree.marketplace(tmp_path, "https://github.com/example/demo")
+    assert remote.root.parent == tmp_path / "marketplace-cache"
+
+
+async def test_stage_filters_constrain_ticket_overrides(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    tree = PluginTree(repo)
+    revision = commit(repo, "rules", **{PATH: "Only for review"})
+    store = plugin_store(tmp_path, repo)
+    await load_plugins(store, "team", tree, revision, [PATH], stages={PATH: ["review"]})
+    selected = ["team:" + PATH]
+    assert not include_plugins(Guidance(), store.read(), revision, selected, stage="build").text
+    assert (
+        "Only for review"
+        in include_plugins(Guidance(), store.read(), revision, selected, stage="review").text
+    )
+    assert not include_plugins(Guidance(), store.read(), revision, [], stage="review").text
+    with pytest.raises(BadRequestError):
+        await load_plugins(store, "team", tree, revision, [PATH], stages={PATH: []})
+    assert store.read()["team"].stages == {PATH: ["review"]}
 
 
 def test_unreadable_plugin_state_fails_closed(tmp_path: Path) -> None:

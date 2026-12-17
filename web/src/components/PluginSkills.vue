@@ -1,17 +1,27 @@
 <script setup lang="ts">
+import PluginSkillRow from './PluginSkillRow.vue'
 import { usePluginSkills } from '@/lib/pluginSkills'
-import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import SectionCard from './SectionCard.vue'
 
 const {
+  stages,
+  details,
+  copyFrom,
   projects,
   project,
-  sources,
+  markets,
+  active,
+  adding,
+  plugin,
+  plugins,
+  onlySelected,
+  missing,
+  conflict,
+  dirty,
   name,
   source,
   revision,
@@ -25,8 +35,7 @@ const {
   installed,
   visible,
   dependencies,
-  reset,
-  clearCatalog,
+  connect,
   start,
   browse,
   inspect,
@@ -39,82 +48,61 @@ const {
 
 <template>
   <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
-    <SectionCard
-      heading="plugin-sources"
-      title="Skill marketplaces"
-      :count="Object.keys(sources).length"
-    >
+    <SectionCard heading="plugin-sources" title="Skill marketplaces" :count="markets.length">
       <template #action>
-        <NativeSelect
-          v-if="projects.length"
-          :model-value="project"
-          aria-label="Project"
+        <Button
+          v-if="markets.length"
+          type="button"
+          variant="outline"
           :disabled="busy"
-          @update:model-value="changeProject(String($event))"
+          @click="adding = !adding"
+          >{{ adding ? 'Cancel' : 'Add marketplace' }}</Button
         >
-          <NativeSelectOption v-for="item in projects" :key="item" :value="item">{{
-            item
-          }}</NativeSelectOption>
-        </NativeSelect>
       </template>
-      <p v-if="!project && !busy && !error" class="text-sm text-muted-foreground">
-        Track a project to enable skills.
+      <p class="mb-3 text-sm text-muted-foreground">
+        Connect a trusted checkout once. Choose which skills each project sends to Claude or Codex.
       </p>
-      <div v-if="project" class="grid gap-3">
-        <p class="text-sm text-muted-foreground">
-          Claude and Codex receive enabled instructions on every run. Use trusted sources only. Your
-          model provider receives this text.
-        </p>
-        <div
-          v-for="(item, alias) in sources"
-          :key="alias"
-          class="flex flex-wrap items-center gap-3 border-t py-3"
-        >
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <strong class="text-sm">{{ alias }}</strong
-              ><Badge variant="secondary">{{ item.paths.length }} enabled</Badge
-              ><code class="text-sm" :title="item.revision">{{ item.revision.slice(0, 10) }}</code>
-            </div>
-            <p class="mt-1 truncate text-sm text-muted-foreground">
-              {{ item.source || 'Enter checkout path to reconnect' }}
-            </p>
+      <div
+        v-for="item in markets"
+        :key="item.name + item.source"
+        class="flex flex-wrap items-center gap-3 border-t py-3"
+      >
+        <div class="min-w-0 flex-1 basis-56">
+          <div class="flex flex-wrap items-center gap-2">
+            <strong>{{ item.name }}</strong>
+            <Badge variant="secondary">{{ Object.keys(item.projects).length }} projects</Badge>
           </div>
-          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="browse(alias)"
-            >Manage</Button
-          >
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            :disabled="busy"
-            @click="browse(alias, true)"
-            >Check updates</Button
-          >
-          <Button type="button" variant="ghost" size="sm" :disabled="busy" @click="remove(alias)"
-            >Remove</Button
-          >
+          <p class="mt-1 truncate text-sm text-muted-foreground" :title="item.source">
+            {{ item.source || 'Checkout unavailable' }}
+          </p>
+          <p v-if="Object.keys(item.projects).length" class="mt-1 text-sm">
+            {{ Object.keys(item.projects).join(' · ') }}
+          </p>
         </div>
+        <Button type="button" size="sm" :disabled="busy" @click="browse(item)"
+          >Browse skills</Button
+        >
+        <Button
+          v-if="!Object.keys(item.projects).length"
+          type="button"
+          size="sm"
+          variant="ghost"
+          :disabled="busy"
+          @click="remove(item, true)"
+          >Disconnect</Button
+        >
       </div>
     </SectionCard>
     <SectionCard
-      v-if="project"
+      v-if="adding"
       key="connect"
       heading="plugin-connect"
-      :title="installed ? 'Manage source' : 'Connect a plugin repository'"
+      title="Connect a plugin repository"
     >
-      <template #action
-        ><Button
-          v-if="name || source"
-          type="button"
-          variant="ghost"
-          size="sm"
-          :disabled="busy"
-          @click="reset()"
-          >Clear</Button
-        ></template
+      <form
+        class="grid items-end gap-3 md:grid-cols-[1fr_2fr_1fr_auto]"
+        @submit.prevent="connect()"
       >
-      <form class="grid items-end gap-3 md:grid-cols-[1fr_2fr_1fr_auto]" @submit.prevent="browse()">
         <label for="plugin-name" class="grid gap-2 text-sm"
           >Source name<Input
             id="plugin-name"
@@ -124,17 +112,15 @@ const {
             required
             pattern="[a-z0-9][a-z0-9_\-]{0,63}"
             @update:model-value="name = String($event)"
-            @input="clearCatalog()"
         /></label>
         <label for="plugin-source" class="grid gap-2 text-sm"
-          >Checkout on board host<Input
+          >Checkout path or public GitHub URL<Input
             id="plugin-source"
             :model-value="source"
             :disabled="busy"
             required
-            placeholder="/path/to/plugins"
+            placeholder="https://github.com/owner/repo"
             @update:model-value="source = String($event)"
-            @input="clearCatalog()"
         /></label>
         <label for="plugin-revision" class="grid gap-2 text-sm"
           >Commit (optional)<Input
@@ -143,69 +129,149 @@ const {
             :disabled="busy"
             placeholder="HEAD"
             @update:model-value="revision = String($event)"
-            @input="clearCatalog()"
         /></label>
-        <Button type="submit" :disabled="busy">Browse skills</Button>
+        <Button type="submit" :disabled="busy">Connect marketplace</Button>
       </form>
-      <p class="mt-2 text-sm text-muted-foreground">
-        Updates compare the installed commit with local HEAD. Pull changes in the plugin checkout
-        first.
+      <p class="mt-2 text-xs text-muted-foreground">
+        For private sources, use a local Git checkout containing skills/&lt;name&gt;/SKILL.md. Only
+        committed Markdown instructions are imported. Pull changes locally before checking for
+        updates.
       </p>
     </SectionCard>
-    <output v-if="busy" aria-label="Skill request" class="text-sm">Working…</output>
+    <p v-if="busy" role="status" class="text-sm">Working…</p>
     <div v-if="error" role="alert" class="text-sm text-destructive">
-      {{ error }}
-      <Button v-if="!project" type="button" variant="outline" @click="start()">Retry</Button>
+      {{ error }} <Button v-if="!markets.length" variant="outline" @click="start()">Retry</Button>
     </div>
-    <output v-if="message" aria-label="Source status" class="text-sm">{{ message }}</output>
+    <p v-if="message" role="status" class="text-sm">{{ message }}</p>
+    <div v-if="active" class="flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm">
+      <strong>{{ active.name }}</strong>
+      <div v-if="projects.length" class="flex items-center gap-2">
+        Project
+        <NativeSelect
+          id="skill-project"
+          :key="String(busy)"
+          :model-value="project"
+          aria-label="Project"
+          :disabled="busy"
+          @update:model-value="changeProject(String($event))"
+        >
+          <NativeSelectOption v-for="repo in projects" :key="repo" :value="repo"
+            >{{ repo }} ({{ active.projects[repo]?.paths?.length ?? 0 }})</NativeSelectOption
+          >
+        </NativeSelect>
+      </div>
+      <span v-else>Track a project to enable skills.</span>
+      <Badge variant="secondary">{{ installed?.paths.length ?? 0 }} enabled</Badge>
+      <code v-if="catalog" :title="catalog.revision">{{ catalog.revision.slice(0, 10) }}</code>
+      <Button
+        class="ml-auto"
+        type="button"
+        size="sm"
+        variant="outline"
+        :disabled="busy"
+        @click="browse(active, true)"
+        >Check updates</Button
+      >
+      <Button
+        v-if="installed"
+        type="button"
+        size="sm"
+        variant="ghost"
+        :disabled="busy"
+        @click="remove(active)"
+        >Disable for {{ project }}</Button
+      >
+    </div>
+    <p v-if="conflict" role="alert">
+      This project uses the same name for another checkout. Disable that source first.
+    </p>
+    <p v-if="catalog && missing.length" role="alert">
+      Saving will remove skills missing at this revision — {{ missing.join(', ') }}
+    </p>
     <SectionCard
       v-if="catalog"
       key="catalog"
       heading="plugin-catalog"
-      :empty="!visible.length"
       title="Available skills"
       :count="visible.length + ' of ' + catalog.paths.length"
     >
       <template #action
-        ><Button type="button" :disabled="busy || !selected.length" @click="save()"
-          >Save selection ({{ selected.length }})</Button
+        ><Button
+          :disabled="
+            busy ||
+            !project ||
+            conflict ||
+            !selected.length ||
+            (!dirty && installed?.revision === catalog.revision)
+          "
+          @click="save()"
+          >Save {{ selected.length }} for {{ project || 'project' }}</Button
         ></template
       >
-      <template #toolbar>
-        <Input
-          :model-value="filter"
-          type="search"
-          aria-label="Search skills"
-          placeholder="Search by skill or plugin"
-          @update:model-value="filter = String($event)"
-        />
-      </template>
-      <template #empty
-        ><Empty><EmptyDescription>No matching skills.</EmptyDescription></Empty></template
+      <div
+        v-if="active && project && Object.keys(active.projects).some((repo) => repo !== project)"
+        class="mb-3"
       >
-      <div v-if="visible.length" class="grid min-w-0 gap-4 lg:grid-cols-2">
+        <NativeSelect
+          :key="String(busy)"
+          aria-label="Copy selection from"
+          :disabled="busy"
+          model-value=""
+          @update:model-value="copyFrom(String($event))"
+        >
+          <NativeSelectOption value="">Copy selection from…</NativeSelectOption>
+          <NativeSelectOption
+            v-for="repo in Object.keys(active.projects).filter((repo) => repo !== project)"
+            :key="repo"
+            :value="repo"
+            >{{ repo }}</NativeSelectOption
+          >
+        </NativeSelect>
+      </div>
+      <div class="grid min-w-0 gap-4 lg:grid-cols-2">
         <div class="grid min-w-0 content-start gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <NativeSelect
+              aria-label="Plugin"
+              :model-value="plugin"
+              @update:model-value="plugin = String($event)"
+            >
+              <NativeSelectOption value="">All plugins</NativeSelectOption>
+              <NativeSelectOption v-for="group in plugins" :key="group" :value="group">{{
+                group
+              }}</NativeSelectOption>
+            </NativeSelect>
+            <Button
+              type="button"
+              size="sm"
+              :variant="onlySelected ? 'secondary' : 'outline'"
+              :aria-pressed="onlySelected"
+              @click="onlySelected = !onlySelected"
+              >Selected only ({{ selected.length }})</Button
+            >
+          </div>
+          <Input
+            :model-value="filter"
+            type="search"
+            aria-label="Search skills"
+            placeholder="Search by skill or plugin"
+            @update:model-value="filter = String($event)"
+          />
+          <p v-if="!visible.length" class="text-sm text-muted-foreground">No matching skills.</p>
           <div class="max-h-96 divide-y overflow-auto">
             <div v-for="path in visible" :key="path" class="flex items-center gap-3 p-3">
-              <Checkbox
-                :aria-label="path"
-                :model-value="selected.includes(path)"
-                :disabled="busy"
-                @update:model-value="toggle(path)"
+              <PluginSkillRow
+                :stages="stages[path] ?? []"
+                :path="path"
+                :selected="selected.includes(path)"
+                :busy="busy"
+                :disabled="busy || !project || conflict"
+                :detail="details[path]"
+                :projects="active?.projects ?? {}"
+                @update:stages="stages[path] = $event"
+                @toggle="toggle(path)"
+                @inspect="inspect(path)"
               />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium">{{ path.split('/').at(-2) }}</p>
-                <p class="truncate text-sm text-muted-foreground" :title="path">{{ path }}</p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                :disabled="busy"
-                :aria-label="'Preview ' + path"
-                @click="inspect(path)"
-                >Preview</Button
-              >
             </div>
           </div>
         </div>
@@ -219,7 +285,7 @@ const {
                   : 'Claude and Codex · Markdown instructions only'
               }}
             </p>
-            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-sm">{{
+            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{{
               preview.text
             }}</pre>
           </template>

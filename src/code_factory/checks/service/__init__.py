@@ -15,6 +15,7 @@ from code_factory.git.models import HookOutcome
 from code_factory.platform.contained import Work
 from code_factory.platform.deadlines import setup_time
 from code_factory.platform.errors import CodeFactoryError, ConflictError
+from code_factory.settings.models import ships
 
 
 class CheckService(SpecMixin):
@@ -33,7 +34,8 @@ class CheckService(SpecMixin):
 
     async def setup_report(self, repository: str) -> SetupReport:
         """Inspect the last fetched default branch without running repository code."""
-        config = await self._config(repository)
+        settings = await self._deps.settings.load(await self._root(repository))
+        config = run_config(settings)
         git = self._deps.git
         commit = await git.base_tip(repository)
         files = await git.regular_file_sizes(repository, commit) if commit is not None else {}
@@ -58,6 +60,7 @@ class CheckService(SpecMixin):
             requirements(config, proposal if can_create else None, tuple(projects), files),
         )
         return SetupReport(
+            ships=ships(settings.agents),
             environment=environment,
             language=language,
             recommendation=proposal,

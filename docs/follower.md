@@ -64,6 +64,40 @@ until `wake()` is called.
 
 `tests/unit/test_diagram_pages.py` fails when the diagram and `STEPS` name different steps.
 
+## Multi-repository tickets
+
+In **New ticket**, choose the primary repository and use **Add repositories**
+to include the others. Save a group to reuse that selection in other browsers on this
+Factory. Groups created in older browsers stay browser-local. Shared groups
+store only the name and repository list. Per-project instructions stay on the
+tickets. Removing a group leaves existing tickets intact. **Verify repository setup** shows each project's checks, tool
+requirements and delivery mode. Set `ship = false` under `[agents]` for
+repositories that should stop at local review.
+
+The board creates all tickets in one transaction. Each receives the common
+brief, its repository-specific instructions, a separate budget and a shared
+group label. Keep that label for the progress displays under **Projects** and
+on each ticket. Work can start in parallel. Enable **Primary first** to have
+the scheduler hold the other tickets until the primary reaches Review with
+passing checks on its current commit or lands. The dependency is stored as
+a `wait-review-CF-…` label. A missing primary needs attention. This order
+applies to automatic starts. Each repository still has its own worktree,
+validation and delivery. Combined deployment and integration testing require
+a separate environment.
+
+**Projects** shows the current Factory's checkout readiness, configured gates,
+delivery mode, latest matching main result and missing agent credentials. Use
+**Inspect** to see tool checks and run verification. A passing main check
+covers the configured command at that revision. Private package access and
+service availability require checks that exercise them. Local automatic
+dispatch checks the default branch, required executables and outstanding
+environment incidents. Resolve setup incidents before retrying. Named swarm
+installations additionally compare peer settings and capacity.
+
+A local launch error leaves a diagnostic on the affected ticket. Remaining
+tickets can use available capacity. An unexpected pass failure is logged and
+reported to worker diagnostics, and the scheduler retries on the next turn.
+
 ## The queue
 
 `start_queued` builds a `Card` per live ticket, sorts the ready ones and gives each a start or the

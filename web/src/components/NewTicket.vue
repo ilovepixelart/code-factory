@@ -2,6 +2,8 @@
 import { useTicketLabel } from '@/lib/ticketLabel'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import TrackRepository from './TrackRepository.vue'
+import { useProjectGroup } from '@/lib/projectGroup'
+import ProjectGroup from './ProjectGroup.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -46,7 +48,6 @@ const title = useTemplateRef<InstanceType<typeof Input>>('title')
 const focusField = (): void => (title.value?.$el as HTMLInputElement | undefined)?.focus()
 const repositories = ref<string[]>([])
 const tracking = ref(false)
-
 function tracked(name: string): void {
   if (!repositories.value.includes(name)) repositories.value.push(name)
   ticket.repository = name
@@ -83,6 +84,7 @@ const blank = () => ({
   source: '',
 })
 const ticket = reactive(blank())
+const { resetGroup, groupPayload, extra, targets, coordination } = useProjectGroup(ticket)
 let lastTemplate = ''
 // The preset the form was last opened for: a form dismissed and opened again for the same one
 // keeps its text, any other starts blank.
@@ -133,6 +135,7 @@ async function show(preset: { repository?: string; parent?: string } = {}): Prom
 }
 
 function discard(parent = ''): void {
+  resetGroup()
   Object.assign(ticket, blank(), { parent })
   resetForm({ values: { title: '' } })
   lastTemplate = ''
@@ -177,7 +180,10 @@ const submit = (action?: 'replace' | 'restore') =>
     const body = action
       ? { ...sent(), source_action: action, source_ticket: replaceable.value }
       : sent()
-    await send('POST', '/api/tickets', body, async (answer) => {
+    const count = targets.value.length
+    const grouped = count > 1
+    const payload = groupPayload(body)
+    await send('POST', grouped ? '/api/ticket-groups' : '/api/tickets', payload, async (answer) => {
       saveText(LAST_REPOSITORY, repository)
       const id = answer.id
       if (id) {
@@ -187,7 +193,9 @@ const submit = (action?: 'replace' | 'restore') =>
         }
         announce(
           {
-            notice: `${action === 'restore' ? 'Restored' : 'Created'} ${ticketLabel(repository, id)}`,
+            notice: grouped
+              ? `Created ${String(count)} linked tickets`
+              : `${action === 'restore' ? 'Restored' : 'Created'} ${ticketLabel(repository, id)}`,
             undo: null,
           },
           open,
@@ -266,6 +274,13 @@ const ticketLabel = useTicketLabel()
             folded
           />
         </section>
+        <ProjectGroup
+          v-if="repositories.length > 1 && !ticket.parent"
+          v-model="extra"
+          v-model:coordination="coordination"
+          :primary="ticket.repository"
+          :repositories="repositories"
+        />
         <Collapsible v-if="repositories.includes(ticket.repository)">
           <CollapsibleTrigger as-child
             ><Button type="button" variant="ghost"
@@ -274,8 +289,9 @@ const ticketLabel = useTicketLabel()
           >
           <CollapsibleContent>
             <RepositorySetupCheck
-              :key="ticket.repository"
-              :repository="ticket.repository"
+              v-for="target in targets"
+              :key="target"
+              :repository="target"
               class="mt-3"
             />
           </CollapsibleContent>
@@ -300,7 +316,9 @@ const ticketLabel = useTicketLabel()
           >
         </template>
         <Button v-else type="submit" :disabled="busy || !repositories.includes(ticket.repository)"
-          ><Spinner v-if="busy" data-icon="inline-start" />Create ticket</Button
+          ><Spinner v-if="busy" data-icon="inline-start" />{{
+            targets.length > 1 ? `Create ${targets.length} tickets` : 'Create ticket'
+          }}</Button
         >
       </DialogFooter>
     </DialogContent>

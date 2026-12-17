@@ -10,6 +10,7 @@ const emit = defineEmits<{ verifying: [] }>()
 const encoded = computed(() => encodeURIComponent(repository))
 const path = computed(() => `/api/repositories/${encoded.value}/setup-checks`)
 interface Report {
+  ships: boolean
   language: string | null
   recommendation: { manifest: string; reason: string; config: string } | null
   can_create: boolean
@@ -157,6 +158,10 @@ async function verify(apply = false): Promise<void> {
           Local settings · Sandbox {{ report.containment }} · Setup
           {{ report.setup ? 'configured' : 'unset' }} · Ticket check
           {{ report.ticket_check ? 'configured' : 'unset' }}
+        </p>
+        <p class="text-sm">
+          Delivery ·
+          {{ report.ships ? 'Push branch and open a pull request' : 'Local commit and review' }}
         </p>
         <p v-if="report.main_check" class="text-sm">
           Verify runs the configured default branch check. Suggestions are never run automatically.

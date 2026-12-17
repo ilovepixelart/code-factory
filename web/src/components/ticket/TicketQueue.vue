@@ -37,6 +37,18 @@ const checkedReviewHead = computed(() => {
       Checks passed on {{ checkedReviewHead.slice(0, 8) }}. Resolve the hold above so Review can run
       on this commit.
     </p>
+    <p
+      v-else-if="card.queue_reason === 'requires_owner' && !card.links?.open_blockers.length"
+      class="text-sm"
+    >
+      Resolve the hold above, then check the agent options before retrying.
+    </p>
+    <p
+      v-else-if="card.queue === 'next' && !card.links?.open_blockers.length && !view.checking"
+      class="text-sm"
+    >
+      The scheduler will attempt the next run automatically.
+    </p>
     <p v-if="card.queue_decided_at" class="text-muted-foreground text-sm">
       Queue decision recorded
       <time :datetime="card.queue_decided_at">{{

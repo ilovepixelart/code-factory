@@ -6,6 +6,7 @@ import { keys } from '../../lib/queryKeys'
 
 interface Worker {
   name: string
+  state?: string
   last_success_at: string | null
   last_failure_at: string | null
   last_failure: string[]
@@ -13,10 +14,12 @@ interface Worker {
 
 const { data } = useQuery({
   queryKey: keys.workers,
+  refetchInterval: 15000,
   queryFn: ({ signal }) => ask<{ workers?: Worker[] }>('/api/health/workers', signal),
 })
+const follower = computed(() => data.value?.workers?.find((entry) => entry.name === 'follower'))
 const pass = computed(() => {
-  const worker = data.value?.workers?.find((entry) => entry.name === 'follower')
+  const worker = follower.value
   if (!worker) return null
   const success = Date.parse(worker.last_success_at ?? '')
   const failure = Date.parse(worker.last_failure_at ?? '')
@@ -33,7 +36,12 @@ const pass = computed(() => {
 </script>
 
 <template>
-  <p v-if="pass" class="text-muted-foreground text-sm">
+  <p v-if="follower?.state === 'stopped'" role="alert" class="text-sm text-destructive">
+    The scheduler on this host stopped. Check the worker logs and restart the service before waiting
+    for automatic pickup.
+  </p>
+
+  <p v-else-if="pass" class="text-muted-foreground text-sm">
     {{ pass.label }} · <time :datetime="pass.at.toISOString()">{{ pass.at.toLocaleString() }}</time>
   </p>
 </template>

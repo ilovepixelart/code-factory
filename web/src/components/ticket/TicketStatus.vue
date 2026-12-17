@@ -7,6 +7,7 @@ import { span } from '../../lib/format'
 import type { TicketView } from '../../lib/ticket'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import SchedulerPass from './SchedulerPass.vue'
 import TicketQueue from './TicketQueue.vue'
 import DeliveryStatus from '../DeliveryStatus.vue'
 import StageGlyph from '../StageGlyph.vue'
@@ -161,6 +162,7 @@ const lastEvent = computed(() =>
       <AlertTitle>No agent is running or queued.</AlertTitle>
       <AlertDescription>
         <span>{{ view.halted || 'No current queue decision is recorded.' }}</span>
+        <SchedulerPass />
         <span v-if="lastEvent" class="line-clamp-2 wrap-anywhere">
           Last activity · {{ lastEvent.sentence }}
         </span>

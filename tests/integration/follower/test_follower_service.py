@@ -12,7 +12,7 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from code_factory.follower.models import ActiveRunFact, Card, Planned
+from code_factory.follower.models import ActiveRunFact, Card, PassReport, Planned
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader
 from code_factory.follower.rules.queue import Rule
@@ -642,3 +642,63 @@ async def test_slow_start_allows_maintenance_and_losing_leadership_cancels_it(
     assert entered.is_set()
     assert cancelled.is_set()
     assert keep.await_count == 2
+
+
+async def test_one_launch_os_error_does_not_starve_the_next_ticket(
+    follower: FollowerService,
+    fakes: Fakes,
+    ids: list[str],
+    uow: UnitOfWork,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    start = AsyncMock(side_effect=[FileNotFoundError("private path"), None])
+    monkeypatch.setattr(fakes, "start", start)
+    report = await follower.run_pass(("start_queued",))
+    assert report.steps["start_queued"] == "1 started of 2 planned"
+    notes = await QueueService(uow).owner_actions()
+    assert "FileNotFoundError" in notes[ids[0]]
+    assert "private path" not in notes[ids[0]]
+    assert start.await_args_list[-1].args[0] == ids[1]
+
+
+async def test_unexpected_dispatch_error_does_not_end_polling(
+    follower: FollowerService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cards = fakes.cards
+    attempts = 0
+
+    async def transient() -> list[Card]:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise ValueError("bad snapshot")
+        return await cards()
+
+    monkeypatch.setattr(fakes, "cards", transient)
+
+    async def lead() -> bool:
+        if fakes.started:
+            raise asyncio.CancelledError
+        follower.wake()
+        await asyncio.sleep(0.01)
+        return True
+
+    reports: list[tuple[str, ...]] = []
+    async with asyncio.timeout(5):
+        with pytest.raises(asyncio.CancelledError):
+            await follower.run(2, lead, report=reports.append)
+    assert ("start_queued", "ValueError") in reports
+    assert fakes.started == [(fakes.ids[0], "build")]
+
+
+async def test_maintenance_success_does_not_clear_failed_dispatch(
+    follower: FollowerService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    reports: list[tuple[str, ...]] = []
+    success = PassReport(steps={})
+    failed = PassReport(steps={}, failed_steps=("start_queued",))
+    monkeypatch.setattr(follower, "run_pass", AsyncMock(side_effect=[failed, success, success]))
+    for step in ("start_queued", "collect", "start_queued"):
+        await follower._pass((step,), reports.append)
+    assert reports == [("start_queued",), ("start_queued",), ()]

@@ -216,18 +216,20 @@ class RunLauncher:
             else {}
         )
         if paths != []:
-            guidance = await self._plugin_guidance(root, plan.ticket.id, guidance, commit)
+            guidance = await self._plugin_guidance(
+                root, plan.ticket.id, guidance, commit, plan.stage
+            )
         return guidance, hooks
 
     async def _plugin_guidance(
-        self, root: Path, ticket: str, guidance: Guidance, commit: str
+        self, root: Path, ticket: str, guidance: Guidance, commit: str, stage: str
     ) -> Guidance:
         store = PluginStore(Path(self._home), root)
         installed = await store.installed()
         if not installed:
             return guidance
         selected = await anyio.to_thread.run_sync(store.selection, ticket)
-        return include_plugins(guidance, installed, commit, selected)
+        return include_plugins(guidance, installed, commit, selected, stage=stage)
 
     async def _review_feedback(self, ticket: str) -> str:
         """Give both runtimes the same open blockers, even on a custom build prompt."""

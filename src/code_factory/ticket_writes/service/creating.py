@@ -1,5 +1,7 @@
 """Filing a ticket and copying one."""
 
+from uuid import uuid4
+
 from code_factory.platform.errors import BadRequestError
 from code_factory.ticket_writes.models import CREATE_FIELDS, Record
 from code_factory.ticket_writes.rules import (
@@ -9,7 +11,7 @@ from code_factory.ticket_writes.rules import (
     with_question,
 )
 from code_factory.ticket_writes.service.base import WriteBase, graph_for_fields
-from code_factory.tickets.models import NewTicket, TicketAddress
+from code_factory.tickets.models import LinkGraph, NewTicket, TicketAddress
 
 COPY_FIELDS = ("type", "description", "priority", "assignee", "due", "e2e", "tests")
 
@@ -61,6 +63,60 @@ class Creating(WriteBase):
             if plan.archived:
                 await unit.set_archived(ref, archived=True)
         return ref
+
+    async def create_group(  # shared brief, per-project scopes and order
+        self,
+        repositories: list[str],
+        fields: dict[str, str],
+        by: str,
+        *,
+        primary_first: bool,
+        scopes: dict[str, str],
+    ) -> list[TicketAddress]:
+        """File independently runnable tickets under one shared board label, atomically."""
+        if len(set(repositories)) != len(repositories):
+            raise BadRequestError("Choose each repository only once")
+        if not scopes.keys() <= set(repositories):
+            raise BadRequestError("Only selected repositories may have a scope")
+        tracked = await self._ports.repositories.registered_names()
+        if any(repo not in tracked for repo in repositories):
+            raise BadRequestError("Choose tracked repositories only")
+        local = ("parent", "blocked_by", "caused_by", "branch", "archived", "stage")
+        if any(fields.get(key, "").strip() for key in local):
+            raise BadRequestError("Set links, branch and stage separately on each ticket")
+        refused = unknown_fields(fields, CREATE_FIELDS) or one_line(fields.items())
+        if refused is not None:
+            raise BadRequestError(refused)
+        label = f"group-{uuid4().hex[:12]}"
+        graph = LinkGraph(ids=[], parent_of={})
+        plans = []
+        for repo in repositories:
+            scoped = fields.copy()
+            if scope := scopes.get(repo, "").strip():
+                scoped["description"] = (
+                    fields.get("description", "") + "\n\n## Repository scope\n" + scope
+                )
+            asked = await self._asked(repo, scoped)
+            plan = plan_create(repo, asked, graph, self._ports.git.branch_refusal)
+            if isinstance(plan, str):
+                raise BadRequestError(plan)
+            plans.append(plan)
+        result = []
+        async with self._unit(repositories) as unit:
+            for plan in plans:
+                labels = [*(plan.ticket.labels or []), label]
+                if primary_first and result:
+                    labels.append(f"wait-review-{result[0].id}")
+                new = plan.ticket.model_copy(update={"labels": labels})
+                ref = (
+                    await unit.file_tracker(new, "", "", by)
+                    if new.source not in (None, "")
+                    else await unit.insert(new)
+                )
+                for record in plan.activity:
+                    await unit.record(ref, record.kind, record.data, by=by)
+                result.append(ref)
+        return result
 
     async def _asked(self, repository: str, fields: dict[str, str]) -> dict[str, str]:
         title = fields.get("title", "").strip()

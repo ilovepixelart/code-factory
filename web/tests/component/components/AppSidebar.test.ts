@@ -69,7 +69,7 @@ test('the_pages_are_grouped_by_what_they_are_for', async () => {
       group.findAll('a').map((a) => a.text()),
     ]),
   ).toEqual([
-    ['Work', 'Work', ['Tickets', 'Inbox']],
+    ['Work', 'Work', ['Tickets', 'Projects', 'Inbox']],
     ['Agents', 'Agents', ['Sessions', 'Agents', 'Team']],
     ['Insights', 'Insights', ['Analytics', 'Archive', 'Memory']],
   ])

@@ -612,3 +612,31 @@ test.each(['in Trash', 'archived'])(
     expect(isOpen(wrapper)).toBe(false)
   },
 )
+
+test('files a single atomic request for selected repositories', async () => {
+  const sent = board()
+  const { wrapper } = await opened({ repository: 'sample' })
+  await wrapper.get('input[name="title"]').setValue('Update totals')
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === 'Add repositories')
+    ?.trigger('click')
+  await flushPromises()
+  await wrapper.get('[aria-label="Include second"]').trigger('click')
+  await wrapper.get('[aria-label="Primary first"]').trigger('click')
+  await wrapper.get('[aria-label="Scope for second"]').setValue('Update the form')
+  await wrapper.get('form[aria-label="New ticket"]').trigger('submit')
+  await validated()
+  expect(sent.filter((s) => s.method === 'POST')).toEqual([
+    {
+      method: 'POST',
+      url: '/api/ticket-groups',
+      body: expect.objectContaining({
+        title: 'Update totals',
+        repositories: ['sample', 'second'],
+        primary_first: true,
+        scopes: { second: 'Update the form' },
+      }),
+    },
+  ])
+})

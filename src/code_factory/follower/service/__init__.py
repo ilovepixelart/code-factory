@@ -96,8 +96,11 @@ class FollowerService:
         *,
         factory_id: str = "",
         readiness: Callable[[], Awaitable[dict[str, str]]] | None = None,
+        preflight: Callable[[str], Awaitable[str]] | None = None,
     ) -> None:
+        self._failures: dict[str, tuple[str, ...]] = {}
         self._readiness = readiness
+        self._preflight = preflight
         self._factory_id = factory_id
         self._uow = uow
         self._ports = ports
@@ -198,6 +201,10 @@ class FollowerService:
             return planned
         stage = card.run_stage or card.stage
         try:
+            if self._preflight is not None:
+                reason = await self._preflight(card.repository)
+                if reason:
+                    return Planned(id=planned.id, reason=reason, requires_owner=True)
             await self._ports.work.start(
                 planned.id,
                 stage,
@@ -207,6 +214,15 @@ class FollowerService:
             )
         except DatabaseBusyError, DatabaseUnavailableError:
             raise  # The pass reports infrastructure failures and retries on its next tick.
+        except TimeoutError:
+            raise
+        except OSError as error:
+            logger.exception("dispatch failed ticket=%s stage=%s", planned.id, stage)
+            return Planned(
+                id=planned.id,
+                reason=f"{NOT_STARTED}check checkout and runtime ({type(error).__name__})",
+                requires_owner=True,
+            )
         except StaleDispatchError as stale:
             logger.info(
                 "dispatch refused ticket=%s stage=%s next=scheduler: %s", planned.id, stage, stale
@@ -258,16 +274,28 @@ class FollowerService:
         try:
             async with asyncio.timeout(STEP_S):
                 return await lead()
-        except (CodeFactoryError, OSError) as error:
-            logger.warning("follower: leadership check failed: %s", error)
+        except Exception:
+            logger.exception("follower: leadership check failed")
             if report is not None:
                 report(("leadership",))
             return False
 
     async def _pass(self, steps: tuple[str, ...], report: PassObserver | None) -> None:
-        outcome = await self.run_pass(steps)
+        try:
+            outcome = await self.run_pass(steps)
+            failed = outcome.failed_steps
+        except Exception as error:
+            # Keep the long-lived worker alive. Cancellation still escapes this boundary.
+            logger.exception("follower pass failed for %s", steps)
+            failed = (steps[0] if len(steps) == 1 else "maintenance", type(error).__name__)
+        # Maintenance and dispatch finish independently. A healthy heartbeat
+        # must not clear an unresolved failure in the other lane.
+        lane = DISPATCH if DISPATCH in steps else "maintenance"
+        self._failures[lane] = failed
         if report is not None:
-            report(outcome.failed_steps)
+            report(
+                tuple(problem for lane_errors in self._failures.values() for problem in lane_errors)
+            )
 
     async def run(
         self,

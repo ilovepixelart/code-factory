@@ -78,15 +78,32 @@ or an arbitrary custom harness directly.
 
 ### Load skills from a plugin repository
 
-Open **Agents → Skills** and choose a tracked project. Enter a source name and
-the absolute path of a trusted plugin checkout on the board host. Choose **Browse
-skills** to search by plugin or skill name. Preview the Markdown, check the
-skills you want and save the selection. A dependency warning flags common
-plugin-specific references. It cannot guarantee runtime compatibility.
+Open **Agents → Skills**. Connect a trusted marketplace once per workspace
+using a short name and either a public GitHub repository URL or the absolute
+path to a Git checkout on the board host. Use a local checkout for private
+sources and keep credentials out of URLs. Public imports fetch the default
+branch without checking out files. The object cache stays in workspace state.
+Connecting alone enables no skills. Existing project installations appear
+automatically.
 
-**Manage** reopens the pinned revision. After pulling updates in the checkout,
-choose **Check updates** to compare its local HEAD with the pin. Review the
-selection before saving. **Remove** disconnects the source for that project.
+Choose **Browse skills**, check the project name, then filter by plugin or
+search by skill name. Preview the Markdown and check the skills you want.
+**Selected only** shows the pending selection. Each checked skill defaults to
+**All stages**. Select one or more of **Spec**, **Build** and **Review** to
+restrict it. Use **All stages** to remove a restriction. A ticket override can
+narrow this set further. It cannot enable a skill outside its configured stages.
+Save for the named project. Existing selections retain all-stage behavior until
+explicitly changed.
+Switch projects to choose a different set from the same marketplace.
+**Copy selection from** copies matching eligible paths into the draft. Review
+the destination revision and save to apply. Tool warnings are hints. They do
+not verify that a plugin dependency is available.
+Only instructions are imported. Bundled tools, scripts and hooks stay excluded.
+
+Each project keeps its own pinned revision. After pulling changes locally,
+choose **Check updates** to review local HEAD before saving. **Disable for**
+clears one project's selection. Once no project uses the source, **Disconnect**
+removes the workspace bookmark and leaves the checkout intact.
 
 On an existing ticket, expand **Plugin skills**. Clear **Use project defaults**
 to choose a subset or leave all unchecked to disable plugins. Save the ticket

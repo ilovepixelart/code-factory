@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from code_factory.board.service import BoardService
 from code_factory.platform.errors import PreconditionFailedError
@@ -66,6 +66,14 @@ class CreateBody(_Fields):
     source_action: str = ""
 
 
+class GroupBody(_Fields):
+    """One common brief for a set of tracked repositories."""
+
+    repositories: list[str] = Field(min_length=2, max_length=32)
+    primary_first: bool = False
+    scopes: dict[str, str] = Field(default_factory=dict, max_length=32)
+
+
 class EditBody(_Fields):
     """An edit: only the fields given change."""
 
@@ -117,6 +125,27 @@ async def create(body: CreateBody, writes: WritesDep) -> JSONResponse:
     if action == "restore":
         response.status_code = 200
     return response
+
+
+@router.post("/ticket-groups", status_code=201, responses=REFUSED)
+async def create_group(body: GroupBody, writes: WritesDep) -> JSONResponse:
+    """Create all repository tickets together or leave the board unchanged."""
+    fields = _texts(body)
+    for key in ("repositories", "primary_first", "scopes"):
+        fields.pop(key, None)
+    refs = await writes.create_group(
+        body.repositories, fields, OWNER, primary_first=body.primary_first, scopes=body.scopes
+    )
+    return JSONResponse(
+        {
+            "id": refs[0].id,
+            "repository": refs[0].repository,
+            "tickets": [ref.model_dump() for ref in refs],
+            "notice": "",
+            "undo": None,
+        },
+        status_code=201,
+    )
 
 
 STALE: Responses = {412: problem_doc("`If-Match` names fields the ticket has changed from.")}

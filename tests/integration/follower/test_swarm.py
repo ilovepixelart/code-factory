@@ -105,7 +105,9 @@ async def test_swarm_attributes_cost_and_environment_to_the_owner(
     tools = EnvironmentReport(found=("git",), missing=(), advice=())
     probe = AsyncMock(return_value=("abc", tools))
     monkeypatch.setattr(checks, "readiness", probe)
-    result = SimpleNamespace(repository="trial", commit="abc", factory_id="", config_revision="rev")
+    result = SimpleNamespace(
+        repository="trial", commit="abc", factory_id="", config_revision="rev", failed=False
+    )
     monkeypatch.setattr(checks, "main_records", AsyncMock(return_value=[result]))
     run = SimpleNamespace(
         factory_id="",
@@ -124,6 +126,7 @@ async def test_swarm_attributes_cost_and_environment_to_the_owner(
     (checkout,) = machine.repositories
     assert (checkout.slots, checkout.sandbox, checkout.budget) == (3, False, 40)
     assert checkout.dependencies == "Setup completed"
+    assert checkout.main_status == "Passed"
     assert checkout.check_revision == "rev"
     monkeypatch.setattr(checks, "machine_incidents", AsyncMock(return_value={"trial"}))
     await swarm.publish()
@@ -154,3 +157,39 @@ async def test_named_monitor_retries_after_disconnect_and_respects_cancellation(
     with pytest.raises(asyncio.CancelledError):
         await swarm.monitor()
     assert publish.await_count == 3
+
+
+async def test_local_preflight_distinguishes_setup_failure_from_missing_tools(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    checks = app.state.services.get(CheckService)
+    local = app.state.services.get(SwarmService)
+    issues = AsyncMock(side_effect=[{"api"}, set(), set(), set()])
+    missing = EnvironmentReport(found=(), missing=("dotnet",), advice=())
+    ready = EnvironmentReport(found=("dotnet",), missing=(), advice=())
+    monkeypatch.setattr(checks, "machine_incidents", issues)
+    monkeypatch.setattr(
+        checks,
+        "readiness",
+        AsyncMock(side_effect=[(None, ready), ("tip", missing), ("tip", ready)]),
+    )
+    assert "Repair" in await local.local_preflight("api")
+    assert "Default branch" in await local.local_preflight("api")
+    assert "dotnet" in await local.local_preflight("api")
+    assert not await local.local_preflight("api")
+
+
+async def test_groups_are_workspace_scoped_and_include_only_tracked_names(
+    app: FastAPI, client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    for name in ("web", "api"):
+        await app.state.services.get(RepositoryService).track(make_repo(tmp_path, name))
+    api = "/api/project-groups"
+    group = {"name": "Web and API", "repos": ["web", "api"]}
+    assert (await client.post(api, json={**group, "repos": ["web", "unknown"]})).is_error
+    assert (await client.post(api, json=group)).status_code == 201
+    assert (await client.post(api, json=group)).status_code == 409
+    assert (await client.get(api)).json() == [group]
+    assert (await client.delete(api, params={"name": "Web and API"})).is_success
+    assert not (await client.get(api)).json()
