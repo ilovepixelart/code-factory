@@ -1,6 +1,7 @@
 """Optional ordering of automatic starts within a work package."""
 
 import re
+from collections.abc import Iterator
 
 from code_factory.checks.service import CheckService
 from code_factory.follower.service.queue_facts import QueueFacts
@@ -29,6 +30,15 @@ async def _ready(primary: Ticket, batch: QueueFacts, checks: CheckService) -> bo
         return False
 
 
+def _dependencies(ticket: Ticket) -> Iterator[tuple[str, set[str]]]:
+    groups = {label for label in ticket.labels if re.fullmatch(r"group-[a-f0-9]{12}", label)}
+    if not groups:
+        return
+    for label in ticket.labels:
+        if re.fullmatch(r"wait-review-CF-[1-9]\d*", label, re.ASCII):
+            yield label.removeprefix("wait-review-"), groups
+
+
 async def package_holds(
     tickets: list[Ticket], batch: QueueFacts, services: Services
 ) -> dict[str, str]:
@@ -37,13 +47,7 @@ async def package_holds(
     ready: dict[str, bool] = {}
     holds = {}
     for ticket in tickets:
-        groups = {value for value in ticket.labels if re.fullmatch(r"group-[a-f0-9]{12}", value)}
-        if not groups:
-            continue
-        for label in ticket.labels:
-            if not re.fullmatch(r"wait-review-CF-[1-9][0-9]*", label):
-                continue
-            key = label.removeprefix("wait-review-")
+        for key, groups in _dependencies(ticket):
             primary = by_id.get(key)
             if primary is None or not groups.intersection(primary.labels) or key == ticket.id:
                 holds[ticket.id] = f"Check the work package dependency on {key}"

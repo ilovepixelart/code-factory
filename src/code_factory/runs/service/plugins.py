@@ -81,7 +81,7 @@ async def load_plugins(  # noqa: PLR0913  # snapshot identity, selected files an
             raise BadRequestError(f"Unknown plugin skill: {path}")
         body = await instructions(tree, blobs, path)
         skills[path] = body
-    if stages is not None and (not stages.keys() <= skills.keys() or not all(stages.values())):
+    if stages is not None and (stages.keys() - skills.keys() or not all(stages.values())):
         raise BadRequestError("Stage choices require a selected skill and at least one stage")
     snapshot = Snapshot(source=tree.source, revision=commit, skills=skills, stages=stages or {})
     include_plugins(Guidance(), {**await store.installed(), name: snapshot}, commit)
@@ -114,7 +114,7 @@ async def skill_details(
     """Describe committed skills without sending their contents back to the browser."""
     _, blobs = await tree.catalog(ref)
     allowed = set(tree.paths(blobs))
-    if not set(paths) <= allowed:
+    if set(paths) - allowed:
         raise BadRequestError("Unknown skill")
     details: dict[str, dict[str, object]] = {}
     for path in dict.fromkeys(paths):
