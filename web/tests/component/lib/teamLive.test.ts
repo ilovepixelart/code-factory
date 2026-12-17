@@ -288,12 +288,16 @@ test('Flow notifications refresh the selected range and leave inactive ranges ca
   const receive = captureSocket()
   const read = vi.fn().mockResolvedValue('current')
   const chart = vi.fn().mockResolvedValue('series')
+  const panel = vi.fn().mockResolvedValue('panel')
   const tab = inQuery(() => {
+    for (const queryKey of [['gate-timings'], ['recoveries', '30d'], ['question-wait', '30d']])
+      useQuery({ queryKey, queryFn: panel })
     useQuery({ queryKey: keys.flow('30d'), queryFn: read })
     useQuery({ queryKey: keys.factory(PULL_SERIES_PATH, '30d'), queryFn: chart })
     return useTeamLive(() => true)
   })
   try {
+    tab.client.setQueryData(['recoveries', '7d'], 'cached')
     tab.client.setQueryData(keys.flow('7d'), 'previous')
     await vi.waitFor(() => {
       expect(read).toHaveBeenCalledOnce()
@@ -304,6 +308,8 @@ test('Flow notifications refresh the selected range and leave inactive ranges ca
         expect(read).toHaveBeenCalledTimes(index + 2)
       })
     }
+    expect(panel).toHaveBeenCalledTimes(12)
+    expect(tab.client.getQueryState(['recoveries', '7d'])?.isInvalidated).toBe(true)
     expect(chart).toHaveBeenCalledTimes(2)
     expect(tab.client.getQueryData(keys.flow('7d'))).toBe('previous')
     expect(tab.client.getQueryState(keys.flow('7d'))?.isInvalidated).toBe(true)
@@ -403,5 +409,39 @@ test('Memory refreshes repository choices in scoped and aggregate views', async 
     })
   } finally {
     tab.stop()
+  }
+})
+
+test('a heartbeat extends the deadline and a silent socket is replaced without a close event', async () => {
+  vi.useFakeTimers()
+  const sockets: Socket[] = []
+  class Socket {
+    onmessage?: (event: { data: string }) => void
+    close = vi.fn()
+    constructor() {
+      sockets.push(this)
+    }
+  }
+  vi.stubGlobal('WebSocket', Socket)
+  const tab = inQuery(() => useTeamLive(() => true))
+  try {
+    sockets[0]?.onmessage?.({ data: '{"type":"ready"}' })
+    await vi.advanceTimersByTimeAsync(30000)
+    sockets[0]?.onmessage?.({ data: '{"type":"heartbeat"}' })
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(tab.value.ready.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(tab.value.ready.value).toBe(false)
+    expect(sockets[0]?.close).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(sockets).toHaveLength(2)
+    sockets[1]?.onmessage?.({ data: '{"type":"ready"}' })
+    expect(tab.value.ready.value).toBe(true)
+    tab.stop()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(sockets).toHaveLength(2)
+  } finally {
+    tab.stop()
+    vi.useRealTimers()
   }
 })
