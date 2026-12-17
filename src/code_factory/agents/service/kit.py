@@ -167,11 +167,7 @@ class KitService(Shared):
         Nothing is known of a link, a missing log or one past 64 MiB. `reported_tokens` is what
         the run reported to the board; `changed` the files its worktree changed.
         """
-        stamped = await self._logs.stamped(path)
-        if stamped is None:
-            return progress.run_progress(None, reported_tokens, changed, None)
-        lines, grew = stamped
-        return progress.run_progress(lines, reported_tokens, changed, grew)
+        return await self._logs.progress(path, reported_tokens, changed)
 
 
 def _contexts(agents: list[AgentDefinition]) -> list[tuple[str, str]]:

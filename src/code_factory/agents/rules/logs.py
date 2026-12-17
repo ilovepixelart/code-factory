@@ -77,7 +77,11 @@ def _model(result: dict[str, Any]) -> str | None:
 
 def log_usage(lines: Sequence[str]) -> LogUsage:
     """What a claude or codex run's log reports: cost, input and output tokens, model."""
-    found = records(lines)
+    return record_usage(records(lines))
+
+
+def record_usage(found: list[dict[str, Any]]) -> LogUsage:
+    """Read usage from records already decoded for progress."""
     result = _result(found)
     if result is not None:
         usage = result.get("usage")

@@ -4,19 +4,27 @@ Every read runs in a worker thread under a capacity limiter of its own; nothing 
 """
 
 import os
+from collections import OrderedDict
+from copy import deepcopy
+from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from threading import Lock
 
 import anyio
 import anyio.to_thread
 
 from code_factory.agents.models.claude_agents import ClaudeAgent, ClaudeAgentList, Unread
+from code_factory.agents.models.progress import ChangedFiles, RunProgress
 from code_factory.agents.rules.claude_agents import parse_claude_agent
+from code_factory.agents.rules.progress import ProgressState
 from code_factory.platform.errors import BadRequestError
 
 CLAUDE_FOLDER = ".claude"
 
 MAX_AGENT_FILE = 256 * 1024
 MAX_FILES_PER_FOLDER = 1000
+MAX_CHECKPOINTS = 16
 MAX_LOG = 64 * 1024 * 1024
 TAIL_WINDOW = 1024 * 1024
 _agent_files = anyio.CapacityLimiter(4)
@@ -165,19 +173,57 @@ def _whole(path: Path) -> list[str] | None:
         return None
 
 
-def _stamped(path: Path) -> tuple[list[str], float] | None:
-    """The lines of a run log and when it last grew, in epoch seconds; `None` as for `_whole`."""
-    lines = _whole(path)
-    if lines is None:
-        return None
+@dataclass
+class _Checkpoint:
+    stamp: tuple[int, ...]
+    offset: int
+    digest: bytes
+    state: ProgressState
+    shown: ProgressState
+
+
+def _checkpoint(path: Path, previous: _Checkpoint | None) -> _Checkpoint | None:
     try:
-        return lines, path.stat().st_mtime
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as handle:
+            info = os.fstat(handle.fileno())
+            if info.st_size > MAX_LOG:
+                return None
+            stamp = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            if previous and previous.stamp == stamp:
+                return previous
+            data = handle.read(info.st_size)
     except OSError:
         return None
+
+    # A run can restart or rewrite its log. Verify the complete prefix before extending it.
+    offset = 0
+    state = ProgressState()
+    view = memoryview(data)
+    digest = sha256(view[: previous.offset]) if previous else sha256()
+    if previous and digest.digest() == previous.digest:
+        offset = previous.offset
+        state = previous.state
+    else:
+        digest = sha256()
+    end = data.rfind(b"\n") + 1
+    digest.update(view[offset:end])
+    state.consume(data[offset:end].decode(errors="replace").splitlines())
+    shown = state
+    if end < len(data):
+        # Show valid JSON even before its newline, but reconsider it on the next append.
+        shown = deepcopy(state)
+        shown.consume(data[end:].decode(errors="replace").splitlines())
+    return _Checkpoint(stamp, end, digest.digest(), state, shown)
 
 
 class RunLogReader:
     """Reads a run log as lines for the pure readers; no process, no link, at most 64 MiB."""
+
+    def __init__(self) -> None:
+        self._cache: OrderedDict[Path, _Checkpoint] = OrderedDict()
+        self._lock = Lock()
 
     async def lines(self, path: Path) -> list[str] | None:
         """Every line of the log; None when it is a link, missing or over 64 MiB."""
@@ -187,6 +233,26 @@ class RunLogReader:
         """The lines of the log's last mebibyte, the first partial one dropped."""
         return await anyio.to_thread.run_sync(_tail, path, limiter=_log_files)
 
-    async def stamped(self, path: Path) -> tuple[list[str], float] | None:
-        """Every line of the log and when it last grew; None as for `lines`."""
-        return await anyio.to_thread.run_sync(_stamped, path, limiter=_log_files)
+    async def progress(
+        self, path: Path, reported_tokens: int | None, changed: ChangedFiles | None
+    ) -> RunProgress:
+        """Read and parse in a worker, keeping only recent progress summaries."""
+        return await anyio.to_thread.run_sync(
+            self._progress, path, reported_tokens, changed, limiter=_log_files
+        )
+
+    def _progress(
+        self, path: Path, reported_tokens: int | None, changed: ChangedFiles | None
+    ) -> RunProgress:
+        # Take exclusive ownership of the mutable tally without locking across I/O.
+        with self._lock:
+            previous = self._cache.pop(path, None)
+        current = _checkpoint(path, previous)
+        if current is None:
+            return ProgressState().snapshot(reported_tokens, changed, None)
+        answer = current.shown.snapshot(reported_tokens, changed, current.stamp[3] / 1e9)
+        with self._lock:
+            self._cache[path] = current
+            if len(self._cache) > MAX_CHECKPOINTS:
+                self._cache.popitem(last=False)
+        return answer

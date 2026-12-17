@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from code_factory.agents.models.progress import ChangedFiles, RunProgress, ToolCounts
-from code_factory.agents.rules.logs import log_usage, records
+from code_factory.agents.rules.logs import record_usage, records
 
 NAMED_FILES = 10
 # The records of each runtime that hold no tool call.
@@ -142,20 +142,8 @@ def tool_counts(lines: Sequence[str]) -> ToolCounts | None:
     A write the tool refused is a call and no change; a call is one of the repeats when it is the
     same tool with the same arguments as the call before it.
     """
-    known = False
     tally = _Tally()
-    for record in records(lines):
-        for call_id in _refused(record):
-            tally.refuse(call_id)
-        if not _known(record):
-            continue
-        seen = _calls_of(record)
-        if seen is None:
-            return None
-        known = True
-        for call in seen:
-            tally.add(call)
-    if not known:
+    if _extend(tally, records(lines)) is not True:
         return None
     return ToolCounts(
         calls=tally.total,
@@ -166,12 +154,25 @@ def tool_counts(lines: Sequence[str]) -> ToolCounts | None:
     )
 
 
-def _message_tokens(found: list[dict[str, Any]]) -> int | None:
-    """Claude's assistant messages, which hold a running run's tokens.
+def _extend(tally: _Tally, found: list[dict[str, Any]]) -> bool | None:
+    """True for known calls or events, False for noise, None for malformed calls."""
+    known = False
+    for record in found:
+        for call_id in _refused(record):
+            tally.refuse(call_id)
+        if not _known(record):
+            continue
+        seen = _calls_of(record)
+        if seen is None:
+            return None
+        known = True
+        for call in seen:
+            tally.add(call)
+    return known
 
-    One message has several lines, and its last holds its usage.
-    """
-    messages: dict[str, int] = {}
+
+def _message_tokens(found: list[dict[str, Any]], messages: dict[str, int]) -> None:
+    """Keep only the latest usage per Claude message, even across reads."""
     for record in found:
         message = record.get("message")
         if record.get("type") != "assistant" or not isinstance(message, dict):
@@ -183,7 +184,6 @@ def _message_tokens(found: list[dict[str, Any]]) -> int | None:
                 for key in ("input_tokens", "output_tokens")
                 if isinstance(count := usage.get(key), int) and not isinstance(count, bool)
             )
-    return sum(messages.values()) if messages else None
 
 
 def changed_files(changed: list[str], added: list[str]) -> ChangedFiles:
@@ -203,19 +203,52 @@ def run_progress(
     `lines` are the log's, `None` when it cannot be read. Tokens are what the log reports, or what
     the run reported to the board when that is larger; an empty report is none.
     """
-    counts = None if lines is None else tool_counts(lines)
-    logged = None
+    state = ProgressState()
     if lines is not None:
-        logged = log_usage(lines).tokens
-        if logged is None:
-            logged = _message_tokens(records(lines))
-    reported = reported_tokens or None
-    known = [tokens for tokens in (logged, reported) if tokens is not None]
-    return RunProgress(
-        tool_calls=None if counts is None else counts.calls,
-        reads=None if counts is None else counts.reads,
-        changes=None if counts is None else counts.changes,
-        files=changed,
-        tokens=max(known) if known else None,
-        last_activity=None if lines is None else last_activity,
-    )
+        state.consume(lines)
+    return state.snapshot(reported_tokens, changed, None if lines is None else last_activity)
+
+
+class ProgressState:
+    """Progress across batches of complete records, without retaining tool arguments."""
+
+    def __init__(self) -> None:
+        self._tally = _Tally()
+        self._known: bool | None = False
+        self._messages: dict[str, int] = {}
+        self._tokens: int | None = None
+        self._result = False
+
+    def consume(self, lines: Sequence[str]) -> None:
+        """Add a batch, preserving refusals and last-result precedence across batches."""
+        found = records(lines)
+        if self._known is not None:
+            known = _extend(self._tally, found)
+            self._tally.last = None
+            if known is not False:
+                self._known = known
+        _message_tokens(found, self._messages)
+        if any(record.get("type") == "result" for record in found):
+            self._result = True
+            self._tokens = record_usage(found).tokens
+        elif not self._result:
+            tokens = record_usage(found).tokens
+            if tokens is not None:
+                self._tokens = (self._tokens or 0) + tokens
+
+    def snapshot(
+        self, reported_tokens: int | None, changed: ChangedFiles | None, last_activity: float | None
+    ) -> RunProgress:
+        """Combine the log with current board facts."""
+        logged = self._tokens
+        if logged is None and self._messages:
+            logged = sum(self._messages.values())
+        known = [n for n in (logged, reported_tokens or None) if n is not None]
+        return RunProgress(
+            tool_calls=self._tally.total if self._known is True else None,
+            reads=self._tally.reads if self._known is True else None,
+            changes=self._tally.changes if self._known is True else None,
+            files=changed,
+            tokens=max(known) if known else None,
+            last_activity=last_activity,
+        )
