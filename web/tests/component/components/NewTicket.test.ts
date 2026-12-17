@@ -640,3 +640,14 @@ test('files a single atomic request for selected repositories', async () => {
     },
   ])
 })
+
+test('a group read error keeps manual repository selection available', async () => {
+  board()
+  const { wrapper } = await opened({ repository: 'sample' })
+  stubFetch(() => answer({ detail: 'Saved groups unavailable' }, 503))
+  await named(wrapper, 'Add repositories').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Saved groups unavailable')
+  await wrapper.get('[aria-label="Include second"]').trigger('click')
+  expect(wrapper.find('[aria-label="Scope for second"]').exists()).toBe(true)
+})

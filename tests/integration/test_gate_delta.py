@@ -159,6 +159,7 @@ def test_the_web_unit_tests_run_for_their_folder_and_the_dom_tests_never(tmp_pat
     git(repo, "push", "origin", "main")
     selected = {}
     for path in (
+        "web/src/Card.vue",
         "web/tests/unit/format.test.ts",
         "web/tests/support/board.ts",
         "web/tests/component/Card.test.ts",
@@ -169,9 +170,10 @@ def test_the_web_unit_tests_run_for_their_folder_and_the_dom_tests_never(tmp_pat
         (repo / path).unlink()
 
     assert selected == {
+        "web/src/Card.vue": ["vue", "components"],
         "web/tests/unit/format.test.ts": ["vue"],
-        "web/tests/support/board.ts": ["vue"],
-        "web/tests/component/Card.test.ts": [],
+        "web/tests/support/board.ts": ["vue", "components"],
+        "web/tests/component/Card.test.ts": ["components"],
         "web/tests/e2e/board.spec.ts": [],
     }
 

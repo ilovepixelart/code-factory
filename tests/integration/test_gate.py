@@ -116,6 +116,8 @@ def test_the_gate_does_not_hand_the_database_url_to_the_web_steps(
     [
         ("", None),
         ("vue", None),
+        ("components", None),
+        ("python tests/unit/test_example.py", "pytest --no-cov tests/unit/test_example.py"),
         ("python tests/runs/test_example.py", "pytest --no-cov tests/runs/test_example.py"),
         ("python tests/runs", "pytest --no-cov -n 3 --dist worksteal tests/runs"),
     ],
@@ -161,9 +163,11 @@ esac
     assert result.returncode == 0, result.stderr
     lines = seen.read_text(encoding="utf-8").splitlines()
     assert "run --no-sync python scripts/gate_scan.py gitleaks base" in lines
-    assert ("database" in lines) == (pytest_args is not None)
+    assert ("database" in lines) == (pytest_args is not None and "tests/unit/" not in selected)
     if pytest_args is not None:
         assert f"run --no-sync {pytest_args}" in lines
+    if selected == "components":
+        assert any("exec vitest run --project component --changed base" in line for line in lines)
     if selected == "vue":
         assert any("exec vitest run --project unit" in line for line in lines)
 
@@ -236,6 +240,8 @@ esac
             True,
         ),
         ("web", "pnpm --dir web build", False),
+        ("web-static", "pnpm --dir web lint", False),
+        ("web-tests", "pnpm --dir web build", False),
     ],
 )
 def test_a_gate_part_runs_its_own_suite_and_nothing_of_the_others(
@@ -247,7 +253,11 @@ def test_a_gate_part_runs_its_own_suite_and_nothing_of_the_others(
     assert runs in lines
     assert ("database" in lines) == database
     assert any("pytest" in line for line in lines) == part.startswith("backend-")
-    assert any(line.startswith("pnpm") for line in lines) == (part == "web")
+    assert any(line.startswith("pnpm") for line in lines) == part.startswith("web")
+    if part.startswith("web"):
+        assert ("pnpm --dir web typecheck" in lines) == (part != "web-tests")
+        assert any("pnpm --dir web run test" in line for line in lines) == (part != "web-static")
+        assert ("pnpm --dir web build" in lines) == (part != "web-static")
     branch_checks = {
         "run --no-sync python scripts/gate_delta.py review --base base",
         "run --no-sync python scripts/gate_scan.py gitleaks base",
@@ -260,7 +270,10 @@ def test_an_unknown_gate_part_is_refused_with_the_parts_named(tmp_path: Path) ->
 
     assert (result.returncode, result.stderr.strip()) == (
         2,
-        "gate: --part takes static, backend-unit, backend-integration, backend-e2e or web",
+        (
+            "gate: --part takes static, backend-unit, backend-integration, backend-e2e, "
+            "web, web-static or web-tests"
+        ),
     )
     assert lines == []
 

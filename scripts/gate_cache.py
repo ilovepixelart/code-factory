@@ -35,6 +35,14 @@ def fingerprint(base: str) -> str:
         except FileNotFoundError:
             digest.update(b"missing\0")
             continue
+        # These two repository aliases point at inputs hashed separately below.
+        # Never follow arbitrary links outside the fingerprinted tree.
+        if stat.S_ISLNK(info.st_mode) and item in {b"alembic", b"alembic.ini"}:
+            target = b"src/code_factory/platform/db/" + item
+            if os.fsencode(file.readlink()) != target:
+                return ""
+            digest.update(b"link:" + target + b"\0")
+            continue
         if not stat.S_ISREG(info.st_mode):
             return ""
         digest.update(f"{info.st_mode}:{info.st_size}:".encode())

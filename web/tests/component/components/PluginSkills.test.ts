@@ -54,6 +54,12 @@ test('review a skill, save the exact revision and switch projects', async () => 
   await flushPromises()
   expect(sent.some((call) => call.url.includes('/projects/'))).toBe(false)
   expect(page.text()).toContain('Check dependencies')
+  const selected = page.findAll('button').find((b) => b.text().startsWith('Selected only'))
+  if (!selected) throw new Error('Missing selection filter')
+  await selected.trigger('click')
+  expect(selected.attributes('aria-pressed')).toBe('true')
+  expect(page.findAll('[role="checkbox"]')).toHaveLength(0)
+  await selected.trigger('click')
   await page.get('input[type="search"]').setValue('no-such-skill')
   expect(page.get('[data-section-empty]').text()).toContain('No matching skills.')
   await page.get('input[type="search"]').setValue('readability')
@@ -164,4 +170,18 @@ test('review changes before replacing or removing a pinned source', async () => 
   confirmAnswer(true)
   await flushPromises()
   expect(sent.some((call) => call.method === 'DELETE' && call.url.endsWith('/web/team'))).toBe(true)
+})
+
+test('retry restores the marketplace form after a read failure', async () => {
+  let offline = true
+  stubFetch(() => (offline ? answer({ detail: 'Marketplace offline' }, 503) : answer([])))
+  const page = mount(PluginSkills)
+  await flushPromises()
+  expect(page.get('[role=alert]').text()).toContain('Marketplace offline')
+  offline = false
+  await page.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(page.find('[role=alert]').exists()).toBe(false)
+  expect(page.find('#plugin-name').exists()).toBe(true)
+  page.unmount()
 })
