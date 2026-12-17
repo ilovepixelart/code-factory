@@ -12,8 +12,8 @@ tests in their own root, `tests/` and `web/tests/`, and each folder runs as its 
 | `tests/e2e/` | the real `code-factory` program, started as a process | the gate, CI |
 | `tests/support/` | shared helpers, golden answers and fixtures, imported by name | |
 | `web/tests/unit/` | Node only: no DOM (Vitest project `unit`, `pnpm --dir web test`) | the gate, CI |
-| `web/tests/component/` | Vue components rendered into happy-dom (Vitest project `component`, `pnpm --dir web test:component`) | on demand |
-| `web/tests/e2e/` | the served board in a browser (Playwright, `pnpm --dir web e2e`) | delivery journey in CI, full suite on demand |
+| `web/tests/component/` | Vue components rendered into happy-dom (Vitest project `component`, `pnpm --dir web test:component`) | CI, on demand |
+| `web/tests/e2e/` | the served board in a browser (Playwright, `pnpm --dir web e2e`) | core workflows in CI, full suite on demand |
 | `web/tests/support/` | shared helpers of the web tests | |
 
 The local gate defaults to three pytest workers. A multi-board recovery test launches
@@ -23,7 +23,12 @@ plus connections for migrations and test clients. On a shared database, run brow
 separately or lower `CODE_FACTORY_TEST_WORKERS`. Fast checks inherit the same worker count
 unless `CODE_FACTORY_FAST_TEST_WORKERS` is set.
 
-The backend end-to-end CI job runs `web/tests/e2e/delivery_journey.spec.ts` in Chromium.
+CI runs the Python end-to-end tests and three Chromium shards in parallel, each with a
+separate database. The required **Backend e2e** check waits for all four jobs. Coverage
+can start once the Python and web coverage reports are ready. The browser selection in
+`.github/workflows/verify.yml` includes ticket creation, the agent roster and skill selection.
+
+One Chromium scenario is `web/tests/e2e/delivery_journey.spec.ts`.
 It files a ticket through the UI, commits in its Factory worktree, and verifies the board's Build,
 Review, and Merged states against a local bare Git origin. The GitHub CLI is substituted at the
 process boundary so CI can exercise shipping and merging without a GitHub token.
