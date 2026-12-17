@@ -142,6 +142,14 @@ skills and selections over 48,000 bytes including headings across all sources.
 Project guidance and plugin instructions are additive. Setting
 `project_guidance = []` disables both.
 
+Automatic discovery ranks ticket title and label matches ahead of generic stage
+matches. Paths with the same description share a hint. Each skill still has its
+own invocation policy. Explicit selections retain their configured order.
+
+When selected plugin instructions are identical, Factory can refer to the first
+copy by source, revision and path. Stage and ticket filters apply before this step.
+The 48,000-byte selection limit still counts the original instructions.
+
 ### Inspect skill selection
 
 Open **Activity** on the ticket and expand **Project skills** under a run. The row

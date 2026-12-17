@@ -3,7 +3,7 @@
 import pytest
 
 from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run
-from code_factory.runs.rules.recovery import empty_build_head
+from code_factory.runs.rules.recovery import empty_build_head, stalled_build_head
 from runs_values import a_run, at
 
 
@@ -57,3 +57,21 @@ def test_other_evidence_keeps_the_ordinary_handoff(change: dict[str, object]) ->
 
 def test_concurrent_attempts_do_not_count_as_sequential_failures() -> None:
     assert not empty_build_head([empty("new", 2), empty("old", 2)], "new")
+
+
+def test_only_three_settled_serial_empty_builds_can_pause_the_queue() -> None:
+    history = [empty("new", 6), empty("mid", 4), empty("old", 2)]
+    assert stalled_build_head(history) == "base"
+    assert not stalled_build_head(history[:2])
+    for change in (
+        {"attempt": 1},
+        {"head": "changed"},
+        {"uncommitted": True},
+        {"commits": None},
+        {"settled_at": at(7)},
+        {"halted": "owner"},
+        {"limited_until": at(9)},
+    ):
+        assert not stalled_build_head(
+            [history[0], history[1].model_copy(update=change), history[2]]
+        )

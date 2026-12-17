@@ -128,7 +128,14 @@ def test_lesson_advice_is_bounded_to_reviewed_first_heads(
                     }
                 ],
                 "launch_context": [
-                    {"data": {"run": "b", "template_version": "v1", "prompt_bytes": 123}}
+                    {
+                        "data": {
+                            "run": "b",
+                            "template_version": "v1",
+                            "prompt_bytes": 123,
+                            "guidance_bytes": 0,
+                        }
+                    }
                 ],
                 "context_receipts": [
                     {"kind": "context_formatted", "data": {"run_id": "b", **receipt}}
@@ -148,6 +155,8 @@ def test_lesson_advice_is_bounded_to_reviewed_first_heads(
     assert result["delivery"][0]["autonomous_rate"] == 1
     assert result["delivery"][0]["escaped_defect_rate"] == 1
     prompt = result["prompts"][0]
+    assert prompt["median_guidance_bytes"] == 0
+    assert prompt["guidance_measured"] == prompt["runs"]
     assert (
         prompt["template"],
         prompt["category"],
@@ -190,3 +199,36 @@ def test_repeat_and_merge_review_require_specific_heads_and_timely_checks() -> N
     assert result["weekly"][1]["repeat_comparable"] == 2
     assert result["weekly"][1]["repeat_rate"] == 0.5
     assert compare([report], "fast")["weekly"][1]["repeat_rate"] is None
+
+
+def test_prompt_stats_split_by_launch_context_and_memory() -> None:
+    reports = []
+    for number, (context, memory) in enumerate(
+        [("one", "a"), ("two", "a"), ("two", "b"), ("one", "a")], 1
+    ):
+        reports.append(
+            {
+                "ticket": {"repository": "example", "number": number, "type": "bug"},
+                "runs": [
+                    {
+                        "id": "r",
+                        "stage": "build",
+                        "memory_digest": memory,
+                        "started_at": "2026-01-01T00:00:00Z",
+                    }
+                ],
+                "launch_context": [
+                    {"data": {"run": "r", "context_version": context, "template_version": "v1"}}
+                ],
+                "checks": [],
+                "pull_requests": [],
+                "context_receipts": [],
+            }
+        )
+    rows = compare(reports, "full")["prompts"]
+    assert all(r["guidance_measured"] == 0 and r["median_guidance_bytes"] is None for r in rows)
+    assert [(r["context_version"], r["memory_version"], r["runs"]) for r in rows] == [
+        ("one", "a", 2),
+        ("two", "a", 1),
+        ("two", "b", 1),
+    ]

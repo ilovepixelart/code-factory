@@ -9,7 +9,7 @@ from typing import Any
 from build_outcomes import compare
 from build_recovery import recoveries
 from efficiency import RATES, Rate, efficiency, enrich
-from learning import comparisons, memory_reviews, recommendations
+from learning import comparisons, memory_reviews, prompt_coverage, recommendations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from ticket_evidence import report
@@ -77,6 +77,7 @@ async def cohort(  # noqa: PLR0913  # one read-only connection plus the report o
                     key: item[key]
                     for key in (
                         "runs",
+                        "local_review",
                         "checks",
                         "pull_requests",
                         "context_receipts",
@@ -102,6 +103,7 @@ async def cohort(  # noqa: PLR0913  # one read-only connection plus the report o
     result = compare(snapshots, scope, lessons)
     candidate = template_version("build", built_in_task("build"))
     result["current_build_template"] = candidate
+    result["prompt_coverage"] = prompt_coverage(result["prompts"], candidate)
     result["recommendations"] = recommendations(result["prompts"], candidate)
     result["efficiency"] = efficiency(snapshots, scope)
     result["build_recovery"] = recoveries(snapshots, scope)

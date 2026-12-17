@@ -7,7 +7,15 @@ from typing import Any
 type Row = dict[str, Any]
 MIN_VERDICTS = 20
 MAX_UNKNOWN = 0.2
-DIMENSIONS = ("repository", "category", "agent", "model", "runtime")
+DIMENSIONS = (
+    "repository",
+    "category",
+    "agent",
+    "model",
+    "runtime",
+    "context_version",
+    "memory_version",
+)
 METRICS = (
     "runs",
     "passed",
@@ -15,6 +23,8 @@ METRICS = (
     "unknown",
     "pass_rate",
     "median_prompt_bytes",
+    "guidance_measured",
+    "median_guidance_bytes",
     "median_run_tokens",
     "median_input_tokens",
     "inputs_recorded",
@@ -67,18 +77,28 @@ def _input_advice(before: Row, after: Row) -> str:
     return "review for promotion"
 
 
+def _excluded(row: Row) -> str | None:
+    if not row.get("template") or row["template"] == "unknown":
+        return "unknown_template"
+    if row["template"] == "custom":
+        return "custom_template"
+    if row.get("context_version") in (None, "", "unknown"):
+        return "missing_context"
+    if row.get("memory_version") in (None, "", "unknown"):
+        return "missing_memory"
+    if any(not row.get(k) or row[k] == "unknown" for k in DIMENSIONS):
+        return "missing_identity"
+    return None
+
+
 def comparisons(rows: list[Row], versions: tuple[str, str]) -> list[Row]:
-    """Never combine models, agents, task types, repositories, runtimes or retries."""
+    """Compare only first builds with fully identified launch conditions."""
     groups: dict[tuple[str, ...], dict[str, Row]] = defaultdict(dict)
     for row in rows:
-        key = tuple(row[k] for k in DIMENSIONS)
-        if (
-            row["stage"] == "build"
-            and row["attempt"] == "first"
-            and row["template"] in versions
-            and "unknown" not in key
-            and all(key)
-        ):
+        if row["stage"] != "build" or row["attempt"] != "first" or _excluded(row) is not None:
+            continue
+        if row["template"] in versions:
+            key = tuple(row[k] for k in DIMENSIONS)
             groups[key][row["template"]] = row
     result = []
     for key, group in sorted(groups.items()):
@@ -156,3 +176,25 @@ def recommendations(rows: list[Row], candidate: str) -> list[Row]:
         for version in versions
         for match in comparisons(rows, (version, candidate))
     ]
+
+
+def prompt_coverage(rows: list[Row], candidate: str) -> dict[str, int]:
+    """Partition first builds by the earliest missing comparison requirement."""
+    counts = dict.fromkeys(
+        (
+            "unknown_template",
+            "custom_template",
+            "missing_context",
+            "missing_memory",
+            "missing_identity",
+            "current",
+            "other",
+        ),
+        0,
+    )
+    for row in rows:
+        if row["stage"] != "build" or row["attempt"] != "first":
+            continue
+        reason = _excluded(row) or ("current" if row["template"] == candidate else "other")
+        counts[reason] += row["runs"]
+    return counts

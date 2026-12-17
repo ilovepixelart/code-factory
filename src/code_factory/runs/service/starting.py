@@ -337,6 +337,8 @@ class Starting(Reading):
                     {
                         "prompt_bytes": launch.prompt_bytes,
                         "template_version": launch.template_version,
+                        "context_version": launch.context_version,
+                        "guidance_bytes": launch.guidance_bytes,
                     }
                     if launch.prompt_bytes is not None
                     else {}
@@ -348,7 +350,7 @@ class Starting(Reading):
                     if (repair := begin.options.repair) and repair.hosted_digest
                     else {}
                 ),
-                **({"recovery_strategy": "diagnose"} if begin.diagnostic_retry else {}),
+                **begin.recovery_event(),
                 **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
             },
             self._clock(),

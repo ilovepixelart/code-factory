@@ -82,3 +82,69 @@ async def test_ticket_report_keeps_exact_and_unknown_producers(
     assert [run["exit_code"] for run in result["runs"]] == [0]
     with pytest.raises(ValueError, match="No such ticket"):
         await report(connection, "another", ticket)
+
+
+async def test_local_review_requires_observed_head_and_separate_verdict(
+    connection: AsyncConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    cohort = run_path(str(SCRIPT.with_name("factory_baseline.py")))["cohort"]
+    number = await connection.scalar(
+        text("""insert into tickets(repository,title,branch)
+        values ('local','Example','topic') returning number""")
+    )
+    params = {"number": number, "ticket": f"CF-{number}"}
+
+    async def local() -> dict[str, object]:
+        data = await cohort(connection, "local", 90, "reached")
+        assert data["efficiency"]["merged"] == 0
+        return dict(data["efficiency"]["local_review"])
+
+    for query in (
+        """insert into runs(id,ticket_key,repository,stage,started_at,ended_at,cost,commits)
+        values ('builder',:ticket,'local','build',now()-interval '1 hour',now(),0,ARRAY['tip'])""",
+        """insert into stage_facts(ticket_number,branch,known,local,has_commits,head,observed_at)
+        values (:number,'topic',true,true,true,'tip',now())""",
+        """insert into check_runs
+        (repository,subject,scope,"commit",state,verdict,contained,owner,requested_by,queued_at,beat_at)
+        values ('local',:ticket,'reached','tip','finished','passed',
+                'none','board','test',now(),now())""",
+        """insert into review_verdicts(ticket_number,head,outcome,at)
+        values (:number,'old','passed',now())""",
+    ):
+        await connection.execute(text(query), params)
+    assert (await local())["ready"] == 0
+    await connection.execute(
+        text("""insert into evidence_changes(ticket_number,stage,present,at)
+        values (:number,'review',true,now())"""),
+        params,
+    )
+    assert (await local())["checked"] == 1
+    assert (await local())["passed"] == 0
+    await connection.execute(
+        text("""insert into review_verdicts(ticket_number,head,outcome,at)
+        values (:number,'tip','passed',now())"""),
+        params,
+    )
+    assert (await local())["passed"] == 1
+    assert (await local())["median_spend_to_date_usd"] == 0
+    full = await cohort(connection, "local", 90, "full")
+    assert full["efficiency"]["local_review"]["checked"] == 0
+    await connection.execute(
+        text("""insert into review_verdicts(ticket_number,head,outcome,at)
+        values (:number,'tip','returned',now())"""),
+        params,
+    )
+    assert (await local())["passed"] == 0
+    await connection.execute(
+        text("""insert into check_runs
+        (repository,subject,scope,"commit",state,verdict,contained,owner,requested_by,queued_at,beat_at)
+        values ('local',:ticket,'reached','tip','finished','failed',
+                'none','board','test',now(),now())"""),
+        params,
+    )
+    assert (await local())["checked"] == 0
+    await connection.execute(
+        text("update stage_facts set known=false where ticket_number=:number"), params
+    )
+    assert (await local())["ready"] == 0

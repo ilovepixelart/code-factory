@@ -192,6 +192,11 @@ guidance and repair instructions affect length without changing the template lab
 Custom prompts share the label `custom`. Older launches without metadata are `unknown`.
 Neither is a controlled template version.
 
+- Use `guidance_measured` and `median_guidance_bytes` to track the UTF-8 size of
+  repository instructions, skill hints and selected plugin text at launch.
+  A recorded zero means the launch included no project guidance. Older runs
+  without a measurement are excluded from the median. Compare verified outcomes
+  and actual token usage before drawing conclusions about cost or quality.
 - Compare `prompts_measured` and `median_prompt_bytes` for complete UTF-8 launch
   prompts. This excludes later tool responses, provider scaffolding and chat history.
 - Compare `tokens_recorded` and `median_run_tokens` for the whole run where reported.
@@ -215,11 +220,20 @@ screening thresholds. No memory entry changes automatically.
 ### Measuring recovery after empty Builds
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope reached`.
-The `build_recovery` rows follow restarts after two settled, consecutive empty Builds
-on the same commit. They group attempts by task type, agent, model, runtime, template,
+The `build_recovery` rows include linked `inspect` handoffs after a settled empty
+Build and restarts after two settled, consecutive empty Builds on the same commit.
+They group attempts by task type, agent, model, runtime, template, context, memory,
 recorded strategy and whether the restart was a linked retry. The `next_step` field
 flags repeated unverified exits, failed checks or missing check evidence for review.
 A single ticket can have several restarts. Missing launch events leave `linked` unknown.
+
+The `verified_rate` is passes divided by passes plus failures on uniquely attributed
+first checks of the recovery tip. With no decisive checks it stays unknown.
+Compare the groups separately because their starting conditions differ.
+The `tokens` and `usd` totals include settled attempts with readings. Check
+`measured`, `priced` and `estimated` for coverage. The `empty_again` count requires
+no commits and no pending edits. The `three_empty` count identifies attempts
+ending a streak of at least three. It does not count actual scheduler pauses.
 
 Use `unverified_again` to spot recurring failures. Its token total covers only the
 attempts counted by `unverified_tokens_recorded`. Missing usage stays unknown.
@@ -232,11 +246,33 @@ before spending more attempts. Older or unmarked restarts can include custom wor
 Treat them as historical context only. Compare verified recovery on comparable
 tickets before adopting a different strategy.
 
+### Local review outcomes
+
+For projects that stop at local review, read `efficiency.local_review` in the
+baseline. Each ticket counts once. The report excludes tickets with pull request
+history and keeps merge metrics separate.
+
+- `ready` counts the last observed Review evidence on a known local branch with
+  commits. Moving a card manually cannot establish readiness.
+- `checked` requires the latest check in the requested scope on that exact head
+  to have finished and passed. A new pending or failed check removes the pass.
+- `passed` also requires the latest review verdict on the same head to be passed.
+  A skipped review does not count.
+- `median_spend_to_date_usd` includes all attempts for passed tickets where every
+  run has ended and has a cost. Check `priced` and `estimated` for coverage.
+
+These numbers describe the latest recorded snapshot. They do not authorize
+delivery or replace a fresh verification of the working tree.
+
 ### Reviewing a candidate template
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --scope reached --compare-prompts BASELINE CANDIDATE`.
 Use two built-in template identifiers from the report. The comparison includes first
-Builds with matching repository, task type, agent, model and runtime. Empty comparisons
+Builds with matching repository, task type, agent, model, runtime, launch context
+and memory. The context fingerprint covers agent setup, permissions and rendered
+project guidance, including selected skills and any referenced revision. The
+memory fingerprint covers the lines selected at launch. Historical runs without
+both fingerprints remain in totals and cannot support recommendations. Empty comparisons
 mean there are no matched groups. The verified share reports how many runs produced
 a decisive verdict. The pass rate uses only those verdicts.
 
@@ -247,6 +283,11 @@ when all prices and durations are known, prices are measured, and neither median
 increases. Review also requires complete input token counts and no increase in
 median input tokens. Inspect the ticket mix and downstream failures before acting. Historical
 comparisons are observational. The report cannot publish or roll back a template.
+
+Read `prompt_coverage` for the count of first builds excluded at each step.
+A run with multiple missing fields counts only at its first missing field. The
+`current` and `other` counts have complete identifiers but may still lack a
+matched group or enough verified outcomes.
 
 The report automatically compares `current_build_template` with each matching
 historical built-in version in `recommendations`. This identifies the template in the
