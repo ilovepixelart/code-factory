@@ -25,7 +25,7 @@ from code_factory.agents.rules import (
 from code_factory.agents.service import StartKit
 
 # Public functions the kit does not pass through: helpers the service itself uses or data.
-INTERNAL = {"records", "amount"}
+INTERNAL = {"records", "record_usage", "amount"}
 CONTRACT = {
     command: {"shell_words", "command_for"},
     fence: {
