@@ -160,11 +160,15 @@ jobs:
         run: test "$RESULT" = success
 
   backend-e2e:
-    name: Backend process tests
+    name: Backend process tests (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      COVERAGE_FILE: .coverage.e2e
+      COVERAGE_FILE: .coverage.e2e-${{ matrix.shard }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -176,11 +180,11 @@ jobs:
         with:
           onboarding: 'true'
       - name: Run the backend-e2e tests
-        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part backend-e2e
+        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part backend-e2e --shard "${{ matrix.shard }}/2"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-e2e
-          path: .coverage.e2e
+          name: coverage-e2e-${{ matrix.shard }}
+          path: .coverage.e2e-${{ matrix.shard }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -190,7 +194,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Group complete files by measured runtime (roughly 520 worker-seconds each).
+        include:
+          - shard: 1
+            specs: team_live.spec.ts vue_agent_team.spec.ts vue_plugin_skills.spec.ts
+          - shard: 2
+            specs: >-
+              vue_drag.spec.ts vue_new_ticket.spec.ts vue_ticket_page.spec.ts
+              delivery_journey.spec.ts vue_reply.spec.ts vue_onboarding_playground.spec.ts
+          - shard: 3
+            specs: >-
+              vue_memory_review.spec.ts vue_onboarding_stacks.spec.ts vue_actions.spec.ts
+              vue_pagination.spec.ts vue_memory_proposals.spec.ts vue_onboarding.spec.ts
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -204,17 +219,13 @@ jobs:
           onboarding: 'true'
       - name: Verify core workflows in Chromium
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SPECS: ${{ matrix.specs }}
         run: |
           pnpm --dir web install --frozen-lockfile
           pnpm --dir web exec playwright install --with-deps chromium
+          read -ra files <<< "$SPECS"
           CODE_FACTORY_DATABASE_URL="$CODE_FACTORY_GATE_DATABASE_URL" \
-            pnpm --dir web exec playwright test --workers=2 --shard="$SHARD" \
-              delivery_journey.spec.ts vue_ticket_page.spec.ts vue_memory_proposals.spec.ts \
-              vue_memory_review.spec.ts team_live.spec.ts vue_reply.spec.ts \
-              vue_actions.spec.ts vue_drag.spec.ts vue_pagination.spec.ts \
-              vue_onboarding.spec.ts vue_onboarding_playground.spec.ts vue_onboarding_stacks.spec.ts \
-              vue_new_ticket.spec.ts vue_plugin_skills.spec.ts vue_agent_team.spec.ts
+            pnpm --dir web exec playwright test --workers=2 "${files[@]}"
 
   # Keep the existing required check, including every browser shard.
   e2e:
@@ -257,6 +268,7 @@ jobs:
       - uses: ./.github/actions/setup-web
       - name: Run the web tests and the build
         env:
+          CODE_FACTORY_WEB_TEST_WORKERS: '4'
           CODE_FACTORY_WEB_TEST_SCRIPT: test:coverage
         run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part web-tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -384,12 +396,17 @@ jobs:
         with:
           pattern: coverage-*
           merge-multiple: true
-      - name: Combine the coverage and check the floor
+      - uses: ./.github/actions/setup-web
+      - name: Prepare scanner types and check combined coverage
         run: |
+          # Install @vue/tsconfig and dependency types while Python combines its reports.
+          pnpm --dir web install --frozen-lockfile --ignore-scripts &
+          install_pid=$!
           uv sync --locked
-          uv run --no-sync coverage combine .coverage.unit .coverage.integration-1 .coverage.integration-2 .coverage.e2e
+          uv run --no-sync coverage combine .coverage.unit .coverage.integration-1 .coverage.integration-2 .coverage.e2e-1 .coverage.e2e-2
           uv run --no-sync coverage report --skip-covered
           uv run --no-sync coverage xml -o coverage/python.xml
+          wait "$install_pid"
       - name: Require coverage on changed lines
         id: delta
         env:
@@ -404,11 +421,6 @@ jobs:
       # vitest writes lcov paths relative to web/, and the scanner resolves them from the root.
       - name: Write the web coverage for SonarCloud
         run: sed 's#^SF:#SF:web/#' lcov.info > coverage/web.info
-      # The web tsconfig files extend @vue/tsconfig: without node_modules the scanner analyses the
-      # TypeScript without their compiler options and without the packages' types.
-      - uses: ./.github/actions/setup-web
-      - name: Install the web packages for the scanner
-        run: pnpm --dir web install --frozen-lockfile --ignore-scripts
       # Skipped when SONAR_TOKEN is absent (forks, Dependabot), so the check stays green there.
       - name: SonarCloud scan
         id: sonar
