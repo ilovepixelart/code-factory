@@ -11,6 +11,8 @@ import {
 } from './queryKeys'
 
 const FIRST_RETRY_MS = 1500
+// The server sends a frame at least every 15 seconds.
+const SILENCE_MS = 45000
 const MAX_RETRY_MS = 30000
 
 type LiveEvent =
@@ -110,10 +112,12 @@ function includesTicket(event: Extract<LiveEvent, { type: 'views' | 'config' }>,
 
 function refreshable(query: Query, families: readonly string[]) {
   const [root, path] = query.queryKey
-  const family = String(root === 'factory' ? path : root)
+  const report = root === 'gate-timings' || root === 'recoveries' || root === 'question-wait'
+  const category = root === 'factory' ? path : root
+  const family = report ? 'flow' : String(category)
   if (family === 'inbox' || !families.includes(family)) return false
   if (query.isActive()) return true
-  if (root === 'flow' || root === 'factory') query.invalidate()
+  if (family === 'flow' || root === 'factory') query.invalidate()
   return false
 }
 function refreshViews(
@@ -230,13 +234,26 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
       let stopped = false
       let retryMs = FIRST_RETRY_MS
       let timer: ReturnType<typeof setTimeout>
+      let watchdog: ReturnType<typeof setTimeout>
       let socket: WebSocket
       function connect(): void {
         const url = new URL('/api/live', window.location.href)
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
         socket = new WebSocket(url)
         connection = socket
+        function monitor() {
+          clearTimeout(watchdog)
+          watchdog = setTimeout(() => {
+            // A half-open connection may never complete the close handshake.
+            socket.onmessage = null
+            socket.onclose = null
+            socket.close()
+            retry(1006)
+          }, SILENCE_MS)
+        }
+        monitor()
         socket.onmessage = ({ data }: MessageEvent<string>) => {
+          monitor()
           const event = JSON.parse(data) as LiveEvent
           if (event.type === 'unavailable') ready.value = false
           if (event.type === 'ready') {
@@ -251,6 +268,10 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
           routeEvent(event, client, refresh)
         }
         socket.onclose = ({ code }) => {
+          retry(code)
+        }
+        function retry(code: number) {
+          clearTimeout(watchdog)
           if (stopped) return
           const readyBeforeClose = ready.value
           ready.value = false
@@ -264,6 +285,7 @@ export function useTeamLive(enabled: () => boolean): TeamLive {
         stopped = true
         ready.value = false
         clearTimeout(timer)
+        clearTimeout(watchdog)
         socket.onmessage = null
         socket.close()
       })
