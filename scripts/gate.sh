@@ -23,7 +23,7 @@ while [ "$#" -gt 0 ]; do
     --fast) fast=1 ;;
     --audit) audit=1 ;;
     --secrets) secrets=1 ;;
-    --diff-coverage) diff_coverage=1 ;;
+    --diff-coverage) diff_coverage=1; export CODE_FACTORY_WEB_TEST_SCRIPT=test:coverage ;;
     --mutation) mutation=1 ;;
     --spec-lock)
       if [ "$#" -lt 2 ] || [ -z "$2" ]; then
@@ -43,9 +43,9 @@ while [ "$#" -gt 0 ]; do
       ;;
     --part)
       case ${2:-} in
-        static | backend-unit | backend-integration | backend-e2e | web) part=$2 ;;
+        static | backend-unit | backend-integration | backend-e2e | web | web-static | web-tests) part=$2 ;;
         *)
-          echo "gate: --part takes static, backend-unit, backend-integration, backend-e2e or web" >&2
+          echo "gate: --part takes static, backend-unit, backend-integration, backend-e2e, web, web-static or web-tests" >&2
           exit 2
           ;;
       esac
@@ -184,12 +184,16 @@ web_install() {
 # The database URL holds the password, and none of the web steps reads it.
 web_checks() (
   unset CODE_FACTORY_DATABASE_URL
-  timed web-install web_install &&
+  timed web-install web_install || exit $?
+  if [ "$part" != web-tests ]; then
     timed web-lint pnpm --dir web lint &&
     timed web-typecheck pnpm --dir web typecheck &&
     timed web-format pnpm --dir web format:check &&
-    timed web-unused pnpm --dir web unused &&
-    timed web-test pnpm --dir web run "${CODE_FACTORY_WEB_TEST_SCRIPT:-test}" --maxWorkers="$WEB_TEST_WORKERS"
+    timed web-unused pnpm --dir web unused || exit $?
+  fi
+  if [ "$part" != web-static ]; then
+    timed web-test pnpm --dir web run "${CODE_FACTORY_WEB_TEST_SCRIPT:-test}" --maxWorkers="$WEB_TEST_WORKERS" || exit $?
+  fi
 )
 # The build empties and rewrites the directory the app serves, which pytest reads while it builds
 # its app, so it runs after pytest has finished.
@@ -227,6 +231,30 @@ affected_python() {
   uv run --no-sync pytest --no-cov "$@"
 }
 
+# Only a complete pass for the same checkout and toolchain can be reused.
+# Forced runs and CI never reuse results. A fast pass cannot satisfy a full gate.
+cache_probe() {
+  key=""
+  if [ "$force" = 0 ] && [ -z "${CI:-}" ] && [ -z "$runner_database_url" ] && [ "$diff_coverage" = 0 ] && [ "$mutation" = 0 ]; then
+    key=$(uv run --no-sync python scripts/gate_cache.py "$base")
+    if [ -n "$key" ] && [ -f "$CACHE_FILE" ] && [ "$(cat "$CACHE_FILE")" = "$key" ]; then
+      if [ "$1" = fast ] || [ -f src/code_factory/platform/web/dist/index.html ]; then
+        echo "gate: this tree and toolchain have already passed ($1)"
+        exit 0
+      fi
+    fi
+  fi
+}
+
+cache_save() {
+  if [ -n "$key" ] && [ "$(uv run --no-sync python scripts/gate_cache.py "$base")" = "$key" ]; then
+    mkdir -p .pytest_cache
+    temporary=$(mktemp .pytest_cache/code-factory-gate.XXXXXX)
+    printf '%s\n' "$key" >"$temporary"
+    mv -f "$temporary" "$CACHE_FILE"
+  fi
+}
+
 timed prepare prepare
 base=$(delta base)
 base_ref=$base
@@ -254,19 +282,33 @@ fi
 if [ "$fast" = 1 ] && [ "$diff_coverage" = 0 ] && [ "$mutation" = 0 ]; then
   selected=$(delta affected)
   if [ "$selected" != full ]; then
+    CACHE_FILE=.pytest_cache/code-factory-fast-pass
+    cache_probe fast
     set -f
     tests=$(printf '%s\n' "$selected" | sed -n 's/^python //p')
     if [ -n "$tests" ]; then
-      timed database prepare_database
+      for target in $tests; do
+        case $target in
+          tests/unit/*) ;;
+          *) timed database prepare_database; break ;;
+        esac
+      done
       timed affected-python affected_python $tests
     fi
-    if printf '%s\n' "$selected" | grep -qx vue; then
+    if printf '%s\n' "$selected" | grep -Eq '^(vue|components)$'; then
       unset CODE_FACTORY_DATABASE_URL
       timed web-install web_install
-      timed affected-web pnpm --dir web exec vitest run --project unit --maxWorkers="$WEB_TEST_WORKERS"
+      if printf '%s\n' "$selected" | grep -qx vue; then
+        timed affected-web pnpm --dir web exec vitest run --project unit --maxWorkers="$WEB_TEST_WORKERS"
+      fi
+      if printf '%s\n' "$selected" | grep -qx components; then
+        timed affected-components pnpm --dir web exec vitest run --project component --changed "$base" --passWithNoTests --maxWorkers="$WEB_TEST_WORKERS"
+      fi
     fi
     if [ -z "$selected" ]; then
       echo "gate: no affected test suites"
+    else
+      cache_save
     fi
     exit 0
   fi
@@ -281,6 +323,7 @@ part_tests() {
     uv run --no-sync pytest -n "$PYTEST_WORKERS" --dist worksteal --cov-fail-under=0 "$1"
     return
   fi
+  export CODE_FACTORY_GATE_PROGRESS=1
   files=$(uv run --no-sync python scripts/gate_shard.py "$1" "$shard") || return 2
   if [ -z "$files" ]; then
     echo "gate: no test files assigned to shard $shard of $1"
@@ -309,24 +352,15 @@ case $part in
     timed "$part" part_tests "tests/${part#backend-}"
     exit 0
     ;;
-  web)
+  web | web-static | web-tests)
     timed web web_checks
-    timed build web_build
+    if [ "$part" != web-static ]; then timed build web_build; fi
     exit 0
     ;;
 esac
 
 CACHE_FILE=.pytest_cache/code-factory-gate-pass
-key=""
-if [ "$force" = 0 ] && [ "$diff_coverage" = 0 ] && [ "$mutation" = 0 ]; then
-  key=$(uv run --no-sync python scripts/gate_cache.py "$base")
-  if [ -n "$key" ] && [ -f "$CACHE_FILE" ] &&
-    [ -f src/code_factory/platform/web/dist/index.html ] &&
-    [ "$(cat "$CACHE_FILE")" = "$key" ]; then
-    echo "gate: this tree and toolchain have already passed"
-    exit 0
-  fi
-fi
+cache_probe full
 
 timed database prepare_database
 timed static static_checks
@@ -364,23 +398,6 @@ stop_jobs() {
 trap 'rm -rf "$LOG_DIR"' EXIT
 trap 'stop_jobs; exit 130' HUP INT TERM
 
-# worksteal: an idle worker takes queued tests from a busy one, so a slow file never ends alone.
-timed pytest uv run --no-sync pytest -n "$PYTEST_WORKERS" --dist worksteal >"$LOG_DIR/pytest.log" 2>&1 &
-pytest_pid=$!
-timed web web_checks >"$LOG_DIR/web.log" 2>&1 &
-web_pid=$!
-
-pytest_status=0
-web_status=0
-wait "$pytest_pid" || pytest_status=$?
-wait "$web_pid" || web_status=$?
-build_status=0
-if [ "$pytest_status" = 0 ] && [ "$web_status" = 0 ]; then
-  timed build web_build >"$LOG_DIR/build.log" 2>&1 &
-  web_pid=$!
-  wait "$web_pid" || build_status=$?
-fi
-
 # A step that passed shows the end of its log (the summary); one that failed shows all of it.
 report() {
   if [ "$2" = 0 ]; then
@@ -394,8 +411,34 @@ report() {
     cat "$LOG_DIR/$1.log" >&2
   fi
 }
+
+# worksteal: an idle worker takes queued tests from a busy one, so a slow file never ends alone.
+# Stream failure identifiers on stderr as soon as the controller receives them.
+CODE_FACTORY_GATE_PROGRESS=1 timed pytest uv run --no-sync pytest -n "$PYTEST_WORKERS" --dist worksteal >"$LOG_DIR/pytest.log" &
+pytest_pid=$!
+run_web() {
+  timed web web_checks >"$LOG_DIR/web.log" 2>&1 || {
+    code=$?
+    report web "$code"
+    return "$code"
+  }
+  report web 0
+}
+run_web &
+web_pid=$!
+
+pytest_status=0
+web_status=0
+wait "$pytest_pid" || pytest_status=$?
+wait "$web_pid" || web_status=$?
+build_status=0
+if [ "$pytest_status" = 0 ] && [ "$web_status" = 0 ]; then
+  timed build web_build >"$LOG_DIR/build.log" 2>&1 &
+  web_pid=$!
+  wait "$web_pid" || build_status=$?
+fi
+
 report pytest "$pytest_status"
-report web "$web_status"
 [ ! -f "$LOG_DIR/build.log" ] || report build "$build_status"
 [ "$pytest_status" = 0 ] && [ "$web_status" = 0 ] && [ "$build_status" = 0 ] || exit 1
 if [ "$diff_coverage" = 1 ]; then
@@ -406,9 +449,4 @@ fi
 if [ "$mutation" = 1 ]; then
   advisory mutation uv run --no-sync python scripts/gate_mutation.py "$base"
 fi
-if [ -n "$key" ] && [ "$(uv run --no-sync python scripts/gate_cache.py "$base")" = "$key" ]; then
-  mkdir -p .pytest_cache
-  temporary=$(mktemp .pytest_cache/code-factory-gate.XXXXXX)
-  printf '%s\n' "$key" >"$temporary"
-  mv -f "$temporary" "$CACHE_FILE"
-fi
+cache_save

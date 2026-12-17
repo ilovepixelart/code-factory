@@ -15,10 +15,13 @@ Tests that need no database use `offline_app`: the lifespan is not run, so nothi
 """
 
 import asyncio
+import json
 import os
 import sys
 import uuid
+from collections import Counter
 from collections.abc import AsyncGenerator, Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -74,6 +77,26 @@ def _is_xdist_controller(config: pytest.Config) -> bool:
     return bool(config.getoption("numprocesses", None)) and not hasattr(config, "workerinput")
 
 
+class GateProgress:
+    """One reporter in the controller. Worker reports already include setup and teardown."""
+
+    def __init__(self, shard: str) -> None:
+        self.shard = shard
+        self.elapsed: Counter[str] = Counter()
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        path = report.nodeid.partition("::")[0]
+        if report.failed:
+            sys.stderr.write(f"gate: {report.when} failed: {report.nodeid}\n")
+            sys.stderr.flush()
+        if self.shard:
+            self.elapsed[path] += max(1, round(report.duration * 1000))
+
+    def pytest_sessionfinish(self, exitstatus: int) -> None:
+        if not exitstatus and self.shard and self.elapsed:
+            Path(f"timings-{self.shard}.json").write_text(json.dumps(self.elapsed))
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Refuse the whole session when the environment points at a non-test database.
 
@@ -87,6 +110,9 @@ def pytest_configure(config: pytest.Config) -> None:
         # The run id keeps two pytest runs on one database (a subset beside the gate) apart.
         run = os.environ["PYTEST_XDIST_TESTRUNUID"]
         os.environ[DB_SCHEMA_VARIABLE] = f"test_{run}_{worker}"
+    elif os.getenv("CODE_FACTORY_GATE_PROGRESS") == "1":
+        shard = os.getenv("CODE_FACTORY_TIMING_SHARD", "")
+        config.pluginmanager.register(GateProgress(shard if shard in {"1", "2"} else ""))
     url = os.environ.get(DATABASE_URL_VARIABLE)
     if url is not None:
         try:

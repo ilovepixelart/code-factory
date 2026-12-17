@@ -17,10 +17,9 @@ ASSERTION = re.compile(r"^\s*(?:assert\b|expect\s*\(|(?:self\.)?assert[A-Z]\w*\s
 ROOTS = ("src/code_factory/", "tests/", "web/src/")
 # The fast pass runs these flows of a changed module; e2e runs only in the full gate and CI.
 TIERS = ("unit", "integration")
-# Web unit tests and their helpers run in the pipeline; component (DOM) and browser tests run
-# only on demand, so a change to them selects nothing.
+# Always run the source rules. Select related component tests using Vitest's dependency graph.
 WEB_UNIT = ("web/tests/unit/", "web/tests/support/")
-WEB_ON_DEMAND = ("web/tests/component/", "web/tests/e2e/")
+WEB_COMPONENT = "web/tests/component/"
 INSTRUCTIONS = ("CLAUDE.md", "AGENTS.md")
 INSTRUCTION_LINES = 100
 
@@ -182,6 +181,7 @@ def affected(changed: list[str]) -> int:
     """Print safely selectable pytest paths and whether Vue needs its unit suite."""
     python: set[str] = set()
     vue = False
+    components = False
     for path in changed:
         if path.endswith(".md") or path in {".gitignore", ".env.example"}:
             continue
@@ -189,7 +189,10 @@ def affected(changed: list[str]) -> int:
             path.startswith(ROOTS[2]) and not path.startswith("web/src/generated/")
         ):
             vue = True
-        elif path.startswith(WEB_ON_DEMAND):
+            components |= not path.startswith("web/tests/unit/")
+        elif path.startswith(WEB_COMPONENT):
+            components = True
+        elif path.startswith("web/tests/e2e/"):
             continue
         elif (targets := _module_tests(path)) is not None:
             python.update(targets)
@@ -197,9 +200,12 @@ def affected(changed: list[str]) -> int:
             print("full")
             return 0
     for path in sorted(python):
-        print(f"python {path}")
+        if not any(str(parent) in python for parent in Path(path).parents):
+            print(f"python {path}")
     if vue:
         print("vue")
+    if components:
+        print("components")
     return 0
 
 

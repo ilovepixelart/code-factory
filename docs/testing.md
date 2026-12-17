@@ -12,7 +12,7 @@ tests in their own root, `tests/` and `web/tests/`, and each folder runs as its 
 | `tests/e2e/` | the real `code-factory` program, started as a process | the gate, CI |
 | `tests/support/` | shared helpers, golden answers and fixtures, imported by name | |
 | `web/tests/unit/` | Node only: no DOM (Vitest project `unit`, `pnpm --dir web test`) | the gate, CI |
-| `web/tests/component/` | Vue components rendered into happy-dom (Vitest project `component`, `pnpm --dir web test:component`) | CI, on demand |
+| `web/tests/component/` | Vue components rendered into happy-dom (Vitest project `component`, `pnpm --dir web test:component`) | CI, affected fast checks, on demand |
 | `web/tests/e2e/` | the served board in a browser (Playwright, `pnpm --dir web e2e`) | core workflows in CI, full suite on demand |
 | `web/tests/support/` | shared helpers of the web tests | |
 
@@ -22,6 +22,16 @@ connections. Nine named boards can therefore use up to 45 pool connections and n
 plus connections for migrations and test clients. On a shared database, run browser tests
 separately or lower `CODE_FACTORY_TEST_WORKERS`. Fast checks inherit the same worker count
 unless `CODE_FACTORY_FAST_TEST_WORKERS` is set.
+
+Use `sh scripts/gate.sh --fast --base main` for a local change. Unit-only Python selections
+skip database setup. Vitest selects affected component tests from the dependency graph.
+Shared inputs can trigger the full gate. Local fast and full passes have separate caches.
+Use `--force` to rerun unchanged inputs. Use `--diff-coverage` to include component coverage
+when checking changed lines.
+
+CI splits web static checks from web tests. Both must pass the required **Web** check.
+Integration jobs balance files using timings from the last successful main push when
+available. Without usable timings they partition files by path hash.
 
 CI runs the Python end-to-end tests and three Chromium shards in parallel, each with a
 separate database. The required **Backend e2e** check waits for all four jobs. Coverage

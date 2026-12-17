@@ -31,6 +31,11 @@ env:
 jobs:
   static:
     name: Static checks
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      timings: ${{ steps.history.outputs.timings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -43,9 +48,31 @@ jobs:
       - name: Scan all reachable Git history
         run: gitleaks git --redact=100 --log-opts='--all'
       - name: Run the static checks
-        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --secrets --part static
+        env:
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || inputs.coverage_base || github.event.before }}
+        run: sh scripts/gate.sh --force --base "$CHECK_BASE" --secrets --part static
       - name: Check the site lockfile
         run: uv lock --project site --check
+
+      # Both shards must see the same snapshot, even when another run finishes mid-build.
+      - name: Read integration timings from the last successful main push
+        id: history
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          previous=$(gh run list --workflow verify.yml --branch main --event push --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$previous" ] || exit 0
+          folder=$(mktemp -d)
+          gh run download "$previous" --pattern 'timings-*' --dir "$folder" || exit 0
+          # Only file durations are used. A missing half falls back to path hashing.
+          weights=$(jq -sce 'select(length == 2) | add | with_entries(
+            select((.key | startswith("tests/integration/")) and (.value | type == "number"))
+          )' "$folder"/timings-*/timings-*.json) || exit 0
+          echo "timings=$weights" >> "$GITHUB_OUTPUT"
 
   unit:
     name: Backend unit
@@ -72,6 +99,7 @@ jobs:
   # The integration suite runs in two halves side by side (scripts/gate_shard.py); the job named
   # `Backend integration`, the required check, passes only when both did.
   integration-shard:
+    needs: static
     name: Backend integration (${{ matrix.shard }}/2)
     strategy:
       fail-fast: false
@@ -96,6 +124,9 @@ jobs:
           CODE_FACTORY_DATABASE_URL="$CODE_FACTORY_GATE_DATABASE_URL" \
             uv run --no-sync pytest -q --no-cov -n 1 tests/integration/checks/test_checks_composed.py
       - name: Run the backend-integration tests
+        env:
+          CODE_FACTORY_SHARD_TIMES: ${{ needs.static.outputs.timings }}
+          CODE_FACTORY_TIMING_SHARD: ${{ matrix.shard }}
         run: >-
           sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF"
           --part backend-integration --shard "${{ matrix.shard }}/2"
@@ -106,6 +137,15 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: timings-${{ matrix.shard }}
+          path: timings-${{ matrix.shard }}.json
+          overwrite: true
+          retention-days: 14
+          if-no-files-found: error
 
   integration:
     name: Backend integration
@@ -190,8 +230,8 @@ jobs:
           BROWSER: ${{ needs.chromium.result }}
         run: test "$BACKEND" = success && test "$BROWSER" = success
 
-  web:
-    name: Web
+  web-static:
+    name: Web static checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -201,16 +241,43 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-web
-      - name: Run the web checks and the build
+      - name: Check frontend sources
+        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part web-static
+
+  web-tests:
+    name: Web tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-web
+      - name: Run the web tests and the build
         env:
           CODE_FACTORY_WEB_TEST_SCRIPT: test:coverage
-        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part web
+        run: sh scripts/gate.sh --force --base "refs/remotes/origin/$BASE_REF" --part web-tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-web
           path: web/coverage/lcov.info
           if-no-files-found: error
           retention-days: 1
+
+  web:
+    name: Web
+    needs: [web-static, web-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both web jobs
+        env:
+          STATIC: ${{ needs.web-static.result }}
+          TESTS: ${{ needs.web-tests.result }}
+        run: test "$STATIC" = success && test "$TESTS" = success
 
   audit:
     name: Dependency audit
@@ -304,7 +371,7 @@ jobs:
 
   coverage:
     name: Coverage and SonarCloud
-    needs: [unit, integration-shard, backend-e2e, web]
+    needs: [unit, integration-shard, backend-e2e, web-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -78,3 +79,29 @@ def test_empty_or_missing_suite_is_an_error(tmp_path: Path, *, missing: bool) ->
     result = shard(suite, "1/2")
     assert result.returncode == 2
     assert "no test files found" in result.stderr
+
+
+def test_history_balances_slow_files_and_never_discovers_tests(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = sorted(str(p) for p in folder.rglob("test_*.py"))
+    weights = dict(zip(files, (100, 80, 15, 5), strict=True))
+    weights["outside.py"] = 999
+    monkeypatch.setenv("CODE_FACTORY_SHARD_TIMES", json.dumps(weights))
+    first = shard(folder, "1/2", "1").stdout.splitlines()
+    second = shard(folder, "2/2", "2").stdout.splitlines()
+    assert first == files[:1]
+    assert second == files[1:]
+    assert sorted(first + second) == files
+
+
+@pytest.mark.parametrize("broken", ["null", "incomplete", "[]", '{"bad": -1}'])
+def test_invalid_history_falls_back_to_the_same_split(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, broken: str
+) -> None:
+    monkeypatch.delenv("CODE_FACTORY_SHARD_TIMES", raising=False)
+    baseline = shard(folder, "1/2")
+    monkeypatch.setenv("CODE_FACTORY_SHARD_TIMES", broken)
+    result = shard(folder, "1/2")
+    assert result.returncode == baseline.returncode == 0
+    assert result.stdout == baseline.stdout

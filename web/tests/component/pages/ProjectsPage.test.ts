@@ -34,3 +34,36 @@ test('shows local health and filters failures without executing commands', async
   page.unmount()
   vi.unstubAllGlobals()
 })
+
+test('explains how to add the first project and identifies a stopped scheduler', async () => {
+  stubFetch((url) =>
+    url.endsWith('/project-health')
+      ? answer({ repositories: [], unavailable_agents: [] })
+      : answer({ workers: [{ name: 'follower', state: 'stopped' }] }),
+  )
+  const page = mount(ProjectsPage)
+  await flushPromises()
+  expect(page.get('[data-section-empty]').text()).toContain('Track a repository from New ticket')
+  expect(page.get('[role=alert]').text()).toContain('scheduler on this host stopped')
+  page.unmount()
+})
+
+test('opens and closes setup details for a failed environment', async () => {
+  stubFetch((url) =>
+    url.endsWith('/project-health')
+      ? answer({
+          repositories: [{ name: 'api', commit: 'abc', environment_failed: true, blockers: [] }],
+          unavailable_agents: [],
+        })
+      : answer({ workers: [] }),
+  )
+  const page = mount(ProjectsPage, { global: { stubs: { RepositorySetupCheck: true } } })
+  await flushPromises()
+  expect(page.get('[role=alert]').text()).toContain('repair the environment')
+  const inspect = page.get('[aria-label="Inspect api"]')
+  await inspect.trigger('click')
+  expect(page.get('repository-setup-check-stub').attributes('repository')).toBe('api')
+  await inspect.trigger('click')
+  expect(inspect.attributes('aria-expanded')).toBe('false')
+  page.unmount()
+})
