@@ -107,8 +107,17 @@ async def verify_measurement(env: dict[str, str], scope: str, manual: bool) -> N
     )
     output, _ = await process.communicate()
     assert process.returncode == 0
-    (row,) = json.loads(output)["build_recovery"]
-    assert row["strategy"] == "diagnose"
+    recovery = json.loads(output)["build_recovery"]
+    expected = ["diagnose"] if manual else ["diagnose", "inspect"]
+    assert sorted(r["strategy"] for r in recovery) == expected
+    by_strategy = {r["strategy"]: r for r in recovery}
+    if not manual:
+        inspection = by_strategy["inspect"]
+        assert inspection["linked"] is True
+        assert inspection["empty_again"] == 1
+        assert inspection["verified_rate"] is None
+    row = by_strategy["diagnose"]
+    assert row["verified_rate"] == 1
     assert row["linked"] is not manual
     assert row["passed"] == 1
     assert row["unverified_again"] == 0
