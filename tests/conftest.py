@@ -172,7 +172,15 @@ async def serve_env(settings: Settings, migrated: None) -> AsyncGenerator[dict[s
     that count rows.
     """
     schema = f"serve_{uuid.uuid4().hex[:10]}"
-    env = {**os.environ, "CODE_FACTORY_DB_SCHEMA": schema, "CODE_FACTORY_FACTORY_ID": ""}
+    # Three workers can each start three named boards. Match the browser fixture's
+    # pool budget, reserving capacity for listeners, migrations and test clients.
+    env = {
+        **os.environ,
+        "CODE_FACTORY_DB_SCHEMA": schema,
+        "CODE_FACTORY_FACTORY_ID": "",
+        "CODE_FACTORY_DB_POOL_SIZE": "3",
+        "CODE_FACTORY_DB_MAX_OVERFLOW": "2",
+    }
     admin = create_engine(settings)
     try:
         async with admin.begin() as admin_connection:

@@ -199,10 +199,10 @@ web_build() (
 )
 
 # Each pytest worker migrates a schema of its own inside the one test database (tests/conftest.py).
-# Five workers took the suite from 261 s on three to about 130 s; gates running at once on one
-# machine share it, so set fewer through the variable there.
-PYTEST_WORKERS=${CODE_FACTORY_TEST_WORKERS:-5}
-FAST_PYTEST_WORKERS=${CODE_FACTORY_FAST_TEST_WORKERS:-4}
+# Match CI's connection budget. Browser boards and other gates share the same PostgreSQL
+# server, so lower these overrides further when running those suites concurrently.
+PYTEST_WORKERS=${CODE_FACTORY_TEST_WORKERS:-3}
+FAST_PYTEST_WORKERS=${CODE_FACTORY_FAST_TEST_WORKERS:-$PYTEST_WORKERS}
 # vitest otherwise starts a worker per core in every gate that runs at once.
 WEB_TEST_WORKERS=${CODE_FACTORY_WEB_TEST_WORKERS:-2}
 

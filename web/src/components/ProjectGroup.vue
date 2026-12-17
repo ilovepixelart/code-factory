@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FieldError } from '@/components/ui/field'
 import { computed, ref } from 'vue'
 import { load, save } from '@/lib/storage'
 import { act, ask } from '@/lib/actions'
@@ -93,12 +94,12 @@ async function update(group: string, remove = false) {
         extra.length ? `Working across ${extra.length + 1} repositories` : 'Add repositories'
       }}</Button></CollapsibleTrigger
     >
-    <CollapsibleContent class="grid gap-3 rounded-lg border p-3 text-sm">
+    <CollapsibleContent class="grid gap-3 py-3 text-sm">
       <p>
         Each repository gets a ticket with this brief, its own budget and delivery settings. They
         can run in parallel. Verify setup below before creating tickets.
       </p>
-      <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+      <FieldError v-if="error">{{ error }}</FieldError>
       <div v-for="group in available" :key="group.name" class="flex items-center justify-between">
         <Button
           type="button"

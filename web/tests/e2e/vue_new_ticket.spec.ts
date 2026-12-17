@@ -37,8 +37,10 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, 
   await addLabels(form, 'ui', 'data')
   await form.getByRole('button', { name: 'Create ticket' }).click()
   await form.waitFor({ state: 'hidden', timeout: TIMEOUT })
-  await card(writesBoard, 'CF-8').waitFor({ timeout: TIMEOUT })
-  await expect(toasts(writesBoard)).toContainText(/Created CF-8/)
+  await expect(
+    card(writesBoard, 'CF-8').getByRole('button', { name: 'Actions for SAM-8' }),
+  ).toBeAttached({ timeout: TIMEOUT })
+  await expect(toasts(writesBoard)).toContainText(/Created SAM-8/)
   expect(await served.fields('CF-8')).toMatchObject({
     title: 'Crash on save',
     type: 'bug',

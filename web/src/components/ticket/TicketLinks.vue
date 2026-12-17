@@ -166,7 +166,7 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
       v-for="item in grouped"
       :key="item.id"
       :href="ticketHref(item.repository, item.id)"
-      class="flex flex-wrap justify-between gap-2 rounded-md border p-2 text-sm hover:bg-muted"
+      class="flex flex-wrap justify-between gap-2 rounded-md p-2 text-sm hover:bg-muted"
       :aria-current="item.id === id ? 'page' : undefined"
     >
       <span>{{ item.repository }} · {{ item.id }}</span>

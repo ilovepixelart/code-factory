@@ -54,7 +54,10 @@ test('review a skill, save the exact revision and switch projects', async () => 
   await flushPromises()
   expect(sent.some((call) => call.url.includes('/projects/'))).toBe(false)
   expect(page.text()).toContain('Check dependencies')
+  await page.get('input[type="search"]').setValue('no-such-skill')
+  expect(page.get('[data-section-empty]').text()).toContain('No matching skills.')
   await page.get('input[type="search"]').setValue('readability')
+  expect(page.find('[data-section-empty]').exists()).toBe(false)
   expect(page.findAll('[role="checkbox"]')).toHaveLength(1)
   await page.get('[aria-label^="Preview "]').trigger('click')
   await flushPromises()
@@ -97,7 +100,7 @@ test('ticket picker overrides defaults with an empty selection', async () => {
   expect(sent.at(-1)?.body).toEqual({ selected: [] })
 })
 
-test('reuse an installed checkout and protect unsaved choices', async () => {
+async function browseInstalled() {
   const next = 'b'.repeat(40)
   const sent = stubFetch((url, init) => {
     if (url.endsWith('/plugin-skills')) return answer(['app', 'web'])
@@ -135,12 +138,20 @@ test('reuse an installed checkout and protect unsaved choices', async () => {
   })
   await page.get('[aria-label=Plugin]').setValue('plugins/ui')
   expect(page.findAll('[role=checkbox]')).toHaveLength(1)
+  return { page, click, next, sent }
+}
+
+test('reuse an installed checkout and protect unsaved choices', async () => {
+  const { page } = await browseInstalled()
   await page.get('[role=checkbox]').trigger('click')
   await page.get('[aria-label=Project]').setValue('app')
   confirmAnswer(false)
   await flushPromises()
   expect(page.text()).toContain('Save 0 for web')
-  await page.get('[role=checkbox]').trigger('click')
+})
+
+test('review changes before replacing or removing a pinned source', async () => {
+  const { click, sent, next } = await browseInstalled()
   await click('Save 1 for web')
   confirmAnswer(true)
   await flushPromises()

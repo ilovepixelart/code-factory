@@ -128,7 +128,13 @@ async def test_a_branch_ref_that_names_a_tree_is_refused_not_landed(
 ) -> None:
     commit(clone, "Clone work", **{"c.txt": "c\n"})
     tree = git(clone, "rev-parse", "HEAD^{tree}")
-    (clone / ".git/refs/heads/ticket/cf-1").write_text(f"{tree}\n")  # update-ref refuses a tree
+    # Only loose refs allow this deliberately malformed branch. Factory uses reftable
+    # on case-insensitive volumes, so migrate just this disposable test clone.
+    if git(clone, "config", "--get", "extensions.refStorage", check=False) == "reftable":
+        git(clone, "refs", "migrate", "--ref-format=files")
+    ref = git(clone, "rev-parse", "--git-path", "refs/heads/ticket/cf-1")
+    (clone / ref).parent.mkdir(parents=True, exist_ok=True)
+    (clone / ref).write_text(f"{tree}\n")  # update-ref refuses a tree
     landed = await service.land("sample", "CF-1")
     assert isinstance(landed, Refused)
     assert fakes.forge.opened == []

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { FieldError } from '@/components/ui/field'
+import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { computed, ref, inject } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask } from '@/lib/actions'
@@ -8,6 +10,7 @@ import { ticketHref } from '@/lib/ticket'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
+import SectionCard from '@/components/SectionCard.vue'
 import SchedulerPass from '@/components/ticket/SchedulerPass.vue'
 
 interface Checkout {
@@ -58,10 +61,10 @@ const groups = computed(() => {
 })
 </script>
 <template>
-  <div class="page-wide grid gap-6">
+  <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-xl font-semibold">Projects</h1>
+        <h1 class="text-lg font-semibold">Projects</h1>
         <p class="text-sm text-muted-foreground">
           Readiness on this Factory · <a href="/swarm" class="underline">View all machines</a>
         </p>
@@ -79,17 +82,14 @@ const groups = computed(() => {
       Could not load the readiness report. Refresh to try again.
     </p>
     <p v-else-if="!host" class="text-sm">Waiting for the first report from this Factory.</p>
-    <section v-if="host" aria-label="Project readiness" class="grid gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="font-semibold">
-            {{ projects.length }} repositories · {{ attention.length }} need attention
-          </h2>
-          <p class="text-sm text-muted-foreground">
-            Last scan {{ new Date(scan.dataUpdatedAt.value).toLocaleString() }} · Scans run every 30
-            seconds.
-          </p>
-        </div>
+    <SectionCard
+      v-if="host"
+      heading="project-readiness"
+      title="Project readiness"
+      :count="projects.length + ' repositories · ' + attention.length + ' need attention'"
+      :empty="!projects.length || (onlyIssues && !attention.length)"
+    >
+      <template #action>
         <Button
           type="button"
           size="sm"
@@ -98,68 +98,83 @@ const groups = computed(() => {
           @click="onlyIssues = !onlyIssues"
           >{{ onlyIssues ? 'Show all' : 'Needs attention only' }}</Button
         >
-      </div>
-      <p v-if="host.missing_credentials?.length" role="alert">
-        Reconnect agents in <a class="underline" href="/agents">Agents</a> ·
-        {{ host.missing_credentials.join(', ') }}
-      </p>
-      <p v-if="host.unavailable_agents.length" class="text-sm">
-        Unavailable agents · {{ host.unavailable_agents.join(', ') }}
-      </p>
-      <p v-if="!projects.length">Track a repository from New ticket to see its checks here.</p>
-      <p v-else-if="onlyIssues && !attention.length">No reported failures.</p>
-      <article
-        v-for="repo in onlyIssues ? attention : projects"
-        :key="repo.name"
-        class="rounded-lg border p-4 text-sm"
-      >
-        <div class="grid items-center gap-3 md:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
-          <div class="min-w-0">
-            <h3 class="break-all font-semibold">{{ repo.name }}</h3>
-            <code class="text-xs text-muted-foreground">{{
-              repo.commit.slice(0, 9) || 'No default branch'
-            }}</code>
-          </div>
-          <div>
-            <p class="text-xs text-muted-foreground">Configured checks</p>
-            {{ repo.gates?.join(' · ') || 'None reported' }}
-          </div>
-          <div>
-            <p class="text-xs text-muted-foreground">
-              Main · {{ repo.main_status ?? 'Unverified' }}
-            </p>
-            {{ repo.dependencies }}
-          </div>
-          <Badge variant="outline">{{
-            repo.publishes === null || repo.publishes === undefined
-              ? 'Unknown delivery'
-              : repo.publishes
-                ? 'Remote PR'
-                : 'Local review'
-          }}</Badge>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            :aria-label="'Inspect ' + repo.name"
-            :aria-expanded="expanded === repo.name"
-            @click="expanded = expanded === repo.name ? '' : repo.name"
-            >{{ expanded === repo.name ? 'Close' : 'Inspect' }}</Button
+      </template>
+      <template #toolbar>
+        <p class="text-sm text-muted-foreground">
+          Last scan {{ new Date(scan.dataUpdatedAt.value).toLocaleString() }} · Scans run every 30
+          seconds.
+        </p>
+        <p v-if="host.missing_credentials?.length" role="alert">
+          Reconnect agents in <a class="underline" href="/agents">Agents</a> ·
+          {{ host.missing_credentials.join(', ') }}
+        </p>
+        <p v-if="host.unavailable_agents.length" class="text-sm">
+          Unavailable agents · {{ host.unavailable_agents.join(', ') }}
+        </p>
+      </template>
+      <template #empty>
+        <Empty>
+          <EmptyTitle>{{
+            projects.length ? 'No reported failures.' : 'No repositories'
+          }}</EmptyTitle>
+          <EmptyDescription v-if="!projects.length"
+            >Track a repository from New ticket to see its checks here.</EmptyDescription
           >
-        </div>
-        <p v-for="reason in repo.blockers" :key="reason" class="mt-2 text-destructive">
-          {{ reason }}
-        </p>
-        <p v-if="repo.environment_failed" class="mt-2 text-destructive">
-          Inspect setup, repair the environment and rerun verification to resume automatic work.
-        </p>
-        <RepositorySetupCheck
-          v-if="expanded === repo.name"
-          :repository="repo.name"
-          class="mt-3 border-t"
-        />
-      </article>
-    </section>
+        </Empty>
+      </template>
+      <div class="grid grid-cols-1 gap-3">
+        <article
+          v-for="repo in onlyIssues ? attention : projects"
+          :key="repo.name"
+          class="rounded-lg border p-4 text-sm"
+        >
+          <div class="grid items-center gap-3 md:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
+            <div class="min-w-0">
+              <h3 class="break-all font-semibold">{{ repo.name }}</h3>
+              <code class="text-sm text-muted-foreground">{{
+                repo.commit.slice(0, 9) || 'No default branch'
+              }}</code>
+            </div>
+            <div>
+              <p class="text-sm text-muted-foreground">Configured checks</p>
+              {{ repo.gates?.join(' · ') || 'None reported' }}
+            </div>
+            <div>
+              <p class="text-sm text-muted-foreground">
+                Main · {{ repo.main_status ?? 'Unverified' }}
+              </p>
+              {{ repo.dependencies }}
+            </div>
+            <Badge variant="outline">{{
+              repo.publishes === null || repo.publishes === undefined
+                ? 'Unknown delivery'
+                : repo.publishes
+                  ? 'Remote PR'
+                  : 'Local review'
+            }}</Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              :aria-label="'Inspect ' + repo.name"
+              :aria-expanded="expanded === repo.name"
+              @click="expanded = expanded === repo.name ? '' : repo.name"
+              >{{ expanded === repo.name ? 'Close' : 'Inspect' }}</Button
+            >
+          </div>
+          <FieldError v-for="reason in repo.blockers" :key="reason" class="mt-2">
+            {{ reason }}
+          </FieldError>
+          <FieldError v-if="repo.environment_failed" class="mt-2">
+            Inspect setup, repair the environment and rerun verification to resume automatic work.
+          </FieldError>
+          <RepositorySetupCheck
+            v-if="expanded === repo.name"
+            :repository="repo.name"
+            class="mt-3 border-t"
+          />
+        </article></div
+    ></SectionCard>
     <section v-if="groups.length" class="grid gap-3" aria-label="Active work packages">
       <h2 class="font-semibold">Active work packages</h2>
       <article

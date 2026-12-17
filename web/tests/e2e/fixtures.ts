@@ -497,11 +497,10 @@ export function cards(scope: Page | Locator): Locator {
 
 /** The card a person knows by its id and repository. */
 export function card(scope: Page | Locator, id: string, repository = 'sample'): Locator {
-  const page = pageOf(scope)
+  // Single-project boards omit the repository caption. Visible ticket prefixes can vary.
   return scope
     .getByRole('listitem')
-    .filter({ has: page.getByLabel(`Actions for ${id}`, { exact: true }) })
-    .filter({ has: page.getByText(repository, { exact: true }) })
+    .and(scope.locator(`[data-ticket="${id}"][data-repository="${repository}"]`))
 }
 
 /** Wait until the board shows its cards. */
@@ -511,11 +510,11 @@ export async function boardLoaded(page: Page): Promise<void> {
 
 export async function menu(page: Page, id: string, repository = 'sample'): Promise<Locator> {
   await card(page, id, repository).hover()
-  await card(page, id, repository)
-    .getByLabel(`Actions for ${id}`, { exact: true })
-    .filter({ visible: true })
-    .click()
-  return page.getByRole('menu', { name: `Actions for ${id}` })
+  const trigger = card(page, id, repository).getByRole('button', { name: /^Actions for / })
+  const name = await trigger.getAttribute('aria-label')
+  if (!name) throw new Error('Missing menu label for ' + id)
+  await trigger.click()
+  return page.getByRole('menu', { name, exact: true })
 }
 
 /** Open the submenu `name` of the open menu `items`; the submenu, a menu of its own. */

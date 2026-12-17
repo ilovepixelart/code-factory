@@ -1,5 +1,5 @@
 // Start a named agent through the ticket page and verify its claim on both surfaces.
-import { TIMEOUT, boardLoaded, expect } from './fixtures'
+import { TIMEOUT, boardLoaded, card, expect } from './fixtures'
 import { test } from './tracked_board_fixture'
 
 test.use({ trackedSample: 'empty' })
@@ -29,9 +29,7 @@ test('e2e_a_card_shows_the_agent_working_it', async ({ tracked, page }) => {
     expect(response.ok(), await response.text()).toBe(true)
     await page.goto(`${tracked.url}/tickets`)
     await boardLoaded(page)
-    const ticket = page
-      .getByRole('listitem')
-      .filter({ has: page.getByLabel(`Actions for ${id}`, { exact: true }) })
+    const ticket = card(page, id)
     await expect(ticket).toContainText('writer working', {
       timeout: TIMEOUT,
     })
