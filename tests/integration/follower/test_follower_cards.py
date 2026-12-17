@@ -65,6 +65,7 @@ from code_factory.tickets.service import (
     ReviewService,
     TicketService,
 )
+from git_support import commit, git, set_identity
 from runs_fakes import Fakes
 from runs_values import a_run
 from stage_fakes import FakeFacts
@@ -81,6 +82,10 @@ CHANGES = Review(
 @pytest.fixture
 async def checkout(tmp_path: Path, repositories: RepositoryService) -> Path:
     root = tmp_path / "sample"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    set_identity(root)
+    commit(root, "Initial", **{"README.md": "sample"})
     (root / ".code-factory").mkdir(parents=True)
     (root / ".code-factory" / "config.toml").write_text("[agents]\nreview = true\n")
     await repositories.track(root)

@@ -1,6 +1,6 @@
+import { answer as confirmAnswer } from '@/lib/confirm'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'
-import { answer as confirmAnswer } from '@/lib/confirm'
 import { answer, stubFetch } from '../../support/board'
 import PluginSkills from '@/components/PluginSkills.vue'
 import TicketSkills from '@/components/ticket/TicketSkills.vue'
@@ -10,7 +10,35 @@ const path = 'plugins/ui/skills/contrast/SKILL.md'
 const source = '/local/plugins'
 
 test('review a skill, save the exact revision and switch projects', async () => {
+  let connected = false
+  let paths: string[] = []
   const sent = stubFetch((url, init) => {
+    if (url.endsWith('/marketplaces')) {
+      if (init?.method === 'POST') {
+        connected = true
+        return answer({})
+      }
+      return answer(
+        connected
+          ? [
+              {
+                name: 'team',
+                source,
+                revision,
+                projects: paths.length
+                  ? { web: { revision, paths, stages: { [path]: ['review'] } } }
+                  : {},
+              },
+            ]
+          : [],
+      )
+    }
+    if (url.endsWith('/projects/web') && init?.method === 'POST') paths = [path]
+    if (url.endsWith('/details'))
+      return answer({
+        [path]: { description: 'Check readability', dependencies: true },
+        'skills/testing/SKILL.md': { blocked: true, description: 'Unavailable' },
+      })
     if (url.endsWith('/catalog'))
       return answer({ revision, paths: [path, 'skills/testing/SKILL.md'] })
     if (url.endsWith('/preview')) return answer({ text: 'Check foreground color.' })
@@ -24,24 +52,34 @@ test('review a skill, save the exact revision and switch projects', async () => 
   await page.get('#plugin-source').setValue(source)
   await page.get('form').trigger('submit')
   await flushPromises()
-  await page.get('input[type="search"]').setValue('unmatched')
-  expect(page.text()).toContain('No matching skills.')
-  await page.get('input[type="search"]').setValue('contrast')
+  expect(sent.some((call) => call.url.includes('/projects/'))).toBe(false)
+  expect(page.text()).toContain('Check dependencies')
+  await page.get('input[type="search"]').setValue('readability')
   expect(page.findAll('[role="checkbox"]')).toHaveLength(1)
   await page.get('[aria-label^="Preview "]').trigger('click')
   await flushPromises()
   expect(page.get('pre').text()).toBe('Check foreground color.')
   await page.get('[role="checkbox"]').trigger('click')
+  await page.get('[aria-label^="Stages for "] button:last-child').trigger('click')
   await page.get('[aria-labelledby="plugin-catalog"] [data-section-head] button').trigger('click')
   await flushPromises()
   expect(sent).toContainEqual({
     method: 'POST',
     url: '/api/plugin-skills/projects/web',
-    body: { name: 'team', source, revision, paths: [path] },
+    body: { name: 'team', source, revision, paths: [path], stages: { [path]: ['review'] } },
   })
-  await page.get('select').setValue('app')
+  await page.get('[aria-label=Project]').setValue('app')
   await flushPromises()
-  expect(sent.at(-1)?.url).toBe('/api/plugin-skills/projects/app')
+  expect(page.text()).toContain('0 enabled')
+  expect(sent.filter((call) => call.url.endsWith('/details'))).toHaveLength(1)
+  expect(page.get('[role="checkbox"]').attributes('aria-checked')).toBe('false')
+  await page.get('[aria-label="Copy selection from"]').setValue('web')
+  await flushPromises()
+  expect(page.get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
+  expect(sent.some((call) => call.url.endsWith('/projects/app'))).toBe(false)
+  expect(
+    sent.filter((call) => call.url.endsWith('/marketplaces') && call.method === 'POST'),
+  ).toHaveLength(1)
 })
 
 test('ticket picker overrides defaults with an empty selection', async () => {
@@ -59,28 +97,51 @@ test('ticket picker overrides defaults with an empty selection', async () => {
   expect(sent.at(-1)?.body).toEqual({ selected: [] })
 })
 
-test('review changes before replacing or removing a pinned source', async () => {
+test('reuse an installed checkout and protect unsaved choices', async () => {
   const next = 'b'.repeat(40)
   const sent = stubFetch((url, init) => {
-    if (url.endsWith('/plugin-skills')) return answer(['web'])
-    if (url.endsWith('/catalog')) return answer({ revision: next, paths: [path] })
+    if (url.endsWith('/plugin-skills')) return answer(['app', 'web'])
+    if (url.endsWith('/details'))
+      return answer({
+        [path]: { description: 'Check readability', dependencies: true },
+        'skills/testing/SKILL.md': { blocked: true, description: 'Unavailable' },
+      })
+    if (url.endsWith('/catalog'))
+      return answer({ revision: next, paths: [path, 'skills/test/SKILL.md'] })
     if (init?.method) return answer({})
-    return answer({ team: { source, revision, paths: [path] } })
+    return answer([
+      { name: 'team', source, revision, projects: { web: { revision, paths: [path] } } },
+    ])
   })
   const page = mount(PluginSkills)
   await flushPromises()
-  const button = (name: string) => page.findAll('button').find((b) => b.text() === name)
-  await button('Manage')?.trigger('click')
+  const click = async (label: string) => {
+    const button = page.findAll('button').find((b) => b.text() === label)
+    if (!button) throw Error(label)
+    await button.trigger('click')
+  }
+  expect(page.text()).toContain('team')
+  await click('Browse skills')
   await flushPromises()
-  expect(sent.at(-1)?.body).toEqual({ source, revision })
-  await page.get('#plugin-revision').setValue('HEAD')
-  expect(page.find('#plugin-catalog').exists()).toBe(false)
-  await button('Clear')?.trigger('click')
-  expect(page.find('#plugin-connect').text()).toContain('Connect a plugin repository')
-  await button('Check updates')?.trigger('click')
+  expect(sent.filter((call) => call.url.endsWith('/catalog')).at(-1)?.body).toEqual({
+    source,
+    revision,
+  })
+  await click('Check updates')
   await flushPromises()
-  expect(page.text()).toContain('Different revision')
-  await button('Save selection (1)')?.trigger('click')
+  expect(sent.filter((call) => call.url.endsWith('/catalog')).at(-1)?.body).toEqual({
+    source,
+    revision: 'HEAD',
+  })
+  await page.get('[aria-label=Plugin]').setValue('plugins/ui')
+  expect(page.findAll('[role=checkbox]')).toHaveLength(1)
+  await page.get('[role=checkbox]').trigger('click')
+  await page.get('[aria-label=Project]').setValue('app')
+  confirmAnswer(false)
+  await flushPromises()
+  expect(page.text()).toContain('Save 0 for web')
+  await page.get('[role=checkbox]').trigger('click')
+  await click('Save 1 for web')
   confirmAnswer(true)
   await flushPromises()
   expect(sent).toContainEqual({
@@ -88,12 +149,8 @@ test('review changes before replacing or removing a pinned source', async () => 
     url: '/api/plugin-skills/projects/web',
     body: { source, revision: next, name: 'team', paths: [path] },
   })
-  await button('Remove')?.trigger('click')
+  await click('Disable for web')
   confirmAnswer(true)
   await flushPromises()
-  expect(sent).toContainEqual({
-    method: 'DELETE',
-    url: '/api/plugin-skills/projects/web/team',
-    body: undefined,
-  })
+  expect(sent.some((call) => call.method === 'DELETE' && call.url.endsWith('/web/team'))).toBe(true)
 })

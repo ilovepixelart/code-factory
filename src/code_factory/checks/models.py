@@ -341,6 +341,7 @@ class SetupReport(_Value):
     """Default-branch evidence and effective local settings for one tracked repository."""
 
     commit: str | None
+    ships: bool
     projects: tuple[ProjectTools, ...]
     omitted: int
     ci: tuple[str, ...]

@@ -21,6 +21,7 @@ from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import RunService
+from code_factory.settings.models import ships
 from code_factory.settings.service import SettingsService
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,9 @@ class Checkout(BaseModel):
     revision: str = ""
     lockfile: str = ""
     sandbox: bool = True
+    publishes: bool | None = None
+    gates: list[str] = []
+    main_status: str = "Unverified"
     environment_failed: bool = False
     dependencies: str = "Not verified"
     check_revision: str = ""
@@ -169,6 +173,23 @@ class SwarmService:
         try:
             config = await self._services.get(SettingsService).load(root)
             agents = config.agents
+            checkout.publishes = ships(agents)
+            checks = config.checks
+            if checks is not None:
+                if checks.fast is not None:
+                    checkout.gates.append("Quick")
+                if any(
+                    (
+                        checks.command,
+                        checks.format_check,
+                        checks.lint,
+                        checks.typecheck,
+                        checks.coverage,
+                    )
+                ):
+                    checkout.gates.append("Ticket")
+                if checks.main is not None:
+                    checkout.gates.append("Main")
             if agents is not None:
                 checkout.slots = agents.slots or 1
                 checkout.sandbox = agents.sandbox is not False
@@ -195,7 +216,7 @@ class SwarmService:
             checkout.blockers.append("Checkout or settings unavailable")
         return checkout
 
-    async def publish(self) -> None:
+    async def local_report(self) -> Capability:
         """Run host probes outside database transactions."""
         repos = await self._services.get(RepositoryService).list()
         roster = await self._services.get(AgentService).list_definitions()
@@ -224,12 +245,13 @@ class SwarmService:
                 and result.factory_id == settings.factory_id
             ):
                 checkout.dependencies = "Setup completed"
+                checkout.main_status = "Failed" if result.failed else "Passed"
                 checkout.check_revision = result.config_revision
             if checkout.name in issues:
                 checkout.environment_failed = True
                 checkout.dependencies = "Check environment failed"
 
-        report = Capability(
+        return Capability(
             version=__version__,
             schema_revision=EXPECTED_REVISION,
             connection_limit=settings.db_pool_size
@@ -246,8 +268,14 @@ class SwarmService:
                 a.name for a in roster.agents if a.paused_at is not None or a.name in failed
             ],
         )
+
+    async def publish(self) -> None:
+        """Only named installations share capability snapshots in the database."""
+        report = await self.local_report()
         async with self._uow() as session:
-            await PresenceRepository(session).publish(settings.factory_id, report.model_dump_json())
+            await PresenceRepository(session).publish(
+                self._settings.factory_id, report.model_dump_json()
+            )
 
     async def monitor(self) -> None:
         """Do not turn a transient database disconnect into a permanently missing heartbeat."""
@@ -298,6 +326,18 @@ class SwarmService:
             and current.lockfile == repo.lockfile
             and current.commit == repo.commit
         )
+
+    async def local_preflight(self, repository: str) -> str:
+        """Check local launch prerequisites without requiring a shared heartbeat."""
+        checks = self._services.get(CheckService)
+        if repository in await checks.machine_incidents():
+            return "Check environment failed. Repair the setup and rerun verification in Projects."
+        tip, tools = await checks.readiness(repository)
+        if tip is None:
+            return "Default branch unavailable. Check the local checkout in Projects."
+        if tools.missing:
+            return "Missing tools on the Factory host — " + ", ".join(tools.missing)
+        return ""
 
     async def blockers(self) -> dict[str, str]:
         """The local automatic dispatcher uses the same reasons shown to the owner."""

@@ -17,14 +17,14 @@ class Snapshot(BaseModel):
     source: str = ""
     revision: str
     skills: dict[str, str]
+    stages: dict[str, list[str]] = {}
 
 
-class PluginStore:
-    """Manage one snapshot per local alias for this checkout."""
+class SnapshotStore:
+    """Atomic alias files for a single directory."""
 
-    def __init__(self, state: Path, project: Path) -> None:
-        key = hashlib.sha256(str(project.resolve()).encode()).hexdigest()
-        self.directory = state / "plugin-skills" / key
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
 
     def read(self) -> dict[str, Snapshot]:
         """Read the current sources in a stable order."""
@@ -39,26 +39,6 @@ class PluginStore:
     async def installed(self) -> dict[str, Snapshot]:
         """Move snapshot reads off the launch loop."""
         return await anyio.to_thread.run_sync(self.read)
-
-    def _ticket(self, ticket: str) -> Path:
-        return self.directory / "tickets" / hashlib.sha256(ticket.encode()).hexdigest()
-
-    def selection(self, ticket: str) -> list[str] | None:
-        """Missing means inherit project defaults. An empty list disables plugins."""
-        try:
-            return TypeAdapter(list[str]).validate_json(self._ticket(ticket).read_bytes())
-        except FileNotFoundError:
-            return None
-        except OSError, ValidationError:
-            raise UnavailableError("Cannot read ticket skill selection") from None
-
-    def choose(self, ticket: str, paths: list[str] | None) -> None:
-        """Update a ticket without modifying the project source list."""
-        target = self._ticket(ticket)
-        if paths is None:
-            target.unlink(missing_ok=True)
-        else:
-            self._write(target, TypeAdapter(list[str]).dump_json(paths))
 
     def save(self, name: str, snapshot: Snapshot | None) -> None:
         """Atomically replace or remove a single selection."""
@@ -87,3 +67,31 @@ class PluginStore:
             raise BadRequestError("No such installed plugin source") from None
         except OSError:
             raise UnavailableError("Cannot update installed plugin skills") from None
+
+
+class PluginStore(SnapshotStore):
+    """Manage one snapshot per local alias for this checkout."""
+
+    def __init__(self, state: Path, project: Path) -> None:
+        key = hashlib.sha256(str(project.resolve()).encode()).hexdigest()
+        super().__init__(state / "plugin-skills" / key)
+
+    def _ticket(self, ticket: str) -> Path:
+        return self.directory / "tickets" / hashlib.sha256(ticket.encode()).hexdigest()
+
+    def selection(self, ticket: str) -> list[str] | None:
+        """Missing means inherit project defaults. An empty list disables plugins."""
+        try:
+            return TypeAdapter(list[str]).validate_json(self._ticket(ticket).read_bytes())
+        except FileNotFoundError:
+            return None
+        except OSError, ValidationError:
+            raise UnavailableError("Cannot read ticket skill selection") from None
+
+    def choose(self, ticket: str, paths: list[str] | None) -> None:
+        """Update a ticket without modifying the project source list."""
+        target = self._ticket(ticket)
+        if paths is None:
+            target.unlink(missing_ok=True)
+        else:
+            self._write(target, TypeAdapter(list[str]).dump_json(paths))

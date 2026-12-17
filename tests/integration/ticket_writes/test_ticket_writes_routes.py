@@ -2,13 +2,19 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.checks.service import CheckService
 from code_factory.delivery.repository import DeliveryRepository
+from code_factory.follower.service.package import package_holds
+from code_factory.follower.service.queue_facts import QueueFacts
 from code_factory.repositories.service import RepositoryService
+from code_factory.stages.models import StageAssessment
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
 
@@ -150,3 +156,85 @@ async def test_archived_jira_issue_can_be_replaced_once(
     assert not original.source
     assert (await tickets.get(response.json()["id"])).source == source
     assert (await client.post("/api/tickets", json=fresh)).status_code == 409
+
+
+async def test_group_is_atomic_even_when_last_repository_has_a_source_conflict(
+    client: httpx.AsyncClient, app: FastAPI, tmp_path: Path
+) -> None:
+    services = app.state.services
+    tickets = services.get(TicketService)
+    for repo in ("web", "api"):
+        root = tmp_path / repo
+        root.mkdir()
+        await services.get(RepositoryService).track(root)
+    body = {
+        "repositories": ["web", "api"],
+        "title": "Update totals",
+        "labels": ["feature"],
+        "source": "issue-1",
+    }
+    await tickets.create(
+        NewTicket(repository="api", title="Existing", source="issue-1"), by="owner"
+    )
+    assert (await client.post("/api/ticket-groups", json=body)).status_code == 409
+    assert (
+        await client.post("/api/ticket-groups", json={**body, "repositories": ["web", "web"]})
+    ).is_error
+    response = await client.post(
+        "/api/ticket-groups", json={**body, "repositories": ["api", "web"], "source": "issue-2"}
+    )
+    assert response.status_code == 201
+    rows = [await tickets.get(item["id"]) for item in response.json()["tickets"]]
+    assert [row.repository for row in rows] == ["api", "web"]
+    assert rows[0].labels == rows[1].labels
+    assert "feature" in rows[0].labels
+    assert any(label.startswith("group-") for label in rows[0].labels)
+    await tickets.create(
+        NewTicket(repository="web", title="Rollback proof", source="issue-1"), by="owner"
+    )
+
+
+async def test_primary_first_waits_for_a_checked_review_head(
+    client: httpx.AsyncClient, app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services = app.state.services
+    for name in ("api", "web"):
+        repo = tmp_path / name
+        repo.mkdir()
+        await services.get(RepositoryService).track(repo)
+    body = {
+        "repositories": ["api", "web"],
+        "title": "Share totals",
+        "primary_first": True,
+        "scopes": {"web": "Update the form"},
+    }
+    response = await client.post("/api/ticket-groups", json=body)
+    assert response.status_code == 201
+    rows = [
+        await services.get(TicketService).get(item["id"]) for item in response.json()["tickets"]
+    ]
+    primary, dependent = rows
+    assert "Update the form" in dependent.description
+    assert "Update the form" not in primary.description
+    snapshot = StageAssessment(
+        ticket_id=primary.id,
+        number=primary.number,
+        declared="review",
+        derived="review",
+        stage="review",
+        work_done=True,
+        checklist=[],
+        refusals={},
+        hold=None,
+        landed=False,
+        facts_known=True,
+        git_unreadable=False,
+        observed_at=None,
+        head="new",
+    )
+    batch = QueueFacts({primary.id: snapshot}, {}, set(), set(), {}, {}, {}, {})
+    verdict = AsyncMock(side_effect=["missing", "passed"])
+    monkeypatch.setattr(services.get(CheckService), "verdict", verdict)
+    assert dependent.id in await package_holds(rows, batch, services)
+    verdict.assert_awaited_once_with("api", primary.id, "new")
+    assert not await package_holds(rows, batch, services)

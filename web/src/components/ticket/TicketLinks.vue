@@ -66,6 +66,11 @@ const boardCards = computed(() => {
     ),
   )
 })
+const grouped = computed(() => {
+  const label = view.card?.labels.find((item) => /^group-[a-f0-9]{12}$/.test(item))
+  if (!label) return []
+  return [...boardCards.value.values()].filter((item) => item.labels.includes(label))
+})
 const stageOf = (other: string): string => {
   const stage =
     boardCards.value.get(other)?.stage ?? view.linked[other]?.stage ?? view.stages_by_id[other]
@@ -152,6 +157,33 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
 </script>
 
 <template>
+  <section v-if="grouped.length" class="mb-4 grid gap-2" aria-label="Project progress">
+    <strong class="text-sm"
+      >Project progress · {{ grouped.filter((item) => item.stage === 'merged').length }} of
+      {{ grouped.length }} merged on this board</strong
+    >
+    <a
+      v-for="item in grouped"
+      :key="item.id"
+      :href="ticketHref(item.repository, item.id)"
+      class="flex flex-wrap justify-between gap-2 rounded-md border p-2 text-sm hover:bg-muted"
+      :aria-current="item.id === id ? 'page' : undefined"
+    >
+      <span>{{ item.repository }} · {{ item.id }}</span>
+      <span
+        >{{ STAGE_LABELS[item.stage] }}
+        {{
+          item.runs.length
+            ? '· Running'
+            : item.blocked || item.open_questions || item.queue_reason === 'requires_owner'
+              ? '· Needs attention'
+              : item.check?.commit === item.head && item.check?.passed
+                ? '· Checks passed'
+                : ''
+        }}</span
+      >
+    </a>
+  </section>
   <section aria-labelledby="links-heading">
     <div class="mb-2 flex items-center justify-between gap-3">
       <SectionHeading id="links-heading"> Links </SectionHeading>

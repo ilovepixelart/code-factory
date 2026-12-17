@@ -1,7 +1,12 @@
 """Read a local plugin repository at one immutable revision."""
 
+from __future__ import annotations
+
+import hashlib
 import re
 from pathlib import Path
+
+import anyio
 
 from code_factory.git.adapters.runner import GitRunner
 from code_factory.platform.errors import BadRequestError, UnavailableError
@@ -14,7 +19,64 @@ class PluginTree:
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.source = str(root)
         self.runner = GitRunner((root,))
+
+    @classmethod
+    def marketplace(cls, state: Path, source: str) -> PluginTree:
+        """Map credential-free public GitHub URLs to workspace-local object stores."""
+        if source.startswith("/"):
+            return cls(Path(source))
+        if not re.fullmatch(
+            r"https://github[.]com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}",
+            source,
+        ):
+            raise BadRequestError(
+                "Use an absolute checkout path or https://github.com/owner/repository"
+            )
+        key = hashlib.sha256(source.encode()).hexdigest()
+        tree = cls(state / "marketplace-cache" / key)
+        tree.source = source
+        return tree
+
+    async def refresh(self) -> None:
+        """Fetch only the default branch, without credentials, hooks or a working tree."""
+        if not self.source.startswith("https://"):
+            return
+        await anyio.Path(self.root).mkdir(mode=0o700, parents=True, exist_ok=True)
+        env = {
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_COUNT": "0",
+            "GIT_ALLOW_PROTOCOL": "https",
+            "GIT_ASKPASS": "",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        if not (self.root / ".git").exists():
+            await self.runner.checked(self.root, ["init", "--template=", "-b", "catalog"], env=env)
+        result = await self.runner.run(
+            self.root,
+            [
+                "-c",
+                "http.followRedirects=false",
+                "-c",
+                "credential.helper=",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--update-head-ok",
+                "--depth=1",
+                self.source,
+                "+HEAD:refs/heads/catalog",
+            ],
+            env=env,
+        )
+        if not result.ok:
+            raise BadRequestError(
+                "Cannot fetch repository. Use a local checkout for private repositories."
+            )
 
     async def catalog(self, ref: str) -> tuple[str, dict[str, str]]:
         """Resolve the ref once and retain nonregular entries as blocked paths."""

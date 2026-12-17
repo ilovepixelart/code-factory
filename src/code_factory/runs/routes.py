@@ -1,7 +1,6 @@
 """Agent runs from the board: starts, stops, holds, logs, usage, previews and permission answers."""
 
 import json
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -15,7 +14,12 @@ from code_factory.platform.web.errors import problem_doc
 from code_factory.runs.models import PreviewStatus, StartOptions
 from code_factory.runs.rules.split import BRIEF_LIMIT, STAGE, split_prompt
 from code_factory.runs.service import PermissionService, PreviewService, RunService
-from code_factory.runs.service.plugins import PluginService, instructions, load_plugins
+from code_factory.runs.service.plugins import (
+    PluginService,
+    instructions,
+    load_plugins,
+    skill_details,
+)
 from code_factory.stages.service import StageService
 from code_factory.tickets.service import TicketService
 from code_factory.undo.models import Changed
@@ -257,7 +261,11 @@ PluginsDep = Annotated[PluginService, Depends(service_of(PluginService))]
 class PluginSource(_Body):
     """A trusted checkout on the board host."""
 
-    source: str = Field(min_length=1, max_length=4096, pattern=r"^/[^\x00]+$")
+    source: str = Field(
+        min_length=1,
+        max_length=4096,
+        pattern=r"^(/[^\x00]+|https://github[.]com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+)$",
+    )
     revision: str = Field(default="HEAD", pattern=r"^(HEAD|[a-f0-9]{40}|[a-f0-9]{64})$")
 
 
@@ -267,12 +275,20 @@ class PluginPreview(PluginSource):
     path: str
 
 
-class PluginLoad(PluginSource):
+class Marketplace(PluginSource):
+    """A workspace checkout with a stable alias."""
+
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+class PluginLoad(Marketplace):
     """Replace one project's selection at the reviewed commit."""
 
     revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
-    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
     paths: list[str] = Field(min_length=1, max_length=128)
+    stages: dict[str, list[Literal["spec", "build", "review"]]] = Field(
+        default_factory=dict, max_length=128
+    )
 
 
 class SkillChoice(_Body):
@@ -287,6 +303,28 @@ async def plugin_projects(plugins: PluginsDep) -> list[str]:
     return [repo.name for repo in await plugins.repositories.list()]
 
 
+@router.get("/plugin-skills/marketplaces")
+async def marketplaces(plugins: PluginsDep) -> list[dict[str, object]]:
+    """Workspace sources with their per-project selections."""
+    return await plugins.marketplaces()
+
+
+@router.post("/plugin-skills/marketplaces")
+async def connect_marketplace(body: Marketplace, plugins: PluginsDep) -> Changed:
+    """Remember a checkout without enabling skills."""
+    await plugins.connect(
+        body.name, PluginTree.marketplace(plugins.state, body.source), body.revision
+    )
+    return Changed(notice="Marketplace connected", undo=None)
+
+
+@router.delete("/plugin-skills/marketplaces/{name}")
+async def forget_marketplace(name: str, plugins: PluginsDep) -> Changed:
+    """Forget a workspace checkout."""
+    await plugins.forget(name)
+    return Changed(notice="Marketplace disconnected", undo=None)
+
+
 @router.get("/plugin-skills/projects/{project}")
 async def plugin_sources(project: str, plugins: PluginsDep) -> dict[str, dict[str, object]]:
     """List sources and enabled paths."""
@@ -294,17 +332,33 @@ async def plugin_sources(project: str, plugins: PluginsDep) -> dict[str, dict[st
 
 
 @router.post("/plugin-skills/catalog")
-async def plugin_catalog(body: PluginSource) -> dict[str, object]:
+async def plugin_catalog(body: PluginSource, plugins: PluginsDep) -> dict[str, object]:
     """Browse committed skills without installing anything."""
-    tree = PluginTree(Path(body.source))
+    tree = PluginTree.marketplace(plugins.state, body.source)
+    if body.revision == "HEAD":
+        await tree.refresh()
     revision, blobs = await tree.catalog(body.revision)
     return {"revision": revision, "paths": tree.paths(blobs)}
 
 
+class SkillDetails(PluginSource):
+    """Bound metadata reads to one page at a pinned revision."""
+
+    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
+    paths: list[str] = Field(min_length=1, max_length=64)
+
+
+@router.post("/plugin-skills/details")
+async def describe_skills(body: SkillDetails, plugins: PluginsDep) -> dict[str, dict[str, object]]:
+    """Get automatic invocation eligibility and dependency hints."""
+    tree = PluginTree.marketplace(plugins.state, body.source)
+    return await skill_details(tree, body.revision, body.paths)
+
+
 @router.post("/plugin-skills/preview")
-async def plugin_preview(body: PluginPreview) -> dict[str, str]:
+async def plugin_preview(body: PluginPreview, plugins: PluginsDep) -> dict[str, str]:
     """Read one eligible Markdown file."""
-    tree = PluginTree(Path(body.source))
+    tree = PluginTree.marketplace(plugins.state, body.source)
     _, blobs = await tree.catalog(body.revision)
     if body.path not in tree.paths(blobs):
         raise BadRequestError("Unknown skill")
@@ -315,7 +369,14 @@ async def plugin_preview(body: PluginPreview) -> dict[str, str]:
 async def install_skills(project: str, body: PluginLoad, plugins: PluginsDep) -> Changed:
     """Install the selected snapshot for future runs."""
     store = await plugins.store(project)
-    await load_plugins(store, body.name, PluginTree(Path(body.source)), body.revision, body.paths)
+    await load_plugins(
+        store,
+        body.name,
+        PluginTree.marketplace(plugins.state, body.source),
+        body.revision,
+        body.paths,
+        stages={path: list(values) for path, values in body.stages.items()},
+    )
     return Changed(notice="Skills saved", undo=None)
 
 

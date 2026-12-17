@@ -10,6 +10,7 @@ from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.routes import router
 from code_factory.follower.service import FollowerService, Leader, QueueService
 from code_factory.follower.service.card_queue import QueueAdapter
+from code_factory.follower.service.groups import ProjectGroups
 from code_factory.follower.service.neighbours import (
     BoardAdapter,
     FilingAdapter,
@@ -20,6 +21,7 @@ from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.db import create_engine
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
+from code_factory.repositories.service import RepositoryService
 
 PASS_S = float(os.environ.get("CODE_FACTORY_FOLLOWER_SECONDS", "5"))
 
@@ -28,6 +30,9 @@ def _provide(services: Services, resources: Resources) -> None:
     factory_id = resources.settings.factory_id
     swarm = SwarmService(services, resources.uow, resources.settings)
     services.add(SwarmService, swarm)
+    services.add(
+        ProjectGroups, ProjectGroups(resources.settings.state_dir, services.get(RepositoryService))
+    )
     if factory_id:
         services.get(CheckService).bind_readiness(swarm.check_ready)
     queue = QueueService(resources.uow, factory_id)
@@ -44,6 +49,7 @@ def _provide(services: Services, resources: Resources) -> None:
             queue,
             factory_id=factory_id,
             readiness=swarm.blockers if factory_id else None,
+            preflight=None if factory_id else swarm.local_preflight,
         ),
     )
     # Named installations keep their session lock off the service pool. Use a

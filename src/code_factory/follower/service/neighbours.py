@@ -11,6 +11,7 @@ from code_factory.follower.rules.filing import main_failure_fields, revert_field
 from code_factory.follower.rules.queue import Rule, reader_due, ready, roles_due
 from code_factory.follower.service import queue_facts
 from code_factory.follower.service.base_questions import resolve_base_questions
+from code_factory.follower.service.package import package_holds
 from code_factory.follower.service.readiness import (
     check_spec_progress,
     check_ticket_limits,
@@ -207,10 +208,13 @@ class BoardAdapter(_Neighbour):
         batch = queue_facts.QueueFacts(
             assessed, history, landed, running, intake_holds, unanswered, review_retries, repairs
         )
+        package_waits = await package_holds(tickets, batch, self._services)
         cards: list[Card] = []
         pending_docs: list[tuple[int, Ticket, bool]] = []
         for ticket in tickets:
             card = await self._queue_card(ticket, batch)
+            if ticket.id in package_waits and not card.intake_hold:
+                card = card.model_copy(update={"intake_hold": package_waits[ticket.id]})
             cards.append(card)
             if card.intake_hold or not ready(card):
                 continue
