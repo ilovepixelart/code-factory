@@ -213,3 +213,26 @@ def test_unreadable_plugin_state_fails_closed(tmp_path: Path) -> None:
     (store.directory / "folder.json").mkdir()
     with pytest.raises(UnavailableError):
         store.save("folder", None)
+
+
+async def test_duplicate_instructions_keep_pinned_sources_and_stage_filters(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    tree = PluginTree(repo)
+    store = plugin_store(tmp_path, repo)
+    other = "skills/second/SKILL.md"
+    body = "检查键盘焦点。" * 50
+    revision = commit(repo, "skills", **{PATH: body, other: body})
+    await load_plugins(store, "team", tree, revision, [PATH, other], stages={PATH: ["build"]})
+    result = include_plugins(Guidance(), store.read(), revision, stage="build")
+    assert result.text.count(body) == 1
+    assert result.skills is not None
+    assert result.skills.inline == (f"team@{revision}:{PATH}", f"team@{revision}:{other}")
+    assert all(key in result.text for key in result.skills.inline)
+    assert len(result.text.encode()) < 2 * len(body.encode())
+    review = include_plugins(Guidance(), store.read(), revision, stage="review")
+    assert PATH not in review.text
+    assert body in review.text
+    huge = "x" * 25000
+    commit(repo, "oversized", **{PATH: huge, other: huge})
+    with pytest.raises(BadRequestError, match="48 KB"):
+        await load_plugins(store, "team", tree, "HEAD", [PATH, other])

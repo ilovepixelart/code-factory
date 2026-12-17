@@ -154,6 +154,7 @@ class Launch:
     prompt_bytes: int | None = None
     template_version: str = ""
     context_version: str = ""
+    guidance_bytes: int | None = None
 
 
 class Tickets(Protocol):

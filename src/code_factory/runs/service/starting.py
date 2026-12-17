@@ -338,6 +338,7 @@ class Starting(Reading):
                         "prompt_bytes": launch.prompt_bytes,
                         "template_version": launch.template_version,
                         "context_version": launch.context_version,
+                        "guidance_bytes": launch.guidance_bytes,
                     }
                     if launch.prompt_bytes is not None
                     else {}

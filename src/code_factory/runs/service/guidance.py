@@ -41,29 +41,25 @@ class ProjectGuidance:
         return project.description(content, settings) if content is not None else None
 
     async def _skill_index(self, plan: LaunchPlan, commit: str, files: set[str]) -> Guidance:
-        references = []
-        offered = []
-        task = " ".join((plan.ticket.title, *plan.ticket.labels, plan.stage))
+        entries = []
+        task = " ".join((plan.ticket.title, *plan.ticket.labels))
         prefixes = {}
+        if not any(project.SKILL.fullmatch(path) for path in files):
+            return Guidance()
         if len(files) > 1:
             prefixes = await self._git.skill_prefixes(plan.ticket.repository, commit)
-        candidates = project.candidates(files, task, prefixes)
-        remaining = project.INDEX_BYTES
+        candidates = project.candidates(files, task, prefixes, stage=plan.stage)
         for path in candidates[: project.MAX_CANDIDATES]:
             hint = await self._skill_hint(
                 plan.ticket.repository, commit, path, files, prefixes.get(path, "")
             )
             if hint is not None:
-                entry = f"- {path}  {hint}".rstrip()
-                remaining -= len(entry.encode()) + 1
-                if remaining < 0:
-                    break
-                references.append(entry)
-                offered.append(path)
-        if remaining < 0 or len(candidates) > project.MAX_CANDIDATES:
-            references.append("Partial skill index. Additional skills may exist.")
+                entries.append((path, hint))
+        references, offered = project.skill_index(
+            entries, partial=len(candidates) > project.MAX_CANDIDATES
+        )
         skills = (
-            SkillOffer(revision=commit, candidates=len(candidates), offered=tuple(offered))
+            SkillOffer(revision=commit, candidates=len(candidates), offered=offered)
             if candidates
             else None
         )

@@ -23,6 +23,8 @@ METRICS = (
     "unknown",
     "pass_rate",
     "median_prompt_bytes",
+    "guidance_measured",
+    "median_guidance_bytes",
     "median_run_tokens",
     "median_input_tokens",
     "inputs_recorded",

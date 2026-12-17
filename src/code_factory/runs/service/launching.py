@@ -118,6 +118,7 @@ class RunLauncher:
                 prompt_bytes=size,
                 template_version=version,
                 context_version=context,
+                guidance_bytes=len(guidance.text.encode()),
             )
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(
@@ -144,6 +145,7 @@ class RunLauncher:
             prompt_bytes=size,
             template_version=version,
             context_version=context,
+            guidance_bytes=len(guidance.text.encode()),
         )
 
     async def _prompt(self, plan: LaunchPlan, guidance: str) -> str:
