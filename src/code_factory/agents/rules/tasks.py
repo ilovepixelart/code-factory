@@ -48,26 +48,21 @@ _SPEC = (
 )
 
 _BUILD = (
-    "Read ticket activity with `list_activity` for reader and critic notes. Apply each correction "
-    "consistent with the approved requirements and record the evidence or explain any "
-    "disagreement. "
-    "Develop the ticket, tests first: write the tests the spec names. "
-    "Turn each worked example into an assertion in its named test. Check another input "
-    "where the same rule applies to catch hard-coded results. "
+    "Read reader and critic notes with `list_activity`. Apply corrections consistent with approved "
+    "requirements and record evidence. Explain disagreements. Read relevant files in slices. "
+    "Reuse unchanged context and show only failing excerpts of long logs. "
+    "Write the spec's tests first. Assert each worked example in its named test and check "
+    "another input for the same rule to catch hard-coded results. "
     + _TEST_LAYOUT
-    + "Watch the new tests fail; then implement the smallest code that makes them pass. "
-    "Continue until the tests and the project's checks pass. Never remove or loosen an existing "
-    "test to make it pass. When an existing test asserts behavior explicitly changed by the "
-    "approved spec, update its assertion to verify the new requirement and preserve coverage "
-    "of unaffected behavior. If the intended behavior is still ambiguous after checking the "
-    "spec and prior answers, ask the owner with `ask_question`. Answer a review finding you "
-    "disagree with using `dismiss_finding` "
-    "and give a reason. Fix the findings you agree with. Before your last commit, review your "
-    "own diff against the ticket's requirements. Then fix and commit "
-    "what you find. Last, append to the `notes` document a `## Behaviour` section: a table of what"
-    " behaves differently, before and after, each row naming the test that shows it, then, where "
-    "the project measures coverage, the coverage of the changed files before and after; it opens "
-    "the pull request's description. Commit after each green test. Do not push." + _LIMITS
+    + "Watch the new tests fail, then implement the smallest fix. Pass tests and project checks. "
+    "Never remove or weaken tests to pass. Update stale assertions for behavior explicitly "
+    "changed by the approved spec and preserve coverage of unaffected behavior. If intent is "
+    "still ambiguous after checking the spec and prior answers, ask via `ask_question`. "
+    "Fix valid findings. Use `dismiss_finding` with reasons for disagreements. "
+    "Commit after each green test. Before the last commit, check your diff against requirements, "
+    "fix issues and commit. Finally append a `## Behaviour` table to `notes` for the PR opening. "
+    "Name each change, before and after, and its test. Follow with changed files' coverage "
+    "before and after where measured. Do not push." + _LIMITS
 )
 
 _REVIEW = (

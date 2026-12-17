@@ -155,3 +155,27 @@ async def test_a_pull_request_merged_on_github_is_recorded_on_its_next_read(
 
     found = await tickets.get(shipping.id)
     assert found.pull_request == PullRequest(number=9, state=PullRequestState.MERGED, url=URL)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/acme/shop/pull/42",
+        "https://gitlab.com/acme/team/shop/-/merge_requests/42",
+        "https://dev.azure.com/acme/Shop%20Team/_git/shop/pullrequest/42",
+    ],
+)
+async def test_record_pull_attaches_review_and_preserves_it_on_invalid_input(
+    tickets: TicketService, shipping: Ticket, stages: StageService, url: str
+) -> None:
+    services = Services()
+    services.add(TicketService, tickets)
+    adapter = TicketsAdapter(services)
+    await adapter.record_pull(shipping.id, url, "open")
+    expected = PullRequest(number=42, state=PullRequestState.OPEN, url=url)
+    assert (await tickets.get(shipping.id)).pull_request == expected
+    assert (await stages.assess(shipping.id)).stage == "review"
+
+    await adapter.record_pull(shipping.id, url.removesuffix("42") + "0", "closed")
+    await adapter.record_pull(shipping.id, url, "unknown")
+    assert (await tickets.get(shipping.id)).pull_request == expected

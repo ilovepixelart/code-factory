@@ -1,7 +1,7 @@
 """F11 run_breakdowns, expected values from the run table of fixture F1."""
 
-from code_factory.factory.models import KeyCount
-from code_factory.factory.rules.runs import run_breakdowns
+from code_factory.factory.models import KeyCount, RunCost
+from code_factory.factory.rules.runs import run_breakdowns, stage_usage
 from factory_values import FROM, RUNS, TO, nov, run
 
 
@@ -50,3 +50,29 @@ def test_equal_counts_are_ordered_by_key() -> None:
 def test_no_runs_gives_empty_lists() -> None:
     got = run_breakdowns([], FROM, TO)
     assert (got.total, got.by_stage, got.by_model) == (0, [], [])
+
+
+def test_stage_usage_preserves_unknown_and_zero_and_excludes_other_sources() -> None:
+    rows = [
+        run("a", "CF-1", "build", "b", "m", "finished", FROM),
+        run("b", "CF-1", "build", "b", "m", "failed", FROM),
+        run("c", "CF-1", "spec", "b", "m", "running", FROM),
+        run("d", "CF-1", "build", "b", "m", "finished", TO),
+        run("e", "CF-1", "build", "b", "m", "finished", FROM, "eval"),
+    ]
+    usage = stage_usage(rows, {"a": RunCost(cost=0, tokens=0, estimated=True)}, FROM, TO)
+    build, spec = usage
+    assert build.model_dump() == {
+        "stage": "build",
+        "runs": 2,
+        "finished": 1,
+        "ended": 2,
+        "tokens": 0,
+        "measured": 1,
+        "usd": 0,
+        "priced": 1,
+        "estimated": True,
+    }
+    assert spec.tokens is None
+    assert spec.usd is None
+    assert not spec.ended

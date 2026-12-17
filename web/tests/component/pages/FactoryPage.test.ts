@@ -803,3 +803,34 @@ test('weekly outcomes retry a failed read and show an empty range', async () => 
   expect(wrapper.text()).toContain('No merged pull requests in this range')
   expect(wrapper.text()).not.toContain('Outcomes unavailable')
 })
+
+test('stage usage distinguishes unknown prices from measured zero and partial coverage', async () => {
+  await show('/analytics/factory', (d) => {
+    d.stage_usage = [
+      {
+        stage: 'build',
+        runs: 3,
+        measured: 2,
+        tokens: 135,
+        usd: null,
+        estimated: false,
+        priced: 0,
+        finished: 1,
+        ended: 2,
+      },
+      {
+        stage: 'review',
+        runs: 1,
+        measured: 0,
+        tokens: null,
+        usd: 0,
+        estimated: false,
+        priced: 1,
+        finished: 1,
+        ended: 1,
+      },
+    ]
+  })
+  expect(rows('stage-usage')[0]).toEqual(['build', '1 / 2', '135', '2 / 3', 'Unknown', '0 / 3'])
+  expect(rows('stage-usage')[1]).toContain('Unknown')
+})

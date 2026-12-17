@@ -30,6 +30,7 @@ def test_the_dashboard_shape_accepts_the_empty_answer_of_the_null_providers() ->
         "to": 2.0,
         "now": 3.0,
         "runs": {k: ([] if k.startswith("by_") else 0) for k in GOLDEN["runs"]},
+        "stage_usage": [],
         "prs": dict.fromkeys(GOLDEN["prs"], 0),
         "series": {"bucket": "day", "points": []},
         "autonomy": {"share": None, "autonomous": 0, "assisted": 0, "unknown": 0},

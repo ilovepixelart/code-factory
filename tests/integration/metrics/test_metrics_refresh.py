@@ -360,3 +360,20 @@ async def test_a_named_repository_whose_git_fails_raises(
     )
     with pytest.raises(GitUnavailableError, match="cannot read the log of broken"):
         await metrics.refresh("broken")
+
+
+async def test_background_git_failures_back_off_but_owner_can_retry(
+    metrics: MetricsService, world: World, tmp_path: Path, root: Path
+) -> None:
+    broken = world.repositories.repos[0].model_copy(
+        update={"name": "broken", "path": tmp_path / "gone"}
+    )
+    world.repositories.repos.append(broken)
+    with patch.object(metrics, "_pass", wraps=metrics._pass) as calls:
+        await metrics._refresh(None, background=True)
+        await metrics._refresh(None, background=True)
+        assert [c.args[0].name for c in calls.await_args_list] == ["sample", "broken", "sample"]
+        with pytest.raises(GitUnavailableError, match="cannot read the log"):
+            await metrics.refresh("broken")
+        world.repositories.repos[-1] = broken.model_copy(update={"path": root})
+        assert len(await metrics._refresh(None, background=True)) == 2

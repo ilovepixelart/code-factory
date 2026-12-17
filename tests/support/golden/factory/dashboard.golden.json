@@ -32,6 +32,11 @@
       {"key": "judge", "runs": 1}
     ]
   },
+  "stage_usage": [
+    {"stage":"build","runs":6,"tokens":null,"measured":0,"usd":16.0,"priced":5,"estimated":false,"finished":4,"ended":6},
+    {"stage":"review","runs":4,"tokens":null,"measured":0,"usd":5.0,"priced":4,"estimated":false,"finished":2,"ended":3},
+    {"stage":"spec","runs":1,"tokens":null,"measured":0,"usd":0.5,"priced":1,"estimated":false,"finished":1,"ended":1}
+  ],
   "prs": {"opened": 7, "merged": 4, "merged_in_period": 3, "open": 2, "closed": 1},
   "series": {
     "bucket": "day",
