@@ -64,19 +64,12 @@ class Creating(WriteBase):
                 await unit.set_archived(ref, archived=True)
         return ref
 
-    async def create_group(  # shared brief, per-project scopes and order
-        self,
-        repositories: list[str],
-        fields: dict[str, str],
-        by: str,
-        *,
-        primary_first: bool,
-        scopes: dict[str, str],
-    ) -> list[TicketAddress]:
-        """File independently runnable tickets under one shared board label, atomically."""
+    async def _validate_group(
+        self, repositories: list[str], fields: dict[str, str], scopes: dict[str, str]
+    ) -> None:
         if len(set(repositories)) != len(repositories):
             raise BadRequestError("Choose each repository only once")
-        if not scopes.keys() <= set(repositories):
+        if scopes.keys() - set(repositories):
             raise BadRequestError("Only selected repositories may have a scope")
         tracked = await self._ports.repositories.registered_names()
         if any(repo not in tracked for repo in repositories):
@@ -87,6 +80,18 @@ class Creating(WriteBase):
         refused = unknown_fields(fields, CREATE_FIELDS) or one_line(fields.items())
         if refused is not None:
             raise BadRequestError(refused)
+
+    async def create_group(
+        self,
+        repositories: list[str],
+        fields: dict[str, str],
+        by: str,
+        *,
+        primary_first: bool,
+        scopes: dict[str, str],
+    ) -> list[TicketAddress]:
+        """File independently runnable tickets under one shared board label, atomically."""
+        await self._validate_group(repositories, fields, scopes)
         label = f"group-{uuid4().hex[:12]}"
         graph = LinkGraph(ids=[], parent_of={})
         plans = []
