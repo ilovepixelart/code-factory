@@ -16,6 +16,13 @@ tests in their own root, `tests/` and `web/tests/`, and each folder runs as its 
 | `web/tests/e2e/` | the served board in a browser (Playwright, `pnpm --dir web e2e`) | delivery journey in CI, full suite on demand |
 | `web/tests/support/` | shared helpers of the web tests | |
 
+The local gate defaults to three pytest workers. A multi-board recovery test launches
+three boards per worker. Each test board allows three pooled connections and two overflow
+connections. Nine named boards can therefore use up to 45 pool connections and nine listeners,
+plus connections for migrations and test clients. On a shared database, run browser tests
+separately or lower `CODE_FACTORY_TEST_WORKERS`. Fast checks inherit the same worker count
+unless `CODE_FACTORY_FAST_TEST_WORKERS` is set.
+
 The backend end-to-end CI job runs `web/tests/e2e/delivery_journey.spec.ts` in Chromium.
 It files a ticket through the UI, commits in its Factory worktree, and verifies the board's Build,
 Review, and Merged states against a local bare Git origin. The GitHub CLI is substituted at the

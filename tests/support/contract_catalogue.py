@@ -351,6 +351,29 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/memory/{repository}/{id}/retire", "memory", _hand(CHANGED)),
     Route("POST", "/api/memory/{repository}/{id}/supersede", "memory", _hand(CHANGED)),
     Route("GET", "/api/swarm", "follower"),
+    Route(
+        "GET",
+        "/api/project-health",
+        "follower",
+        _hand(
+            {
+                "repositories": [{"name": str, "blockers": [str]}],
+                "unavailable_agents": [str],
+                "missing_credentials": [str],
+            }
+        ),
+    ),
+    Route("GET", "/api/project-groups", "follower", _hand([{"name": str, "repos": [str]}])),
+    Route("POST", "/api/project-groups", "follower", _hand({"notice": str})),
+    Route("DELETE", "/api/project-groups", "follower", _hand({"notice": str})),
+    Route(
+        "POST",
+        "/api/ticket-groups",
+        "ticket_writes",
+        _hand(
+            {**CHANGED, "id": str, "repository": str, "tickets": [{"id": str, "repository": str}]}
+        ),
+    ),
     Route("GET", "/api/inbox", "inbox", _inbox, "/api/inbox"),
     Route(
         "GET",
@@ -390,6 +413,15 @@ ROUTES: tuple[Route, ...] = (
         _hand(Map({"source": str, "revision": str, "paths": [str]})),
     ),
     Route("POST", "/api/plugin-skills/catalog", "runs", _hand({"revision": str, "paths": [str]})),
+    Route(
+        "GET",
+        "/api/plugin-skills/marketplaces",
+        "runs",
+        _hand([{"name": str, "source": str, "revision": str, "projects": Map(Any)}]),
+    ),
+    Route("POST", "/api/plugin-skills/marketplaces", "runs", _hand(CHANGED)),
+    Route("DELETE", "/api/plugin-skills/marketplaces/{name}", "runs", _hand(CHANGED)),
+    Route("POST", "/api/plugin-skills/details", "runs", _hand(Map(Map(Any)))),
     Route("POST", "/api/plugin-skills/preview", "runs", _hand({"text": str})),
     Route("POST", "/api/plugin-skills/projects/{project}", "runs", _hand(CHANGED)),
     Route("DELETE", "/api/plugin-skills/projects/{project}/{name}", "runs", _hand(CHANGED)),

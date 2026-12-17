@@ -124,6 +124,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 ## ticket_writes
 
 - `POST /api/tickets`
+- `POST /api/ticket-groups`
 - `PATCH /api/tickets/{repository}/{ticket_id}`
 - `POST /api/tickets/{repository}/{ticket_id}/move`
 - `POST /api/tickets/bulk`
@@ -157,8 +158,12 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `POST /api/permissions/rules`
 - `POST /api/permissions/{request_id}/{verdict}`
 - `GET /api/plugin-skills`
+- `GET /api/plugin-skills/marketplaces`
+- `POST /api/plugin-skills/marketplaces`
+- `DELETE /api/plugin-skills/marketplaces/{name}`
 - `GET /api/plugin-skills/projects/{project}`
 - `POST /api/plugin-skills/catalog`
+- `POST /api/plugin-skills/details`
 - `POST /api/plugin-skills/preview`
 - `POST /api/plugin-skills/projects/{project}`
 - `DELETE /api/plugin-skills/projects/{project}/{name}`
@@ -203,6 +208,10 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 ## follower
 
 - `GET /api/swarm`
+- `GET /api/project-health`
+- `GET /api/project-groups`
+- `POST /api/project-groups`
+- `DELETE /api/project-groups`
 
 ## screens
 

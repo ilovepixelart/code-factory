@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FieldError } from '@/components/ui/field'
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask } from '../../lib/actions'
@@ -36,10 +37,10 @@ const pass = computed(() => {
 </script>
 
 <template>
-  <p v-if="follower?.state === 'stopped'" role="alert" class="text-sm text-destructive">
+  <FieldError v-if="follower?.state === 'stopped'">
     The scheduler on this host stopped. Check the worker logs and restart the service before waiting
     for automatic pickup.
-  </p>
+  </FieldError>
 
   <p v-else-if="pass" class="text-muted-foreground text-sm">
     {{ pass.label }} · <time :datetime="pass.at.toISOString()">{{ pass.at.toLocaleString() }}</time>

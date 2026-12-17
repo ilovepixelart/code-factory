@@ -194,6 +194,7 @@ code-factory
 │   │   └── column_limits
 │   └── routes
 │       ├── POST /api/tickets
+│       ├── POST /api/ticket-groups
 │       ├── PATCH /api/tickets/{repository}/{ticket_id}
 │       ├── POST /api/tickets/{repository}/{ticket_id}/move
 │       ├── POST /api/tickets/bulk
@@ -255,8 +256,12 @@ code-factory
 │       ├── POST /api/permissions/rules
 │       ├── POST /api/permissions/{request_id}/{verdict}
 │       ├── GET /api/plugin-skills
+│       ├── GET /api/plugin-skills/marketplaces
+│       ├── POST /api/plugin-skills/marketplaces
+│       ├── DELETE /api/plugin-skills/marketplaces/{name}
 │       ├── GET /api/plugin-skills/projects/{project}
 │       ├── POST /api/plugin-skills/catalog
+│       ├── POST /api/plugin-skills/details
 │       ├── POST /api/plugin-skills/preview
 │       ├── POST /api/plugin-skills/projects/{project}
 │       ├── DELETE /api/plugin-skills/projects/{project}/{name}
@@ -326,7 +331,11 @@ code-factory
 │   │   ├── factory_presence
 │   │   └── follower_queue_plan
 │   └── routes
-│       └── GET /api/swarm
+│       ├── GET /api/swarm
+│       ├── GET /api/project-health
+│       ├── GET /api/project-groups
+│       ├── POST /api/project-groups
+│       └── DELETE /api/project-groups
 ├── screens: A ui ticket's screens: captures waiting on the owner's approval, and their images.
 │   ├── commands
 │   │   └── shoot: capture a ticket's pages from the running board, light and dark

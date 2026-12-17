@@ -336,7 +336,7 @@ class SwarmService:
         if tip is None:
             return "Default branch unavailable. Check the local checkout in Projects."
         if tools.missing:
-            return "Missing tools on the Factory host — " + ", ".join(tools.missing)
+            return "Missing tools on the Factory host: " + ", ".join(tools.missing)
         return ""
 
     async def blockers(self) -> dict[str, str]:

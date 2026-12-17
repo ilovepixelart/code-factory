@@ -11,7 +11,15 @@ from code_factory.git.service import PluginTree
 from code_factory.platform.errors import BadRequestError
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
-from code_factory.runs.models import PreviewStatus, StartOptions
+from code_factory.runs.models import (
+    Marketplace,
+    PluginLoad,
+    PluginPreview,
+    PluginSource,
+    PreviewStatus,
+    SkillDetails,
+    StartOptions,
+)
 from code_factory.runs.rules.split import BRIEF_LIMIT, STAGE, split_prompt
 from code_factory.runs.service import PermissionService, PreviewService, RunService
 from code_factory.runs.service.plugins import (
@@ -258,39 +266,6 @@ async def answer(
 PluginsDep = Annotated[PluginService, Depends(service_of(PluginService))]
 
 
-class PluginSource(_Body):
-    """A trusted checkout on the board host."""
-
-    source: str = Field(
-        min_length=1,
-        max_length=4096,
-        pattern=r"^(/[^\x00]+|https://github[.]com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+)$",
-    )
-    revision: str = Field(default="HEAD", pattern=r"^(HEAD|[a-f0-9]{40}|[a-f0-9]{64})$")
-
-
-class PluginPreview(PluginSource):
-    """One skill at a reviewed revision."""
-
-    path: str
-
-
-class Marketplace(PluginSource):
-    """A workspace checkout with a stable alias."""
-
-    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
-
-
-class PluginLoad(Marketplace):
-    """Replace one project's selection at the reviewed commit."""
-
-    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
-    paths: list[str] = Field(min_length=1, max_length=128)
-    stages: dict[str, list[Literal["spec", "build", "review"]]] = Field(
-        default_factory=dict, max_length=128
-    )
-
-
 class SkillChoice(_Body):
     """Null inherits the project selection."""
 
@@ -339,13 +314,6 @@ async def plugin_catalog(body: PluginSource, plugins: PluginsDep) -> dict[str, o
         await tree.refresh()
     revision, blobs = await tree.catalog(body.revision)
     return {"revision": revision, "paths": tree.paths(blobs)}
-
-
-class SkillDetails(PluginSource):
-    """Bound metadata reads to one page at a pinned revision."""
-
-    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
-    paths: list[str] = Field(min_length=1, max_length=64)
 
 
 @router.post("/plugin-skills/details")

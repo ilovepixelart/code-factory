@@ -29,7 +29,7 @@ function toggleStage(stage: string) {
   />
   <div class="min-w-0 flex-1">
     <p class="truncate text-sm font-medium">{{ path.split('/').at(-2) }}</p>
-    <p class="truncate text-xs text-muted-foreground" :title="path">
+    <p class="truncate text-sm text-muted-foreground" :title="path">
       {{ pluginName(path) }}
       {{ detail?.dependencies ? '· Check dependencies' : '' }}
     </p>
@@ -40,7 +40,7 @@ function toggleStage(stage: string) {
     >
       {{ detail?.description }}
     </p>
-    <p class="text-xs text-muted-foreground">
+    <p class="text-sm text-muted-foreground">
       {{
         Object.keys(projects)
           .filter((repo) => projects[repo]?.paths.includes(path))

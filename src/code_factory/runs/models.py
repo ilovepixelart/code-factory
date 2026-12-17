@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 # The review roles a repository may add (`[agents] review_roles`): each a run of its own before
 # the review, read-only on the board.
@@ -281,3 +281,44 @@ class SkillOffer(_Frozen):
     offered: tuple[str, ...]
     inline: tuple[str, ...] = ()
     explicit: bool = False
+
+
+class PluginSource(BaseModel):
+    """A trusted checkout on the board host."""
+
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(
+        min_length=1,
+        max_length=4096,
+        pattern=r"^(/[^\x00]+|https://github[.]com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+)$",
+    )
+    revision: str = Field(default="HEAD", pattern=r"^(HEAD|[a-f0-9]{40}|[a-f0-9]{64})$")
+
+
+class PluginPreview(PluginSource):
+    """One skill at a reviewed revision."""
+
+    path: str
+
+
+class Marketplace(PluginSource):
+    """A workspace checkout with a stable alias."""
+
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+class PluginLoad(Marketplace):
+    """Replace one project's selection at the reviewed commit."""
+
+    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
+    paths: list[str] = Field(min_length=1, max_length=128)
+    stages: dict[str, list[Literal["spec", "build", "review"]]] = Field(
+        default_factory=dict, max_length=128
+    )
+
+
+class SkillDetails(PluginSource):
+    """Bound metadata reads to one page at a pinned revision."""
+
+    revision: str = Field(pattern=r"^([a-f0-9]{40}|[a-f0-9]{64})$")
+    paths: list[str] = Field(min_length=1, max_length=64)

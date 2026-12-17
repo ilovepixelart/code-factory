@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyTitle } from '@/components/ui/empty'
 import PluginSkillRow from './PluginSkillRow.vue'
 import { usePluginSkills } from '@/lib/pluginSkills'
 import { Button } from '@/components/ui/button'
@@ -132,15 +133,15 @@ const {
         /></label>
         <Button type="submit" :disabled="busy">Connect marketplace</Button>
       </form>
-      <p class="mt-2 text-xs text-muted-foreground">
-        For private sources, use a local Git checkout containing skills/&lt;name&gt;/SKILL.md. Only
-        committed Markdown instructions are imported. Pull changes locally before checking for
-        updates.
+      <p class="mt-2 text-sm text-muted-foreground">
+        For private sources, use a local checkout with skills/&lt;name&gt;/SKILL.md. Pull changes
+        before checking for updates. Only committed Markdown is imported.
       </p>
     </SectionCard>
     <p v-if="busy" role="status" class="text-sm">Working…</p>
     <div v-if="error" role="alert" class="text-sm text-destructive">
-      {{ error }} <Button v-if="!markets.length" variant="outline" @click="start()">Retry</Button>
+      {{ error }}
+      <Button v-if="!markets.length" type="button" variant="outline" @click="start()">Retry</Button>
     </div>
     <p v-if="message" role="status" class="text-sm">{{ message }}</p>
     <div v-if="active" class="flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm">
@@ -186,17 +187,19 @@ const {
       This project uses the same name for another checkout. Disable that source first.
     </p>
     <p v-if="catalog && missing.length" role="alert">
-      Saving will remove skills missing at this revision — {{ missing.join(', ') }}
+      Saving will remove skills missing at this revision: {{ missing.join(', ') }}
     </p>
     <SectionCard
       v-if="catalog"
       key="catalog"
       heading="plugin-catalog"
+      :empty="!visible.length"
       title="Available skills"
       :count="visible.length + ' of ' + catalog.paths.length"
     >
       <template #action
         ><Button
+          type="button"
           :disabled="
             busy ||
             !project ||
@@ -208,90 +211,89 @@ const {
           >Save {{ selected.length }} for {{ project || 'project' }}</Button
         ></template
       >
-      <div
-        v-if="active && project && Object.keys(active.projects).some((repo) => repo !== project)"
-        class="mb-3"
-      >
-        <NativeSelect
-          :key="String(busy)"
-          aria-label="Copy selection from"
-          :disabled="busy"
-          model-value=""
-          @update:model-value="copyFrom(String($event))"
-        >
-          <NativeSelectOption value="">Copy selection from…</NativeSelectOption>
-          <NativeSelectOption
-            v-for="repo in Object.keys(active.projects).filter((repo) => repo !== project)"
-            :key="repo"
-            :value="repo"
-            >{{ repo }}</NativeSelectOption
+      <template #toolbar
+        ><div class="flex flex-wrap items-center gap-2">
+          <NativeSelect
+            v-if="
+              active && project && Object.keys(active.projects).some((repo) => repo !== project)
+            "
+            :key="String(busy)"
+            aria-label="Copy selection from"
+            :disabled="busy"
+            model-value=""
+            @update:model-value="copyFrom(String($event))"
           >
-        </NativeSelect>
-      </div>
-      <div class="grid min-w-0 gap-4 lg:grid-cols-2">
-        <div class="grid min-w-0 content-start gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <NativeSelect
-              aria-label="Plugin"
-              :model-value="plugin"
-              @update:model-value="plugin = String($event)"
+            <NativeSelectOption value="">Copy selection from…</NativeSelectOption>
+            <NativeSelectOption
+              v-for="repo in Object.keys(active.projects).filter((repo) => repo !== project)"
+              :key="repo"
+              :value="repo"
+              >{{ repo }}</NativeSelectOption
             >
-              <NativeSelectOption value="">All plugins</NativeSelectOption>
-              <NativeSelectOption v-for="group in plugins" :key="group" :value="group">{{
-                group
-              }}</NativeSelectOption>
-            </NativeSelect>
-            <Button
-              type="button"
-              size="sm"
-              :variant="onlySelected ? 'secondary' : 'outline'"
-              :aria-pressed="onlySelected"
-              @click="onlySelected = !onlySelected"
-              >Selected only ({{ selected.length }})</Button
-            >
-          </div>
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Plugin"
+            :model-value="plugin"
+            @update:model-value="plugin = String($event)"
+          >
+            <NativeSelectOption value="">All plugins</NativeSelectOption>
+            <NativeSelectOption v-for="group in plugins" :key="group" :value="group">{{
+              group
+            }}</NativeSelectOption>
+          </NativeSelect>
+          <Button
+            type="button"
+            size="sm"
+            :variant="onlySelected ? 'secondary' : 'outline'"
+            :aria-pressed="onlySelected"
+            @click="onlySelected = !onlySelected"
+            >Selected only ({{ selected.length }})</Button
+          >
+
           <Input
+            class="min-w-0 flex-1"
             :model-value="filter"
             type="search"
             aria-label="Search skills"
             placeholder="Search by skill or plugin"
             @update:model-value="filter = String($event)"
-          />
-          <p v-if="!visible.length" class="text-sm text-muted-foreground">No matching skills.</p>
-          <div class="max-h-96 divide-y overflow-auto">
-            <div v-for="path in visible" :key="path" class="flex items-center gap-3 p-3">
-              <PluginSkillRow
-                :stages="stages[path] ?? []"
-                :path="path"
-                :selected="selected.includes(path)"
-                :busy="busy"
-                :disabled="busy || !project || conflict"
-                :detail="details[path]"
-                :projects="active?.projects ?? {}"
-                @update:stages="stages[path] = $event"
-                @toggle="toggle(path)"
-                @inspect="inspect(path)"
-              />
-            </div>
+          /></div
+      ></template>
+      <template #empty
+        ><Empty><EmptyTitle>No matching skills.</EmptyTitle></Empty></template
+      >
+      <div v-if="visible.length" class="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div class="max-h-96 divide-y overflow-auto">
+          <div v-for="path in visible" :key="path" class="flex items-center gap-3 p-3">
+            <PluginSkillRow
+              :stages="stages[path] ?? []"
+              :path="path"
+              :selected="selected.includes(path)"
+              :busy="busy"
+              :disabled="busy || !project || conflict"
+              :detail="details[path]"
+              :projects="active?.projects ?? {}"
+              @update:stages="stages[path] = $event"
+              @toggle="toggle(path)"
+              @inspect="inspect(path)"
+            />
           </div>
         </div>
         <div class="min-w-0 rounded-lg border p-4 text-sm">
           <template v-if="preview"
             ><p class="break-all font-medium">{{ preview.path }}</p>
-            <p class="my-2 text-muted-foreground">
-              {{
-                dependencies
-                  ? 'Plugin dependencies detected. Review before using with Claude or Codex.'
-                  : 'Claude and Codex · Markdown instructions only'
-              }}
+            <p v-if="dependencies" class="my-2 text-muted-foreground">
+              Plugin dependencies detected. Review before using with Claude or Codex.
             </p>
-            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{{
+            <p v-else class="my-2 text-muted-foreground">
+              Claude and Codex · Markdown instructions only
+            </p>
+            <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words text-sm">{{
               preview.text
             }}</pre>
           </template>
           <p v-else class="text-muted-foreground">
-            Preview a skill to review its instructions. Bundled tools, scripts and hooks are
-            excluded.
+            Preview the instructions. Bundled tools, scripts and hooks are excluded.
           </p>
         </div>
       </div>

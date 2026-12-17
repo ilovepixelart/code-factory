@@ -56,6 +56,7 @@ async function shellAt(address: string): Promise<{ app: VueWrapper; router: Rout
     { path: '/board', component: following, meta: { title: 'Tickets' } },
     { path: '/memory', component: reading, meta: { title: 'Memory' } },
     { path: '/archive', component: blank, meta: { title: 'Archive' } },
+    { path: '/projects', component: blank, meta: { title: 'Projects' } },
     { path: '/agents', component: blank, meta: { title: 'Agents' } },
     { path: '/team', component: blank, meta: { title: 'Team' } },
   ])
@@ -493,7 +494,17 @@ describe('the navigation on a phone', () => {
     expect(closed).toBe(0)
     expect(
       [...sheet.querySelectorAll('nav[aria-label="Pages"] a')].map((a) => a.textContent.trim()),
-    ).toEqual(['Tickets', 'Inbox', 'Sessions', 'Agents', 'Team', 'Analytics', 'Archive', 'Memory'])
+    ).toEqual([
+      'Tickets',
+      'Projects',
+      'Inbox',
+      'Sessions',
+      'Agents',
+      'Team',
+      'Analytics',
+      'Archive',
+      'Memory',
+    ])
   })
 
   // The sheet covers the page: a page chosen in it is shown, not left behind the sheet.
