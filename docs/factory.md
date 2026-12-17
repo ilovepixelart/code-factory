@@ -232,11 +232,33 @@ before spending more attempts. Older or unmarked restarts can include custom wor
 Treat them as historical context only. Compare verified recovery on comparable
 tickets before adopting a different strategy.
 
+### Local review outcomes
+
+For projects that stop at local review, read `efficiency.local_review` in the
+baseline. Each ticket counts once. The report excludes tickets with pull request
+history and keeps merge metrics separate.
+
+- `ready` counts the last observed Review evidence on a known local branch with
+  commits. Moving a card manually cannot establish readiness.
+- `checked` requires the latest check in the requested scope on that exact head
+  to have finished and passed. A new pending or failed check removes the pass.
+- `passed` also requires the latest review verdict on the same head to be passed.
+  A skipped review does not count.
+- `median_spend_to_date_usd` includes all attempts for passed tickets where every
+  run has ended and has a cost. Check `priced` and `estimated` for coverage.
+
+These numbers describe the latest recorded snapshot. They do not authorize
+delivery or replace a fresh verification of the working tree.
+
 ### Reviewing a candidate template
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --scope reached --compare-prompts BASELINE CANDIDATE`.
 Use two built-in template identifiers from the report. The comparison includes first
-Builds with matching repository, task type, agent, model and runtime. Empty comparisons
+Builds with matching repository, task type, agent, model, runtime, launch context
+and memory. The context fingerprint covers agent setup, permissions and rendered
+project guidance, including selected skills and any referenced revision. The
+memory fingerprint covers the lines selected at launch. Historical runs without
+both fingerprints remain in totals and cannot support recommendations. Empty comparisons
 mean there are no matched groups. The verified share reports how many runs produced
 a decisive verdict. The pass rate uses only those verdicts.
 
@@ -247,6 +269,11 @@ when all prices and durations are known, prices are measured, and neither median
 increases. Review also requires complete input token counts and no increase in
 median input tokens. Inspect the ticket mix and downstream failures before acting. Historical
 comparisons are observational. The report cannot publish or roll back a template.
+
+Read `prompt_coverage` for the count of first builds excluded at each step.
+A run with multiple missing fields counts only at its first missing field. The
+`current` and `other` counts have complete identifiers but may still lack a
+matched group or enough verified outcomes.
 
 The report automatically compares `current_build_template` with each matching
 historical built-in version in `recommendations`. This identifies the template in the
