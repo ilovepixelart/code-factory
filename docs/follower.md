@@ -206,6 +206,8 @@ For the aggregate JSON, use `GET /api/recoveries?range=7d`. The supported window
   to check existing documents and decisions, try a different approach and save the smallest
   missing part of the spec. If blocked, it should explain the evidence and avoid duplicating
   an open question. The handoff uses recorded outcomes and never copies private agent logs.
+- A linked Build retry records `recovery_strategy=inspect` when it receives the
+  ordinary inspection instructions.
 - After two consecutive empty Builds on the same commit, the next permitted retry
   or ordinary single Build restart
   asks the agent to reproduce a missing acceptance criterion with a focused check before
@@ -213,6 +215,11 @@ For the aggregate JSON, use `GET /api/recoveries?range=7d`. The supported window
   unknown Git evidence, uncommitted edits or parallel attempts keep the ordinary handoff.
   Ordinary restarts preserve custom prompts and repair instructions. Only a linked
   retry records `retry_of`. This does not grant extra attempts or change the ticket budget.
+- Three settled, serial empty Builds on the same observed commit pause automatic
+  Build retries for owner attention. A different observed commit, a ticket or
+  document edit after the last run, or owner guidance since its start clears
+  this pause. An agent comment alone does not. Manual starts remain available.
+  The existing failure cap, budget and other prerequisites still apply.
 - With `escalate = true` under `[agents]`, a retry on the same installation prefers a free
   eligible agent with a different runtime, connection or model, then another agent with the
   same setup. This preference still applies after all eligible agents have failed.

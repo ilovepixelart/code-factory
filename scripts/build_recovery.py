@@ -6,7 +6,12 @@ from typing import Any
 from build_outcomes import first_verdicts
 
 from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run
-from code_factory.runs.rules.recovery import EMPTY_BUILD_LIMIT, empty_build_head
+from code_factory.runs.rules.recovery import (
+    EMPTY_BUILD_LIMIT,
+    empty_build,
+    empty_build_head,
+    stalled_build_head,
+)
 
 type Row = dict[str, Any]
 
@@ -25,6 +30,25 @@ def _eligible(history: list[Run], run: Run) -> bool:
     )
 
 
+def _inspection(history: list[Run], run: Run, event: Row) -> bool:
+    """A recorded first recovery must follow the exact settled empty run it names."""
+    if not history or event.get("recovery_strategy") != "inspect":
+        return False
+    prior = history[0]
+    return bool(
+        run.stage == "build"
+        and not run.attempt
+        and run.head
+        and run.head == prior.head
+        and event.get("retry_of") == prior.id
+        and empty_build(prior)
+        and prior.ended_at is not None
+        and prior.ended_at <= run.started_at
+        and prior.settled_at is not None
+        and prior.settled_at <= run.started_at
+    )
+
+
 def _attempts(snapshot: Row, scope: str) -> list[Row]:
     ticket = snapshot["ticket"]
     events = {event["data"].get("run"): event["data"] for event in snapshot["launch_context"]}
@@ -35,8 +59,12 @@ def _attempts(snapshot: Row, scope: str) -> list[Row]:
         run = Run.model_validate(
             {**raw, "repository": ticket["repository"], "ticket_key": f"CF-{ticket['number']}"}
         )
-        if _eligible(history, run):
-            event = events.get(run.id, {})
+        event = events.get(run.id, {})
+        if _inspection(history, run, event) or (
+            event.get("recovery_strategy") != "inspect"
+            and _eligible(history, run)
+            and (not event.get("retry_of") or event["retry_of"] == history[0].id)
+        ):
             head = (run.commits or [""])[-1]
             attempts.append(
                 {
@@ -51,6 +79,12 @@ def _attempts(snapshot: Row, scope: str) -> list[Row]:
                     "verdict": verdicts.get((run.id, head), {}).get("verdict") if head else None,
                     "unverified": run.exit_code == BUILD_UNVERIFIED_CODE,
                     "tokens": run.tokens,
+                    "cost": run.cost,
+                    "estimated": run.cost_estimated,
+                    "empty": empty_build(run),
+                    "streak": bool(stalled_build_head([run, *history])),
+                    "context": event.get("context_version") or "unknown",
+                    "memory": run.memory_digest or "unknown",
                     "settled": run.settled_at is not None,
                 }
             )
@@ -64,7 +98,17 @@ def _summary(rows: list[Row]) -> Row:
     recorded = [r["tokens"] for r in repeated if r["tokens"] is not None]
     passed = sum(r["verdict"] == "passed" for r in settled)
     failed = sum(r["verdict"] == "failed" for r in settled)
+    costs = [r["cost"] for r in settled if r["cost"] is not None]
+    tokens = [r["tokens"] for r in settled if r["tokens"] is not None]
     return {
+        "empty_again": sum(r["empty"] for r in settled),
+        "three_empty": sum(r["streak"] for r in settled),
+        "tokens": sum(tokens) if tokens else None,
+        "measured": len(tokens),
+        "usd": sum(costs) if costs else None,
+        "priced": len(costs),
+        "estimated": sum(r["estimated"] for r in settled if r["cost"] is not None),
+        "verified_rate": passed / (passed + failed) if passed + failed else None,
         "next_step": _next_step(
             rows[0]["strategy"], len(repeated), failed, len(settled) - passed - failed
         ),
@@ -95,7 +139,17 @@ def _next_step(strategy: str, repeated: int, failed: int, unknown: int) -> str:
 
 def recoveries(snapshots: list[Row], scope: str) -> list[Row]:
     """One repository per snapshot cohort. Absence of a marker is not a control."""
-    dimensions = ("strategy", "linked", "category", "agent", "model", "runtime", "template")
+    dimensions = (
+        "strategy",
+        "linked",
+        "category",
+        "agent",
+        "model",
+        "runtime",
+        "template",
+        "context",
+        "memory",
+    )
     groups: dict[tuple[Any, ...], list[Row]] = defaultdict(list)
     for snapshot in snapshots:
         for row in _attempts(snapshot, scope):

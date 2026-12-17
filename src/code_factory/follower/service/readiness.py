@@ -1,7 +1,7 @@
 """Read document prerequisites for one queue pass in batches."""
 
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 
 from code_factory.follower.models import Card
 from code_factory.follower.rules import ready
@@ -92,6 +92,43 @@ async def check_spec_progress(
             update={"spec_stalled": stalled, "retry_run": "" if stalled else views[0].id}
         )
     return cards
+
+
+async def check_build_progress(
+    cards: list[Card],
+    tickets: list[Ticket],
+    history: Mapping[str, list[RunView]],
+    unchanged: set[str],
+    services: Services,
+) -> None:
+    """Pause only automatic Build retries with unchanged evidence and no fresh input."""
+    candidates = {
+        card.id: (index, ticket.updated_at)
+        for index, (card, ticket) in enumerate(zip(cards, tickets, strict=True))
+        if card.id in unchanged
+        and card.stage == "build"
+        and card.retry_run
+        and not card.run_stage
+        and not card.repair
+        and not card.intake_hold
+        and ready(card)
+    }
+    if not candidates:
+        return
+    ids = list(candidates)
+    edits = await services.get(DocumentService).latest_edits(ids)
+    since = min(history[key][0].started_at for key in ids)
+    inputs = await services.get(TalkService).owner_inputs(
+        ids, since, datetime.max.replace(tzinfo=UTC)
+    )
+    for key, (index, updated) in candidates.items():
+        latest = history[key][0]
+        if any(at >= latest.started_at for at in inputs.get(key, [])):
+            continue
+        # Agent-authored work notes during the failed run are not new instructions.
+        changed = max(updated, edits.get(key, updated))
+        if latest.ended_at is not None and changed <= latest.ended_at:
+            cards[index] = cards[index].model_copy(update={"build_stalled": True, "retry_run": ""})
 
 
 async def _ticket_limits(runs: RunService, repository: str) -> TicketLimits:

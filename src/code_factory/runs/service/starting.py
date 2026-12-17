@@ -349,7 +349,7 @@ class Starting(Reading):
                     if (repair := begin.options.repair) and repair.hosted_digest
                     else {}
                 ),
-                **({"recovery_strategy": "diagnose"} if begin.diagnostic_retry else {}),
+                **begin.recovery_event(),
                 **({"retry_of": begin.options.retry_run} if begin.options.retry_run else {}),
             },
             self._clock(),

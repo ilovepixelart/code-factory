@@ -13,6 +13,7 @@ from code_factory.follower.service import queue_facts
 from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.package import package_holds
 from code_factory.follower.service.readiness import (
+    check_build_progress,
     check_spec_progress,
     check_ticket_limits,
     prepare_documents,
@@ -202,7 +203,7 @@ class BoardAdapter(_Neighbour):
         unanswered = await self._services.get(TalkService).open_counts(ids)
         runs = self._services.get(RunService)
         running = {a.run.ticket_key for a in await runs.active_runs()}
-        history = await runs.card_runs(ids)
+        history, stalled = await runs.queue_runs(ids)
         review_retries = await retry_reviews(self._services, assessed, history, running)
         repairs = await repairs_for(self._services, assessed, running)
         batch = queue_facts.QueueFacts(
@@ -234,6 +235,12 @@ class BoardAdapter(_Neighbour):
                 self._reader_due,
             )
         await check_spec_progress(cards, tickets, history, self._services)
+        unchanged = {
+            key
+            for key, head in stalled.items()
+            if (facts := assessed.get(key)) and facts.observed_head == head
+        }
+        await check_build_progress(cards, tickets, history, unchanged, self._services)
         await check_ticket_limits(cards, tickets, history, runs)
         return cards
 

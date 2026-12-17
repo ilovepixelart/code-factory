@@ -201,6 +201,13 @@ def _prior_hold(card: Card, now: datetime | None) -> Planned | None:
         return Planned(id=card.id, reason=reason)
     if card.budget_hold:
         return Planned(id=card.id, requires_owner=True, reason=card.budget_hold)
+    if card.build_stalled:
+        return Planned(
+            id=card.id,
+            requires_owner=True,
+            reason="Three Build runs on the same commit produced no commits or pending edits. "
+            "Check the requirements, send new guidance or start a run manually.",
+        )
     if card.spec_stalled:
         return Planned(
             id=card.id,
