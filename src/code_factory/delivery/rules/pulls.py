@@ -11,7 +11,7 @@ _RANK: dict[str, int] = {"none": 0, "passed": 1, "pending": 2, "failed": 3}
 _TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 _PASSING_RUN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 # The review routes of GitHub, GitLab and Azure Repos, as `HostedRepository.review_url` writes them.
-_REVIEW_NUMBER = re.compile(r"[^?#\s]+/(?:pull|-/merge_requests|pullrequest)/([1-9][0-9]{0,11})")
+_REVIEW_NUMBER = re.compile(r"[^?#\s]+/(?:pull|-/merge_requests|pullrequest)/([1-9](?a:\d{0,11}))")
 
 
 def pull_number(url: str) -> int | None:

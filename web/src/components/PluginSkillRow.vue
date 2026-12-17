@@ -47,12 +47,7 @@ function toggleStage(stage: string) {
           .join(' · ')
       }}
     </p>
-    <div
-      v-if="selected"
-      class="mt-2 flex flex-wrap gap-1"
-      role="group"
-      :aria-label="'Stages for ' + path"
-    >
+    <fieldset v-if="selected" class="mt-2 flex flex-wrap gap-1" :aria-label="'Stages for ' + path">
       <Button
         type="button"
         size="xs"
@@ -74,7 +69,7 @@ function toggleStage(stage: string) {
         @click="toggleStage(stage)"
         >{{ stage }}</Button
       >
-    </div>
+    </fieldset>
   </div>
   <Button
     type="button"

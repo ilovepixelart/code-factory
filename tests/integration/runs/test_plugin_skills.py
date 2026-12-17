@@ -197,6 +197,10 @@ async def test_stage_filters_constrain_ticket_overrides(tmp_path: Path) -> None:
     assert not include_plugins(Guidance(), store.read(), revision, [], stage="review").text
     with pytest.raises(BadRequestError):
         await load_plugins(store, "team", tree, revision, [PATH], stages={PATH: []})
+    with pytest.raises(BadRequestError):
+        await load_plugins(
+            store, "team", tree, revision, [PATH], stages={"skills/other/SKILL.md": ["build"]}
+        )
     assert store.read()["team"].stages == {PATH: ["review"]}
 
 

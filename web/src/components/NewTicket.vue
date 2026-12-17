@@ -187,6 +187,7 @@ const submit = (action?: 'replace' | 'restore') =>
       saveText(LAST_REPOSITORY, repository)
       const id = answer.id
       if (id) {
+        const verb = action === 'restore' ? 'Restored' : 'Created'
         const open = {
           label: `Open ${ticketLabel(repository, id)}`,
           run: () => void router?.push(ticketHref(repository, id)),
@@ -195,7 +196,7 @@ const submit = (action?: 'replace' | 'restore') =>
           {
             notice: grouped
               ? `Created ${String(count)} linked tickets`
-              : `${action === 'restore' ? 'Restored' : 'Created'} ${ticketLabel(repository, id)}`,
+              : `${verb} ${ticketLabel(repository, id)}`,
             undo: null,
           },
           open,
