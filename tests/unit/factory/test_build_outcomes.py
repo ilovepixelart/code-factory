@@ -128,7 +128,14 @@ def test_lesson_advice_is_bounded_to_reviewed_first_heads(
                     }
                 ],
                 "launch_context": [
-                    {"data": {"run": "b", "template_version": "v1", "prompt_bytes": 123}}
+                    {
+                        "data": {
+                            "run": "b",
+                            "template_version": "v1",
+                            "prompt_bytes": 123,
+                            "guidance_bytes": 0,
+                        }
+                    }
                 ],
                 "context_receipts": [
                     {"kind": "context_formatted", "data": {"run_id": "b", **receipt}}
@@ -148,6 +155,8 @@ def test_lesson_advice_is_bounded_to_reviewed_first_heads(
     assert result["delivery"][0]["autonomous_rate"] == 1
     assert result["delivery"][0]["escaped_defect_rate"] == 1
     prompt = result["prompts"][0]
+    assert prompt["median_guidance_bytes"] == 0
+    assert prompt["guidance_measured"] == prompt["runs"]
     assert (
         prompt["template"],
         prompt["category"],
@@ -217,6 +226,7 @@ def test_prompt_stats_split_by_launch_context_and_memory() -> None:
             }
         )
     rows = compare(reports, "full")["prompts"]
+    assert all(r["guidance_measured"] == 0 and r["median_guidance_bytes"] is None for r in rows)
     assert [(r["context_version"], r["memory_version"], r["runs"]) for r in rows] == [
         ("one", "a", 2),
         ("two", "a", 1),

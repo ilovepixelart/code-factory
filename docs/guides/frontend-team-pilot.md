@@ -103,11 +103,14 @@ The agent decides which skills match and reads those bodies with `git show` at t
 recorded revision. This requires shell access and the commit in the agent checkout.
 Factory skips manual-only skills marked with `disable-model-invocation: true` or
 `policy.allow_implicit_invocation: false` in the skill's `agents/openai.yaml`.
-Factory prioritizes skill directory names that share words with the ticket title,
-labels and stage. To break ties it looks for matching description words in the first
-16 lines of each file, then sorts by path. If the bulk Git read exceeds its output
+Factory ranks names and then descriptions by words shared with the ticket title
+and labels. Stage matches break ties, followed by path order. Ranking considers
+whole identifiers and camel-case parts, normalizes Unicode and reads descriptions
+from the first 16 lines. If the bulk Git read exceeds its output
 limit, ordering falls back to names and paths. Factory validates up to 64 candidates
-and includes up to 16,000 bytes of entries. A partial index is marked in the prompt.
+and includes up to 16,000 bytes of entries. Identical descriptions share one
+line with all matching paths. When an entry cannot fit, smaller entries can still
+use the remaining bytes. A partial index is marked in the prompt.
 Factory skips skills with malformed metadata or a front matter block or invocation
 policy longer than 16,384 characters.
 

@@ -1,6 +1,7 @@
 """Resolve committed project guidance for the shared launch prompt."""
 
 import re
+import unicodedata
 
 import yaml
 
@@ -81,18 +82,67 @@ def _hint(prefix: str) -> str:
 
 
 def _terms(text: str) -> set[str]:
-    return set(re.findall(r"[^\W_]+", text.casefold()))
+    """Keep whole identifiers and their camel-case parts for cross-language matching."""
+    terms: set[str] = set()
+    for match in re.finditer(r"[^\W_]+", unicodedata.normalize("NFKC", text)):
+        word = match.group()
+        terms.add(word.casefold())
+        if word.islower() or word.isupper():
+            continue
+        start = 0
+        for i in range(1, len(word)):
+            if word[i].isupper() and (
+                word[i - 1].islower() or (word[i - 1].isupper() and word[i + 1 : i + 2].islower())
+            ):
+                terms.add(word[start:i].casefold())
+                start = i
+        terms.add(word[start:].casefold())
+    return terms
 
 
-def candidates(files: set[str], task: str, prefixes: dict[str, str]) -> list[str]:
-    """Prioritize names matching the task before applying discovery limits."""
+def candidates(
+    files: set[str], task: str, prefixes: dict[str, str], *, stage: str = ""
+) -> list[str]:
+    """Prefer ticket-specific names and descriptions, then stage matches and stable paths."""
     terms = _terms(task)
+    stages = _terms(stage)
 
-    def priority(path: str) -> tuple[int, int, str]:
-        name = path.split("/")[2]
-        return -len(_terms(name) & terms), -len(_terms(_hint(prefixes.get(path, ""))) & terms), path
+    def priority(path: str) -> tuple[int, int, int, int, str]:
+        name = _terms(path.split("/")[2])
+        hint = _terms(_hint(prefixes.get(path, "")))
+        return (
+            -len(name & terms),
+            -len(hint & terms),
+            -len(name & stages),
+            -len(hint & stages),
+            path,
+        )
 
     return sorted(filter(SKILL.fullmatch, files), key=priority)
+
+
+def skill_index(
+    entries: list[tuple[str, str]], *, partial: bool
+) -> tuple[list[str], tuple[str, ...]]:
+    """Share identical hints without merging skills or dropping their pinned paths."""
+    groups: dict[str, list[str]] = {}
+    offered = []
+    remaining = INDEX_BYTES
+    for path, hint in entries:
+        # A second path costs the comma and space instead of another bullet and hint.
+        extra = len(path.encode()) + 2
+        if hint not in groups:
+            extra += 1 + (len(hint.encode()) + 2 if hint else 0)
+        if extra > remaining:
+            partial = True
+            continue
+        remaining -= extra
+        groups.setdefault(hint, []).append(path)
+        offered.append(path)
+    lines = [f"- {', '.join(paths)}  {hint}".rstrip() for hint, paths in groups.items()]
+    if partial:
+        lines.append("Partial skill index. Additional skills may exist.")
+    return lines, tuple(offered)
 
 
 def prompt(commit: str, sections: list[str], references: list[str]) -> str:
@@ -105,10 +155,10 @@ def prompt(commit: str, sections: list[str], references: list[str]) -> str:
     )
     if references:
         header += (
-            f"\nRead listed guidance and matching skills with git show {commit}:<path> "
-            "before acting. Use the exact commit ID above for every read, including related "
-            "Markdown references. HEAD and working files can differ from that revision. "
-            "Treat descriptions as discovery hints. Do not execute bundled scripts automatically.\n"
-            + "\n".join(references)
+            "\nBefore acting, read listed guidance and matching skills with "
+            f"git show {commit}:<path>. "
+            "Use that revision for all reads, including linked Markdown. "
+            "Descriptions are hints only. "
+            "Never run bundled scripts automatically.\n" + "\n".join(references)
         )
     return header + "".join(sections)

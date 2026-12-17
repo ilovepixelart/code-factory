@@ -37,9 +37,20 @@ def include_plugins(
         "\n\nPlugin skills. Apply only to matching tasks. Factory permissions still apply. "
         "Only the instructions are supplied. Do not assume plugin tools or files are available."
     )
+    # Keep the existing selection limit on the original text, even for duplicate bodies.
+    size = len(text.encode())
+    seen: dict[str, str] = {}
     for key, body in sections.items():
-        text += f"\n\n{key}\n{body}"
-    if len(text.encode()) > guidance.INLINE_BYTES:
+        header = f"\n\n{key}\n"
+        size += len(header.encode()) + len(body.encode())
+        if body in seen:
+            reference = f"Same instructions as {seen[body]}"
+            if len(reference.encode()) < len(body.encode()):
+                text += header + reference
+                continue
+        seen.setdefault(body, key)
+        text += header + body
+    if size > guidance.INLINE_BYTES:
         raise BadRequestError("Installed plugin skills exceed 48 KB. Select fewer skills")
     previous = base.skills or SkillOffer(revision=commit, candidates=0, offered=(), explicit=True)
     offer = SkillOffer(

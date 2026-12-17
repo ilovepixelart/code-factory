@@ -21,6 +21,7 @@ def _time(value: str | datetime) -> datetime:
 
 def _summary(rows: list[Row]) -> Row:
     inputs = [r["input_tokens"] for r in rows if r.get("input_tokens") is not None]
+    guidance = [r["guidance_bytes"] for r in rows if r.get("guidance_bytes") is not None]
     sizes = [r["prompt_bytes"] for r in rows if r.get("prompt_bytes") is not None]
     tokens = [r["tokens"] for r in rows if r.get("tokens") is not None]
     costs = [float(r["cost"]) for r in rows if r.get("cost") is not None]
@@ -38,6 +39,8 @@ def _summary(rows: list[Row]) -> Row:
         "repeat_comparable": len(comparisons),
         "repeat_rate": sum(comparisons) / len(comparisons) if comparisons else None,
         "prompts_measured": len(sizes),
+        "guidance_measured": len(guidance),
+        "median_guidance_bytes": statistics.median(guidance) if guidance else None,
         "median_prompt_bytes": statistics.median(sizes) if sizes else None,
         "inputs_recorded": len(inputs),
         "median_input_tokens": statistics.median(inputs) if inputs else None,
@@ -293,6 +296,7 @@ def compare(reports: list[Row], scope: str, lessons: dict[str, str] | None = Non
                 **run,
                 "verdict": check.get("verdict"),
                 "prompt_bytes": launch.get("prompt_bytes"),
+                "guidance_bytes": launch.get("guidance_bytes"),
             }
             kind = "subsequent" if stage in visited else "first"
             visited.add(stage)

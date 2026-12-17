@@ -192,6 +192,11 @@ guidance and repair instructions affect length without changing the template lab
 Custom prompts share the label `custom`. Older launches without metadata are `unknown`.
 Neither is a controlled template version.
 
+- Use `guidance_measured` and `median_guidance_bytes` to track the UTF-8 size of
+  repository instructions, skill hints and selected plugin text at launch.
+  A recorded zero means the launch included no project guidance. Older runs
+  without a measurement are excluded from the median. Compare verified outcomes
+  and actual token usage before drawing conclusions about cost or quality.
 - Compare `prompts_measured` and `median_prompt_bytes` for complete UTF-8 launch
   prompts. This excludes later tool responses, provider scaffolding and chat history.
 - Compare `tokens_recorded` and `median_run_tokens` for the whole run where reported.
