@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 
-from code_factory.metrics.adapters import GitReader
+from code_factory.metrics.adapters import GitReader, GitUnavailableError
 from code_factory.metrics.models import (
     Autonomy,
     FlowPage,
@@ -52,6 +52,7 @@ class MetricsService:
         self._web = WebAddresses()
         self._pass_timeout_s = pass_timeout_s
         self._loop_interval_s = loop_interval_s
+        self._retry: dict[tuple[str, str], datetime] = {}
 
     async def recoveries(self, range_name: str | None = None) -> RecoveryReport:
         """Measure linked retry starts in the requested Flow window."""
@@ -86,14 +87,30 @@ class MetricsService:
         A repository whose pass fails is logged and skipped when none is named; a named one raises
         its error. `NotFoundError` for a name that is not tracked.
         """
+        return await self._refresh(repository, background=False)
+
+    async def _refresh(self, repository: str | None, *, background: bool) -> list[RefreshResult]:
         repos = await self._deps.repositories(repository)
+        now = self._deps.now()
+        self._retry = {key: due for key, due in self._retry.items() if due > now}
         results: list[RefreshResult] = []
         for repo in repos:
+            key = (repo.name, str(repo.path))
+            if background and key in self._retry:
+                continue
             if repository is not None:
                 results.append(await self._pass(repo))
+                self._retry.pop(key, None)
                 continue
             try:
                 results.append(await self._pass(repo))
+                self._retry.pop(key, None)
+            except GitUnavailableError:
+                self._retry[key] = self._deps.now() + timedelta(minutes=10)
+                logger.warning(
+                    "Git unavailable for %s. Background refresh will retry in 10 minutes.",
+                    repo.name,
+                )
             except Exception:
                 logger.exception("metrics refresh of %s failed", repo.name)
         return results
@@ -106,7 +123,7 @@ class MetricsService:
         """Refresh every repository now and every 30 s; ends only when its task is cancelled."""
         while True:
             try:
-                await self.refresh()
+                await self._refresh(None, background=True)
             except Exception:
                 logger.exception("metrics refresh pass failed")
             await asyncio.sleep(self._loop_interval_s)

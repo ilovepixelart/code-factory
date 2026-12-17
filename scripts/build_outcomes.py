@@ -20,6 +20,7 @@ def _time(value: str | datetime) -> datetime:
 
 
 def _summary(rows: list[Row]) -> Row:
+    inputs = [r["input_tokens"] for r in rows if r.get("input_tokens") is not None]
     sizes = [r["prompt_bytes"] for r in rows if r.get("prompt_bytes") is not None]
     tokens = [r["tokens"] for r in rows if r.get("tokens") is not None]
     costs = [float(r["cost"]) for r in rows if r.get("cost") is not None]
@@ -38,6 +39,8 @@ def _summary(rows: list[Row]) -> Row:
         "repeat_rate": sum(comparisons) / len(comparisons) if comparisons else None,
         "prompts_measured": len(sizes),
         "median_prompt_bytes": statistics.median(sizes) if sizes else None,
+        "inputs_recorded": len(inputs),
+        "median_input_tokens": statistics.median(inputs) if inputs else None,
         "tokens_recorded": len(tokens),
         "median_run_tokens": statistics.median(tokens) if tokens else None,
         "passed": passed,

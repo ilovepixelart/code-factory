@@ -1,7 +1,6 @@
 """The delivery ports over the owning modules' services, resolved from the registry per call."""
 
 import logging
-import re
 from pathlib import Path
 
 from code_factory.agents.service import AgentService
@@ -9,6 +8,7 @@ from code_factory.checks.service import CheckService
 from code_factory.delivery.models import Tracker
 from code_factory.delivery.ports import Candidate, NewIssueTicket, Switches
 from code_factory.delivery.rules import behaviour_section, screens_line
+from code_factory.delivery.rules.pulls import pull_number
 from code_factory.git.service import GitService
 from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
 from code_factory.platform.services import Services
@@ -30,7 +30,6 @@ from code_factory.tickets.service import ActivityService, DocumentService, Ticke
 
 logger = logging.getLogger(__name__)
 BY = "board"
-_NUMBER = re.compile(r"/pull/(\d+)$")
 
 
 CAPTURE_KINDS = (CAPTURED, APPROVED, CHANGES, BEFORE)
@@ -107,10 +106,10 @@ class TicketsAdapter(_Neighbour):
 
     async def record_pull(self, ticket_id: str, url: str, state: str) -> None:
         """Give the ticket its pull request; a number-less address or an unread state is left."""
-        number = _NUMBER.search(url)
+        number = pull_number(url)
         if number is None or state not in set(PullRequestState):
             return
-        pull = PullRequest(number=int(number.group(1)), state=PullRequestState(state), url=url)
+        pull = PullRequest(number=number, state=PullRequestState(state), url=url)
         tickets = self._services.get(TicketService)
         if (await tickets.get(ticket_id)).pull_request != pull:
             await tickets.set_pull_request(ticket_id, pull, by=BY)

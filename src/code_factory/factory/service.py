@@ -53,7 +53,7 @@ from code_factory.factory.rules.cost import (
 from code_factory.factory.rules.cycle import cycle, cycle_summary, kickoffs
 from code_factory.factory.rules.fixes import fix_outcomes
 from code_factory.factory.rules.period import period
-from code_factory.factory.rules.runs import run_breakdowns
+from code_factory.factory.rules.runs import run_breakdowns, stage_usage
 from code_factory.factory.rules.scorers import scorer_views
 from code_factory.factory.rules.series import series
 from code_factory.factory.rules.stats import limit_of
@@ -181,6 +181,7 @@ class FactoryService:
             to=span.to,
             now=span.now,
             runs=run_breakdowns(runs, span.from_, span.to),
+            stage_usage=stage_usage(runs, ledger.costs, span.from_, span.to),
             prs=group.counts,
             series=series(group.members, span.from_, span.to, span.now),
             autonomy=autonomy(members_merged),

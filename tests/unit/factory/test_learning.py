@@ -27,6 +27,8 @@ def sample(template: str, wins: int) -> dict[str, Any]:
         "unknown": 0,
         "pass_rate": wins / 40,
         "median_prompt_bytes": 500,
+        "inputs_recorded": 40,
+        "median_input_tokens": 700,
         "median_run_tokens": 900,
         "median_usd": 1.2,
         "median_seconds": 40,
@@ -40,6 +42,8 @@ def sample(template: str, wins: int) -> dict[str, Any]:
     ("changes", "expected"),
     [
         ({}, "review for promotion"),
+        ({"inputs_recorded": 39}, "verify input usage"),
+        ({"median_input_tokens": 701}, "review increased input context"),
         ({"estimated": 1}, "verify cost and duration"),
         ({"median_usd": 2}, "review quality and cost tradeoff"),
         ({"runs": 60, "unknown": 20}, "collect more verified results"),
@@ -83,3 +87,11 @@ def test_memory_reviews_only_surface_matching_lines_in_one_response_and_separate
     assert duplicate["extra_emissions"] == 1
     assert mixed["entries"] == ["b"]
     assert mixed["versions"] == 2
+
+
+def test_current_template_compares_only_matching_first_builds() -> None:
+    rows = [sample(v, 15) for v in ("old", "custom", "unknown")]
+    rows.extend([sample("other", 10) | {"model": "different"}, sample("new", 39)])
+    results = learning["recommendations"](rows, "new")
+    assert [r["baseline_version"] for r in results] == ["old"]
+    assert results[0]["suggestion"] == "review for promotion"
