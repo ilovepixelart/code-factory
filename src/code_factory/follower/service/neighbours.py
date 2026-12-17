@@ -235,12 +235,9 @@ class BoardAdapter(_Neighbour):
                 self._reader_due,
             )
         await check_spec_progress(cards, tickets, history, self._services)
-        unchanged = {
-            key
-            for key, head in stalled.items()
-            if (facts := assessed.get(key)) and facts.observed_head == head
-        }
-        await check_build_progress(cards, tickets, history, unchanged, self._services)
+        await check_build_progress(
+            cards, tickets, history, batch.unchanged_builds(stalled), self._services
+        )
         await check_ticket_limits(cards, tickets, history, runs)
         return cards
 
