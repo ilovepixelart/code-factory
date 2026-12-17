@@ -153,6 +153,17 @@ async def start_build(client: httpx.AsyncClient, env: dict[str, str]) -> None:
     assert response.status_code in {201, 409}, response.text
 
 
+async def handoff_page(client: httpx.AsyncClient) -> httpx.Response:
+    """The process ID can be recorded before the stage observer publishes the handoff."""
+    async with asyncio.timeout(5):
+        while True:
+            response = await client.get(TICKET)
+            response.raise_for_status()
+            if response.json()["card"]["stage"] != "build":
+                return response
+            await asyncio.sleep(0.1)
+
+
 async def assert_replacement_waits_for_its_check(client: httpx.AsyncClient, head: str) -> None:
     page = (await client.get(TICKET)).json()
     assert page["card"]["stage"] == "build"
@@ -222,7 +233,7 @@ async def test_checked_build_dispatches_one_reviewer(
                 await scalar_until(
                     conn, "select id from runs where stage='review' and pid is not null"
                 )
-                page = (await client.get(TICKET)).json()
+                page = (await handoff_page(client)).json()
                 assert page["card"]["stage"] == "review"
                 assert page["check"]["commit"] == expected
                 (reviewer,) = page["runs"]

@@ -16,11 +16,9 @@ Tests that need no database use `offline_app`: the lifespan is not run, so nothi
 
 import asyncio
 import os
-import subprocess
 import sys
 import uuid
 from collections.abc import AsyncGenerator, Iterator
-from pathlib import Path
 
 import httpx
 import pytest
@@ -185,22 +183,15 @@ async def serve_env(settings: Settings, migrated: None) -> AsyncGenerator[dict[s
     try:
         async with admin.begin() as admin_connection:
             await admin_connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-        # Alembic starts its own event loop, so it runs in a thread with this environment.
-        await asyncio.to_thread(_upgrade_in, env)
+        # Migrate the same private schema without starting the CLI for every board.
+        # Alembic owns its event loop. Pass a copy so the worker keeps its original schema.
+        target = settings.model_copy(update={"db_schema": schema})
+        await asyncio.to_thread(upgrade, settings=target)
         yield env
     finally:
         async with admin.begin() as admin_connection:
             await admin_connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         await admin.dispose()
-
-
-def _upgrade_in(env: dict[str, str]) -> None:
-    subprocess.run(  # noqa: S603  # our own console script, no shell
-        [str(Path(sys.executable).parent / "code-factory"), "db", "upgrade"],
-        env=env,
-        check=True,
-        capture_output=True,
-    )
 
 
 @pytest.fixture

@@ -2,6 +2,10 @@ name: Set up the board's runtime
 description: >
   The Ubuntu libraries, the sandbox runtime and an isolated PostgreSQL the tests migrate; exports
   CODE_FACTORY_GATE_DATABASE_URL. Needs Node (setup-web) for the sandbox runtime.
+inputs:
+  onboarding:
+    description: Install trusted npm and Go for end-to-end checks
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -15,7 +19,8 @@ runs:
           sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
         fi
         sudo apt-get "${sources[@]}" update
-        sudo apt-get "${sources[@]}" install -y postgresql bubblewrap socat ripgrep libatomic1 gh
+        # Upgrading an existing libatomic1 can pull in a full compiler toolchain upgrade.
+        sudo apt-get "${sources[@]}" install --no-upgrade -y postgresql bubblewrap socat ripgrep libatomic1 gh
         if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
           # Hosted test VMs need capability-bearing namespaces for srt's nested seccomp filter.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -48,3 +53,16 @@ runs:
         "$pg_bin/pg_ctl" -D "$pg_state" -l "$RUNNER_TEMP/postgres.log" -o '-h 127.0.0.1 -p 54320 -k /tmp' -w start
         PGPASSWORD="$password" "$pg_bin/createdb" -h 127.0.0.1 -p 54320 -U postgres code_factory_test
         printf 'CODE_FACTORY_GATE_DATABASE_URL=postgresql+asyncpg://postgres:%s@127.0.0.1:54320/code_factory_test\n' "$password" >> "$GITHUB_ENV"
+    - name: Prepare trusted npm and Go for onboarding checks
+      if: inputs.onboarding == 'true'
+      shell: bash
+      run: |
+        # The hosted tool cache can be excluded from the checks runner's PATH.
+        sudo apt-get install --no-upgrade -y golang-go
+        npm install --global --prefix "$HOME/.local/code-factory-ci" "npm@$(npm --version)"
+        uv run --locked python - <<'PYTHON'
+        from code_factory.platform.programs import trusted_program
+        for tool in ("node", "npm", "go", "cargo", "rustc", "pytest", "srt"):
+            if trusted_program(tool, ()) is None:
+                raise SystemExit(f"Missing trusted onboarding tool: {tool}")
+        PYTHON
