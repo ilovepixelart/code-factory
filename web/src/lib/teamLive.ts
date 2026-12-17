@@ -113,7 +113,8 @@ function includesTicket(event: Extract<LiveEvent, { type: 'views' | 'config' }>,
 function refreshable(query: Query, families: readonly string[]) {
   const [root, path] = query.queryKey
   const report = root === 'gate-timings' || root === 'recoveries' || root === 'question-wait'
-  const family = report ? 'flow' : String(root === 'factory' ? path : root)
+  const category = root === 'factory' ? path : root
+  const family = report ? 'flow' : String(category)
   if (family === 'inbox' || !families.includes(family)) return false
   if (query.isActive()) return true
   if (family === 'flow' || root === 'factory') query.invalidate()
