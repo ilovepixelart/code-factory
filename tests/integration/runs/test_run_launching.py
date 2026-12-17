@@ -700,3 +700,5 @@ async def test_plugin_in_launch(
     store.choose(plan.ticket.id, [])
     disabled, _ = await launcher._project_inputs(plan)
     assert "Check keyboard focus." not in disabled.text
+    assert len(launch.context_version) == 12
+    assert (await launcher.launch(plan)).context_version != launch.context_version

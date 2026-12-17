@@ -308,6 +308,8 @@ def compare(reports: list[Row], scope: str, lessons: dict[str, str] | None = Non
                 stage,
                 launch.get("harness") or "unknown",
                 launch.get("template_version") or "unknown",
+                launch.get("context_version") or "unknown",
+                run.get("memory_digest") or "unknown",
             ].append(row)
             if stage != "build":
                 continue
@@ -351,13 +353,24 @@ def compare(reports: list[Row], scope: str, lessons: dict[str, str] | None = Non
                 "model": model,
                 "attempt": kind,
                 "template": version,
+                "context_version": context,
+                "memory_version": memory_version,
                 "runtime": runtime,
                 "stage": stage,
                 **_summary(rows),
             }
-            for (repo, category, agent, model, kind, stage, runtime, version), rows in sorted(
-                prompts.items()
-            )
+            for (
+                repo,
+                category,
+                agent,
+                model,
+                kind,
+                stage,
+                runtime,
+                version,
+                context,
+                memory_version,
+            ), rows in sorted(prompts.items())
         ],
         "agents": [
             {

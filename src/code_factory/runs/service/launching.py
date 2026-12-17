@@ -105,6 +105,8 @@ class RunLauncher:
             else "custom"
         )
         size = len(prompt.encode())
+        # Include the actual guidance, including stage-selected plugin bodies, never ticket text.
+        context = kit.digest(f"{given.fingerprint}\0{plan.permissions}\0{guidance.text}")
         if given.runtime == "codex":
             launch = await self._codex.launch(plan, prompt, skills=guidance.skills)
             return Launch(
@@ -115,6 +117,7 @@ class RunLauncher:
                 skills=launch.skills,
                 prompt_bytes=size,
                 template_version=version,
+                context_version=context,
             )
         resolved = await self._services.get(AgentService).resolve_agent(given.agent or None)
         command = kit.command_for(
@@ -140,6 +143,7 @@ class RunLauncher:
             skills=guidance.skills,
             prompt_bytes=size,
             template_version=version,
+            context_version=context,
         )
 
     async def _prompt(self, plan: LaunchPlan, guidance: str) -> str:

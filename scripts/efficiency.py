@@ -101,6 +101,39 @@ def _merged(report: Row) -> Row | None:
     }
 
 
+def _local_reviews(reports: list[Row], scope: str) -> Row:
+    """Last observed local Review, with a separate exact-head gate and review verdict."""
+    ready = checked = passed = 0
+    costs: list[float] = []
+    estimated = 0
+    for report in reports:
+        local = report.get("local_review")
+        if not local or report["pull_requests"]:
+            continue
+        ready += 1
+        checks = [
+            c for c in report["checks"] if c["scope"] == scope and c["commit"] == local["head"]
+        ]
+        if not checks or checks[-1]["state"] != "finished" or checks[-1]["verdict"] != "passed":
+            continue
+        checked += 1
+        if local["outcome"] != "passed":
+            continue
+        passed += 1
+        runs = report["runs"]
+        if runs and all(r.get("cost") is not None and r.get("ended_at") for r in runs):
+            costs.append(sum(float(r["cost"]) for r in runs))
+            estimated += any(r.get("cost_estimated") for r in runs)
+    return {
+        "ready": ready,
+        "checked": checked,
+        "passed": passed,
+        "priced": len(costs),
+        "estimated": estimated,
+        "median_spend_to_date_usd": median(costs) if costs else None,
+    }
+
+
 def efficiency(reports: list[Row], scope: str, directory: Path | None = None) -> Row:
     """Count repeats separately from check failures and unknown verdicts."""
     if directory is not None:
@@ -126,6 +159,7 @@ def efficiency(reports: list[Row], scope: str, directory: Path | None = None) ->
     observed = [m["assisted"] for m in merged if m["assisted"] is not None]
     return {
         "tickets": len(reports),
+        "local_review": _local_reviews(reports, scope),
         "merged": len(merged),
         "priced": len(costs),
         "estimated": sum(m["estimated"] for m in merged),

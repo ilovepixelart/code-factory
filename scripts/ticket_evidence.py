@@ -31,7 +31,7 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
     runs = await rows("""select id, stage, agent, model, started_at, ended_at, settled_at,
         attempt, limited_until,
         exit_code, halted, uncommitted, head, commits, judged_head, log, tokens,
-        cost, cost_estimated
+        cost, cost_estimated, memory_digest
         from runs where repository=:repo and ticket_key=:ticket order by started_at,id""")
     producers: dict[str, list[str]] = defaultdict(list)
     for run in runs:
@@ -51,7 +51,21 @@ async def report(conn: AsyncConnection, repository: str, ticket: str) -> dict[st
         check["attribution"] = "unknown"
         if matches:
             check["attribution"] = "exact_commit" if len(matches) == 1 else "multiple_producers"
+    # Use the observer's derived evidence, never a manually selected column.
+    local = await rows("""select f.head, f.observed_at,
+        (select v.outcome from review_verdicts v
+         where v.ticket_number=f.ticket_number and v.head=f.head
+         order by v.at desc,v.id desc limit 1) as outcome
+        from stage_facts f join tickets t on t.number=f.ticket_number
+        where f.ticket_number=:number and t.repository=:repo and f.branch=t.branch
+          and f.branch<>'' and f.known and f.local and f.has_commits and f.head<>''
+          and not f.merged and not t.merged
+          and not exists (select 1 from ticket_pull_requests p where p.ticket_number=t.number)
+          and (select present from evidence_changes e
+               where e.ticket_number=t.number and e.stage='review'
+               order by e.id desc limit 1)""")
     return {
+        "local_review": local[0] if local else None,
         "ticket": tickets[0],
         "documents": await rows("""select name, version, updated_at, updated_by
             from ticket_documents where ticket_number=:number order by name"""),

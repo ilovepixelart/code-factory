@@ -75,10 +75,7 @@ class Claimed(_Frozen):
 
 
 class Given(_Frozen):
-    """What a run of an agent starts with; `fingerprint` changes when any of it does.
-
-    `refusal` is the sentence of a failed model check, `max_seconds` the agent's own time limit.
-    """
+    """Agent setup, its model check refusal and the fingerprint used to recheck dispatch."""
 
     agent: str
     runtime: str
@@ -156,6 +153,7 @@ class Launch:
     skills: SkillOffer | None = None
     prompt_bytes: int | None = None
     template_version: str = ""
+    context_version: str = ""
 
 
 class Tickets(Protocol):
