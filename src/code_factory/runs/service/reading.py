@@ -20,6 +20,7 @@ from code_factory.runs.repository import HaltRepository, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent, period
 from code_factory.runs.rules.records import state_of
+from code_factory.runs.rules.recovery import stalled_build_head
 from code_factory.runs.rules.usage import usage_csv, usage_rows
 from code_factory.runs.service.base import ServiceBase
 
@@ -100,14 +101,20 @@ class Reading(ServiceBase):
 
     async def card_runs(self, ticket_ids: Sequence[str]) -> dict[str, list[RunView]]:
         """Each ticket's runs, newest first; a ticket with none has an empty list."""
+        views, _ = await self.queue_runs(ticket_ids)
+        return views
+
+    async def queue_runs(
+        self, ticket_ids: Sequence[str]
+    ) -> tuple[dict[str, list[RunView]], dict[str, str]]:
+        """Project queue views and stalled Build heads from the same database snapshot."""
         numbers = {n: i for i in ticket_ids if (n := ticket_number(i)) is not None}
-        async with self._uow() as session:
-            runs = await RunRepository(session).for_tickets(list(numbers))
-        found: dict[str, list[RunView]] = {i: [] for i in ticket_ids}
-        for run in runs:
+        grouped: dict[str, list[Run]] = {i: [] for i in ticket_ids}
+        for run in await self.runs_on_tickets(ticket_ids):
             if run.ticket_id in numbers:
-                found[numbers[run.ticket_id]].append(view_of(run))
-        return found
+                grouped[numbers[run.ticket_id]].append(run)
+        stalled = {key: head for key, rows in grouped.items() if (head := stalled_build_head(rows))}
+        return {key: list(map(view_of, rows)) for key, rows in grouped.items()}, stalled
 
     async def runs_on_tickets(self, ticket_ids: Sequence[str]) -> list[Run]:
         """Every run for the named tickets in one query."""

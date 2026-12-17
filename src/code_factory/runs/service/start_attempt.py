@@ -63,6 +63,12 @@ class StartAttempt:
             raise ConflictError(allowance.refusal)
         self.ticket_timeout = allowance.timeout
 
+    def recovery_event(self) -> dict[str, str]:
+        """Label only handoffs actually appended to this Build."""
+        if self.stage != "build" or not (self.diagnostic_retry or self.options.retry_run):
+            return {}
+        return {"recovery_strategy": "diagnose" if self.diagnostic_retry else "inspect"}
+
     def made(self) -> tuple[Run, Tree, Given]:
         """The run, its tree and its setup, once `_begin` made them."""
         assert self.run is not None  # noqa: S101  # `_begin` returned without raising

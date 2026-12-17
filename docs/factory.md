@@ -215,11 +215,20 @@ screening thresholds. No memory entry changes automatically.
 ### Measuring recovery after empty Builds
 
 Run `uv run python scripts/factory_baseline.py REPOSITORY --days 90 --scope reached`.
-The `build_recovery` rows follow restarts after two settled, consecutive empty Builds
-on the same commit. They group attempts by task type, agent, model, runtime, template,
+The `build_recovery` rows include linked `inspect` handoffs after a settled empty
+Build and restarts after two settled, consecutive empty Builds on the same commit.
+They group attempts by task type, agent, model, runtime, template, context, memory,
 recorded strategy and whether the restart was a linked retry. The `next_step` field
 flags repeated unverified exits, failed checks or missing check evidence for review.
 A single ticket can have several restarts. Missing launch events leave `linked` unknown.
+
+The `verified_rate` is passes divided by passes plus failures on uniquely attributed
+first checks of the recovery tip. With no decisive checks it stays unknown.
+Compare the groups separately because their starting conditions differ.
+The `tokens` and `usd` totals include settled attempts with readings. Check
+`measured`, `priced` and `estimated` for coverage. The `empty_again` count requires
+no commits and no pending edits. The `three_empty` count identifies attempts
+ending a streak of at least three. It does not count actual scheduler pauses.
 
 Use `unverified_again` to spot recurring failures. Its token total covers only the
 attempts counted by `unverified_tokens_recorded`. Missing usage stays unknown.

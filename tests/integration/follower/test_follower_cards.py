@@ -944,3 +944,50 @@ async def test_late_verdict_after_planning_cancels_review_retry(
     with pytest.raises(StaleDispatchError, match="already submitted"):
         await work.start(in_review.id, "review", expected_head="h1", retry_run="r00000000001")
     assert not repair_agents.agents.plans
+
+
+async def test_empty_build_pause_respects_branch_and_owner_input(
+    repair_board: Services,
+    uow: UnitOfWork,
+    tickets: TicketService,
+    branch_facts: FakeFacts,
+    checkout: Path,
+) -> None:
+    board = BoardAdapter(repair_board)
+    stages = repair_board.get(StageService)
+    made = await tickets.create(
+        NewTicket(repository=checkout.name, title="Empty attempts"), by=OWNER
+    )
+    ticket = await tickets.set_branch(made.id, "feat/empty", by=OWNER)
+    branch_facts.give(ticket.id, head="same", local=True)
+    await stages.observe([ticket.id])
+    for i in range(3):
+        now = datetime.now(UTC)
+        async with uow() as session:
+            await RunRepository(session).insert(
+                a_run(
+                    ticket.number,
+                    f"a{i:011d}",
+                    started_at=now,
+                    head="same",
+                    commits=[],
+                    ended_at=now,
+                    settled_at=now,
+                    exit_code=-257,
+                )
+            )
+        card = await _card(board, ticket)
+        assert card.build_stalled == (i == 2)
+    assert not card.retry_run
+    ready_card = card.model_copy(update={"build_gaps": ()})
+    [decision] = plan_queue([ready_card], [], slots={checkout.name: 1}, overall=None, limits={})
+    assert decision.requires_owner
+    assert "Three Build runs" in decision.reason
+    for head in ("other", "same"):
+        branch_facts.give(ticket.id, head=head, local=True)
+        await stages.observe([ticket.id])
+        assert (await _card(board, ticket)).build_stalled == (head == "same")
+    await TalkService(uow).add_comment(ticket.id, "Still blocked.", by="run:writer")
+    assert (await _card(board, ticket)).build_stalled
+    await TalkService(uow).add_comment(ticket.id, "Use the new fixture.", by=OWNER)
+    assert not (await _card(board, ticket)).build_stalled
