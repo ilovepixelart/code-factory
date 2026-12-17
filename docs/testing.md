@@ -33,8 +33,9 @@ CI splits web static checks from web tests. Both must pass the required **Web** 
 Integration jobs balance files using timings from the last successful main push when
 available. Without usable timings they partition files by path hash.
 
-CI runs the Python end-to-end tests and three Chromium shards in parallel, each with a
-separate database. The required **Backend e2e** check waits for all four jobs. Coverage
+CI runs two Python end-to-end shards and three Chromium groups in parallel, each with a
+separate database. The required **Backend e2e** check waits for all five jobs. Each browser
+spec belongs to one group. Balance groups by total test duration from the Playwright logs. Coverage
 can start once the Python and web coverage reports are ready. The browser selection in
 `.github/workflows/verify.yml` includes ticket creation, the agent roster and skill selection.
 
