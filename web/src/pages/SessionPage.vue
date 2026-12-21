@@ -16,6 +16,7 @@ import {
 import ReadState from '../components/ReadState.vue'
 import StartupLog from '../components/StartupLog.vue'
 import SessionFacts from '../components/SessionFacts.vue'
+import TurnContext from '../components/TurnContext.vue'
 import TraceRows from '../components/TraceRows.vue'
 import { ask, reasonOf, Refused, request } from '../lib/actions'
 import type { Card as BoardCard } from '../lib/board'
@@ -97,6 +98,15 @@ const timeline = usePageRead(
     if (!response.ok) throw new Refused(reasonOf(body, response.status))
     return body as Timeline
   },
+)
+// A retained or placeholder page is insufficient evidence of a current authorized read.
+const contextAvailable = computed(
+  () =>
+    timeline.query.isSuccess.value &&
+    timeline.query.isFetchedAfterMount.value &&
+    !timeline.query.isPlaceholderData.value &&
+    timeline.data.value?.session.session_id === id.value &&
+    snapshot.value?.session_id === id.value,
 )
 const refresh = timeline.refresh
 const missing = computed(() => timeline.query.isSuccess.value && timeline.data.value === null)
@@ -207,6 +217,13 @@ const ticket = computed<BoardCard | undefined>(() => {
   <div v-else-if="session" id="timeline-region" class="page-wide">
     <StartupLog v-if="ticket" :ticket="ticket" />
     <SessionFacts :session="session" :ticket="ticket" :usage="usage" :now="now" />
+    <p
+      v-if="contextAvailable && entries.length"
+      class="text-sm text-muted-foreground"
+      data-context-scope
+    >
+      Usage totals cover the session. Run receipts are unavailable in this timeline.
+    </p>
     <SectionCard
       heading="timeline-heading"
       title="Timeline"
@@ -227,7 +244,7 @@ const ticket = computed<BoardCard | undefined>(() => {
           </EmptyHeader>
         </Empty>
       </template>
-      <ol v-if="grouped.length" aria-label="Timeline" class="@container grid gap-3">
+      <ol v-if="grouped.length" :key="id" aria-label="Timeline" class="@container grid gap-3">
         <li v-for="turn in grouped" :key="turn.index" class="min-w-0 rounded-xl bg-card shadow-xs">
           <Collapsible
             :data-turn="turn.index"
@@ -265,6 +282,7 @@ const ticket = computed<BoardCard | undefined>(() => {
               />
             </CollapsibleTrigger>
             <CollapsibleContent class="px-4 pb-3">
+              <TurnContext v-if="contextAvailable" :turn="turn" />
               <div
                 class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] ml-8 pl-4 text-sm text-muted-foreground tabular-nums @max-4xl:hidden"
                 aria-hidden="true"

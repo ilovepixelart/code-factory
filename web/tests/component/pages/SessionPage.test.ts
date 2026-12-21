@@ -929,3 +929,93 @@ describe('a long session', () => {
     view.unmount()
   })
 })
+
+describe('turn context evidence', () => {
+  test('links measured requests to their trace without copying names, fetching payloads or pricing sources', async () => {
+    const view = await page({
+      entries: [
+        entry('prompt', 'private prompt'),
+        { ...entry('tool', 'private path', 'denied'), title: 'Read' },
+        {
+          ...entry('tool', 'private result', 'done'),
+          title: 'mcp__secret__query',
+          agent_id: 'nested',
+        },
+        entry('stop'),
+      ],
+    })
+    const before = vi.mocked(fetch).mock.calls.length
+    const panel = view.get('[data-turn-context]')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('File read requests')
+    expect(panel.text()).toContain('MCP requests · subagent')
+    expect(panel.text()).toContain('1 failed or denied')
+    expect(panel.text()).toContain('Unavailable')
+    expect(panel.text()).not.toMatch(/private|secret|receipt/i)
+    expect(view.get('[data-context-scope]').text()).toContain('Run receipts are unavailable')
+    await panel.get('[aria-label*="event 2 "]').trigger('click')
+    expect(document.activeElement?.getAttribute('data-trace-seq')).toBe('2')
+    expect(view.get('[data-agent]').attributes('data-state')).toBe('closed')
+    await panel.get('[aria-label*="event 3 "]').trigger('click')
+    await flushPromises()
+    expect(view.get('[data-agent]').attributes('data-state')).toBe('open')
+    expect(document.activeElement?.getAttribute('data-trace-seq')).toBe('3')
+    expect(vi.mocked(fetch).mock.calls.length).toBe(before)
+    view.unmount()
+  })
+  test('marks continued turns without reconstructing missing or masked sources', async () => {
+    const view = await page({
+      entries: [{ ...entry('tool', 'Read', 'done'), title: '[redacted]' }, entry('stop')],
+      earlier_prompts: 1,
+      total: 5,
+    })
+    const panel = view.get('[data-turn-context]')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('Partial turn')
+    expect(panel.text()).toContain('No identifiable')
+    expect(panel.find('[aria-label*="show event"]').exists()).toBe(false)
+    view.unmount()
+  })
+  test.each([401, 403, 404])(
+    'withholds context when the session read returns %s',
+    async (timelineStatus) => {
+      const view = await page({ entries: turn('hidden', 'done'), timelineStatus })
+      expect(view.find('[data-turn-context]').exists()).toBe(false)
+      expect(view.find('[data-context-scope]').exists()).toBe(false)
+      view.unmount()
+    },
+  )
+})
+
+test('removes context when the next session read is refused', async () => {
+  const fixture = { entries: turn('secret', 'done'), timelineStatus: 0 }
+  const view = await page(fixture)
+  expect(view.find('[data-turn-context]').exists()).toBe(true)
+  fixture.timelineStatus = 403
+  await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+  await flushPromises()
+  expect(view.find('[data-turn-context]').exists()).toBe(false)
+  expect(view.find('[data-context-scope]').exists()).toBe(false)
+  view.unmount()
+})
+
+test('retries focus after the subagent disclosure becomes visible', async () => {
+  const view = await page({
+    entries: [entry('prompt'), { ...entry('tool', '', 'done'), title: 'Read', agent_id: 'nested' }],
+  })
+  const panel = view.get('[data-turn-context]')
+  await panel.get('button').trigger('click')
+  await flushPromises()
+  const button = panel.get<HTMLButtonElement>('[aria-label*="event 2 "]')
+  button.element.focus()
+  const row = view.get<HTMLElement>('[data-trace-seq="2"]').element
+  const focus = vi.spyOn(row, 'focus').mockImplementationOnce(() => undefined)
+  await button.trigger('click')
+  await flushPromises()
+  vi.advanceTimersToNextFrame()
+  expect(document.activeElement).toBe(row)
+  focus.mockRestore()
+  view.unmount()
+})
