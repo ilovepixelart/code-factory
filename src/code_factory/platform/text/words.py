@@ -1,11 +1,23 @@
 """Small rules on words and numbers every module shares."""
 
+import re
 from collections.abc import Iterable
 
 _MINUTE = 60
 _HOUR = 3600
 _DAY = 86400
 _HALF_MINUTE = 30
+
+
+_SGR = re.compile(r"(?:\x1b\[|\x9b)[0-9:;]*m")
+_DIM_PAIR = re.compile(r"\[2m([^\r\n[\]]+)\[22m")
+
+
+def plain_title(value: str) -> str:
+    """Remove terminal styling and paired dim markers left after an ESC was dropped."""
+    if "[" not in value and "\x9b" not in value:
+        return value
+    return _DIM_PAIR.sub(r"\1", _SGR.sub("", value))
 
 
 def one_line(text: str) -> str:

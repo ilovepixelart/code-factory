@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue'
 import { Field, FieldContent, FieldError, FieldLabel } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 
 // A property of a ticket in its column: the label left of its input, which takes the classes
@@ -48,13 +49,15 @@ function selectAll(event: FocusEvent): void {
   <Field :data-invalid="error ? true : undefined">
     <FieldLabel :for="id">{{ label }}</FieldLabel>
     <FieldContent class="min-w-0">
-      <Input
+      <component
+        :is="name === 'blocked' ? Textarea : Input"
         :id="id"
+        :rows="name === 'blocked' ? 1 : undefined"
         :model-value="text"
         :name="name"
         :inputmode="decimal ? 'decimal' : undefined"
         :readonly="readonly"
-        :class="$attrs.class"
+        :class="[$attrs.class, name === 'blocked' && 'min-h-9 resize-y wrap-anywhere']"
         :placeholder="placeholder"
         :title="title || text || undefined"
         :aria-describedby="error ? errorId : undefined"

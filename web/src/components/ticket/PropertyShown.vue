@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 // ghost button (an empty value in muted words that say what empty means). Pressed, the row's own
 // control (the slot) takes its place, opened with the focus, and goes back once the focus leaves it
 // or on Escape. A refused value keeps the control open with its error; a read-only one has no button.
-const { id, label, value, empty, code, readonly, invalid } = defineProps<{
+const { id, label, value, empty, code, readonly, invalid, wrap } = defineProps<{
   /** The id of the control the slot draws, which takes the focus. */
   id: string
   label: string
@@ -18,6 +18,7 @@ const { id, label, value, empty, code, readonly, invalid } = defineProps<{
   /** What an empty value says. */
   empty: string
   code?: boolean
+  wrap?: boolean
   readonly?: boolean
   /** The board refused the value: the control stays open so its error is read. */
   invalid?: boolean
@@ -87,10 +88,17 @@ useEventListener(box, 'keydown', (event: KeyboardEvent) => {
       variant="ghost"
       size="sm"
       class="min-w-0 justify-start px-2"
+      :class="wrap && 'h-auto min-h-8 whitespace-normal py-1 text-left'"
       :title="value || undefined"
       @click="open()"
       ><span
-        :class="cn('truncate', code && value && 'font-mono', !value && 'text-muted-foreground')"
+        :class="
+          cn(
+            wrap ? 'min-w-0 wrap-anywhere whitespace-pre-wrap' : 'truncate',
+            code && value && 'font-mono',
+            !value && 'text-muted-foreground',
+          )
+        "
         >{{ value || empty }}</span
       ></Button
     >

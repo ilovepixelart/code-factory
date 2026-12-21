@@ -4,12 +4,19 @@ import re
 from datetime import UTC, date, datetime
 
 from code_factory.platform.text import stamp_moment
+from code_factory.platform.text.words import plain_title
+from code_factory.tickets.models import Ticket
 
 SOON_DAYS = 2
 _CHECKBOX = re.compile(r"^\s*[-*] \[([ xX])\]", re.MULTILINE)
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SECONDS_PER_DAY = 86400
 _OFF_BOARD = frozenset({"merged", "released"})
+
+
+def display_title(ticket: Ticket) -> str:
+    """Clean old terminal output consistently across board, detail, search and archive."""
+    return plain_title(ticket.title).strip() or ticket.id
 
 
 def checklist_counts(description: str) -> tuple[int, int]:

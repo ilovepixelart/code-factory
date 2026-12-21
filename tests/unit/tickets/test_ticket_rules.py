@@ -97,6 +97,20 @@ def test_a_plain_branch_name_is_taken(name: str) -> None:
     assert branch_refusal(name) is None
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("[ui] \x1b[2mdim\x1b[22m \x9b31mred\x1b[0m", "[ui] dim red"),
+        ("[2mfirst[22m and [2msecond[22m", "first and second"),
+        ("[2m] [22m] [2m timeout] [31m", "[2m] [22m] [2m timeout] [31m"),
+        ("[2munmatched", "[2munmatched"),
+        ("unmatched[22m", "unmatched[22m"),
+    ],
+)
+def test_ticket_title_keeps_brackets_and_drops_terminal_styling(raw: str, expected: str) -> None:
+    assert clean_fields(TicketFields(title=raw)) == {"title": expected}
+
+
 def test_given_fields_are_normalised_and_unset_ones_left_out() -> None:
     fields = TicketFields(
         title="  A title ",

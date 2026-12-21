@@ -7,6 +7,7 @@ from code_factory.board.models import CardFacts, PullFacts
 from code_factory.board.rules.words import (
     checklist_counts,
     days_in_column,
+    display_title,
     due_date,
     due_state,
     trim,
@@ -60,7 +61,7 @@ def build_card(facts: CardFacts, now: datetime) -> dict[str, Any]:
     ticket_budget = budget_amount(ticket.budget)
     card: dict[str, Any] = {
         "id": ticket.id,
-        "title": ticket.title,
+        "title": display_title(ticket),
         "type": ticket.type,
         "branch": ticket.branch,
         "repository": ticket.repository,
