@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { type Served, TIMEOUT, expect, git, test } from './fixtures'
+import { type Served, TIMEOUT, expect, git, test, captureDesign } from './fixtures'
 
 /** Give CF-2 a branch that edits app.py and adds notes.md. */
 async function branchWithChanges(served: Served): Promise<void> {
@@ -65,10 +65,37 @@ test('e2e_a_line_comment_is_recorded', async ({ served, writesBoard }) => {
   await branchWithChanges(served)
   const section = await changes(writesBoard, served, 'CF-2')
   const opener = section.getByRole('button', { name: 'Comment on app.py line 2', exact: true })
+  await writesBoard.setViewportSize({ width: 360, height: 600 })
+  await expect(section.getByRole('textbox')).toHaveCount(0)
   await opener.click()
   const text = section.getByRole('textbox', { name: 'Comment on app.py line 2', exact: true })
+  await expect(text).toBeFocused()
+  expect(await text.evaluate((el) => el.closest('form')?.getAttribute('aria-label'))).toBe(
+    'Edit ticket CF-2',
+  )
+  const send = section.getByRole('button', { name: 'Send comment on app.py line 2' })
+  await text.fill('  ')
+  await expect(send).toBeDisabled()
   await text.fill('Looks off')
-  await section.getByRole('button', { name: 'Send comment on app.py line 2' }).click()
+  await opener.click()
+  // Leave the line just above the sticky actions, the usual edge of a long diff.
+  await opener.evaluate((element) => {
+    const scroll = element.closest('[data-scroller]')
+    const footer = document.querySelector('[data-testid=ticket-footer]')
+    if (!scroll || !footer) throw new Error('Missing ticket scroll area or actions')
+    scroll.scrollTop +=
+      element.getBoundingClientRect().bottom - footer.getBoundingClientRect().top + 8
+  })
+  await opener.click()
+  await expect(text).toHaveValue('Looks off')
+  await expect(text).toBeFocused()
+  await captureDesign(writesBoard, 'ticket-line-comment-mobile')
+  const footer = writesBoard.getByTestId('ticket-footer')
+  const bottom = await send.evaluate((element) => element.getBoundingClientRect().bottom)
+  expect(bottom).toBeLessThanOrEqual(
+    await footer.evaluate((element) => element.getBoundingClientRect().top),
+  )
+  await send.click()
   await writesBoard
     .getByRole('form', { name: 'Edit ticket CF-2' })
     .getByText('You commented')
@@ -79,6 +106,7 @@ test('e2e_a_line_comment_is_recorded', async ({ served, writesBoard }) => {
   )
 
   await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await expect(opener).toBeFocused()
   await opener.click()
   await expect(text).toHaveValue('')
 })
