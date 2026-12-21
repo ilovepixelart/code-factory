@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { clear, notice } from '@/lib/notice'
 import { answer, memoryRouter, spiedBoard, stubFetch } from '../../support/board'
 import { present } from '../../support/present'
-import { INLINE, escape, isOpen, named, openMenu } from '../../support/overlay'
+import { INLINE, INLINE_LINKS, escape, isOpen, named, openMenu } from '../../support/overlay'
 import NewTicket from '@/components/NewTicket.vue'
 import { addTag, tagsOf, validated } from '../../support/form'
 
@@ -39,7 +39,10 @@ type Open = (preset?: { repository?: string; parent?: string }) => Promise<void>
 
 async function opened(preset?: Parameters<Open>[0]) {
   const { live, provide } = spiedBoard()
-  const wrapper = mount(NewTicket, { global: { provide, stubs: INLINE }, attachTo: document.body })
+  const wrapper = mount(NewTicket, {
+    global: { provide, stubs: INLINE_LINKS },
+    attachTo: document.body,
+  })
   await (wrapper.vm as unknown as { open: Open }).open(preset)
   await flushPromises()
   return { wrapper, live }
@@ -82,7 +85,7 @@ describe('opening the dialog', () => {
     )
     const { provide } = spiedBoard()
     const wrapper = mount(NewTicket, {
-      global: { provide, stubs: INLINE },
+      global: { provide, stubs: INLINE_LINKS },
       attachTo: document.body,
     })
 
@@ -119,7 +122,7 @@ describe('opening the dialog', () => {
     board()
     const { provide } = spiedBoard()
     const wrapper = mount(NewTicket, {
-      global: { provide, stubs: INLINE },
+      global: { provide, stubs: INLINE_LINKS },
       attachTo: document.body,
     })
     const open = (wrapper.vm as unknown as { open: (preset?: object) => Promise<void> }).open
@@ -729,7 +732,10 @@ test('a delayed list never looks like an empty workspace and a malformed list of
   const pending: ((response: Response) => void)[] = []
   stubFetch(() => new Promise<Response>((resolve) => pending.push(resolve)))
   const { provide } = spiedBoard()
-  const wrapper = mount(NewTicket, { global: { provide, stubs: INLINE }, attachTo: document.body })
+  const wrapper = mount(NewTicket, {
+    global: { provide, stubs: INLINE_LINKS },
+    attachTo: document.body,
+  })
   const ready = (wrapper.vm as unknown as { open: Open }).open()
   await flushPromises()
   expect(wrapper.text()).toContain('Loading repositories')
@@ -855,7 +861,7 @@ test('the setup disclosure follows the primary and the selected group without wr
     global: {
       provide,
       stubs: {
-        ...INLINE,
+        ...INLINE_LINKS,
         RepositorySetupCheck: {
           props: ['repository'],
           template: '<p data-target>{{repository}}</p>',

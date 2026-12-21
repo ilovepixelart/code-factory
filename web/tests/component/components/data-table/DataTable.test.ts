@@ -1,10 +1,12 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { expect, test } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, test } from 'vitest'
 import { reactive } from 'vue'
 import { memoryRouter } from '../../../support/board'
-import { INLINE, menuItem, openMenu } from '../../../support/overlay'
+import { overlayHost, INLINE, menuItem, openMenu } from '../../../support/overlay'
 import DataTable from '@/components/data-table/DataTable.vue'
 import type { DataTableColumn } from '@/components/data-table/features'
+
+enableAutoUnmount(afterEach)
 
 interface Pull {
   id: string
@@ -32,6 +34,7 @@ async function table(
   await router.push(path)
   // The generic component's props are typed for one row type at a time; the cases vary it.
   const view = mount(DataTable, {
+    attachTo: overlayHost(),
     props: { columns: COLUMNS, data: PULLS, rowId: (p: Pull) => p.id, ...props } as never,
     slots,
     global: { plugins: [router], stubs: INLINE },

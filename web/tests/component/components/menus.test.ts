@@ -3,7 +3,7 @@
 // (docs/ui.md).
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { INLINE, menuItem, openMenu } from '../../support/overlay'
+import { overlayHost, INLINE, menuItem, openMenu } from '../../support/overlay'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { notice } from '@/lib/notice'
 import { answer, goldenBoard, memoryRouter, provideBoard, stubFetch } from '../../support/board'
@@ -24,6 +24,7 @@ const firstCard = () =>
 
 const mountCard = (card: ReturnType<typeof firstCard>) =>
   mount(TicketCard, {
+    attachTo: overlayHost(),
     props: { card, stage: card.stage, today: board.today },
     global: { stubs: INLINE, plugins: [memoryRouter()], provide: provided },
   })
@@ -44,7 +45,7 @@ afterEach(() => {
 
 describe('the keyboard and the menus', () => {
   test('the_shortcut_sheet_lists_new_ticket', async () => {
-    const sheet = mount(ShortcutSheet, { global: { stubs: INLINE } })
+    const sheet = mount(ShortcutSheet, { attachTo: overlayHost(), global: { stubs: INLINE } })
     ;(sheet.vm as unknown as { open: () => void }).open()
     await flushPromises()
     const rows = sheet.findAll('dt').map((dt) => dt.text())
@@ -56,6 +57,7 @@ describe('the keyboard and the menus', () => {
 
   test('the_command_menu_is_expanded_only_with_options', async () => {
     const menu = mount(CommandMenu, {
+      attachTo: overlayHost(),
       global: { stubs: INLINE, plugins: [memoryRouter()], provide: provided },
     })
     ;(menu.vm as unknown as { open: () => void }).open()

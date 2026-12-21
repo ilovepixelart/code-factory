@@ -3,8 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import FilterMenu from '@/components/board/FilterMenu.vue'
 import CommandMenu from '@/components/CommandMenu.vue'
 import { notice } from '@/lib/notice'
-import { answer, memoryRouter } from '../support/board'
-import { INLINE, openMenu } from '../support/overlay'
+import { answer, memoryRouter, provideBoard } from '../support/board'
+import { overlayHost, INLINE, openMenu } from '../support/overlay'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -21,6 +21,7 @@ test('saved_view_menus_save_open_delete_and_report_errors', async () => {
     'type=bug&type=feature&label=ui&priority=high&assignee=AL&repository=sample&blocked=1&questions=1&agent=1&q=hello+world&future=kept'
   await router.push(`/tickets?${query}`)
   const menu = mount(FilterMenu, {
+    attachTo: overlayHost(),
     props: {
       query: [],
       options: {},
@@ -36,8 +37,10 @@ test('saved_view_menus_save_open_delete_and_report_errors', async () => {
   expect(views).toStrictEqual([{ name: 'Bugs', query }])
   expect(menu.get('a[href*="future=kept"]').attributes('href')).toBe(`/tickets?${query}`)
   const commands = mount(CommandMenu, {
+    attachTo: overlayHost(),
     global: {
       plugins: [router],
+      provide: provideBoard(),
       stubs: INLINE,
     },
   })

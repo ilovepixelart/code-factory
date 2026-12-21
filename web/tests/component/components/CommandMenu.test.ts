@@ -1,7 +1,7 @@
 // CF-848: the command menu ranks tickets, pages and commands by a fuzzy match, the closest first.
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { INLINE } from '../../support/overlay'
+import { overlayHost, INLINE } from '../../support/overlay'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { STAGES, type Board, type Card } from '@/lib/board'
 import { NEW_TICKET, panelTicket } from '@/lib/openTicket'
@@ -51,6 +51,7 @@ async function searched(query: string, titles = TITLES): Promise<string[]> {
   // module is the slow one, so it is done here, before the menu asks.
   await import('fuse.js')
   const menu = mount(CommandMenu, {
+    attachTo: overlayHost(),
     global: { stubs: INLINE, plugins: [memoryRouter()], provide: provideBoard(boardOf(titles)) },
   })
   await (menu.vm as unknown as { open: () => Promise<void> }).open()
@@ -129,11 +130,20 @@ describe('the fuzzy command menu', () => {
 // CF-1235: a page that does not show the board does not poll it, so the menu reads it as it opens.
 test('opening_the_menu_reads_the_board', async () => {
   const { live, provide } = spiedBoard(boardOf(TITLES))
-  const menu = mount(CommandMenu, { global: { stubs: INLINE, plugins: [memoryRouter()], provide } })
+  const menu = mount(CommandMenu, {
+    attachTo: overlayHost(),
+    global: { stubs: INLINE, plugins: [memoryRouter()], provide },
+  })
   const before = live.refresh.mock.calls.length
 
   await (menu.vm as unknown as { open: () => Promise<void> }).open()
 
+  await flushPromises()
+  const dialog = menu.get('[role="dialog"]')
+  const label = dialog.attributes('aria-labelledby')
+  const description = dialog.attributes('aria-describedby')
+  expect(document.getElementById(label ?? '')?.textContent).toBe('Command menu')
+  expect(document.getElementById(description ?? '')?.textContent).toContain('Jump to a ticket')
   expect(before).toBe(0)
   expect(live.refresh).toHaveBeenCalledTimes(1)
 })
@@ -160,6 +170,7 @@ async function menuAt(address: string, card: Partial<Card> = {}): Promise<Opened
   await router.push(address)
   const newTicket = vi.fn()
   const menu = mount(CommandMenu, {
+    attachTo: overlayHost(),
     global: {
       stubs: INLINE,
       plugins: [router],
@@ -351,6 +362,7 @@ describe('archived tickets in the menu', () => {
     const sent = stubFetch((url) => answer(url.startsWith('/api/archive') ? ARCHIVE : []))
     await import('fuse.js')
     const menu = mount(CommandMenu, {
+      attachTo: overlayHost(),
       global: { stubs: INLINE, plugins: [memoryRouter()], provide: provideBoard(boardOf(TITLES)) },
     })
     await (menu.vm as unknown as { open: () => Promise<void> }).open()

@@ -1,12 +1,14 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { usePaged } from '@/lib/paging'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { memoryRouter } from '../../support/board'
 import PageNav from '@/components/PageNav.vue'
-import { INLINE, menuItem, openMenu } from '../../support/overlay'
+import { overlayHost, INLINE, menuItem, openMenu } from '../../support/overlay'
+
+enableAutoUnmount(afterEach)
 
 async function nav(
   props: { total: number; page: number; size: number; prefix?: string; fallback?: number },
@@ -15,6 +17,7 @@ async function nav(
   const router = memoryRouter()
   await router.push(at)
   return mount(PageNav, {
+    attachTo: overlayHost(),
     props: { label: 'archived tickets', ...props },
     global: { plugins: [router], stubs: INLINE },
   })
@@ -112,7 +115,7 @@ test('a_browser_paged_list_past_its_end_shows_its_last_page', async () => {
       return () => h('p', paged.rows.value.join(','))
     },
   })
-  const view = mount(List, { global: { plugins: [router] } })
+  const view = mount(List, { attachTo: overlayHost(), global: { plugins: [router] } })
   await flushPromises()
   expect(router.currentRoute.value.query.page).toBe('9')
 
