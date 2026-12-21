@@ -19,6 +19,37 @@ _REFSPECS = (
 )
 
 
+async def branch_setup_hint(run: GitRunner, root: Path, branch: str, base: str) -> str:
+    """Best-effort local evidence after setup fails on a reused branch."""
+    prefix = "Setup used the existing ticket branch."
+    try:
+        result = await run.ok(
+            root,
+            [
+                "rev-list",
+                "--left-right",
+                "--count",
+                "--end-of-options",
+                f"refs/heads/{branch}...{base}",
+                "--",
+            ],
+            timeout_s=3,
+            env={"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
+        )
+    except OSError, UnavailableError:
+        result = None
+    ahead, _, behind = (result or "").partition("\t")
+    if not ahead.isdecimal() or not behind.isdecimal():
+        return f"{prefix} Unable to compare it with the local base. Inspect both before retrying."
+    comparison = f"{ahead} ahead, {behind} behind the locally recorded base."
+    if behind == "0":
+        return f"{prefix} {comparison}"
+    return (
+        f"{prefix} {comparison} Check the lockfile against the setup seed. "
+        "Preserve local changes and review the branch before updating it or retrying."
+    )
+
+
 def new_token() -> str:
     """32 lowercase hex characters."""
     return secrets.token_hex(16)
