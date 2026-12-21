@@ -84,13 +84,14 @@ class ViewReader:
             stored = await ViewRepository(session).get(session_id)
             if stored is None:
                 raise NotFoundError("no such session")
-            events = await LedgerRepository(session).events_from(session_id)
-        entries = rules_timeline.timeline(events)
-        shown, earlier = rules_timeline.window(entries, last, first_seq)
+            events, total, earlier = await LedgerRepository(session).timeline_suffix(
+                session_id, rules_timeline.VISIBLE_EVENTS, last, first_seq
+            )
+        shown = rules_timeline.timeline(events)
         return {
             "session": session_json(settled(stored.view, now), now),
             "entries": [rules_timeline.entry_json(entry) for entry in shown],
-            "total": len(entries),
+            "total": total,
             "earlier_prompts": earlier,
         }
 
