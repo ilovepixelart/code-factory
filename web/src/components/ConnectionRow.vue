@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditDialogButton from './EditDialogButton.vue'
 import ContentCard from './ContentCard.vue'
 import { Badge } from '@/components/ui/badge'
 import { computed, ref } from 'vue'
@@ -32,6 +33,7 @@ import {
 // Edit opens a dialog, Remove takes the connection out. `status` is the last finished check's, null
 // before one answers; `checking` while it is being checked.
 const props = defineProps<{
+  editBlock?: string | undefined
   connection: ListedConnection
   kinds: Kind[]
   status: Checked | null
@@ -116,15 +118,9 @@ function save(draft: ConnectionDraft): void {
           usesLogin ? "uses this machine's codex login" : 'answers'
         }}</span>
         <span v-else-if="status && !keyMissing" class="text-destructive">{{ status.problem }}</span>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-haspopup="dialog"
-          :disabled="busy"
-          @click="open()"
-        >
+        <EditDialogButton variant="secondary" :blocked="editBlock" :disabled="busy" @edit="open()">
           Edit <span class="sr-only">{{ connection.name }}</span>
-        </Button>
+        </EditDialogButton>
         <Button type="button" variant="secondary" :disabled="busy" @click="void remove()">
           <Spinner v-if="busy" data-icon="inline-start" />Remove
           <span class="sr-only">{{ connection.name }}</span>

@@ -59,8 +59,6 @@ const checking = ref(false)
 const checkRefusal = ref('')
 const checkFailed = computed(() => `The connection check failed: ${checkRefusal.value}`)
 const checks = latest()
-const listRefusal = ref('')
-const connectionsRefusal = ref('')
 const claude = shallowRef<{ agents: ClaudeAgent[]; unread: Unread[] } | null>(null)
 const scorers = shallowRef<Scorer[]>([])
 const said = ref('')
@@ -104,14 +102,13 @@ async function editConfigured(name: string): Promise<void> {
 const agents = usePageRead(keys.agents, (signal) =>
   ask<AgentList>('/api/agent-definitions', signal),
 )
-watch(agents.query.errorUpdatedAt, () => {
-  if (agents.query.error.value) listRefusal.value = refusalText(agents.query.error.value)
-})
+const listRefusal = computed(() =>
+  agents.query.error.value ? refusalText(agents.query.error.value) : '',
+)
 watch(
   agents.data,
   (read) => {
     if (!read) return
-    listRefusal.value = ''
     const changes = list.value ? changesOf(list.value, read) : ''
     if (changes) said.value = changes
     list.value = read
@@ -124,12 +121,22 @@ watch(
 // before a first answer the tab says why and offers to read again.
 const connectionsRead = useApplied<ConnectionList>(keys.connections, '/api/connections', (read) => {
   connections.value = read
-  connectionsRefusal.value = ''
 })
-watch(connectionsRead.errorUpdatedAt, () => {
-  if (connectionsRead.error.value)
-    connectionsRefusal.value = refusalText(connectionsRead.error.value)
-})
+const connectionsRefusal = computed(() =>
+  connectionsRead.error.value ? refusalText(connectionsRead.error.value) : '',
+)
+
+// A save closes its dialog as soon as the board accepts it. Only the list read,
+// not a slower check of the models or harnesses, supplies fresh editor values.
+function editBlock(refreshing: boolean, refusal: string): string {
+  if (refreshing) return 'Refreshing settings…'
+  return refusal ? 'Select Read again to refresh settings before editing.' : ''
+}
+const agentBlock = computed(() => editBlock(agents.query.isFetching.value, listRefusal.value))
+const connectionBlock = computed(() =>
+  editBlock(connectionsRead.isFetching.value, connectionsRefusal.value),
+)
+
 // The first check runs once the connections are first read, answered or not.
 watch(
   connectionsRead.isPending,
@@ -237,6 +244,7 @@ watch(undone, () => void changed())
             :key="agent.name"
             ref="agentCards"
             :agent="agent"
+            :edit-block="agentBlock"
             :doing="list.doing[agent.name]"
             :last="list.last[agent.name]"
             :model-check="list.checks[agent.name]"
@@ -273,6 +281,7 @@ watch(undone, () => void changed())
       :connections="connections?.connections ?? []"
       :models="models"
       :harness-models="harnessModels"
+      :edit-block="agentBlock"
       @edit="editConfigured($event)"
       @changed="refresh()"
     />
@@ -290,6 +299,7 @@ watch(undone, () => void changed())
     <ConnectionsSection
       v-if="onConnections && connections"
       :list="connections"
+      :edit-block="connectionBlock"
       :status="status"
       :checking="checking"
       @changed="changed()"

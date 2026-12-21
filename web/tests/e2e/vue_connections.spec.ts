@@ -158,8 +158,23 @@ test('e2e_new_connection_is_the_headers_primary_and_its_form_takes_and_returns_f
   await edit.click()
   await expect(address).toHaveValue('http://127.0.0.1:9')
   await address.fill('http://127.0.0.1:10')
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(edit).toBeFocused()
+  // Hold both the save refresh and any live invalidation. The dialog must return focus
+  // without letting the user start another edit from the previous address.
+  const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers()
+  await writesBoard.route('**/api/connections', async (route) => {
+    await promise
+    await route.continue()
+  })
+  try {
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(edit).toBeFocused()
+    await expect(edit).toBeDisabled()
+    await writesBoard.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    resolve()
+  }
+  await expect(edit).toBeEnabled()
   await edit.click()
   await expect(address).toHaveValue('http://127.0.0.1:10')
 })

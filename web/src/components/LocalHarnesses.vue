@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditDialogButton from './EditDialogButton.vue'
 import { computed, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { useApplied } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 
 const props = defineProps<{
+  editBlock?: string | undefined
   list: AgentList
   connections: { name: string; kind: string }[]
   models: Record<string, string[]>
@@ -134,14 +136,13 @@ function setup(requested = ''): void {
                 {{ agent.model || 'Harness default' }} · {{ agent.connection || 'Harness login' }}
               </p>
             </div>
-            <Button
-              type="button"
+            <EditDialogButton
               variant="ghost"
               size="sm"
               :aria-label="`Edit ${agent.name}`"
-              aria-haspopup="dialog"
-              @click="emit('edit', agent.name)"
-              >Edit</Button
+              :blocked="editBlock"
+              @edit="emit('edit', agent.name)"
+              >Edit</EditDialogButton
             >
           </li>
         </ul>

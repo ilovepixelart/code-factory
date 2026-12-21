@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditDialogButton from './EditDialogButton.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
 import AgentCardMenu from './AgentCardMenu.vue'
@@ -44,6 +45,7 @@ import { FieldError } from '@/components/ui/field'
 // connection; Check asks the page to check again. `modelCheck` is its model's last check (CF-401),
 // shown with Test model on a card whose connection is on this machine (`local`).
 const props = defineProps<{
+  editBlock?: string | undefined
   agent: AgentDefinition
   doing: Doing | undefined
   last: Last | undefined
@@ -146,7 +148,7 @@ function togglePause(): void {
 defineExpose({ open })
 
 function open(): void {
-  if (locked.value) return
+  if (locked.value || props.editBlock) return
   error.value = ''
   editing.value = true
 }
@@ -285,16 +287,15 @@ function save(draft: AgentDraft): void {
       >
         {{ paused ? 'Resume' : 'Pause' }} <span class="sr-only">{{ agent.name }}</span>
       </Button>
-      <Button
-        type="button"
+      <EditDialogButton
         variant="secondary"
         size="sm"
-        aria-haspopup="dialog"
+        :blocked="editBlock"
         :disabled="locked"
-        @click="open()"
+        @edit="open()"
       >
         Edit <span class="sr-only">{{ agent.name }}</span>
-      </Button>
+      </EditDialogButton>
       <AgentCardMenu
         :name="agent.name"
         :connected="Boolean(agent.connection)"
