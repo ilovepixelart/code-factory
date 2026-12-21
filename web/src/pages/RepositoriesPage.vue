@@ -4,8 +4,11 @@ import ManagedRepository from '@/components/ManagedRepository.vue'
 import RepositorySettings from '@/components/RepositorySettings.vue'
 import { FieldError } from '@/components/ui/field'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
-import { computed, ref, inject } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { computed, ref, inject, useTemplateRef } from 'vue'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Settings02Icon } from '@hugeicons/core-free-icons'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { readAgain } from '@/lib/queries'
 import { ask } from '@/lib/actions'
 import { BOARD } from '@/lib/live'
 import { STAGES, STAGE_LABELS } from '@/lib/board'
@@ -13,6 +16,8 @@ import { ticketHref } from '@/lib/ticket'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
+import ContentCard from '@/components/ContentCard.vue'
+import { ItemGroup } from '@/components/ui/item'
 import SectionCard from '@/components/SectionCard.vue'
 import SchedulerPass from '@/components/ticket/SchedulerPass.vue'
 
@@ -32,8 +37,10 @@ interface Host {
   repositories: Checkout[]
 }
 const board = inject(BOARD, null)
+const client = useQueryClient()
+const queryKey = ['project-health']
 const scan = useQuery({
-  queryKey: ['project-health'],
+  queryKey,
   queryFn: ({ signal }) => ask<Host>('/api/project-health', signal),
   refetchInterval: 30000,
 })
@@ -49,7 +56,15 @@ function needsHelp(repo: Checkout) {
 }
 const attention = computed(() => repositories.value.filter(needsHelp))
 const onlyIssues = ref(false)
+const visible = computed(() => (onlyIssues.value ? attention.value : repositories.value))
+// A new scan can remove a filtered row while its draft is open. Keep one editor on the page.
+const editor = useTemplateRef<InstanceType<typeof RepositorySettings>>('editor')
 const expanded = ref('')
+function saved(name: string, created = false) {
+  if (created) onlyIssues.value = false
+  void readAgain(client, queryKey, scan)
+  void client.invalidateQueries({ queryKey: ['setup-report', name] })
+}
 const groups = computed(() => {
   const cards = STAGES.flatMap((stage) => board?.board.value?.columns[stage] ?? [])
   const entries = new Map<string, typeof cards>()
@@ -64,6 +79,8 @@ const groups = computed(() => {
 })
 </script>
 <template>
+  <Teleport to="#header-controls"><ManagedRepository @created="saved($event, true)" /></Teleport>
+  <RepositorySettings ref="editor" @saved="saved($event)" />
   <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -83,7 +100,6 @@ const groups = computed(() => {
         >{{ scan.isFetching.value ? 'Checking readiness…' : 'Refresh report' }}</Button
       >
     </header>
-    <ManagedRepository @created="onlyIssues = false" />
     <Alert v-if="scan.isError.value" variant="destructive">
       <AlertDescription>{{
         host
@@ -98,8 +114,8 @@ const groups = computed(() => {
       v-if="host"
       heading="repository-readiness"
       title="Repository readiness"
-      :count="repositories.length + ' repositories · ' + attention.length + ' need attention'"
-      :empty="!repositories.length || (onlyIssues && !attention.length)"
+      :count="repositories.length"
+      :empty="!visible.length"
     >
       <template #action>
         <Button
@@ -108,7 +124,9 @@ const groups = computed(() => {
           variant="outline"
           :aria-pressed="onlyIssues"
           @click="onlyIssues = !onlyIssues"
-          >{{ onlyIssues ? 'Show all' : 'Needs attention only' }}</Button
+          >{{ onlyIssues ? 'Show all' : 'Needs attention' }} ({{
+            onlyIssues ? repositories.length : attention.length
+          }})</Button
         >
       </template>
       <template #toolbar>
@@ -130,24 +148,36 @@ const groups = computed(() => {
             repositories.length ? 'No reported failures.' : 'No repositories'
           }}</EmptyTitle>
           <EmptyDescription v-if="!repositories.length"
-            >Choose a provider and repository above to get started.</EmptyDescription
+            >Choose a provider and repository with Add repository.</EmptyDescription
           >
         </Empty>
       </template>
-      <div class="grid grid-cols-1 gap-3">
-        <article
-          v-for="repo in onlyIssues ? attention : repositories"
+      <ItemGroup v-if="visible.length" aria-label="Repositories" class="gap-3">
+        <ContentCard
+          v-for="repo in visible"
           :key="repo.name"
-          class="rounded-lg border p-4 text-sm"
+          role="listitem"
+          class="@container p-4"
         >
-          <div class="grid items-center gap-3 md:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
+          <div
+            class="grid items-center gap-3 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+          >
             <div class="min-w-0">
               <h3 class="break-all font-semibold">{{ repo.name }}</h3>
-              <code class="text-sm text-muted-foreground">{{
-                repo.commit.slice(0, 9) || 'No default branch'
-              }}</code>
+              <div class="mt-1 flex flex-wrap items-center gap-2">
+                <Badge variant="outline">{{
+                  repo.publishes === null || repo.publishes === undefined
+                    ? 'Unknown delivery'
+                    : repo.publishes
+                      ? 'Remote PR'
+                      : 'Local review'
+                }}</Badge>
+                <code class="text-sm text-muted-foreground">{{
+                  repo.commit.slice(0, 9) || 'No default branch'
+                }}</code>
+              </div>
             </div>
-            <div>
+            <div class="min-w-0 wrap-anywhere">
               <p class="text-sm text-muted-foreground">Configured checks</p>
               {{ repo.gates?.join(' · ') || 'None reported' }}
             </div>
@@ -161,22 +191,32 @@ const groups = computed(() => {
                   : repo.dependencies
               }}
             </div>
-            <Badge variant="outline">{{
-              repo.publishes === null || repo.publishes === undefined
-                ? 'Unknown delivery'
-                : repo.publishes
-                  ? 'Remote PR'
-                  : 'Local review'
-            }}</Badge>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              :aria-label="'Inspect ' + repo.name"
-              :aria-expanded="expanded === repo.name"
-              @click="expanded = expanded === repo.name ? '' : repo.name"
-              >{{ expanded === repo.name ? 'Close' : 'Inspect' }}</Button
-            >
+            <div class="flex flex-wrap items-center gap-2 @2xl:justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                :aria-label="'Inspect ' + repo.name"
+                :aria-expanded="expanded === repo.name"
+                @click="expanded = expanded === repo.name ? '' : repo.name"
+                >{{ expanded === repo.name ? 'Close' : 'Inspect' }}</Button
+              >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-haspopup="dialog"
+                :aria-label="'Repository settings for ' + repo.name"
+                :disabled="editor?.saving"
+                @click="editor?.show($event, repo.name)"
+              >
+                <HugeiconsIcon
+                  :icon="Settings02Icon"
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                />Settings
+              </Button>
+            </div>
           </div>
           <FieldError v-for="reason in repo.blockers" :key="reason" class="mt-2">
             {{ reason }}
@@ -184,14 +224,14 @@ const groups = computed(() => {
           <FieldError v-if="repo.environment_failed" class="mt-2">
             Inspect setup, repair the environment and rerun verification to resume automatic work.
           </FieldError>
-          <RepositorySettings :name="repo.name" />
           <RepositorySetupCheck
             v-if="expanded === repo.name"
             :repository="repo.name"
             class="mt-3 border-t"
           />
-        </article></div
-    ></SectionCard>
+        </ContentCard>
+      </ItemGroup>
+    </SectionCard>
     <section v-if="groups.length" class="grid gap-3" aria-label="Active work packages">
       <h2 class="font-semibold">Active work packages</h2>
       <article

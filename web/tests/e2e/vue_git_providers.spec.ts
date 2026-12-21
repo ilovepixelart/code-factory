@@ -152,6 +152,9 @@ test('e2e_provider_save_is_not_repeated_if_the_user_goes_back_while_checking', a
   await add.click()
   await expect(token).toHaveValue('')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByLabel('Organization or username')).toBeFocused()
+  // A click waits for the opening dialog to be stable before the outside pointer event.
+  await token.click()
   await token.fill('discard-on-backdrop')
   await page.mouse.click(8, 8)
   await expect(add).toBeFocused()
