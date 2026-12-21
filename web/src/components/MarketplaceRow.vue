@@ -10,8 +10,7 @@ const repositories = computed(() => Object.keys(props.item.projects))
 </script>
 
 <template>
-  <div
-    role="group"
+  <article
     :aria-label="item.name"
     :aria-current="current || undefined"
     class="flex flex-wrap items-center gap-3 border-t py-3"
@@ -44,5 +43,5 @@ const repositories = computed(() => Object.keys(props.item.projects))
       @click="emit('disconnect')"
       >Disconnect</Button
     >
-  </div>
+  </article>
 </template>
