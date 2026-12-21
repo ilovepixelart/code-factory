@@ -10,7 +10,7 @@ _HALF_MINUTE = 30
 
 
 _SGR = re.compile(r"(?:\x1b\[|\x9b)[0-9:;]*m")
-_DIM_PAIR = re.compile(r"\[2m([^\[\]\r\n]+)\[22m")
+_DIM_PAIR = re.compile(r"\[2m([^\r\n[\]]+)\[22m")
 
 
 def plain_title(value: str) -> str:

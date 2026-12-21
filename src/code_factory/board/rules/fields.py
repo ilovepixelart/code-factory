@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any
 
+from code_factory.board.rules.words import display_title
 from code_factory.platform.text import stamp
 from code_factory.tickets.models import Ticket
 
@@ -15,7 +16,7 @@ def ticket_fields(ticket: Ticket, stage_since: datetime, declared: str) -> dict[
     """
     return {
         "id": ticket.id,
-        "title": ticket.title,
+        "title": display_title(ticket),
         "type": ticket.type,
         "branch": ticket.branch,
         "e2e": ticket.e2e,
