@@ -18,6 +18,14 @@ describe('the documents', () => {
     ],
   }
 
+  test('requirements constrain wide document content and wrap tab headings', async () => {
+    const { page } = await form(documented)
+    const docs = page.get('[aria-labelledby="documents-heading"]')
+    expect(docs.get('[role="tablist"]').classes()).toContain('flex-wrap')
+    expect(docs.get('.typeset-doc').classes()).toContain('overflow-x-auto')
+    page.unmount()
+  })
+
   // CF-835-R3: the Mock tab shows mock.md, then each image under mock/ drawn from the board's route
   // and each other file by its name.
   test('the_mock_tab_shows_its_drawing_and_files', async () => {
