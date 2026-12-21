@@ -1,17 +1,20 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { chosen, clearSelection } from '@/lib/selection'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import type { Card } from '@/lib/board'
 import { goldenBoard, memoryRouter, provideBoard } from '../../support/board'
-import { INLINE, menuItem, openMenu } from '../../support/overlay'
+import { overlayHost, INLINE, menuItem, openMenu } from '../../support/overlay'
 import { present } from '../../support/present'
 import TicketList from '@/components/TicketList.vue'
+
+enableAutoUnmount(afterEach)
 
 const board = goldenBoard()
 const base = present(board.columns.spec[0], 'a card')
 
 function list(rows: Card[]) {
   return mount(TicketList, {
+    attachTo: overlayHost(),
     props: { rows, sort: 'id', direction: 'asc', sortUrl: () => '/tickets/list' },
     global: { plugins: [memoryRouter()], provide: provideBoard(board) },
   })
@@ -80,6 +83,7 @@ test('a_ticked_row_joins_the_bulk_selection', async () => {
 test('a_label_has_one_colour_everywhere', () => {
   const labels = ['agents', 'ui']
   const view = mount(TicketList, {
+    attachTo: overlayHost(),
     props: {
       rows: [{ ...base, labels }],
       sort: 'id',
@@ -105,6 +109,7 @@ test('the_columns_a_person_hides_stay_hidden_and_id_and_title_cannot_hide', asyn
   const rows = [{ ...base, id: 'CF-1' }]
   const mounted = () =>
     mount(TicketList, {
+      attachTo: overlayHost(),
       props: { rows, sort: 'id', direction: 'asc', sortUrl: () => '/tickets/list' },
       global: { plugins: [memoryRouter()], provide: provideBoard(board), stubs: INLINE },
     })

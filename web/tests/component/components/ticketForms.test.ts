@@ -4,7 +4,7 @@ import '../../support/select-fields'
 // in the form, and every typed value stays.
 
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
-import { INLINE, isOpen } from '../../support/overlay'
+import { INLINE_LINKS, isOpen } from '../../support/overlay'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import { clear } from '@/lib/notice'
@@ -92,7 +92,10 @@ function board(create: () => Response = () => answer({ notice: 'Created CF-9', u
 
 async function opened() {
   const { provide } = spiedBoard()
-  const wrapper = mount(NewTicket, { global: { provide, stubs: INLINE }, attachTo: document.body })
+  const wrapper = mount(NewTicket, {
+    global: { provide, stubs: INLINE_LINKS },
+    attachTo: document.body,
+  })
   await (wrapper.vm as unknown as { open: () => Promise<void> }).open()
   await flushPromises()
   return wrapper
