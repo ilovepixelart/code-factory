@@ -21,11 +21,12 @@ const tiles = computed(() => {
   const completion = flow.completion ?? null
   return [
     {
-      name: 'First-pass yield',
+      name: 'Merges that held',
+      sample: merged ? String(held) + ' / ' + String(merged) : null,
       tone: '[&>[data-slot=progress-indicator]]:bg-chart-3',
       value: percent(held, merged),
       note: merged
-        ? `${String(held)} of ${String(merged)} merges held: not reverted, no later fix`
+        ? `${String(percent(held, merged))}% · no recorded revert or later fix`
         : 'no merge in this range',
     },
     {
@@ -64,7 +65,7 @@ const tiles = computed(() => {
     >
       <CardHeader>
         <CardDescription class="font-medium text-foreground">{{ t.name }}</CardDescription>
-        <TileFigure :value="t.value === null ? null : `${String(t.value)}%`" />
+        <TileFigure :value="t.sample ?? (t.value === null ? null : `${String(t.value)}%`)" />
       </CardHeader>
       <CardFooter class="flex-col items-start gap-3 text-muted-foreground">
         <Progress

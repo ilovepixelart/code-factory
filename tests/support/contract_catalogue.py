@@ -201,8 +201,11 @@ _FACTORY_DASHBOARD = {
     },
     "cost": {
         "median": float | None, "priced": int, "of": int, "estimated": bool,
-        "measurement": float | None,
-        "by_component": [{"component": str, "median": float | None, "total": float}],
+        "complete": int, "measurement": float | None,
+        "by_component": [
+            {"component": str, "median": float | None, "total": float | None,
+             "applicable": int, "priced": int, "complete": int}
+        ],
         "by_size": [{"size": str, "median": float | None, "priced": int, "of": int}],
     },
     "merged_cost": {
@@ -535,6 +538,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/team", "team"),
     Route("GET", "/api/evals/benchmarks/{record_id}", "evals"),
     Route("GET", "/api/evals/benchmarks", "evals"),
+    Route("GET", "/api/evals/improvement-failures", "evals"),
     Route("GET", "/api/evals/improvements", "evals"),
     Route("GET", "/api/scorers", "evals", _hand({"scorers": [_SCORER]}), "/api/scorers"),
     Route("GET", "/api/agent-definitions", "agents", _hand(_AGENT_LIST), "/api/agent-definitions"),

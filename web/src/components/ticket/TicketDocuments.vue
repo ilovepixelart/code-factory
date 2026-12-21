@@ -60,16 +60,24 @@ const shown = computed({
 </script>
 
 <template>
-  <section v-if="view.documents.length" aria-labelledby="documents-heading">
+  <section
+    v-if="view.documents.length"
+    class="min-w-0 wrap-anywhere"
+    aria-labelledby="documents-heading"
+  >
     <SectionHeading id="documents-heading" class="mb-2"> Documents </SectionHeading>
-    <Tabs v-if="written.length" v-model="shown">
-      <TabsList variant="line">
+    <Tabs v-if="written.length" v-model="shown" class="min-w-0">
+      <TabsList variant="line" class="max-w-full flex-wrap justify-start h-auto!">
         <TabsTrigger v-for="d in written" :key="d.stage" :value="d.stage">{{
           documentLabel(d)
         }}</TabsTrigger>
       </TabsList>
-      <TabsContent v-for="d in written" :key="d.stage" :value="d.stage" class="mt-2">
-        <div v-if="d.html" v-rendered:[documentTop]="d.html" class="typeset typeset-doc"></div>
+      <TabsContent v-for="d in written" :key="d.stage" :value="d.stage" class="mt-2 min-w-0">
+        <div
+          v-if="d.html"
+          v-rendered:[documentTop]="d.html"
+          class="typeset typeset-doc min-w-0 max-w-full overflow-x-auto"
+        ></div>
         <ul v-if="d.files?.length" class="mt-3 grid gap-3" aria-label="Mock files">
           <li v-for="file in d.files" :key="file" class="grid gap-1">
             <span class="font-mono text-sm">{{ file }}</span>

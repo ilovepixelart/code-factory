@@ -52,6 +52,25 @@ test('a_card_shows_the_question_the_counts_the_rate_and_the_window', async () =>
   ])
 })
 
+test('the results heading counts answers even when a scorer has none', async () => {
+  const data = scorers()
+  await show('/analytics/scorers', {
+    ...data,
+    cards: data.cards.map((card) => ({
+      ...card,
+      asked: 0,
+      yes: 0,
+      no: 0,
+      unclear: 0,
+      pass_rate: null,
+    })),
+  })
+  expect(document.querySelector('#scorers-heading [data-section-count]')?.textContent).toBe(
+    '0 answers',
+  )
+  expect(document.querySelectorAll('[data-scorer]')).toHaveLength(1)
+})
+
 test('scorers_not_yet_available_say_what_they_will_be_and_are_no_error', async () => {
   await show('/analytics/scorers', { available: false, cards: [] })
 
@@ -65,7 +84,7 @@ test('available_with_no_scorer_says_where_to_define_one', async () => {
   await show('/analytics/scorers', { available: true, cards: [] })
 
   expect(document.body.textContent).toContain(
-    'No scorers definedAdd [[scorers]] to .code-factory/config.toml.',
+    'No scorers definedAdd [[scorers]] in repository settings.',
   )
 })
 

@@ -68,11 +68,13 @@ def pr_cost(
     ends = sorted(pull.ticket_ends)
     sums: dict[Component, list[float]] = {}
     estimated = False
+    missing: set[Component] = set()
     for run in scoped:
+        component = _STAGE_COMPONENT.get(run.stage, Component.OTHER)
         known = costs.get(run.id)
         if known is None or known.cost is None:
+            missing.add(component)
             continue
-        component = _STAGE_COMPONENT.get(run.stage, Component.OTHER)
         share = max(pull.ticket_pulls - bisect_right(ends, run.started_at), 1)
         sums.setdefault(component, []).append(known.cost / share)
         estimated = estimated or known.estimated
@@ -82,18 +84,29 @@ def pr_cost(
         state=state_at(pull, now),
         cost=math.fsum(v for values in sums.values() for v in values) if sums else None,
         complete=priced == len(scoped),
+        missing=frozenset(missing),
         estimated=estimated,
         runs=len(scoped),
         by_component={c: math.fsum(values) for c, values in sums.items()},
     )
 
 
-def _component_costs(priced: Sequence[PrCost]) -> list[ComponentCost]:
+def _component_costs(costed: Sequence[PrCost]) -> list[ComponentCost]:
     rows = []
     for component in Component:
-        values = [c.by_component.get(component, 0.0) for c in priced]
+        priced = [c for c in costed if component in c.by_component]
+        values = [c.by_component[component] for c in priced]
+        incomplete = sum(component in c.missing for c in costed)
+        complete = sum(component not in c.missing for c in priced)
         rows.append(
-            ComponentCost(component=component, median=median(values), total=math.fsum(values))
+            ComponentCost(
+                component=component,
+                median=median(values),
+                total=math.fsum(values) if values else None,
+                applicable=complete + incomplete,
+                priced=len(priced),
+                complete=complete,
+            )
         )
     return rows
 
@@ -118,7 +131,8 @@ def cost_summary(costed: Sequence[PrCost], measurement: float | None) -> CostSum
         of=len(costed),
         estimated=any(c.estimated for c in priced),
         measurement=measurement,
-        by_component=_component_costs(priced),
+        by_component=_component_costs(costed),
+        complete=sum(c.complete for c in priced),
         by_size=_size_costs(costed),
     )
 

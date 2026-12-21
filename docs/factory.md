@@ -37,6 +37,12 @@ opened. A provider failure returns HTTP 503 with the reason.
   Older default zeros had no evidence of measurement and are migrated to unknown. See
   [Recording a completed evaluation](agents.md#recording-a-completed-evaluation).
 - A negative duration is dropped, never clamped to zero.
+- For the PR opening cohort, complete means every applicable board run has a price.
+  Partial means at least one price is recorded and at least one is missing. Medians and
+  totals use recorded amounts, including partial amounts and estimates. A component with
+  runs but no prices is unknown and returns null for both median and total. A component
+  with no applicable runs is marked N/A. Efficiency by stage uses the run start date.
+  Cost including owner time uses merges in the period with recorded time and complete run costs.
 - Medians, not means; stage medians do not add up to the total median.
 
 The numbers choose which runs to investigate; they do not prove a cause.
@@ -76,6 +82,8 @@ the numeric judgement ID of a negative scorer answer, and the URL already record
 
 A successful link or replay returns HTTP 204. The Factory summary shows the three newest PRs.
 The Self-improvement tab reads `GET /api/evals/improvements` and loads 20 per page.
+Expand a linked failure count to request the newest 50 negative scorer answers for that exact PR
+from `GET /api/evals/improvement-failures`. The session link can outlive the session.
 It follows observed Delivery state changes over the team socket. Delivery records the host PR title. Older PRs use the linked ticket title until
 the next host observation supplies one.
 

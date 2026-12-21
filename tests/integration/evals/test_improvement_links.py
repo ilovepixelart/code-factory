@@ -1,7 +1,7 @@
 """Provider-neutral improvement links through both public HTTP endpoints."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -10,7 +10,7 @@ from code_factory.delivery.models import PullReading, PullState
 from code_factory.delivery.repository import DeliveryRepository
 from code_factory.delivery.tables import PullHistoryRow
 from code_factory.evals.service.improvements import LinkedImprovements
-from code_factory.evals.tables import JudgementRow
+from code_factory.evals.tables import ImprovementLinkRow, JudgementRow
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.tickets.tables import TicketRow
@@ -61,6 +61,16 @@ async def test_linked_pr_lifecycle(url: str, client: httpx.AsyncClient, uow: Uni
     for failure in (other, passing):
         response = await client.put(endpoint, json=body | {"failure_id": failure})
         assert response.status_code == 400
+    endpoint = "/api/evals/improvement-failures"
+    response = await client.get(endpoint, params={"pull_url": url})
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+    for row in response.json():
+        assert row["scorer"] == "review"
+        assert row["session_id"] == "session"
+        assert row["repository"] == "sample"
+    missing = await client.get(endpoint, params={"pull_url": url + "-unknown"})
+    assert missing.json() == []
     states: tuple[PullState, ...] = ("open", "closed", "open", "merged")
     for state in states:
         async with uow() as session:
@@ -75,6 +85,46 @@ async def test_linked_pr_lifecycle(url: str, client: httpx.AsyncClient, uow: Uni
         assert item["failures"] == 2
         assert item["state"] == state
         assert item["title"] == "Host PR title"
+
+
+async def test_failure_details_mask_and_bound_the_newest_evidence(
+    client: httpx.AsyncClient, uow: UnitOfWork
+) -> None:
+    now = datetime.now(UTC)
+    url = PULLS[0]
+    async with uow() as session:
+        ticket = TicketRow(repository="sample", title="Repair")
+        session.add(ticket)
+        await session.flush()
+        await DeliveryRepository(session).record_pull(
+            f"CF-{ticket.number}", "sample", url, PullReading(state="open"), now
+        )
+        rows = [
+            JudgementRow(
+                repository="sample",
+                session_id=f"s-{n}",
+                kind="answer",
+                at=now - timedelta(seconds=n),
+                scorer="review",
+                answer="no",
+                started_by="owner",
+                evidence="token=fixture-value " + "x" * 400,
+                log="private judge log",
+            )
+            for n in range(51)
+        ]
+        session.add_all(rows)
+        await session.flush()
+        session.add_all(ImprovementLinkRow(failure_id=row.id, pull_url=url) for row in rows)
+
+    response = await client.get("/api/evals/improvement-failures", params={"pull_url": url})
+    assert response.status_code == 200
+    assert "fixture-value" not in response.text
+    assert "private judge log" not in response.text
+    details = response.json()
+    assert [item["session_id"] for item in details] == [f"s-{n}" for n in range(50)]
+    assert details[0]["evidence"].startswith("token=[redacted] ")
+    assert len(details[0]["evidence"]) == 300
 
 
 async def test_replaced_pr_and_reused_number_keep_their_own_evidence(

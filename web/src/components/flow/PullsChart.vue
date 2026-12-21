@@ -64,7 +64,7 @@ const COLOR = [chartConfig.opened.color, chartConfig.merged.color]
   <Card class="gap-4" role="region" aria-labelledby="shipped-heading">
     <CardHeader class="flex items-center gap-2 sm:flex-row">
       <div class="grid flex-1 gap-1">
-        <CardTitle><h2 id="shipped-heading">Shipped</h2></CardTitle>
+        <CardTitle><h2 id="shipped-heading">Board-opened PRs</h2></CardTitle>
         <CardDescription>
           Pull requests the board opened per {{ weekly ? 'week' : 'day' }}, and those of them merged
         </CardDescription>

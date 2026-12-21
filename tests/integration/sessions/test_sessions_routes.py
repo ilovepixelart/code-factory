@@ -3,6 +3,8 @@
 import httpx
 import pytest
 
+from code_factory.sessions.service import SessionService
+
 PROBLEM = "application/problem+json"
 
 
@@ -32,6 +34,9 @@ async def test_a_page_out_of_range_is_400_with_its_rule(
     ("path", "pointer"),
     [("/api/sessions?state=sleeping", "/query/state"),
      ("/api/sessions/s1/timeline?last=0", "/query/last"),
+     (f"/api/sessions/s1/timeline?last={2**31}", "/query/last"),
+     (f"/api/sessions/s1/timeline?first_seq={2**63}", "/query/first_seq"),
+     (f"/api/sessions/s1/calls/{2**63}", "/path/seq"),
      ("/api/sessions/s1/calls/first", "/path/seq")],
 )  # fmt: skip
 async def test_a_parameter_of_the_wrong_kind_is_400_pointing_at_it(
@@ -41,6 +46,18 @@ async def test_a_parameter_of_the_wrong_kind_is_400_pointing_at_it(
 
     assert response.status_code == 400
     assert [e["pointer"] for e in response.json()["errors"]] == [pointer]
+
+
+@pytest.mark.usefixtures("sample")
+async def test_timeline_accepts_the_largest_database_window_and_anchor(
+    client: httpx.AsyncClient, sessions: SessionService
+) -> None:
+    await sessions.ingest_once()
+    response = await client.get(
+        "/api/sessions/s-idle/timeline", params={"last": 2**31 - 1, "first_seq": 2**63 - 1}
+    )
+    assert response.status_code == 200
+    assert len(response.json()["entries"]) == response.json()["total"] == 8
 
 
 async def test_usage_of_no_known_session_is_empty(client: httpx.AsyncClient) -> None:

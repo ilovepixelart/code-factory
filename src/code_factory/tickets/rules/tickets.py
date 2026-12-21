@@ -7,6 +7,7 @@ from typing import Any
 
 from code_factory.platform.errors import BadRequestError
 from code_factory.platform.text.numbers import bounded_budget, ticket_attempts
+from code_factory.platform.text.words import plain_title
 from code_factory.tickets.models import Column, PullRequestState, WrittenFields
 
 PREFIX = "CF-"
@@ -135,7 +136,7 @@ _AMOUNT = re.compile(r"\d+(\.\d+)?", re.ASCII)
 
 
 def _title(value: str) -> str:
-    title = value.strip()
+    title = plain_title(value).strip()
     if not title:
         raise BadRequestError("a ticket needs a title")
     if len(title.splitlines()) > 1:
