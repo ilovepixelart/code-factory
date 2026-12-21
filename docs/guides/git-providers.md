@@ -8,6 +8,19 @@ Delivery selects the review provider from the tracked checkout's Git `origin`. T
 | GitLab.com | `https://gitlab.com/group/subgroup/repo.git` | Create or adopt a merge request, read pipeline state and publish commit status | Requires a passing pipeline for the reviewed SHA and a mergeable MR. A source change invalidates the merge attempt |
 | Azure DevOps Services | `https://dev.azure.com/org/project/_git/repo` | Create or adopt an Azure Repos pull request, read blocking policy evaluations and publish status | Complete the PR in Azure Repos. Automatic completion is disabled pending live verification that Azure rejects a stale source SHA |
 
+## Browse a private GitHub repository
+
+In **Git providers**, select GitHub and enter the organization that owns the repository.
+For a personal repository, enter your own username. Supply an existing token with read
+access to the repository and select **Verify and save**. Use **Repositories** to choose
+the saved connection and a repository.
+
+The personal listing includes private repositories when the username matches the token
+owner. Another user's listing is public. Add each organization separately. Factory
+keeps the credential in the machine's credential store. Managed Git operations can use
+it for pushes too. Grant only read access for browsing, cloning and fetching. Delivery
+uses the provider access described below.
+
 ## Connect a checkout
 
 1. Run `git remote get-url origin` in the tracked checkout. Confirm the host and full repository path, including any GitLab subgroups or the Azure project. Recognized SSH origins also work.
