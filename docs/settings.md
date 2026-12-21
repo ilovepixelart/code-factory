@@ -19,14 +19,17 @@ links stay fixed. To connect a different account, choose **Add provider**. Revok
 old token with its issuer once you have confirmed it is no longer needed. Saving a token
 in Factory does not create provider grants or configure review and merge credentials.
 
-In **Repositories**, choose a configured provider and repository. Factory rechecks the
+In **Repositories**, select **Add repository** in the upper right. Choose a configured
+Git provider and repository, then select **Clone and add**. Factory rechecks the
 selection and clones it under the private `projects` folder in its state directory.
 The canonical HTTPS link identifies the remote. The checkout keeps the repository's
 short name for compatibility with existing ticket addresses. A conflicting name is
 refused. Retrying the same selection preserves a registered checkout. Untracking a
 checkout does not delete it. Each ticket run still gets its own isolated Git tree.
 
-**Repository settings** saves a validated configuration per Factory and checkout.
+Choose **Inspect** on a repository to see readiness details. Choose **Settings** to
+edit and save its configuration for this Factory. A failed save keeps the draft open.
+**Reload saved settings** replaces the draft with the current saved version.
 A managed clone starts with database defaults. The migration registers existing
 paths without reading files. Legacy repositories use their local configuration until
 the first save imports it. The editor retains the original file. Empty saved text

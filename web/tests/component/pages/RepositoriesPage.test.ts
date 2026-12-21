@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { test, expect, vi } from 'vitest'
 import { answer, stubFetch, goldenBoard, provideBoard } from '../../support/board'
+import { INLINE, named, isOpen } from '../../support/overlay'
 import RepositoriesPage from '@/pages/RepositoriesPage.vue'
 test('shows local health and filters failures without executing commands', async () => {
   const base = {
@@ -22,7 +23,9 @@ test('shows local health and filters failures without executing commands', async
         })
       : answer({ workers: [] }),
   )
-  const page = mount(RepositoriesPage, { global: { stubs: { RouterLink: true } } })
+  const page = mount(RepositoriesPage, {
+    global: { stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
   await flushPromises()
   expect(page.text()).toContain('Check recorded for this commit')
   expect(page.text()).toContain('Local review')
@@ -42,7 +45,9 @@ test('explains how to add the first project and identifies a stopped scheduler',
       ? answer({ repositories: [], unavailable_agents: [] })
       : answer({ workers: [{ name: 'follower', state: 'stopped' }] }),
   )
-  const page = mount(RepositoriesPage, { global: { stubs: { RouterLink: true } } })
+  const page = mount(RepositoriesPage, {
+    global: { stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
   await flushPromises()
   expect(page.get('[data-section-empty]').text()).toContain('Choose a provider and repository')
   expect(page.get('[role=alert]').text()).toContain('scheduler on this host stopped')
@@ -58,7 +63,15 @@ test('opens and closes setup details for a failed environment', async () => {
         })
       : answer({ workers: [] }),
   )
-  const page = mount(RepositoriesPage, { global: { stubs: { RepositorySetupCheck: true } } })
+  const page = mount(RepositoriesPage, {
+    global: {
+      stubs: {
+        RepositorySetupCheck: true,
+        RouterLink: true,
+        Teleport: { ...INLINE.Teleport, inheritAttrs: false },
+      },
+    },
+  })
   await flushPromises()
   expect(page.get('[role=alert]').text()).toContain('repair the environment')
   const inspect = page.get('[aria-label="Inspect api"]')
@@ -90,7 +103,12 @@ test('active groups link matching ticket numbers to their own repositories and h
         : { workers: [] },
     ),
   )
-  const page = mount(RepositoriesPage, { global: { provide: provideBoard(board) } })
+  const page = mount(RepositoriesPage, {
+    global: {
+      stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+      provide: provideBoard(board),
+    },
+  })
   await flushPromises()
   const groups = page.get('[aria-label="Active work packages"]')
   expect(groups.text()).toContain('1 of 2 merged')
@@ -111,7 +129,9 @@ test('readiness distinguishes pending, failed and recovered scans', async () => 
         : answer({ repositories: [], unavailable_agents: [] })
       : answer({ workers: [] }),
   )
-  const page = mount(RepositoriesPage, { global: { stubs: { RouterLink: true } } })
+  const page = mount(RepositoriesPage, {
+    global: { stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
   expect(page.text()).toContain('Checking local repositories')
   expect(page.text()).not.toContain('Waiting for')
   await flushPromises()
@@ -124,6 +144,39 @@ test('readiness distinguishes pending, failed and recovered scans', async () => 
   await page.get('header button').trigger('click')
   await flushPromises()
   expect(page.text()).toContain('Showing the last successful scan')
+  page.unmount()
+  vi.unstubAllGlobals()
+})
+
+test('opening Add repository loads providers on demand and recovers a failed lookup', async () => {
+  let reads = 0
+  const sent = stubFetch((url) => {
+    if (url.endsWith('/git-providers')) return ++reads === 1 ? answer({}, 503) : answer([])
+    return answer(
+      url.endsWith('/project-health')
+        ? { repositories: [], unavailable_agents: [] }
+        : { workers: [] },
+    )
+  })
+  const page = mount(RepositoriesPage, {
+    attachTo: document.body,
+    global: { stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
+  await flushPromises()
+  expect(reads).toBe(0)
+  const add = named(page, 'Add repository')
+  expect(add.attributes('aria-haspopup')).toBe('dialog')
+  await add.trigger('click')
+  await flushPromises()
+  expect(isOpen(page)).toBe(true)
+  expect(page.get('[role="dialog"]').text()).toContain('Unable to load providers')
+  await named(page, 'Try again').trigger('click')
+  await flushPromises()
+  expect(page.get('[role="dialog"]').text()).toContain('Set up a Git provider')
+  await named(page, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(isOpen(page)).toBe(false)
+  expect(sent.every((req) => req.method === 'GET')).toBe(true)
   page.unmount()
   vi.unstubAllGlobals()
 })
