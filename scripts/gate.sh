@@ -233,10 +233,16 @@ affected_python() {
 
 # Only a complete pass for the same checkout and toolchain can be reused.
 # Forced runs and CI never reuse results. A fast pass cannot satisfy a full gate.
+cache_key() {
+  # Fingerprint the toolchain and caller PATH without this invocation's random directory.
+  uv run --no-sync env -u VIRTUAL_ENV -u UV_PROJECT_ENVIRONMENT "PATH=$PATH" \
+    "$UV_PROJECT_ENVIRONMENT/bin/python" scripts/gate_cache.py "$base"
+}
+
 cache_probe() {
   key=""
   if [ "$force" = 0 ] && [ -z "${CI:-}" ] && [ -z "$runner_database_url" ] && [ "$diff_coverage" = 0 ] && [ "$mutation" = 0 ]; then
-    key=$(uv run --no-sync python scripts/gate_cache.py "$base")
+    key=$(cache_key)
     if [ -n "$key" ] && [ -f "$CACHE_FILE" ] && [ "$(cat "$CACHE_FILE")" = "$key" ]; then
       if [ "$1" = fast ] || [ -f src/code_factory/platform/web/dist/index.html ]; then
         echo "gate: this tree and toolchain have already passed ($1)"
@@ -247,13 +253,22 @@ cache_probe() {
 }
 
 cache_save() {
-  if [ -n "$key" ] && [ "$(uv run --no-sync python scripts/gate_cache.py "$base")" = "$key" ]; then
+  if [ -n "$key" ] && [ "$(cache_key)" = "$key" ]; then
     mkdir -p .pytest_cache
     temporary=$(mktemp .pytest_cache/code-factory-gate.XXXXXX)
     printf '%s\n' "$key" >"$temporary"
     mv -f "$temporary" "$CACHE_FILE"
   fi
 }
+
+# uv sync can replace an existing environment even offline. Never sync the caller's
+# interpreter, the checkout's .venv or another gate's workspace.
+temp_root=$(CDPATH= cd -- "${TMPDIR:-/tmp}" && pwd -P)
+LOG_DIR=$(mktemp -d "$temp_root/code-factory-gate.XXXXXX")
+readonly LOG_DIR
+trap 'rm -rf "$LOG_DIR"' EXIT
+unset VIRTUAL_ENV CONDA_PREFIX UV_ACTIVE
+export UV_PROJECT_ENVIRONMENT="$LOG_DIR/venv"
 
 timed prepare prepare
 base=$(delta base)
@@ -365,7 +380,6 @@ cache_probe full
 timed database prepare_database
 timed static static_checks
 
-LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/code-factory-gate.XXXXXX")
 pytest_pid=""
 web_pid=""
 # Job control gives each background job a process group of its own, so a signal stops pytest, its
@@ -395,7 +409,6 @@ stop_jobs() {
   signal_jobs TERM
   wait 2>/dev/null || true
 }
-trap 'rm -rf "$LOG_DIR"' EXIT
 trap 'stop_jobs; exit 130' HUP INT TERM
 
 # A step that passed shows the end of its log (the summary); one that failed shows all of it.

@@ -55,10 +55,23 @@ def _fake(directory: Path, name: str, body: str) -> None:
 def test_the_gate_rejects_unsafe_runner_urls_before_checking_the_database(
     tmp_path: Path, url: str
 ) -> None:
+    # Run the real URL guard, but never let gate preparation sync the caller's environment.
+    _fake(
+        tmp_path,
+        "uv",
+        f"""
+case "$*" in
+  "lock --check"|"sync --locked") exit 0 ;;
+  "run --no-sync python scripts/gate_delta.py base"*) echo HEAD ;;
+  "run --no-sync python -c "*) shift 3; exec "{sys.executable}" "$@" ;;
+  *) exit 91 ;;
+esac
+""",
+    )
     accessed = tmp_path / "keychain-accessed"
     _fake(tmp_path, "security", f"touch '{accessed}'; exit 1")
     result = subprocess.run(  # noqa: S603  # the gate and test URL are local fixture inputs
-        ["/bin/sh", str(GATE), "--base", "HEAD"],
+        ["/bin/sh", str(GATE), "--part", "backend-integration", "--base", "HEAD"],
         env={
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
@@ -384,3 +397,94 @@ def test_the_gate_checks_the_default_schema_whatever_a_local_settings_file_names
     assert {line.rsplit(" ", 1)[1] for line in lines if "code-factory db " not in line} == {
         "schema="
     }
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_gate_sync_uses_a_private_environment_even_when_nested(
+    tmp_path: Path, *, failure: bool
+) -> None:
+    """An inherited target, local .venv symlink and active interpreter are all off limits."""
+    root = tmp_path / "checkout"
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True)
+    gate = scripts / "gate.sh"
+    gate.write_bytes(GATE.read_bytes())
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (root / ".venv").symlink_to(shared, target_is_directory=True)
+    sentinel = shared / "partial.log"
+    sentinel.write_bytes(b"unique checkpoint")
+    before = sentinel.stat().st_mtime_ns
+    scratch = tmp_path / "gate scratch"
+    scratch.mkdir()
+    seen = tmp_path / "targets"
+    _fake(
+        tmp_path,
+        "uv",
+        """
+set -eu
+test -z "${VIRTUAL_ENV:-}${UV_ACTIVE:-}${CONDA_PREFIX:-}" || exit 92
+case "$UV_PROJECT_ENVIRONMENT" in
+  "$TMPDIR"/code-factory-gate.*/venv) ;;
+  *) exit 93 ;;
+esac
+if [ "$1" = sync ]; then
+  mkdir "$UV_PROJECT_ENVIRONMENT" || exit 94
+  echo "$UV_PROJECT_ENVIRONMENT" >> "$SEEN"
+  exit "$SYNC_STATUS"
+fi
+case "$*" in
+  *"gate_delta.py base"*) echo HEAD ;;
+  *"gate_delta.py affected"*) echo none ;;
+esac
+""",
+    )
+    _fake(tmp_path, "gitleaks", "exit 0")
+    _fake(tmp_path, "git", "exit 1")
+    unrelated = scratch / "unrelated"
+    unrelated.touch()
+    for inherited in (str(shared), "../shared", ""):
+        result = subprocess.run(  # noqa: S603  # copied gate and fixture tools only
+            ["/bin/sh", str(gate), "--fast", "--force"],
+            env={
+                "HOME": str(tmp_path),
+                "PATH": f"{tmp_path}:/usr/bin:/bin",
+                "TMPDIR": str(scratch.resolve()),
+                "UV_PROJECT_ENVIRONMENT": inherited,
+                "VIRTUAL_ENV": str(shared),
+                "CONDA_PREFIX": str(shared),
+                "UV_ACTIVE": "1",
+                "SEEN": str(seen),
+                "SYNC_STATUS": "42" if failure else "0",
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert result.returncode == (42 if failure else 0), result.stderr
+    targets = seen.read_text().splitlines()
+    assert len(set(targets)) == 3
+    assert list(scratch.iterdir()) == [unrelated]
+    assert list(shared.iterdir()) == [sentinel]
+    assert sentinel.read_bytes() == b"unique checkpoint"
+    assert sentinel.stat().st_mtime_ns == before
+    assert (root / ".venv").resolve() == shared.resolve()
+
+
+def test_gate_requires_a_private_directory_before_uv(tmp_path: Path) -> None:
+    gate = tmp_path / "scripts" / "gate.sh"
+    gate.parent.mkdir()
+    gate.write_bytes(GATE.read_bytes())
+    marker = tmp_path / "uv-called"
+    _fake(tmp_path, "uv", 'touch "$HOME/uv-called"; exit 1')
+    _fake(tmp_path, "mktemp", "exit 1")
+    result = subprocess.run(  # noqa: S603  # copied gate with fixture tools
+        ["/bin/sh", str(gate), "--fast", "--force"],
+        env={"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin", "TMPDIR": str(tmp_path)},
+        capture_output=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not marker.exists()
