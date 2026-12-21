@@ -169,3 +169,17 @@ Tests run only against a database whose name ends in `_test`; each xdist worker 
 its own. Work is test first, one behaviour at a time; the rules are in [CLAUDE.md](../../CLAUDE.md),
 testing practice in [docs/testing.md](../testing.md) and async rules in
 [docs/async.md](../async.md). Adding a module: [docs/guides/adding-a-module.md](adding-a-module.md).
+
+### Interrupted checks
+
+Use a scratch directory outside the checkout’s Python environment, including
+when TMPDIR points through a symbolic link. The gate refuses recognized Python
+environment roots before creating scratch files. It uses the resolved temporary
+directory for child processes too. During preparation it signals the lock or sync
+process group where available. On Linux the gate uses the system Bash when present
+so that parallel jobs can have their own process groups even without a terminal.
+On interruption of the parallel test
+phase it allows fixture teardown, escalates to termination and finally forceful
+shutdown, and reports the retained scratch path if cleanup cannot be confirmed.
+Check for surviving workers before manually removing any retained directory.
+A forced kill of the gate itself can bypass shell traps.
