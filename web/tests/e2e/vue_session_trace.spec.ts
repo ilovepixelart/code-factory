@@ -236,6 +236,6 @@ test('e2e_context_reveals_a_subagent_request_in_the_existing_trace', async ({ pa
   await context.press('Enter')
   const search = page.getByRole('button', { name: /Search requests · subagent, show event/ })
   await expect(search).toHaveCount(2)
-  await search.first().press('Enter')
+  await page.getByRole('button', { name: /subagent, show event 8 in trace/ }).press('Enter')
   await expect(agentOf(page).getByRole('listitem').filter({ hasText: '*.py' })).toBeFocused()
 })
