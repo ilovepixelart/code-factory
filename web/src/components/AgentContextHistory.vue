@@ -6,7 +6,8 @@ import { dayClock, thousands } from '../lib/format'
 import { characters } from '../lib/roster'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 
 const props = defineProps<{
   history: ContextVersion[]
@@ -31,11 +32,7 @@ const historyTitle = computed(() => {
     class="flex flex-col items-start gap-2 text-sm"
     data-history
   >
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="ghost" size="sm" class="h-auto whitespace-normal text-left">{{
-        historyTitle
-      }}</Button></CollapsibleTrigger
-    >
+    <DisclosureButton size="sm">{{ historyTitle }}</DisclosureButton>
     <CollapsibleContent class="min-w-0 self-stretch">
       <p class="text-muted-foreground">
         Restore replaces the saved context immediately. You can undo it here.

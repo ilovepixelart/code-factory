@@ -7,7 +7,8 @@ import type { ActivityEntry } from '../../lib/ticket'
 import { statusWord } from '../../lib/status_tone'
 import StageGlyph from '../StageGlyph.vue'
 import RunMemory from './RunMemory.vue'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 
 // One run in a ticket's activity (CF-1075): who ran it on what, how it ended, what it took.
@@ -67,20 +68,13 @@ const meta = computed(() =>
       >
     </span>
     <Collapsible v-if="entry.skills" data-skills class="w-full text-sm">
-      <CollapsibleTrigger as-child
-        ><Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          class="h-auto max-w-full whitespace-normal text-left"
-        >
-          Repository skills · {{ entry.skills.offered.length }} of
-          {{ entry.skills.candidates }} offered
-          <template v-if="entry.skills.requested.length">
-            · {{ entry.skills.requested.length }}
-            {{ entry.skills.requested.length === 1 ? 'read request' : 'read requests' }}</template
-          >
-        </Button></CollapsibleTrigger
+      <DisclosureButton size="xs"
+        >Repository skills · {{ entry.skills.offered.length }} of
+        {{ entry.skills.candidates }} offered
+        <template v-if="entry.skills.requested.length">
+          · {{ entry.skills.requested.length }}
+          {{ entry.skills.requested.length === 1 ? 'read request' : 'read requests' }}</template
+        ></DisclosureButton
       >
       <CollapsibleContent class="mt-2 flex flex-col gap-1 border-l pl-3">
         <p class="text-muted-foreground">
