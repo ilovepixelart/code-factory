@@ -75,7 +75,11 @@ const rest = computed(() =>
     :data-collapsed="collapsed ? '' : undefined"
     :data-over-limit="over ? '' : undefined"
     :aria-description="over ? 'over its work-in-progress limit' : undefined"
-    :class="lanes && !collapsed ? 'grid grid-rows-subgrid' : 'flex max-h-full flex-col'"
+    :class="
+      lanes && !collapsed
+        ? 'grid grid-cols-1 grid-rows-subgrid'
+        : 'flex max-h-full flex-col data-[collapsed]:overflow-clip'
+    "
     class="group/column relative row-span-full min-w-64 flex-1 basis-0 gap-1.5 rounded-xl border pt-2.5 pb-2 text-sm data-[collapsed]:w-11 data-[collapsed]:min-w-11 data-[collapsed]:flex-none"
   >
     <div
@@ -88,12 +92,15 @@ const rest = computed(() =>
           class="flex items-center gap-2 group-data-[collapsed]/column:flex-col group-data-[collapsed]/column:gap-2.5"
         >
           <StageGlyph :stage="stage" decorative />
+          <!-- Sticky headers contain the hit area. Stretch it across the visible folded
+               column and clip it at the column edge so a click below the label still opens it. -->
           <button
             :id="`column-${stage}`"
             type="button"
+            :class="lanes && collapsed && 'after:h-screen'"
             class="cursor-pointer font-semibold hover:text-primary group-data-[collapsed]/column:[writing-mode:vertical-rl] group-data-[collapsed]/column:after:absolute group-data-[collapsed]/column:after:inset-0"
             :aria-expanded="!collapsed"
-            :title="`${hint}. Click to fold.`"
+            :title="`${hint}. Click to ${collapsed ? 'open' : 'fold'}.`"
             @click="emit('toggle')"
           >
             {{ STAGE_LABELS[stage] }}
@@ -126,7 +133,7 @@ const rest = computed(() =>
         :key="name"
         :data-lane="name"
         :data-lane-count="cells[stage].length"
-        class="row-span-2 grid min-w-0 grid-rows-subgrid gap-1.5 px-1.5 pb-1.5 group-data-[collapsed]/column:hidden"
+        class="row-span-2 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-1.5 px-1.5 pb-1.5 group-data-[collapsed]/column:hidden"
         :aria-label="name"
       >
         <h3
@@ -138,7 +145,7 @@ const rest = computed(() =>
           v-sortable="sorting(`lane-${index}`)"
           :aria-label="`${name}, ${STAGE_LABELS[stage]} tickets`"
           :data-stage="stage"
-          class="grid min-h-10 min-w-0 content-start gap-2 rounded-md"
+          class="grid min-h-10 min-w-0 grid-cols-1 content-start gap-2 rounded-md"
         >
           <TicketCard
             v-for="card in cells[stage]"

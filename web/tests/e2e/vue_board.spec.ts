@@ -344,3 +344,32 @@ test('e2e_repository_lanes_share_row_heights_across_stages', async ({ api: serve
     expect(Math.abs(spec.y - build.y)).toBeLessThan(1)
   }
 })
+
+test('grouped_board_opens_a_folded_column_from_below_the_header', async ({ api: served, page }) => {
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(`${served.url}/tickets?lanes=repository`)
+  await boardLoaded(page)
+  const review = column(page, 'Review')
+  await expect(review).toHaveAttribute('data-collapsed')
+  await review.getByRole('button', { name: 'Review', exact: true }).scrollIntoViewIfNeeded()
+  const { x, y, width } = await box(review)
+  await page.mouse.click(x + width / 2, y + 234)
+  await expect(review).not.toHaveAttribute('data-collapsed')
+})
+
+test('grouped_board_keeps_long_repository_names_inside_the_column', async ({
+  api: served,
+  page,
+}) => {
+  const board = (await served.api('GET', '/api/board')).json as Board
+  const repository = 'client-'.repeat(12) + 'web'
+  for (const item of board.columns.build) item.repository = repository
+  await page.route('**/api/board', (route) => route.fulfill({ json: board }))
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(`${served.url}/tickets?lanes=repository`)
+  const build = column(page, 'Build')
+  const item = card(build, 'CF-2', repository)
+  await expect(item).toContainText(repository, { timeout: TIMEOUT })
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  expect(await build.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
+})
