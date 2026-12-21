@@ -768,13 +768,6 @@ const actions: Action[] = [
     button: 'Restart agent',
   },
   {
-    name: 'Retry start',
-    section: 'stopped',
-    item: { ...request, kind: 'start_failure', reason: 'command unavailable', request: null },
-    path: `${ticketPath}/runs`,
-    button: 'Retry start',
-  },
-  {
     name: 'Approve screens',
     section: 'screens',
     item: screens,
@@ -846,7 +839,6 @@ const ITEM_NAMES: Record<string, string> = {
   Deny: 'CF-1 permission',
   'Always allow': 'Rule Bash npm test',
   'Restart agent': 'CF-1 stopped agent',
-  'Retry start': 'CF-1 failed start',
   'Approve screens': 'CF-1 screens',
   'Send back': 'CF-1 screens',
   Merge: 'CF-1 pull request',
@@ -1044,7 +1036,7 @@ describe('a pull request that waits on the owner', () => {
 
 // CF-441: what the Inbox sends to restart an agent, and where a waiting session leads.
 describe('restarting and opening', () => {
-  test('a_restart_asks_for_accept_edits_and_a_loop', async () => {
+  test('a_stopped_agent_restart_keeps_the_existing_permissions_and_loop', async () => {
     const stopped = { ...request, kind: 'stopped', reason: 'exited 1', request: null }
     const sent: { url: string; body: unknown }[] = []
     vi.stubGlobal(

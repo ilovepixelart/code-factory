@@ -46,7 +46,21 @@ const { rows } = paged
           wrap
         >
           <template #actions>
-            <span class="flex gap-2">
+            <!-- A failed start does not tell us the original permissions or launch options. -->
+            <Button
+              v-if="item.kind === 'start_failure'"
+              as-child
+              :variant="primary('stopped', offset + n)"
+            >
+              <RouterLink
+                :to="page(item)"
+                data-inbox-item="Review start options"
+                :data-href="page(item)"
+              >
+                Review start options
+              </RouterLink>
+            </Button>
+            <span v-else class="flex gap-2">
               <Button as-child variant="ghost"
                 ><RouterLink :to="page(item)">Open ticket</RouterLink></Button
               >
@@ -68,7 +82,7 @@ const { rows } = paged
                   :icon="PlayIcon"
                   data-icon="inline-start"
                   aria-hidden="true"
-                />{{ item.kind === 'start_failure' ? 'Retry start' : 'Restart agent' }}
+                />Restart agent
               </Button>
             </span>
           </template>
