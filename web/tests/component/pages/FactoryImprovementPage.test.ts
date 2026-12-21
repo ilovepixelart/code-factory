@@ -4,6 +4,8 @@
 import { present } from '../../support/present'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { useTeamLive } from '@/lib/teamLive'
 import type { Improvements } from '@/lib/factory'
 import { improvements } from '../../support/factory'
 import { json, links, pageAt, words, readAgain } from '../../support/factoryPage'
@@ -185,4 +187,59 @@ test('a missing linked judgement leaves no session navigation', async () => {
   await flushPromises()
   expect(wrapper.text()).toContain('No linked evidence available.')
   expect(wrapper.find('a[href^="/sessions/"]').exists()).toBe(false)
+})
+
+test('the live count and open evidence refresh together without reading closed panels', async () => {
+  let receive: ((event: { data: string }) => void) | undefined
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      set onmessage(callback: typeof receive) {
+        receive = callback
+      }
+      close() {
+        /* The mounted shell releases its connection. */
+      }
+    },
+  )
+  const page = defineComponent(() => {
+    useTeamLive(() => true)
+    return () => h(FactoryImprovementPage)
+  })
+  const proposals = many(1)
+  const item = present(proposals.items[0], 'proposal')
+  item.failures = 1
+  let reads = 0
+  const { wrapper } = await pageAt(page, '/analytics/self-improvement', (url) => {
+    if (!url.includes('improvement-failures')) return json(proposals)
+    reads++
+    return json(
+      Array.from({ length: item.failures }, (_, index) => ({
+        scorer: 'Review',
+        repository: 'sample',
+        session_id: 's-' + String(index),
+        at: '2026-11-07T00:00:00Z',
+        evidence: 'Failure ' + String(index + 1),
+      })),
+    )
+  })
+  const change = async (count: number) => {
+    item.failures = count
+    receive?.({ data: '{"type":"views","group":"improvements"}' })
+    await flushPromises()
+    expect(wrapper.text()).toContain(String(count) + ' linked failures')
+  }
+  try {
+    const trigger = wrapper.get('[data-slot="collapsible-trigger"]')
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Failure 1')
+    await change(2)
+    expect(wrapper.text()).toContain('Failure 2')
+    await trigger.trigger('click')
+    await change(3)
+    expect(reads).toBe(2)
+  } finally {
+    wrapper.unmount()
+  }
 })
