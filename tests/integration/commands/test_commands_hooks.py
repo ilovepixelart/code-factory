@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from code_factory.commands.adapters import SettingsFile
+from code_factory.commands.models import Scope
 from code_factory.commands.rules import add_hooks, owns, remove_hooks
 from code_factory.commands.service import CommandService, hook_entries
 from code_factory.platform.errors import BadRequestError, ConflictError
@@ -148,11 +149,11 @@ async def test_checkout_hook_lifecycle_keeps_other_local_settings(tmp_path: Path
     original = {"env": {"EXAMPLE": "keep"}}
     settings.write_text(json.dumps(original))
     service = CommandService(lambda: ENTRIES)
-    first = await service.install("local", tmp_path)
+    first = await service.install(Scope.LOCAL, tmp_path)
     assert first.changed
     assert first.path == settings
     assert json.loads(settings.read_text())["env"] == original["env"]
-    assert not (await service.install("local", tmp_path)).changed
-    assert (await service.uninstall("local", tmp_path)).changed
+    assert not (await service.install(Scope.LOCAL, tmp_path)).changed
+    assert (await service.uninstall(Scope.LOCAL, tmp_path)).changed
     assert json.loads(settings.read_text()) == original
-    assert not (await service.uninstall("local", tmp_path)).changed
+    assert not (await service.uninstall(Scope.LOCAL, tmp_path)).changed
