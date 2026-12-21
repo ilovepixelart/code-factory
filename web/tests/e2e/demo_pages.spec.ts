@@ -523,7 +523,7 @@ test('e2e_demo_forms_keep_labels_above_their_controls', async ({ page }) => {
       .click()
     const ticket = page.getByRole('dialog', { name: 'New ticket' })
     await labelAbove(ticket, 'Title')
-    await labelAbove(ticket, 'Repository')
+    await labelAbove(ticket, 'Repositories')
     await expect(ticket.getByRole('button', { name: 'Create ticket' })).toBeInViewport({ ratio: 1 })
     await captureDesign(page, `${mode}-ticket-form`)
 
