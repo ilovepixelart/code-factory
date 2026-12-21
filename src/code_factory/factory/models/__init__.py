@@ -193,6 +193,7 @@ class PrCost(Frozen):
     estimated: bool
     runs: int
     by_component: dict[Component, float]
+    missing: frozenset[Component]
 
 
 class ComponentCost(Frozen):
@@ -200,7 +201,10 @@ class ComponentCost(Frozen):
 
     component: Component
     median: float | None
-    total: float
+    total: float | None
+    applicable: int
+    priced: int
+    complete: int
 
 
 class SizeCost(Frozen):
@@ -219,6 +223,7 @@ class CostSummary(Frozen):
     priced: int
     of: int
     estimated: bool
+    complete: int
     measurement: float | None
     by_component: list[ComponentCost]
     by_size: list[SizeCost]

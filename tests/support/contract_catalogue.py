@@ -201,8 +201,11 @@ _FACTORY_DASHBOARD = {
     },
     "cost": {
         "median": float | None, "priced": int, "of": int, "estimated": bool,
-        "measurement": float | None,
-        "by_component": [{"component": str, "median": float | None, "total": float}],
+        "complete": int, "measurement": float | None,
+        "by_component": [
+            {"component": str, "median": float | None, "total": float | None,
+             "applicable": int, "priced": int, "complete": int}
+        ],
         "by_size": [{"size": str, "median": float | None, "priced": int, "of": int}],
     },
     "merged_cost": {

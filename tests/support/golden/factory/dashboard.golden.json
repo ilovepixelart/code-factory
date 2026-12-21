@@ -64,12 +64,13 @@
     "priced": 6,
     "of": 7,
     "estimated": false,
+    "complete": 6,
     "measurement": 0.5,
     "by_component": [
-      {"component": "spec", "median": 0.0, "total": 0.5},
-      {"component": "build", "median": 1.5, "total": 16.0},
-      {"component": "review", "median": 0.5, "total": 5.0},
-      {"component": "other", "median": 0.0, "total": 0.0}
+      {"component": "spec", "median": 0.5, "total": 0.5, "applicable": 1, "priced": 1, "complete": 1},
+      {"component": "build", "median": 1.5, "total": 16.0, "applicable": 7, "priced": 6, "complete": 6},
+      {"component": "review", "median": 0.5, "total": 5.0, "applicable": 5, "priced": 5, "complete": 5},
+      {"component": "other", "median": null, "total": null, "applicable": 0, "priced": 0, "complete": 0}
     ],
     "by_size": [
       {"size": "S", "median": 1.5, "priced": 2, "of": 2},

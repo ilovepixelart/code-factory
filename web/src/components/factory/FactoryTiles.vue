@@ -13,6 +13,12 @@ const stateRuns = (key: string): number =>
   dashboard.runs.by_state.find((row) => row.key === key)?.runs ?? 0
 const quiet = (): boolean => dashboard.prs.opened === 0
 const NONE_OPENED = 'no pull requests opened in this range'
+const costNote = computed(() => {
+  if (quiet()) return NONE_OPENED
+  const { priced, of, complete } = dashboard.cost
+  if (complete === undefined) return `median; ${String(priced)} of ${String(of)} PRs priced`
+  return `Median recorded spend · ${String(of)} PRs opened · ${String(complete)} complete · ${String(priced - complete)} partial · ${String(of - priced)} unknown`
+})
 const figures = computed(() => {
   const { autonomy, merged_cost: cost, fix_rounds: rounds } = dashboard
   const known = autonomy.autonomous + autonomy.assisted
@@ -92,11 +98,7 @@ const figures = computed(() => {
       </CardHeader>
       <CardFooter class="text-muted-foreground">
         <p :title="dashboard.cost.estimated ? ESTIMATE_NOTE : undefined">
-          {{
-            quiet()
-              ? NONE_OPENED
-              : `median; ${String(dashboard.cost.priced)} of ${String(dashboard.cost.of)} PRs priced`
-          }}
+          {{ costNote }}
         </p>
       </CardFooter>
     </Card>
