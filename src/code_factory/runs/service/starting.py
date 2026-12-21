@@ -132,7 +132,8 @@ class Starting(Reading):
         """Start a run of the ticket; the refusal is a sentence (`ConflictError`).
 
         A claim is taken first and given back on any failure after it. A failure after the row
-        exists ends the row (-1) with the reason, revokes its token and leaves no process.
+        exists ends the row with the reason, revokes its token and leaves no process.
+        Command preparation and spawn errors count toward the automatic retry limit.
         """
         facts = await self._ports.tickets.facts(ticket_id)
         begin = StartAttempt(facts, stage or facts.column, options or StartOptions())
@@ -306,7 +307,9 @@ class Starting(Reading):
             lifetime_s=limit + TOKEN_GRACE_S,
             token=token,
         )
+        begin.building_command = True
         launch = await self._ports.agents.launch(plan)
+        begin.building_command = False
         async with self._start_slots:
             if (repair := begin.options.repair) is not None:
                 begin.reserving_repair = True

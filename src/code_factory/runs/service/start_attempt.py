@@ -33,6 +33,7 @@ class StartAttempt:
     empty_build_head: str = ""
     diagnostic_retry: bool = False
     run: Run | None = None
+    building_command: bool = False
     spawned: Spawned | None = None
     attached: bool = False
     reserving_repair: bool = False
@@ -40,10 +41,12 @@ class StartAttempt:
     count: int = 1
 
     def abandoned(self, failure: BaseException, at: datetime) -> RunEnd:
-        """Attachment immediately precedes spawn. A cancellation or a lost claim is no failure."""
+        """Count command and spawn errors separately from cancellation or a lost claim."""
         code = UNKNOWN_CODE
         during_spawn = self.attached and self.spawned is None
-        if during_spawn and isinstance(failure, (OSError, UnavailableError)):
+        if (self.building_command or during_spawn) and isinstance(
+            failure, (OSError, UnavailableError)
+        ):
             code = SPAWN_FAILED_CODE
         reason = masked_summary(str(failure)) or type(failure).__name__
         return RunEnd(exit_code=code, ended_at=at, halted=reason)
