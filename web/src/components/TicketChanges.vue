@@ -7,17 +7,16 @@ import { latest } from '../lib/latest'
 import { perform } from '../lib/notice'
 import { loadChanges, type DiffLine, type TicketChanges } from '../lib/ticket'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Textarea } from '@/components/ui/textarea'
+import PromptInput from './ai/PromptInput/PromptInput.vue'
 import { CommentAdd01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import FileTreeNode from './ai/FileTree/FileTreeNode.vue'
 import { fileTree } from './ai/FileTree/tree'
 
 // A ticket branch's changes on its page, inside the ticket's form above its footer: the changed
-// files as a tree that leads to each file's diff, and each numbered line has a comment form of its own,
+// files as a tree that leads to each file's diff, and each numbered line has a comment composer,
 // opened from an icon in its gutter shown on hover or focus.
 const { repository, id, revision, merged } = defineProps<{
   repository: string
@@ -40,7 +39,7 @@ const reads = latest()
 const texts = reactive<Record<string, string>>({})
 // The open comment forms by file and line: a form sent closes.
 const opened = reactive<Record<string, boolean>>({})
-const busy = ref('')
+const pending = reactive(new Set<string>())
 const count = computed(() => changes.value?.files.length ?? 0)
 const REMOVED = 'a removed file'
 const tree = computed(() => fileTree(changes.value?.files.map((file) => file.path) ?? [], REMOVED))
@@ -76,21 +75,41 @@ watch(
   { immediate: true },
 )
 
-async function send(path: string, line: number): Promise<void> {
+const rowId = (file: number, line: number) => `${fileId}-${String(file)}-line-${String(line)}`
+
+// Reka mounts the field only when the disclosure has opened.
+const vFocusComment = {
+  mounted(element: HTMLElement) {
+    element.querySelector('textarea')?.focus({ preventScroll: true })
+    // Include Send and leave room for the sticky ticket footer.
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  },
+}
+
+async function send(path: string, file: number, line: number): Promise<void> {
   const key = `${path}:${String(line)}`
-  busy.value = key
+  const text = texts[key]
+  if (pending.has(key) || !text?.trim()) return
+  pending.add(key)
+  const row = document.getElementById(rowId(file, line))
+  // A disabled Send loses focus. Keep the keyboard here unless the user moves on.
+  if (row?.contains(document.activeElement)) row.querySelector('textarea')?.focus()
   const comments = `/api/tickets/${encodeURIComponent(repository)}/${encodeURIComponent(id)}/comments`
-  const done = await perform(
-    () => act('POST', comments, { text: texts[key] ?? '', path, line }),
-    () => {
-      emit('commented')
-      return Promise.resolve()
-    },
-  )
-  busy.value = ''
-  if (!done) return
-  texts[key] = ''
-  opened[key] = false
+  try {
+    const done = await perform(
+      () => act('POST', comments, { text, path, line }),
+      () => {
+        emit('commented')
+        return Promise.resolve()
+      },
+    )
+    if (!done || texts[key] !== text) return
+    if (row?.contains(document.activeElement)) row.querySelector('button')?.focus()
+    delete texts[key]
+    opened[key] = false
+  } finally {
+    pending.delete(key)
+  }
 }
 </script>
 
@@ -131,10 +150,13 @@ async function send(path: string, line: number): Promise<void> {
             :key="keys[f]?.[l] ?? l"
             as-child
             :open="opened[`${file.path}:${line.number}`] ?? false"
-            :unmount-on-hide="false"
             @update:open="opened[`${file.path}:${line.number}`] = $event"
           >
-            <tr :class="KIND_CLASS[line.kind]" class="group/line align-top">
+            <tr
+              :id="line.number ? rowId(f, line.number) : undefined"
+              :class="KIND_CLASS[line.kind]"
+              class="group/line align-top"
+            >
               <td class="w-16 select-none pr-2 text-muted-foreground tabular-nums">
                 <div class="flex items-center justify-end gap-1">
                   <CollapsibleTrigger v-if="line.number" as-child
@@ -153,31 +175,18 @@ async function send(path: string, line: number): Promise<void> {
               <td class="wrap-anywhere pr-2">
                 <span class="whitespace-pre-wrap">{{ line.text }}</span>
                 <CollapsibleContent v-if="line.number" class="font-sans">
-                  <form
-                    class="my-1 flex items-start gap-2"
-                    @submit.prevent="send(file.path, line.number)"
-                  >
-                    <Textarea
-                      :model-value="texts[`${file.path}:${line.number}`] ?? ''"
-                      class="flex-1"
-                      name="text"
-                      rows="2"
-                      :aria-label="`Comment on ${file.path} line ${line.number}`"
-                      required
-                      @update:model-value="texts[`${file.path}:${line.number}`] = String($event)"
-                    />
-                    <Button
-                      variant="secondary"
-                      type="submit"
-                      :disabled="busy === `${file.path}:${line.number}`"
-                      :aria-label="`Send comment on ${file.path} line ${line.number}`"
-                    >
-                      <Spinner
-                        v-if="busy === `${file.path}:${line.number}`"
-                        data-icon="inline-start"
-                      />Send
-                    </Button>
-                  </form>
+                  <PromptInput
+                    v-focus-comment
+                    :model-value="texts[`${file.path}:${line.number}`] ?? ''"
+                    class="my-2 scroll-mt-8 scroll-mb-20"
+                    :label="`Comment on ${file.path} line ${line.number}`"
+                    :send="`Send comment on ${file.path} line ${line.number}`"
+                    :busy="pending.has(`${file.path}:${line.number}`)"
+                    :sending="pending.has(`${file.path}:${line.number}`)"
+                    placeholder="Comment on this line"
+                    @update:model-value="texts[`${file.path}:${line.number}`] = $event"
+                    @send="send(file.path, f, line.number)"
+                  />
                 </CollapsibleContent>
               </td>
             </tr>

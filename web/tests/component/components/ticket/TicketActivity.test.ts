@@ -1,3 +1,5 @@
+import { flushPromises } from '@vue/test-utils'
+import { answer, stubFetch } from '../../../support/board'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BASE, form, view } from '../../../support/ticketForm'
 import { TONE_VARIANTS } from '@/lib/status_tone'
@@ -190,5 +192,34 @@ test('shows offered skills and recorded read requests separately', async () => {
   expect(detail?.text()).toContain(path)
   expect(detail?.text()).toContain('Read requested')
   expect(detail?.text()).toContain('abcdef12')
+  page.unmount()
+})
+
+test.each([
+  ['New comment', 'Send comment', 'comments'],
+  ['Message to the running agent', 'Send message', 'messages'],
+])('sending %s keeps words typed while waiting for the board', async (label, button, path) => {
+  const shown = { ...(view as object), runs: [RUNNING] }
+  const { page } = await form(shown)
+  const pending: ((reply: Response) => void)[] = []
+  const calls = stubFetch((_url, init) =>
+    init?.method === 'POST'
+      ? new Promise<Response>((resolve) => pending.push(resolve))
+      : answer(shown),
+  )
+  const field = page.get<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)
+  await field.setValue('Send this')
+  await page.get(`button[aria-label="${button}"]`).trigger('click')
+  await field.setValue('Draft for next time')
+  pending[0]?.(answer({ notice: 'Added' }))
+  await flushPromises()
+  expect(field.element.value).toBe('Draft for next time')
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    { method: 'POST', url: BASE + '/' + path, body: { text: 'Send this' } },
+  ])
+  await page.get(`button[aria-label="${button}"]`).trigger('click')
+  pending[1]?.(answer({ notice: 'Added' }))
+  await flushPromises()
+  expect(field.element.value).toBe('')
   page.unmount()
 })
