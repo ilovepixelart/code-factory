@@ -148,6 +148,14 @@ the ticket in its repository.
 
 ## Verify the draft and promote it
 
+For a test draft before the default branch merges, run
+`sh scripts/promote-ticket.sh 123 test --before-merge` from a trusted checkout of the
+tracked repository. Use a reviewed copy of this helper. It accepts an open same-repository
+GitHub PR, applies its merge-base delta onto `test` and opens a draft from a separate
+branch pinned to the source head. Check the diff and CI before merging anything. A new
+source head creates a new preview. Close superseded drafts yourself. Skip the post-merge
+workflow for tickets already promoted through this path to avoid duplicates.
+
 The first draft targets the repository's detected default branch. Review it and mark it
 ready using the forge. For GitHub, after merge, run `sh scripts/promote-ticket.sh 123 test`
 from the tracked repository, substituting the merged PR number. Install the script from
