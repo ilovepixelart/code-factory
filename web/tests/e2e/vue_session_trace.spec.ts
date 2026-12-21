@@ -131,8 +131,8 @@ test('e2e_a_call_s_bar_stands_at_its_share_of_the_turn_s_axis', async ({ page })
   expect(inner.width / outer.width).toBeCloseTo(300 / TURN_SECONDS, 2)
 })
 
-test('e2e_an_idle_gap_shows_its_length', async ({ page }) => {
-  await expect(page.getByTestId('gap')).toHaveText([/^\s*2m idle\s*$/, /^\s*3m idle\s*$/])
+test('e2e_idle_gaps_follow_the_newest_first_trace', async ({ page }) => {
+  await expect(page.getByTestId('gap')).toHaveText([/^\s*3m idle\s*$/, /^\s*2m idle\s*$/])
 })
 
 test('e2e_a_failed_call_is_marked_on_its_row_and_not_by_color_alone', async ({ page }) => {
@@ -229,4 +229,13 @@ test('e2e_a_long_unbroken_prompt_word_does_not_widen_the_page', async ({ browser
   )
   expect(scroll).toBeLessThanOrEqual(client)
   await context.close()
+})
+
+test('e2e_context_reveals_a_subagent_request_in_the_existing_trace', async ({ page }) => {
+  const context = page.getByRole('button', { name: 'Context for turn 1' })
+  await context.press('Enter')
+  const search = page.getByRole('button', { name: /Search requests · subagent, show event/ })
+  await expect(search).toHaveCount(2)
+  await search.first().press('Enter')
+  await expect(agentOf(page).getByRole('listitem').filter({ hasText: '*.py' })).toBeFocused()
 })
