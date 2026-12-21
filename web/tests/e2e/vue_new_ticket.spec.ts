@@ -5,7 +5,18 @@ import { choose } from './choose'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { TIMEOUT, card, expect, test, toasts, addLabels, git, type Served } from './fixtures'
+import {
+  TIMEOUT,
+  card,
+  expect,
+  test,
+  toasts,
+  addLabels,
+  git,
+  type Served,
+  captureDesign,
+  useTheme,
+} from './fixtures'
 
 const FEATURE = '## Goal\n\nWhat it lets someone do.\n'
 const BUG = '## Steps\n\n1. \n\n## Expected\n\n## Actual\n'
@@ -159,4 +170,131 @@ test('e2e_repository_navigation_has_no_projects_redirect', async ({ served, writ
   await writesBoard.goto(served.url + '/projects')
   await expect(writesBoard.getByText('Nothing at this address')).toBeVisible()
   await expect(writesBoard).toHaveURL(served.url + '/projects')
+})
+
+test('new ticket keeps the draft through a failed list, retry and group refusal on a phone', async ({
+  api,
+  page,
+}) => {
+  let reads = 0
+  const posts: unknown[] = []
+  await page.route('**/api/projects', (route) =>
+    ++reads === 1
+      ? route.fulfill({ status: 503, json: { detail: 'Unavailable' } })
+      : route.fulfill({ json: ['web', 'api'] }),
+  )
+  await page.route('**/api/repositories/*/templates/*', (route) =>
+    route.fulfill({ json: { text: 'Template' } }),
+  )
+  await page.route('**/api/ticket-groups', (route) => {
+    posts.push(route.request().postDataJSON())
+    return route.fulfill({ status: 409, json: { detail: 'Review the repository assignments.' } })
+  })
+  await page.goto(api.url + '/agents')
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await useTheme(page, 'dark')
+  const opener = page.getByRole('button', { name: 'New ticket', exact: true })
+  await opener.click()
+  const form = dialog(page)
+  const title = form.getByRole('textbox', { name: 'Title', exact: true })
+  await expect(title).toBeFocused()
+  await title.fill('Share the delivery date')
+  await expect(form.getByRole('alert')).toBeInViewport()
+  await expect(form.getByRole('link', { name: 'Add repository' })).toHaveCount(0)
+  await expect(form.getByRole('button', { name: 'Create ticket' })).toBeDisabled()
+  await captureDesign(page, 'ticket-editor-retry')
+  await form.getByRole('button', { name: 'Read again' }).click()
+  await expect(title).toHaveValue('Share the delivery date')
+  await form.getByLabel('Repositories').click()
+  await page.getByRole('option', { name: 'api', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 360, height: 600 })
+  const send = form.getByRole('button', { name: 'Create 2 tickets' })
+  await expect(send).toBeInViewport()
+  await send.click()
+  await expect(form.getByRole('alert')).toHaveText('Review the repository assignments.')
+  await expect(form.getByRole('alert')).toBeInViewport()
+  await expect(send).toBeInViewport()
+  expect(
+    await form.evaluate((el) => {
+      const body = el.querySelector('[data-editor-body]')
+      return [el.scrollWidth - el.clientWidth, body && body.scrollWidth - body.clientWidth]
+    }),
+  ).toStrictEqual([0, 0])
+  await captureDesign(page, 'ticket-editor-mobile')
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await page.keyboard.press('n')
+  await expect(title).toHaveValue('Share the delivery date')
+  await expect(send).toBeEnabled()
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  expect(posts).toStrictEqual([
+    expect.objectContaining({ title: 'Share the delivery date', repositories: ['web', 'api'] }),
+  ])
+})
+
+test('new ticket blocks Escape while sending and surfaces a late refusal after Back', async ({
+  page,
+  api,
+}) => {
+  const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers()
+  let posted = 0
+  await page.route('**/api/projects', (route) => route.fulfill({ json: ['sample'] }))
+  await page.route('**/api/tickets', async (route) => {
+    posted++
+    await promise
+    return route.fulfill({ status: 409, json: { detail: 'Issue already assigned' } })
+  })
+  await page.goto(api.url + '/agents')
+  const opener = page.getByRole('button', { name: 'New ticket', exact: true })
+  await opener.click()
+  const form = dialog(page)
+  try {
+    await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Only once')
+    await form.getByRole('button', { name: 'Create ticket' }).click()
+    await expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(form).toBeVisible()
+    await page.goBack()
+    await expect(form).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  } finally {
+    resolve()
+  }
+  await expect(page.getByText('Issue already assigned')).toBeVisible()
+  await opener.click()
+  await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Only once')
+  expect(posted).toBe(1)
+})
+
+test('new child owns shortcuts until the editor closes over the ticket panel', async ({
+  writesBoard: page,
+}) => {
+  await card(page, 'CF-2').click()
+  const panel = page.getByRole('dialog', { name: /CF-2$/ })
+  const start = panel.getByRole('button', { name: 'Start agent', exact: true })
+  await expect(start).toBeEnabled()
+  await page.route('**/api/tickets/*/*/runs', (route) => route.abort())
+  // Count activations without ever starting an agent, including in the positive control.
+  await start.evaluate((button) => {
+    button.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        button.setAttribute('data-activated', 'true')
+      },
+      true,
+    )
+  })
+  await panel.getByRole('button', { name: 'New child ticket' }).click()
+  const child = dialog(page)
+  const cancel = child.getByRole('button', { name: 'Cancel' })
+  await cancel.press('s')
+  await cancel.click()
+  await expect(child).toHaveCount(0)
+  await expect(start).toBeVisible()
+  await expect(start).not.toHaveAttribute('data-activated', 'true')
+  await page.keyboard.press('s')
+  await expect(start).toHaveAttribute('data-activated', 'true')
 })

@@ -102,7 +102,7 @@ async function save() {
     title="Repository settings"
     :description="name"
     :opener="opener"
-    wide
+    size="wide"
     :error="error"
     :busy="saving"
     @submit="save()"
