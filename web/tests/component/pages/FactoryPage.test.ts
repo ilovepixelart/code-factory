@@ -541,7 +541,7 @@ describe('scorers', () => {
 
     expect(cards()).toHaveLength(0)
     expect(words(section('scorers-heading'))).toContain(
-      'No scorers definedAdd [[scorers]] to .code-factory/config.toml.',
+      'No scorers definedAdd [[scorers]] in repository settings.',
     )
   })
 
@@ -764,7 +764,12 @@ test('weekly outcomes count only assessed PRs and preserve blank versus zero', a
     ).trigger('click')
     await flushPromises()
   }
+  const toggle = wrapper.get('button[aria-controls="weekly-outcomes"]')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(toggle.get('svg').classes()).not.toContain('rotate-180')
   await click('Weekly outcomes')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(toggle.get('svg').classes()).toContain('rotate-180')
   expect(rows('weekly-heading')).toEqual([
     ['2026-11-09', '2', '1 / 1', '1 / 1', '2 / 2', '3.00', '2.00'],
   ])

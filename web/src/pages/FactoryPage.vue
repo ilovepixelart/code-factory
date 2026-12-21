@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SectionCard from '../components/SectionCard.vue'
-import { Analytics01Icon } from '@hugeicons/core-free-icons'
+import { Analytics01Icon, ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import StageUsageTable from '../components/factory/StageUsageTable.vue'
 import WeeklyOutcomes from '../components/factory/WeeklyOutcomes.vue'
@@ -53,16 +53,25 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
         type="button"
         variant="outline"
         class="justify-self-start"
+        aria-controls="weekly-outcomes"
         :aria-expanded="weekly"
         @click="weekly = !weekly"
-        >Weekly outcomes</Button
       >
-      <WeeklyOutcomes
-        v-if="weekly"
-        :key="reads.shown.value ?? ''"
-        :start="dashboard.from"
-        :end="dashboard.to"
-      />
+        Weekly outcomes
+        <HugeiconsIcon
+          :icon="ArrowDown01Icon"
+          aria-hidden="true"
+          :class="{ 'rotate-180': weekly }"
+        />
+      </Button>
+      <div id="weekly-outcomes" :hidden="!weekly">
+        <WeeklyOutcomes
+          v-if="weekly"
+          :key="reads.shown.value ?? ''"
+          :start="dashboard.from"
+          :end="dashboard.to"
+        />
+      </div>
       <PullOutcomes :prs="dashboard.prs" :cycle="dashboard.cycle" />
 
       <FixRoundsTable v-if="dashboard.fix_rounds?.length" :rows="dashboard.fix_rounds" />

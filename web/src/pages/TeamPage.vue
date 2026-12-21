@@ -87,6 +87,7 @@ onBeforeUnmount(() => {
           :hint="g.hint"
           :empty="g.empty"
           :next="g.next"
+          :next-href="g.group === 'done_today' ? '/analytics' : undefined"
           :icon="g.icon"
           :paged="g.paged"
           :now="team.now"
