@@ -111,6 +111,16 @@ drops the rows of dead previews. It never signals a run.
 The board shows one state per run: `running`, `finished`, `failed`, `stopped` or `limited`
 (`state_of` in `rules/records.py`). `limited` is a run that ended on a usage limit.
 
+If a launch fails, the Inbox links to **Review start options** on the ticket.
+Check the failure reason and choose the next run's settings there. No process
+started, so there may be no session or output log. The queue can still show
+the recorded startup reason after a restart.
+
+When the board sends an agent to repair a failed check, local and hosted
+diagnostics are separate untrusted excerpts. Each has a 4 KiB limit on the
+rows sent to the agent. The count above the excerpt shows how much was
+included. Consult the original check log for the complete output.
+
 ## Holding every agent
 
 `code-factory halt` (or `POST /api/agents/stop`) stops every active run and refuses new starts
