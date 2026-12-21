@@ -26,6 +26,17 @@ class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
+class StartupEvent(_Frozen):
+    """A ticket that could not start, including attempts that never got a session."""
+
+    at: datetime
+    ticket: str
+    repository: str
+    stage: str
+    source: Literal["Manual", "Queue", "Launch"]
+    reason: str
+
+
 class Run(_Frozen):
     """One run of an agent: every column of the `runs` table.
 

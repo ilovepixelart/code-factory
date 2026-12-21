@@ -427,6 +427,24 @@ ROUTES: tuple[Route, ...] = (
     Route("DELETE", "/api/plugin-skills/projects/{project}/{name}", "runs", _hand(CHANGED)),
     Route("GET", _ticket("/plugin-skills"), "runs", _hand({"available": [str], "selected": Any})),
     Route("PUT", _ticket("/plugin-skills"), "runs", _hand(CHANGED)),
+    Route(
+        "GET",
+        "/api/agents/startup-log",
+        "runs",
+        _hand(
+            [
+                {
+                    "at": str,
+                    "ticket": str,
+                    "repository": str,
+                    "stage": str,
+                    "source": str,
+                    "reason": str,
+                }
+            ]
+        ),
+        "/api/agents/startup-log",
+    ),
     Route("GET", "/api/agents", "runs", _hand({"halted_at": float | None}), "/api/agents"),
     Route("POST", "/api/agents/stop", "runs", _hand(CHANGED)),
     Route("POST", "/api/agents/resume", "runs", _hand(CHANGED)),

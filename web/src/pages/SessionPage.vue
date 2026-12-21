@@ -14,6 +14,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import ReadState from '../components/ReadState.vue'
+import StartupLog from '../components/StartupLog.vue'
 import SessionFacts from '../components/SessionFacts.vue'
 import TraceRows from '../components/TraceRows.vue'
 import { ask, reasonOf, Refused, request } from '../lib/actions'
@@ -204,6 +205,7 @@ const ticket = computed<BoardCard | undefined>(() => {
     </Empty>
   </div>
   <div v-else-if="session" id="timeline-region" class="page-wide">
+    <StartupLog v-if="ticket" :ticket="ticket" />
     <SessionFacts :session="session" :ticket="ticket" :usage="usage" :now="now" />
     <SectionCard
       heading="timeline-heading"

@@ -76,6 +76,19 @@ async function page(
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
+      if (url === '/api/agents/startup-log')
+        return Promise.resolve(
+          json([
+            {
+              ticket: 'CF-14',
+              repository: 'sample',
+              stage: 'spec',
+              source: 'Manual',
+              reason: 'No available agent',
+              at: '2026-12-21T10:00:00Z',
+            },
+          ]),
+        )
       if (url.startsWith('/api/sessions/usage')) {
         askedUsage.push(url)
         return usage?.promise ?? Promise.resolve(json({}))
@@ -413,4 +426,14 @@ test('a corrected sessions page preserves its anchor', async () => {
   } finally {
     view.unmount()
   }
+})
+
+test('startup failures are visible even without a session', async () => {
+  const view = await page()
+  const details = view.get('[data-startup-log]')
+  await details.get('button').trigger('click')
+  await flushPromises()
+  expect(details.text()).toContain('No available agent')
+  expect(details.get('a').attributes('href')).toContain('/tickets/sample/CF-14')
+  view.unmount()
 })

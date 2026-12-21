@@ -8,7 +8,7 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from code_factory.git.service import PluginTree
-from code_factory.platform.errors import BadRequestError
+from code_factory.platform.errors import BadRequestError, CodeFactoryError
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 from code_factory.runs.models import (
@@ -19,6 +19,7 @@ from code_factory.runs.models import (
     PreviewStatus,
     SkillDetails,
     StartOptions,
+    StartupEvent,
 )
 from code_factory.runs.rules.split import BRIEF_LIMIT, STAGE, split_prompt
 from code_factory.runs.service import PermissionService, PreviewService, RunService
@@ -74,6 +75,12 @@ class Halted(BaseModel):
 
 def _agents(count: int) -> str:
     return f"{count} agent" if count == 1 else f"{count} agents"
+
+
+@router.get("/agents/startup-log", summary="Recent start failures and queue holds")
+async def startup_log(runs: RunsDep) -> list[StartupEvent]:
+    """Newest first, scoped to this board process."""
+    return runs.startup_log
 
 
 @router.get("/agents", summary="Whether agents are held from starting")
@@ -151,9 +158,13 @@ async def start_run(  # noqa: PLR0913 -- route parameters and injected services
 ) -> Changed:
     """A refusal (held, claimed, no agent, over budget) is a 409 with its sentence."""
     options = (body or StartBody()).options()
-    found = await _ticket(tickets, repository, ticket_id)
-    assessment = await stages.assess(found)
-    await runs.start(found, stage=assessment.stage, options=options)
+    found = await tickets.locate(repository, ticket_id)
+    assessment = await stages.assess(found.id)
+    try:
+        await runs.start(found.id, stage=assessment.stage, options=options)
+    except (CodeFactoryError, OSError) as error:
+        runs.manual_refusal(found.id, found.repository, assessment.stage, error)
+        raise
     return NOTHING
 
 

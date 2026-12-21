@@ -52,6 +52,7 @@ const affectedViews = {
   checks: ['board', 'setup-check', 'tickets', 'team', 'inbox'],
   agents: ['board', 'agents', 'team'],
   attention: ['inbox', 'board', 'team'],
+  'startup-log': keys.startupLog,
   workers: ['health'],
 } as const
 

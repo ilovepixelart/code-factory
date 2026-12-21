@@ -14,6 +14,7 @@ export const keys = {
   repositories: ['repositories'] as const,
   inboxCount: ['inbox', 'count'] as const,
   inbox: ['inbox', 'items'] as const,
+  startupLog: ['startup-log'] as const,
   sessionLists: ['sessions', 'list'] as const,
   sessions: (address: string) => ['sessions', 'list', address] as const,
   sessionUsage: (where: string) => ['sessions', 'usage', where] as const,

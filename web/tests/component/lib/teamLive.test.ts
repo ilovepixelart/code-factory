@@ -445,3 +445,31 @@ test('a heartbeat extends the deadline and a silent socket is replaced without a
     vi.useRealTimers()
   }
 })
+
+test('startup logs refresh on their own signal and reconnect only while open', async () => {
+  const receive = captureSocket()
+  const read = vi.fn().mockResolvedValue([])
+  const tab = inQuery(() => useTeamLive(() => true))
+  const close = tab.beside(() => {
+    useQuery({ queryKey: keys.startupLog, queryFn: read })
+  })
+  try {
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(1)
+    })
+    receive({ data: '{"type":"views","group":"startup-log"}' })
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(2)
+    })
+    receive({ data: '{"type":"ready"}' })
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(3)
+    })
+    close()
+    receive({ data: '{"type":"views","group":"startup-log"}' })
+    await Promise.resolve()
+    expect(read).toHaveBeenCalledTimes(3)
+  } finally {
+    tab.stop()
+  }
+})
