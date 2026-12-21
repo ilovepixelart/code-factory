@@ -29,7 +29,8 @@ issue and a known page.
    Factory requests identity, offline refresh and read access for Jira and
    Confluence. Cancel if the account or permissions are unexpected.
 3. Return to the same browser tab. One permitted site is selected automatically.
-   If you have several, choose the site explicitly. An installation configured
+   If several sites are authorized, Factory uses the saved Jira site URL when it matches.
+   Otherwise, choose one of the authorized sites. An installation configured
    with `CODE_FACTORY_ATLASSIAN_SITE` continues to restrict selection.
 4. Test the connection. Preview a canonical URL such as
    `https://acme.atlassian.net/browse/ENG-42` or

@@ -238,7 +238,7 @@ class JiraLogin:
         except KeyringError:
             raise UnavailableError("Unlock the system keyring or use API token setup.") from None
 
-    async def finish(self, state: str, code: SecretStr) -> None:
+    async def finish(self, state: str, code: SecretStr, *, preferred: str = "") -> None:
         """Consume state before contacting the issuer, then discover authorized sites."""
         async with self.lock:
             attempt = self.pending
@@ -266,7 +266,9 @@ class JiraLogin:
                 raise BadRequestError(
                     "No permitted Atlassian Cloud site was found for this account."
                 )
-            if len(grant.sites) == 1:
+            if preferred in grant.sites:
+                grant.selected = preferred
+            elif len(grant.sites) == 1:
                 grant.selected = grant.sites[0]
             await self._save(grant)
 

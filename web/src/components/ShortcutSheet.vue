@@ -21,12 +21,12 @@ defineExpose({ open: () => (open.value = true) })
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent>
+    <DialogContent class="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]">
       <DialogHeader>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
         <DialogDescription class="sr-only">Each key and what it does.</DialogDescription>
       </DialogHeader>
-      <div class="grid gap-5">
+      <div class="grid gap-5 overflow-y-auto overscroll-contain pr-2">
         <section
           v-for="{ group, shortcuts } in grouped"
           :key="group"
@@ -35,7 +35,7 @@ defineExpose({ open: () => (open.value = true) })
           <h3 :id="`shortcuts-${group}`" class="text-sm font-medium text-muted-foreground">
             {{ group }}
           </h3>
-          <dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-6 gap-y-2">
+          <dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 sm:gap-x-6">
             <template v-for="shortcut in shortcuts" :key="shortcut.label">
               <dt>{{ shortcut.label }}</dt>
               <dd>

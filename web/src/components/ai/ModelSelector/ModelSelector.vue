@@ -6,6 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -35,13 +36,14 @@ const model = defineModel<string>({ required: true })
     <InputGroupInput
       :id="id"
       name="model"
+      placeholder="Harness default"
       :model-value="model"
       class="font-mono"
       autocomplete="off"
       :aria-describedby="describedby"
       @update:model-value="model = String($event)"
     />
-    <InputGroupAddon v-if="models.length" align="inline-end">
+    <InputGroupAddon v-if="models.length || model" align="inline-end">
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <InputGroupButton type="button" size="sm" :aria-label="`Models of ${connection}`">
@@ -49,11 +51,23 @@ const model = defineModel<string>({ required: true })
             <HugeiconsIcon :icon="ArrowDown01Icon" data-icon="inline-end" />
           </InputGroupButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuRadioGroup :model-value="model" @update:model-value="model = String($event)">
+        <DropdownMenuContent align="end" class="w-72 max-w-[calc(100vw-2rem)]">
+          <DropdownMenuGroup v-if="model">
+            <DropdownMenuItem @select="model = ''">Use harness default</DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuRadioGroup
+            v-if="models.length"
+            :model-value="model"
+            @update:model-value="model = String($event)"
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel>{{ connection }}</DropdownMenuLabel>
-              <DropdownMenuRadioItem v-for="option in models" :key="option" :value="option">
+              <DropdownMenuRadioItem
+                v-for="option in models"
+                :key="option"
+                :value="option"
+                class="wrap-anywhere"
+              >
                 {{ option }}
               </DropdownMenuRadioItem>
             </DropdownMenuGroup>

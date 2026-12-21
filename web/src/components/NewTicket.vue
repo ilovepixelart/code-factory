@@ -229,7 +229,7 @@ const ticketLabel = useTicketLabel()
         <DialogTitle>New ticket</DialogTitle>
         <DialogDescription>What it is and why; an agent picks it up from Spec.</DialogDescription>
       </DialogHeader>
-      <FieldGroup class="min-h-0 gap-4 overflow-y-auto p-4 sm:px-6">
+      <FieldGroup class="min-h-0 gap-4 overflow-y-auto overscroll-contain p-4 sm:px-6">
         <VeeField v-slot="{ value, handleChange, errors }" name="title">
           <Field :data-invalid="errors.length ? true : undefined">
             <FieldLabel :for="`${prefix}-title`">Title</FieldLabel>
@@ -306,7 +306,7 @@ const ticketLabel = useTicketLabel()
           issue link and leaves {{ replaceable }} in its current state.
         </p>
       </FieldGroup>
-      <DialogFooter class="flex-row justify-end border-t p-4 sm:px-6">
+      <DialogFooter class="flex-row flex-wrap justify-end border-t p-4 sm:px-6">
         <Button type="button" variant="outline" @click="cancel()">Cancel</Button>
         <template v-if="replaceable">
           <Button type="button" variant="outline" :disabled="busy" @click="submit('restore')()"

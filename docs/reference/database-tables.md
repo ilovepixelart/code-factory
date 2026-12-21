@@ -975,6 +975,15 @@ A ticket's running preview: one per ticket, by its key.
 
 ## delivery
 
+### delivery_atlassian_sites
+
+The site preference shares the local MCP credential profile, never the credential.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `profile` | `TEXT` | no |  | primary key |
+| `hostname` | `TEXT` | no |  |  |
+
 ### delivery_pulls
 
 A ticket's pull request as last read, and the commit the board shipped to it.

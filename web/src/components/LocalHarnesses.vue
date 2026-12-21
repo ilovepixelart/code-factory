@@ -12,6 +12,7 @@ const props = defineProps<{
   list: AgentList
   connections: { name: string; kind: string }[]
   models: Record<string, string[]>
+  harnessModels?: Record<string, string[]> | undefined
   busy: boolean
   error: string
 }>()
@@ -66,6 +67,7 @@ const draft = computed(() => {
       :roles="list.roles"
       :connections="connections.map((entry) => entry.name)"
       :models="models"
+      :harness-models="harnessModels"
       submit="Add"
       :error="error"
       :busy="busy"

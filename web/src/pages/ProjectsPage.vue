@@ -64,9 +64,11 @@ const groups = computed(() => {
   <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-lg font-semibold">Projects</h1>
         <p class="text-sm text-muted-foreground">
-          Readiness on this Factory · <a href="/swarm" class="underline">View all machines</a>
+          Readiness on this Factory ·
+          <RouterLink to="/swarm" class="underline underline-offset-4"
+            >View all machines</RouterLink
+          >
         </p>
         <SchedulerPass />
       </div>

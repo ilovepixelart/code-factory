@@ -205,7 +205,7 @@ describe('the timeline', () => {
       ],
     })
 
-    expect(turns().map(isOpen)).toEqual([false, true, true, false, true])
+    expect(turns().map(isOpen)).toEqual([true, false, true, true, false])
     view.unmount()
   })
 
@@ -223,7 +223,7 @@ describe('the timeline', () => {
       ],
     })
 
-    expect(turns().map(outcomeOf)).toEqual(['Done', 'Done', 'Running'])
+    expect(turns().map(outcomeOf)).toEqual(['Running', 'Done', 'Done'])
     view.unmount()
   })
 
@@ -254,7 +254,7 @@ describe('the timeline', () => {
         { ...entry('prompt', 'two'), at: start + 200 },
       ],
     })
-    const [first] = turns()
+    const [, first] = turns()
 
     expect(headerOf(present(first, 'the first turn'))).toContain('2m 5s')
     view.unmount()
@@ -263,7 +263,7 @@ describe('the timeline', () => {
   test('a_turn_the_person_opened_stays_open_across_live_refreshes', async () => {
     const answer = { entries: [...turn('one', 'done'), ...turn('two', 'done')] }
     const view = await page(answer)
-    const [first, latest] = turns()
+    const [latest, first] = turns()
     const opened = present(first, 'the first turn')
     const last = present(latest, 'the latest turn')
     for (const turn of [opened, last, last]) {
@@ -275,7 +275,7 @@ describe('the timeline', () => {
     await testQueryClient().invalidateQueries({ queryKey: ['sessions'] })
     await flushPromises()
 
-    expect(turns()).toHaveLength(3)
+    expect(turns().map((t) => t.getAttribute('data-turn'))).toEqual(['3', '2', '1'])
     expect(turns().map(isOpen)).toEqual([true, true, true])
     view.unmount()
   })
@@ -591,6 +591,9 @@ describe('the timeline as a trace', () => {
     })
 
     expect(gaps()).toEqual(['3m idle'])
+    expect(
+      rowOf('after').compareDocumentPosition(rowOf('before')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     view.unmount()
   })
 
@@ -862,8 +865,8 @@ describe('a long session', () => {
         .map((part) => part.textContent.trim())
         .join(' '),
     )
-    expect(titles[0]).toContain('Turn 4 continued')
-    expect(titles[1]).toContain('Turn 5 next')
+    expect(titles[1]).toContain('Turn 4 continued')
+    expect(titles[0]).toContain('Turn 5 next')
     view.unmount()
   })
   // The Sessions list calls a session past its quiet threshold Stale: its page uses the same word

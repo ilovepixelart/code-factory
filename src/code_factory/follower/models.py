@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from code_factory.runs.models import Repair
+from code_factory.runs.models import Repair, RunView
 
 
 class Frozen(BaseModel):
@@ -43,6 +43,7 @@ class Card(Frozen):
     kind: str = "feature"
     labels: str = ""
     failures: int = 0
+    failed_run: RunView | None = None
     last_end: datetime | None = None
     limited_until: datetime | None = None
     run_stage: str = ""

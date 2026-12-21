@@ -33,8 +33,11 @@ class StartupEvent(_Frozen):
     ticket: str
     repository: str
     stage: str
-    source: Literal["Manual", "Queue", "Launch"]
+    source: Literal["Manual", "Queue", "Launch", "Run"]
     reason: str
+    run_id: str = ""
+    agent: str = ""
+    diagnostic: str = ""
 
 
 class Run(_Frozen):

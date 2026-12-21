@@ -74,15 +74,15 @@ const ticketLabel = useTicketLabel()
             class="grid grid-cols-1 gap-2.5 group-data-[size=sm]/card:px-3"
             data-js-card-body
           >
-            <div class="flex items-center gap-2 text-sm text-muted-foreground">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <span class="font-mono text-sm shrink-0 whitespace-nowrap">{{
                 ticketLabel(card.repository, card.id)
               }}</span
               ><span
                 v-if="card.parent"
-                class="font-mono text-sm text-muted-foreground min-w-0 truncate"
-                :title="`Part of ${card.parent}`"
-                >↑ {{ card.parent }}</span
+                class="font-mono text-sm text-muted-foreground max-w-full truncate"
+                :title="`Part of ${ticketLabel(card.repository, card.parent)}`"
+                >↑ {{ ticketLabel(card.repository, card.parent) }}</span
               >
               <span class="flex items-center gap-1.5"
                 ><span

@@ -43,11 +43,11 @@ defineSlots<{
     data-section
     class="flex min-w-0 flex-col gap-4 [[data-section]+&]:pt-3"
   >
-    <div data-section-head class="flex min-h-7 items-center gap-3">
+    <div data-section-head class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-2">
       <h2
         :id="heading"
         data-slot="section-title"
-        class="cn-font-heading flex min-w-0 flex-1 items-center gap-2 text-base font-medium"
+        class="cn-font-heading flex min-w-0 flex-1 items-center max-sm:basis-auto max-sm:wrap-anywhere gap-2 text-base font-medium"
       >
         {{ title
         }}<template v-if="count !== null"
@@ -65,7 +65,7 @@ defineSlots<{
           ><HugeiconsIcon :icon="InformationCircleIcon" class="size-3.5"
         /></span>
       </h2>
-      <div v-if="$slots.action" data-slot="section-action" class="shrink-0">
+      <div v-if="$slots.action" data-slot="section-action" class="max-w-full shrink-0">
         <slot name="action" />
       </div>
     </div>

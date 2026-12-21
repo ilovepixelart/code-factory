@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Field as VeeField } from 'vee-validate'
+import { Button } from '@/components/ui/button'
 import { useId } from 'vue'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
@@ -16,11 +17,13 @@ const uid = useId()
 const LIMITS = [
   {
     name: 'tokens',
+    presets: [10000, 50000, 100000],
     label: 'Token limit',
     hint: "Tokens all of this agent's runs on one ticket may use together; empty: no limit",
   },
   {
     name: 'minutes',
+    presets: [15, 30, 60],
     label: 'Run time limit (minutes)',
     hint: "Minutes all of this agent's runs on one ticket may take together; empty: no limit",
   },
@@ -59,6 +62,26 @@ const held = (value: number | undefined): number | '' =>
             <NumberFieldIncrement />
           </NumberFieldContent>
         </NumberField>
+        <fieldset :aria-label="limit.label + ' presets'" class="flex flex-wrap gap-1">
+          <Button
+            v-for="amount in limit.presets"
+            :key="amount"
+            type="button"
+            size="xs"
+            :variant="value === amount ? 'secondary' : 'ghost'"
+            :aria-pressed="value === amount"
+            @click="handleChange(amount)"
+            >{{ amount.toLocaleString() }}</Button
+          >
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            :disabled="!value"
+            @click="handleChange('')"
+            >No limit</Button
+          >
+        </fieldset>
         <FieldDescription :id="`${uid}-${limit.name}-hint`">{{ limit.hint }}</FieldDescription>
         <FieldError v-if="errors.length" :errors="errors" />
       </Field>

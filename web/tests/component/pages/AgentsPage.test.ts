@@ -5,6 +5,7 @@ import { testQueryClient } from '../../support/unstubbed-fetch'
 // are announced. CF-377: each card says what its agent last did. CF-401: each card of a local
 // model says what its last model check found.
 
+import { modelsByHarness } from '@/lib/harnessModels'
 import { PRIMARY, variantOf } from '../../support/button'
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -2324,7 +2325,8 @@ test('unconfigured MCP explains setup without taking credentials in the browser'
     ?.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('secret set ATLASSIAN_MCP_TOKEN')
-  expect(wrapper.find('input').exists()).toBe(false)
+  expect(wrapper.find('input[type="password"]').exists()).toBe(false)
+  expect(wrapper.get('#jira-site').attributes('placeholder')).toBe('https://acme.atlassian.net')
 })
 
 test('MCP retries a failed settings read and reports discovery failures', async () => {
@@ -2585,4 +2587,61 @@ test('MCP cards isolate edits, disabled connections and JSON configuration', asy
   await flushPromises()
   expect(cards()).toHaveLength(3)
   expect(calls.some((c) => c.url.endsWith('/tools'))).toBe(false)
+})
+
+test('a_harness_offers_local_models_and_limit_presets_without_a_connection', async () => {
+  stubFetch((url) => served(url, [writer]))
+  const wrapper = await shown()
+  await button(wrapper, 'New agent').trigger('click')
+  const form = wrapper.get('form[aria-label="New agent"]')
+  await enter(labelled(form, 'Harness'), 'claude')
+  await openMenu(wrapper, 'button[aria-label="Models of claude"]')
+  const options = wrapper.findAll('[role="menuitemradio"]').map((option) => option.text())
+  expect(options).toContain(writer.model)
+  await menuItem(wrapper, 'sonnet').trigger('click')
+  await flushPromises()
+  expect((form.get('input[name="model"]').element as HTMLInputElement).value).toBe('sonnet')
+  const minutes = button(form, '30')
+  await minutes.trigger('click')
+  await flushPromises()
+  expect(minutes.attributes('aria-pressed')).toBe('true')
+  await enter(labelled(form, 'Harness'), 'opencode')
+  expect(form.find('button[aria-label="Models of claude"]').exists()).toBe(false)
+})
+
+test('harness_suggestions_keep_provider_models_scoped_to_their_connection', () => {
+  const login = { ...local, kind: 'codex-login', name: 'account' }
+  const options = modelsByHarness(
+    list([writer, { ...coder, connection: 'local', model: 'provider-only' }]),
+    { connections: [login, local], kinds: [], problem: '' },
+    { account: ['account-model'], local: ['provider-only'] },
+  )
+  expect(options.codex).toStrictEqual(['account-model'])
+  expect(options.claude).toContain(writer.model)
+  expect(options.opencode).toBeUndefined()
+})
+
+test('saving a Jira URL reloads the normalized site without entering credentials', async () => {
+  const base = '/api/integrations/atlassian'
+  const other = withClaude([])
+  let site = ''
+  const calls = stubFetch((url) => {
+    if (url === base) return answer({ site, token_set: true, oauth: false, site_locked: false })
+    if (url === base + '/site') {
+      site = 'example.atlassian.net'
+      return answer({})
+    }
+    return other(url)
+  })
+  const wrapper = await shown('/agents?tab=mcp')
+  await wrapper.get('#jira-site').setValue('https://example.atlassian.net/')
+  await button(wrapper, 'Save site').trigger('click')
+  await flushPromises()
+  expect(calls.find((c) => c.url === base + '/site')?.body).toEqual({
+    site: 'https://example.atlassian.net/',
+  })
+  expect((wrapper.get('#jira-site').element as HTMLInputElement).value).toBe(
+    'https://example.atlassian.net',
+  )
+  expect(button(wrapper, 'Test connection').exists()).toBe(true)
 })

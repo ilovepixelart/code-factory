@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { NOTHING_PICKED, ready, reply, type Asked, type Picking } from '../lib/questions'
 import QuestionChoices from './QuestionChoices.vue'
 import { Badge } from '@/components/ui/badge'
@@ -37,6 +37,7 @@ defineExpose({ clear })
 
 const choices = computed(() => asked.choices)
 const several = computed(() => asked.several && choices.value.length > 0)
+const editing = ref(false)
 const text = ref('')
 // A pick-one question starts on its recommended choice, so taking it is one press of Answer; a
 // pick-many one starts empty, as nothing says which of several are wanted.
@@ -58,8 +59,24 @@ function pickAll(): void {
   picking.value = { choices: choices.value.map((choice) => choice.text), other: null }
 }
 
-/** Empties what was typed or ticked, once the page has sent it. */
+/** Reopen only this question with its existing selection. */
+function editAnswer(): void {
+  if (editing.value) {
+    clear()
+    return
+  }
+  const selected = choices.value.filter((choice) => choice.ticked).map((choice) => choice.text)
+  if (choices.value.length) {
+    picking.value = { choices: selected, other: selected.length ? null : answer }
+  } else {
+    text.value = answer
+  }
+  editing.value = true
+}
+
+watch(() => answer, clear)
 function clear(): void {
+  editing.value = false
   text.value = ''
   picking.value = start()
 }
@@ -80,7 +97,9 @@ const sendTyped = (): void => {
       class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
     >
       <Badge v-if="asked.topic" variant="outline" data-topic>{{ asked.topic }}</Badge>
-      <span v-if="choices.length">{{ several ? 'Pick any' : 'Pick one' }}</span>
+      <span v-if="choices.length && (!answer || editing)">{{
+        several ? 'Pick any' : 'Pick one'
+      }}</span>
       <span v-if="asked.document" class="wrap-anywhere">Asked in {{ asked.document }}</span>
     </div>
     <p
@@ -95,46 +114,60 @@ const sendTyped = (): void => {
         answeredBy ? `answered via ${answeredBy}` : 'answered'
       }}</span>
     </p>
-    <form v-if="choices.length" class="grid gap-2" @submit.prevent="sendPicked()">
-      <QuestionChoices v-model="picking" :question="asked" />
-      <div class="flex items-center justify-between gap-2">
-        <Button
-          v-if="several"
-          type="button"
-          variant="ghost"
-          size="sm"
-          :disabled="waiting"
-          @click="pickAll()"
-        >
-          Select all
-        </Button>
-        <span v-else aria-hidden="true" />
-        <Button :variant="lead" type="submit" data-answer :disabled="waiting || !ready(picking)">
-          {{ sendLabel }}
-        </Button>
-      </div>
-    </form>
-    <template v-else>
-      <form class="max-w-xl" @submit.prevent="sendTyped()">
-        <InputGroup>
-          <InputGroupInput
-            :model-value="text"
-            name="answer"
-            :aria-label="`Answer to ${asked.text}`"
-            :placeholder="answer ? 'Change the answer' : 'Your answer'"
-            @update:model-value="text = String($event)"
-          />
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              :variant="answer ? 'secondary' : lead"
-              type="submit"
-              :disabled="waiting || text.trim() === ''"
-            >
-              {{ verb }}
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
+    <Button
+      v-if="answer"
+      type="button"
+      variant="outline"
+      size="sm"
+      class="justify-self-start"
+      :aria-expanded="editing"
+      :disabled="waiting"
+      @click="editAnswer()"
+    >
+      {{ editing ? 'Cancel' : 'Change answer' }}
+    </Button>
+    <template v-if="!answer || editing">
+      <form v-if="choices.length" class="grid gap-2" @submit.prevent="sendPicked()">
+        <QuestionChoices v-model="picking" :question="asked" />
+        <div class="flex items-center justify-between gap-2">
+          <Button
+            v-if="several"
+            type="button"
+            variant="ghost"
+            size="sm"
+            :disabled="waiting"
+            @click="pickAll()"
+          >
+            Select all
+          </Button>
+          <span v-else aria-hidden="true" />
+          <Button :variant="lead" type="submit" data-answer :disabled="waiting || !ready(picking)">
+            {{ sendLabel }}
+          </Button>
+        </div>
       </form>
+      <template v-else>
+        <form class="max-w-xl" @submit.prevent="sendTyped()">
+          <InputGroup>
+            <InputGroupInput
+              :model-value="text"
+              name="answer"
+              :aria-label="`Answer to ${asked.text}`"
+              :placeholder="answer ? 'Change the answer' : 'Your answer'"
+              @update:model-value="text = String($event)"
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                :variant="answer ? 'secondary' : lead"
+                type="submit"
+                :disabled="waiting || text.trim() === ''"
+              >
+                {{ verb }}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </form>
+      </template>
     </template>
   </div>
 </template>

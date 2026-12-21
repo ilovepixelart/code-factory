@@ -136,9 +136,9 @@ function jump(section: Section) {
         · {{ daily.priced }} of {{ daily.runs }} runs priced
       </p>
     </section>
-    <nav v-if="groups.length > 1" aria-label="Inbox summary" class="flex flex-wrap gap-2">
+    <nav v-if="groups.length > 1" aria-label="Inbox summary" class="grid gap-3">
       <div v-for="batch in batches" :key="batch.label" class="flex flex-wrap items-center gap-2">
-        <span class="text-sm font-medium">{{ batch.label }}</span>
+        <span class="text-sm font-medium max-sm:basis-full sm:w-48">{{ batch.label }}</span>
         <Button
           v-for="group in batch.items"
           :key="group.section"

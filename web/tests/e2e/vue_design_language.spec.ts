@@ -149,12 +149,12 @@ test('e2e_every_screen_fits_1024', async ({ served, browser }) => {
   })
   expect(rows).toBe(1)
   await page.goto(`${served.url}/archive`)
-  const remove = page
+  const restore = page
     .getByRole('row')
     .filter({ hasText: 'CF-4' })
-    .getByRole('button', { name: /Delete/ })
-  await remove.waitFor({ state: 'attached', timeout: TIMEOUT })
-  const drawn = await box(remove)
+    .getByRole('button', { name: /Restore/ })
+  await restore.waitFor({ state: 'attached', timeout: TIMEOUT })
+  const drawn = await box(restore)
   expect(drawn.x + drawn.width).toBeLessThanOrEqual(1024)
   await context.close()
 })

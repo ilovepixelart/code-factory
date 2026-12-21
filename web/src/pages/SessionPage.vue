@@ -148,7 +148,7 @@ const heading = computed(() => {
   if (missing.value) return 'Session not found'
   return failed.value ? `Session ${short(id.value)}` : 'Loading…'
 })
-const grouped = computed(() => turns(entries.value, earlierPrompts.value))
+const grouped = computed(() => turns(entries.value, earlierPrompts.value).reverse())
 const shownWords = computed(() => {
   const n = entries.value.length
   const turnCount = grouped.value.length
@@ -227,16 +227,6 @@ const ticket = computed<BoardCard | undefined>(() => {
           </EmptyHeader>
         </Empty>
       </template>
-      <Button
-        v-if="entries.length < total"
-        type="button"
-        variant="secondary"
-        class="mb-2"
-        :disabled="asking"
-        @click="showEarlier()"
-      >
-        Show earlier
-      </Button>
       <ol v-if="grouped.length" aria-label="Timeline" class="@container grid gap-3">
         <li v-for="turn in grouped" :key="turn.index" class="min-w-0 rounded-xl bg-card shadow-xs">
           <Collapsible
@@ -297,6 +287,16 @@ const ticket = computed<BoardCard | undefined>(() => {
           </Collapsible>
         </li>
       </ol>
+      <Button
+        v-if="entries.length < total"
+        type="button"
+        variant="secondary"
+        class="mt-2"
+        :disabled="asking"
+        @click="showEarlier()"
+      >
+        Show earlier
+      </Button>
     </SectionCard>
   </div>
   <ReadState v-else what="the session" :failed="failed" @retry="void refresh()" />

@@ -9,12 +9,7 @@ import { Button } from '@/components/ui/button'
     >
     <CollapsibleContent>
       <ol class="mt-3 grid list-decimal gap-3 pl-5 wrap-anywhere">
-        <li>
-          Enable API token access for Atlassian MCP. In the board’s <code>.env.local</code>, replace
-          the example hostname with yours.
-          <pre class="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
-CODE_FACTORY_ATLASSIAN_SITE=acme.atlassian.net</pre>
-        </li>
+        <li>Enable API token access for Atlassian MCP and save your Jira site URL above.</li>
         <li>
           For a personal token, set <code>CODE_FACTORY_ATLASSIAN_EMAIL</code> to your account email.
           Leave it unset for a service account.

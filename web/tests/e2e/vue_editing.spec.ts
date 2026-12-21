@@ -105,6 +105,15 @@ test('e2e_comments_and_answers_are_added', async ({ served, writesBoard }) => {
   await page.getByRole('textbox', { name: 'Answer to Which size?' }).fill('large')
   await page.getByRole('button', { name: 'Answer', exact: true }).click()
   await page.getByText('You answered', { exact: true }).waitFor({ timeout: TIMEOUT })
+  const answer = page.getByRole('textbox', { name: 'Answer to Which size?' })
+  await expect(answer).toBeHidden()
+  await page.getByRole('button', { name: 'Change answer', exact: true }).click()
+  await expect(answer).toHaveValue('large')
+  await page
+    .getByRole('list', { name: 'Open questions' })
+    .getByRole('button', { name: 'Cancel' })
+    .click()
+  await expect(answer).toBeHidden()
   await expect(comment).toHaveValue('')
   expect((await served.api('GET', '/api/tickets/sample/CF-1')).json).toMatchObject({
     questions: expect.arrayContaining([

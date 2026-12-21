@@ -18,6 +18,8 @@ from pydantic import SecretStr
 
 from code_factory.agents.service import AgentService
 from code_factory.delivery.routes import router
+from code_factory.delivery.service.atlassian import SitePreference
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
@@ -475,3 +477,47 @@ async def test_jira_rejects_confidential_client(login: jira.JiraLogin) -> None:
     async with httpx.AsyncClient(transport=fake_issuer(login, {}, "client_secret_post")) as http:
         with pytest.raises(ValueError, match="public registration"):
             await jira._register(http, login.callback)
+
+
+async def test_owner_site_persists_across_clients_and_is_scoped(
+    uow: UnitOfWork, login: jira.JiraLogin
+) -> None:
+    base = "/api/integrations/atlassian"
+    site = Atlassian("", "", "", login, preference=SitePreference(uow, "one"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=panel(site, login)), base_url="http://test"
+    ) as board:
+        response = await board.post(base + "/site", json={"site": "https://ACME.atlassian.net/"})
+        assert response.is_success
+        status = (await board.get(base)).json()
+        assert status["site"] == "acme.atlassian.net"
+        assert not status["site_locked"]
+        assert not status["token_set"]
+    other = Atlassian("", "", "", login, preference=SitePreference(uow, "one"))
+    assert (await other.connected()).locate(
+        "https://acme.atlassian.net/browse/ABC-1"
+    ).key == "ABC-1"
+    await other.save_site("second.atlassian.net")
+    assert await site.configured_site() == "second.atlassian.net"
+    assert await SitePreference(uow, "two").read() == ""
+    pinned = Atlassian("fixed.atlassian.net", "", "", login, preference=site.preference)
+    with pytest.raises(BadRequestError):
+        await pinned.save_site("other.atlassian.net")
+    assert (await pinned.connected()).site == "fixed.atlassian.net"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://acme.atlassian.net",
+        "acme.atlassian.net.evil.com",
+        "https://user@acme.atlassian.net",
+        "acme.atlassian.net/browse/A-1",
+        "acme.atlassian.net:443",
+        "acme.atlassian.net?foo",
+    ],
+)
+async def test_site_rejects_non_origins(value: str, uow: UnitOfWork) -> None:
+    site = Atlassian("", "", "", preference=SitePreference(uow, "test"))
+    with pytest.raises(BadRequestError):
+        await site.save_site(value)
