@@ -66,17 +66,17 @@ until `wake()` is called.
 
 ## Multi-repository tickets
 
-In **New ticket**, open **Projects**, search by name and check one or more projects.
+In **New ticket**, open **Repositories**, search by name and check one or more repositories.
 The first selection is primary. Use **Make primary** to change it. Save a group to reuse that selection in other browsers on this
 Factory. Groups created in older browsers stay browser-local. Shared groups
-store only the name and repository list. Per-project instructions stay on the
-tickets. Removing a group leaves existing tickets intact. **Verify repository setup** shows each project's checks, tool
+store only the name and repository list. Per-repository instructions stay on the
+tickets. Removing a group leaves existing tickets intact. **Verify repository setup** shows each repository's checks, tool
 requirements and delivery mode. Set `ship = false` under `[agents]` for
 repositories that should stop at local review.
 
 The board creates all tickets in one transaction. Each receives the common
 brief, its repository-specific instructions, a separate budget and a shared
-group label. Keep that label for the progress displays under **Projects** and
+group label. Keep that label for the progress displays under **Repositories** and
 on each ticket. Work can start in parallel. Enable **Primary first** to have
 the scheduler hold the other tickets until the primary reaches Review with
 passing checks on its current commit or lands. The dependency is stored as
@@ -85,7 +85,7 @@ applies to automatic starts. Each repository still has its own worktree,
 validation and delivery. Combined deployment and integration testing require
 a separate environment.
 
-**Projects** shows the current Factory's checkout readiness, configured gates,
+**Repositories** shows the current Factory's checkout readiness, configured gates,
 delivery mode, latest matching main result and missing agent credentials. Use
 **Inspect** to see tool checks and run verification. A passing main check
 covers the configured command at that revision. Private package access and

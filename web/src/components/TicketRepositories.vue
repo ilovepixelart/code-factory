@@ -15,14 +15,14 @@ import {
   ComboboxItem,
 } from '@/components/ui/combobox'
 
-const { id, projects } = defineProps<{ id: string; projects: string[] }>()
+const { id, repositories } = defineProps<{ id: string; repositories: string[] }>()
 const primary = defineModel<string>({ required: true })
 const extra = defineModel<string[]>('extra', { required: true })
 const selected = computed(() => (primary.value ? [primary.value, ...extra.value] : []))
 function update(values: unknown) {
   if (!Array.isArray(values) || values.length > 32) return
   const names = values.filter(
-    (name): name is string => typeof name === 'string' && projects.includes(name),
+    (name): name is string => typeof name === 'string' && repositories.includes(name),
   )
   primary.value = names[0] ?? ''
   extra.value = names.slice(1)
@@ -30,25 +30,29 @@ function update(values: unknown) {
 </script>
 <template>
   <Field class="min-w-0">
-    <FieldLabel :for="id">Projects</FieldLabel>
+    <FieldLabel v-if="repositories.length" :for="id">Repositories</FieldLabel>
+    <span v-else class="text-sm font-medium">Repositories</span>
     <Combobox
-      v-if="projects.length"
+      v-if="repositories.length"
       multiple
       :model-value="selected"
       class="min-w-0"
       @update:model-value="update($event)"
     >
       <ComboboxAnchor as-child>
-        <ComboboxTrigger as-child aria-label="Projects">
+        <ComboboxTrigger as-child aria-label="Repositories">
           <Button
             :id="id"
             :value="primary"
+            :aria-describedby="`${id}-selection`"
             type="button"
             variant="outline"
             class="w-full min-w-0 justify-between"
             :title="selected.join(', ')"
           >
-            <span class="truncate">{{ selected.join(', ') || 'Choose projects' }}</span>
+            <span :id="`${id}-selection`" class="truncate">{{
+              selected.join(', ') || 'Choose repositories'
+            }}</span>
             <HugeiconsIcon
               :icon="UnfoldMoreIcon"
               data-icon="inline-end"
@@ -58,16 +62,16 @@ function update(values: unknown) {
           </Button>
         </ComboboxTrigger>
       </ComboboxAnchor>
-      <ComboboxList align="start" aria-label="Available projects" class="flex flex-col">
+      <ComboboxList align="start" aria-label="Available repositories" class="flex flex-col">
         <ComboboxInput
-          aria-label="Search projects"
-          placeholder="Search projects…"
+          aria-label="Search repositories"
+          placeholder="Search repositories…"
           class="min-w-0"
         />
         <ComboboxViewport class="min-h-0">
-          <ComboboxEmpty>No matching projects.</ComboboxEmpty>
+          <ComboboxEmpty>No matching repositories.</ComboboxEmpty>
           <ComboboxItem
-            v-for="name in projects"
+            v-for="name in repositories"
             :key="name"
             :value="name"
             :disabled="selected.length >= 32 && !selected.includes(name)"
@@ -85,7 +89,7 @@ function update(values: unknown) {
       </ComboboxList>
     </Combobox>
     <Button v-else as-child variant="outline"
-      ><a :id="id" href="/projects" target="_blank" rel="noopener">Add project</a></Button
+      ><a :id="id" href="/repositories" target="_blank" rel="noopener">Add repository</a></Button
     >
   </Field>
 </template>

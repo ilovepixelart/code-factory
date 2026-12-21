@@ -8,12 +8,14 @@ from code_factory.delivery.adapters.gh import ForbiddenCallError, guard
 from code_factory.delivery.models import LiveRead, MergeFacts, PullView
 from code_factory.delivery.ports import Candidate, Switches
 from code_factory.delivery.service import DeliveryService
+from code_factory.delivery.service.base import delivery_attempt
 from code_factory.platform.errors import (
     DatabaseBusyError,
     DatabaseUnavailableError,
     NotFoundError,
     UnavailableError,
 )
+from code_factory.repositories.service import UntrackedRepositoryError
 from delivery_fakes import (
     START,
     TIP,
@@ -191,3 +193,16 @@ async def test_unknown_step_rejects_entire_pass_before_work(steps: tuple[str, ..
 
     ports.tickets.candidates.assert_not_awaited()
     service.merge_finished.assert_not_awaited()
+
+
+def test_untracked_checkout_is_distinct_from_a_missing_delivery_record(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG", logger="code_factory.delivery.service.base")
+    with delivery_attempt("shipping", "sample", "CF-2"):
+        raise UntrackedRepositoryError("unknown repository")
+    with delivery_attempt("shipping", "sample", "CF-2"):
+        raise NotFoundError("missing delivery record")
+    assert [r.levelname for r in caplog.records] == ["DEBUG", "WARNING"]
+    assert "registered checkout" in caplog.messages[0]
+    assert "missing delivery record" in caplog.messages[1]

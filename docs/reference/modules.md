@@ -9,7 +9,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `about` | The `about` module: name and version of the running build. |  |  |  |  |
 | `auth` | Tokens for MCP clients and the owner session. | `sign-in`<br>`open`<br>`token` |  | yes | `auth_tokens` |
 | `health` | The `health` module: liveness and readiness probes. |  |  |  |  |
-| `settings` | Validates database project settings, legacy checkout files and optional TOML overrides. | `config`<br>`docs`<br>`intake-key` |  |  | `board_settings`<br>`git_providers`<br>`intake_key_grants`<br>`project_settings` |
+| `settings` | Validates database repository settings, legacy checkout files and optional TOML overrides. | `config`<br>`docs`<br>`intake-key` |  |  | `board_settings`<br>`git_providers`<br>`intake_key_grants`<br>`project_settings` |
 | `undo` | Undo: a stored inverse of a change, claimed once within 30 seconds. | `undo` |  | yes | `undo_entries` |
 | `agents` | Agents: the agents and model connections of this machine, and the pure parts of starting one. | `agents`<br>`connections`<br>`secret` |  |  | `agent_context_versions`<br>`agent_model_checks`<br>`agents`<br>`connections` |
 | `team` | The team module: which agent takes a ticket, the claim on it, and the Team page's read. | `team` |  | yes | `team_lease_runs`<br>`team_leases` |
@@ -35,7 +35,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 | `screens` | A ui ticket's screens: captures waiting on the owner's approval, and their images. | `shoot` |  |  |  |
 | `inbox` | The inbox: everything that waits on the owner, in one page. |  |  |  |  |
 | `push` | Push notifications of what waits on the owner, and the reply links they carry. | `push` |  | yes | `push_failures`<br>`push_sent`<br>`push_targets`<br>`reply_tokens` |
-| `commands` | Manages Git providers, project onboarding, legacy checkout tracking and hooks. | `install`<br>`uninstall`<br>`track`<br>`untrack` |  |  |  |
+| `commands` | Manages Git providers, repository onboarding, legacy checkout tracking and hooks. | `install`<br>`uninstall`<br>`track`<br>`untrack` |  |  |  |
 | `board` | What the web app reads about the work as a whole: the board, a ticket's page, the archive. |  |  |  | `board_views` |
 | `factory` | The `factory` module: what a cohort of work cost and how it went, from other modules' facts. |  |  |  | `factory_owner_time` |
 | `sample` | Named sample data for the browser tests, loaded through the services. | `sample-prepare`<br>`sample-load`<br>`sample-drop` |  | yes |  |

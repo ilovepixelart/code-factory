@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import ManagedProject from '@/components/ManagedProject.vue'
-import ProjectSettings from '@/components/ProjectSettings.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import ManagedRepository from '@/components/ManagedRepository.vue'
+import RepositorySettings from '@/components/RepositorySettings.vue'
 import { FieldError } from '@/components/ui/field'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { computed, ref, inject } from 'vue'
@@ -37,7 +38,7 @@ const scan = useQuery({
   refetchInterval: 30000,
 })
 const host = scan.data
-const projects = computed(() => host.value?.repositories ?? [])
+const repositories = computed(() => host.value?.repositories ?? [])
 function needsHelp(repo: Checkout) {
   return (
     repo.environment_failed ||
@@ -46,7 +47,7 @@ function needsHelp(repo: Checkout) {
     !repo.commit
   )
 }
-const attention = computed(() => projects.value.filter(needsHelp))
+const attention = computed(() => repositories.value.filter(needsHelp))
 const onlyIssues = ref(false)
 const expanded = ref('')
 const groups = computed(() => {
@@ -79,20 +80,26 @@ const groups = computed(() => {
         variant="outline"
         :disabled="scan.isFetching.value"
         @click="scan.refetch()"
-        >Refresh report</Button
+        >{{ scan.isFetching.value ? 'Checking readiness…' : 'Refresh report' }}</Button
       >
     </header>
-    <ManagedProject @created="onlyIssues = false" />
-    <p v-if="scan.isError.value" role="alert">
-      Could not load the readiness report. Refresh to try again.
-    </p>
-    <p v-else-if="!host" class="text-sm">Waiting for the first report from this Factory.</p>
+    <ManagedRepository @created="onlyIssues = false" />
+    <Alert v-if="scan.isError.value" variant="destructive">
+      <AlertDescription>{{
+        host
+          ? 'Could not refresh readiness. Showing the last successful scan.'
+          : 'Could not load repository readiness. Use Refresh report to try again.'
+      }}</AlertDescription>
+    </Alert>
+    <output v-else-if="!host" aria-label="Repository readiness" class="text-sm"
+      >Checking local repositories and tools…</output
+    >
     <SectionCard
       v-if="host"
-      heading="project-readiness"
-      title="Project readiness"
-      :count="projects.length + ' repositories · ' + attention.length + ' need attention'"
-      :empty="!projects.length || (onlyIssues && !attention.length)"
+      heading="repository-readiness"
+      title="Repository readiness"
+      :count="repositories.length + ' repositories · ' + attention.length + ' need attention'"
+      :empty="!repositories.length || (onlyIssues && !attention.length)"
     >
       <template #action>
         <Button
@@ -120,16 +127,16 @@ const groups = computed(() => {
       <template #empty>
         <Empty>
           <EmptyTitle>{{
-            projects.length ? 'No reported failures.' : 'No repositories'
+            repositories.length ? 'No reported failures.' : 'No repositories'
           }}</EmptyTitle>
-          <EmptyDescription v-if="!projects.length"
+          <EmptyDescription v-if="!repositories.length"
             >Choose a provider and repository above to get started.</EmptyDescription
           >
         </Empty>
       </template>
       <div class="grid grid-cols-1 gap-3">
         <article
-          v-for="repo in onlyIssues ? attention : projects"
+          v-for="repo in onlyIssues ? attention : repositories"
           :key="repo.name"
           class="rounded-lg border p-4 text-sm"
         >
@@ -148,7 +155,11 @@ const groups = computed(() => {
               <p class="text-sm text-muted-foreground">
                 Main · {{ repo.main_status ?? 'Unverified' }}
               </p>
-              {{ repo.dependencies }}
+              {{
+                repo.dependencies === 'Setup completed'
+                  ? 'Check recorded for this commit'
+                  : repo.dependencies
+              }}
             </div>
             <Badge variant="outline">{{
               repo.publishes === null || repo.publishes === undefined
@@ -173,7 +184,7 @@ const groups = computed(() => {
           <FieldError v-if="repo.environment_failed" class="mt-2">
             Inspect setup, repair the environment and rerun verification to resume automatic work.
           </FieldError>
-          <ProjectSettings :name="repo.name" />
+          <RepositorySettings :name="repo.name" />
           <RepositorySetupCheck
             v-if="expanded === repo.name"
             :repository="repo.name"
@@ -194,7 +205,7 @@ const groups = computed(() => {
         </h3>
         <a
           v-for="item in items"
-          :key="item.id"
+          :key="ticketHref(item.repository, item.id)"
           :href="ticketHref(item.repository, item.id)"
           class="flex flex-wrap justify-between gap-2 border-t py-2 hover:underline"
         >

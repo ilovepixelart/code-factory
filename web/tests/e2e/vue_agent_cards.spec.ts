@@ -107,7 +107,7 @@ test('e2e_an_agent_is_paused_from_its_card', async ({ team, page }) => {
 
   await expect(
     page.getByText(
-      'Agents start only by hand: no repository sets [agents] slots in .code-factory/config.toml.',
+      'Agents start only by hand: set [agents] slots in repository settings to enable automatic starts.',
     ),
   ).toBeVisible()
   await gemma.getByRole('button', { name: 'Pause gemma' }).click()

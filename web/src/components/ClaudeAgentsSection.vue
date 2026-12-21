@@ -13,7 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import PageNav from './PageNav.vue'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 
-// The agents Claude Code reads from its own folders, global and this project's: shown, never
+// The agents Claude Code reads from its own folders, global and this repository's: shown, never
 // changed here, since the files are the owner's. A name defined twice shows which file applies.
 const props = defineProps<{ agents: ClaudeAgent[]; unread: Unread[] }>()
 const shadowed = computed(() => overriddenBy(props.agents))
@@ -25,7 +25,7 @@ const paged = usePaged(() => props.agents, 'claude_', 10)
     heading="claude-agents-heading"
     title="Claude Code agents"
     :count="agents.length"
-    description="read only, not agents the board runs: edit them in ~/.claude/agents or this project's .claude/agents"
+    description="read only, not agents the board runs: edit them in ~/.claude/agents or this repository's .claude/agents"
     :empty="!(agents.length || unread.length)"
   >
     <template #empty
@@ -35,7 +35,7 @@ const paged = usePaged(() => props.agents, 'claude_', 10)
             ><HugeiconsIcon :icon="BotIcon" aria-hidden="true" /></EmptyMedia
           ><EmptyTitle>No Claude Code agents</EmptyTitle
           ><EmptyDescription
-            >They are defined in ~/.claude/agents and this project's
+            >They are defined in ~/.claude/agents and this repository's
             .claude/agents.</EmptyDescription
           ></EmptyHeader
         ></Empty

@@ -348,7 +348,7 @@ test('e2e_demo_mobile_session_title_and_filters_fit', async ({ page }) => {
 const SCREENS = [
   ['sessions', '/', 'Search ranks in-stock products first'],
   ['session', '/sessions/demo-search-rank', 'Rank in-stock products above the rest'],
-  ['projects', '/projects', 'Project readiness'],
+  ['projects', '/repositories', 'Repository readiness'],
   ['benchmarks', '/analytics/benchmarks', 'Results'],
   ['improvement', '/analytics/self-improvement', 'Pull requests'],
   ['mcp', '/agents?tab=mcp', 'Atlassian MCP'],

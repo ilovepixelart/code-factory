@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { inputKind, readFields, writeField, title, type Option } from '@/lib/projectFields'
+import { inputKind, readFields, writeField, title, type Option } from '@/lib/repositoryFields'
 
 import { ask } from '@/lib/actions'
 const props = defineProps<{ overrides: string[] }>()
@@ -50,7 +50,7 @@ function remove(start: number, end: number) {
 <template>
   <div class="grid min-w-0 gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h4 class="font-semibold">Project options</h4>
+      <h4 class="font-semibold">Repository options</h4>
       <Button
         v-if="parsed && options.length"
         type="button"
@@ -62,7 +62,7 @@ function remove(start: number, end: number) {
     </div>
     <p v-if="schema.isPending.value" class="text-muted-foreground">Loading options…</p>
     <Field v-else-if="advanced || !parsed || !options.length">
-      <FieldLabel :for="id">Project configuration (TOML)</FieldLabel>
+      <FieldLabel :for="id">Repository configuration (TOML)</FieldLabel>
       <Textarea
         :id="id"
         :model-value="text"

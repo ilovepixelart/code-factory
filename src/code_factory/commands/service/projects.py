@@ -1,6 +1,7 @@
 """Owner-facing Git connections and managed repository onboarding."""
 
 import asyncio
+import logging
 import re
 import shutil
 from collections import defaultdict
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from code_factory.agents.service import AgentService
 from code_factory.commands.service.catalog import catalog, namespace_for
 from code_factory.commands.service.managed import clone
+from code_factory.git.service import GitService
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
@@ -24,6 +26,8 @@ from code_factory.platform.text.git_auth import ManagedRemote
 from code_factory.platform.text.git_host import GitHost, hosted_repository
 from code_factory.repositories.service import RepositoryService
 from code_factory.settings.service import Projects, Provider, SettingsService
+
+logger = logging.getLogger(__name__)
 
 
 class RequestBody(BaseModel):
@@ -102,18 +106,20 @@ class ProjectService:
         settings: SettingsService,
         agents: AgentService,
         state: Path,
+        git: GitService,
     ) -> None:
         self.repositories = repositories
         self.settings = settings
         self.agents = agents
         self.state = state
+        self.git = git
         self.locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     @property
     def store(self) -> Projects:
         """The profile-local project registry."""
         if self.settings.projects is None:
-            raise UnavailableError("Project storage is unavailable.")
+            raise UnavailableError("Repository settings storage is unavailable.")
         return self.settings.projects
 
     async def configure(self, body: ProviderInput) -> Connection:
@@ -139,11 +145,18 @@ class ProjectService:
             await self.store.connect(item, previous)
         except Exception:
             if account:
-                await self.agents.forget_key(account)
+                await self._discard_key(account)
             raise
         if previous and previous.credential:
-            await self.agents.forget_key(self._account(previous))
+            await self._discard_key(self._account(previous))
         return connection(item)
+
+    async def _discard_key(self, account: str) -> None:
+        if not await self.agents.forget_key(account):
+            logger.warning(
+                "Could not confirm Git provider token removal. Check the local credential "
+                "store and revoke any unused token with the provider."
+            )
 
     @staticmethod
     def _account(provider: Provider) -> str:
@@ -212,9 +225,11 @@ class ProjectService:
             if existing:
                 project = await self.store.read(existing)
                 if project.origin != remote.web or project.provider != provider.id:
-                    raise ConflictError("A different repository already uses this project name.")
+                    raise ConflictError("A different repository already uses this repository name.")
                 if not await anyio.to_thread.run_sync(self._owned, existing):
                     raise ConflictError("Managed checkout is missing. Restore it before retrying.")
+                if not await self.git.matches_origin(name, remote.web):
+                    raise ConflictError("Managed Git origin changed. Restore the selected remote.")
                 return name
             root = await clone(self.state, remote, key)
             try:

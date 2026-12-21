@@ -10,7 +10,7 @@ from code_factory.settings.rules.config import TomlError, model_findings, parse_
 def _parse(text: str) -> dict[str, Any]:
     raw = parse_toml(text)
     if isinstance(raw, TomlError):
-        raise ConfigUnjudgedError(f"Invalid project TOML at line {raw.line}.")
+        raise ConfigUnjudgedError(f"Invalid repository TOML at line {raw.line}.")
     if problems := model_findings(raw):
         raise ConfigUnjudgedError(problems[0].message)
     return raw
@@ -42,5 +42,5 @@ def overlay(base: str, local: str) -> tuple[str, list[str]]:
                 lines.append(f"[[{name}]]" if isinstance(fields, list) else f"[{name}]")
                 lines.extend(f"{k} = {_value(v)}" for k, v in entry.items())
     except ValueError, TypeError, RecursionError:
-        raise ConfigUnjudgedError("Invalid project override value.") from None
+        raise ConfigUnjudgedError("Invalid repository override value.") from None
     return "\n".join(lines), keys

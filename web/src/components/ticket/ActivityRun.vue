@@ -74,7 +74,7 @@ const meta = computed(() =>
           size="xs"
           class="h-auto max-w-full whitespace-normal text-left"
         >
-          Project skills · {{ entry.skills.offered.length }} of
+          Repository skills · {{ entry.skills.offered.length }} of
           {{ entry.skills.candidates }} offered
           <template v-if="entry.skills.requested.length">
             · {{ entry.skills.requested.length }}

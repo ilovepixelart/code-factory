@@ -78,7 +78,7 @@ test('review a skill, save the exact revision and switch projects', async () => 
     url: '/api/plugin-skills/projects/web',
     body: { name: 'team', source, revision, paths: [path], stages: { [path]: ['review'] } },
   })
-  await page.get('[aria-label=Project]').setValue('app')
+  await page.get('[aria-label=Repository]').setValue('app')
   await flushPromises()
   expect(page.text()).toContain('0 enabled')
   expect(sent.filter((call) => call.url.endsWith('/details'))).toHaveLength(1)
@@ -151,7 +151,7 @@ async function browseInstalled() {
 test('reuse an installed checkout and protect unsaved choices', async () => {
   const { page } = await browseInstalled()
   await page.get('[role=checkbox]').trigger('click')
-  await page.get('[aria-label=Project]').setValue('app')
+  await page.get('[aria-label=Repository]').setValue('app')
   confirmAnswer(false)
   await flushPromises()
   expect(page.text()).toContain('Save 0 for web')

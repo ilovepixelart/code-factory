@@ -69,7 +69,7 @@ Server mode uses the separate `code-factory-docker` project. The default board p
 If another app needs that port, run `CODE_FACTORY_PORT=0 sh scripts/start.sh --local` to choose
 a free port and print its sign-in link.
 
-Open **Git providers** to connect an account. In **Projects**, select that provider and a
+Open **Git providers** to connect an account. In **Repositories**, select that provider and a
 repository, then choose **Clone and add**. For a checkout already on this machine,
 choose **Use an existing local checkout** on the first-run board instead.
 Then open **Agents → Local harnesses** to set up a coding agent.
@@ -208,15 +208,21 @@ unset any corresponding environment credential.
 
 ## Track a repository
 
-In Local mode, choose **Use an existing local checkout** during first-run setup. For Server mode, see the
+Open **Git providers** to add an account. In **Repositories**, choose the provider
+and a repository, then select **Clone and add**. No local path is required.
+
+For an existing checkout, choose **Use an existing local checkout** during first-run setup.
+For Server mode, see the
 [container checkout steps](#server-mode). From a shell configured for the board's database:
 
 ```sh
 uv run code-factory track ~/code/my-repo
 ```
 
-The board files tickets in the tracked repositories. Repository settings live in
-`.code-factory/config.toml`. See the [configuration reference](reference/config.md) and
+Select one or more registered repositories when creating a ticket. Save settings under
+**Repositories**. Existing local checkouts keep using their file until the first save.
+See [database settings and optional TOML overrides](settings.md#repositories-and-git-providers),
+the [configuration reference](reference/config.md) and
 [worktree setup guide](guides/operations.md#agent-worktree-setup).
 
 Use the **repository picker** at the top of the sidebar to filter Tickets and Memory.
@@ -232,8 +238,8 @@ See [Git providers](guides/git-providers.md) for credentials and validation stat
 
 Set up [Claude Code or Codex](agents.md#using-an-installed-coding-cli) with an existing
 login or a [local model server](agents.md#connect-a-local-model-server). Assign an agent
-to Spec and Build, and a different agent to Review. In a repository you want to try,
-commit a `.code-factory/config.toml` on the default branch. For example, for a
+to Spec and Build, and a different agent to Review. Open **Repositories** and save the following
+settings for the repository you want to try. For a
 Python project that can run pytest on the host:
 
 ```toml

@@ -57,7 +57,7 @@ async function shellAt(address: string): Promise<{ app: VueWrapper; router: Rout
     { path: '/memory', component: reading, meta: { title: 'Memory' } },
     { path: '/archive', component: blank, meta: { title: 'Archive' } },
     { path: '/git-providers', component: blank, meta: { title: 'Git providers' } },
-    { path: '/projects', component: blank, meta: { title: 'Projects' } },
+    { path: '/repositories', component: blank, meta: { title: 'Repositories' } },
     { path: '/agents', component: blank, meta: { title: 'Agents' } },
     { path: '/team', component: blank, meta: { title: 'Team' } },
   ])
@@ -497,7 +497,7 @@ describe('the navigation on a phone', () => {
       [...sheet.querySelectorAll('nav[aria-label="Pages"] a')].map((a) => a.textContent.trim()),
     ).toEqual([
       'Tickets',
-      'Projects',
+      'Repositories',
       'Git providers',
       'Inbox',
       'Sessions',
