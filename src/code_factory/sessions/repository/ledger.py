@@ -208,6 +208,35 @@ class LedgerRepository:
             {"channel": channel, "payload": str(newest)},
         )
 
+    async def timeline_suffix(
+        self, session_id: str, visible: Sequence[str], last: int, first_seq: int | None
+    ) -> tuple[list[Event], int, int]:
+        """Read payloads only for the requested suffix, with counts as of one ledger position."""
+        row = SessionEventRow
+        # The ingestion lock orders committed sequences. Freeze the upper bound
+        # so a concurrent append cannot change the window between queries.
+        latest = (
+            select(row.seq)
+            .where(row.session_id == session_id, row.event.in_(visible))
+            .order_by(row.seq.desc())
+            .limit(last)
+            .subquery()
+        )
+        start = select(func.min(latest.c.seq)).scalar_subquery()
+        if first_seq is not None:
+            start = func.least(start, first_seq)
+        bounds = select(
+            start,
+            func.max(row.seq),
+            func.count().filter(row.event.in_(visible)),
+            func.count().filter(row.event == "UserPromptSubmit", row.seq < start),
+        ).where(row.session_id == session_id)
+        lower, upper, total, earlier = (await self._session.execute(bounds)).one()
+        if not total:
+            return [], 0, 0
+        events = await self.events_from(session_id, lower, upto=upper)
+        return events, total, earlier
+
     async def events_from(
         self, session_id: str, seq: int = 0, *, upto: int | None = None
     ) -> list[Event]:

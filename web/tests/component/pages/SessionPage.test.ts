@@ -76,7 +76,7 @@ async function page(answer: {
   entries: Entry[]
   total?: number
   earlier_prompts?: number
-  session?: Session
+  session?: Session & { age_seconds?: number }
   calls?: Record<number, unknown>
   usage?: Record<string, unknown>
   /** Holds the usage answer until the test answers it. */
@@ -869,6 +869,20 @@ describe('a long session', () => {
     expect(titles[0]).toContain('Turn 5 next')
     view.unmount()
   })
+  test.each([
+    [10, 'Working'],
+    [601, 'Stale'],
+    [3600, 'Ended'],
+  ] as const)('uses the ledger age of %s seconds to show %s', async (age, label) => {
+    const view = await page({ session: { ...session, age_seconds: age }, entries: [] })
+    const facts = present(
+      document.querySelector('#session-facts-heading')?.closest('[data-section]'),
+      'the facts',
+    )
+    expect(facts.querySelector('[data-slot="badge"]')?.textContent.trim()).toBe(label)
+    view.unmount()
+  })
+
   // The Sessions list calls a session past its quiet threshold Stale: its page uses the same word
   // for its state, its open turn and its open call, and says nothing runs.
   test('a_stale_session_reads_stale_and_nothing_in_it_reads_running', async () => {
@@ -989,15 +1003,101 @@ describe('turn context evidence', () => {
   )
 })
 
-test('removes context when the next session read is refused', async () => {
-  const fixture = { entries: turn('secret', 'done'), timelineStatus: 0 }
+async function expectRevoked(status: number) {
+  const fixture = { entries: turn('private prompt', 'done'), timelineStatus: 0 }
   const view = await page(fixture)
   expect(view.find('[data-turn-context]').exists()).toBe(true)
-  fixture.timelineStatus = 403
+  fixture.timelineStatus = status
   await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
   await flushPromises()
   expect(view.find('[data-turn-context]').exists()).toBe(false)
   expect(view.find('[data-context-scope]').exists()).toBe(false)
+  expect(view.find('#timeline-region').exists()).toBe(false)
+  expect(view.text()).not.toContain('private prompt')
+  expect(view.get('h1').text()).not.toContain('sample')
+  fixture.timelineStatus = 500
+  await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+  await flushPromises()
+  expect(view.text()).not.toContain('private prompt')
+  view.unmount()
+}
+
+test('removes context when the next session read is refused', async () => {
+  await expectRevoked(403)
+})
+
+test.each([401, 404])(
+  'removes the trace and context after access to the session returns %s',
+  expectRevoked,
+)
+
+test('a timeline for a different session leaves its contents hidden and offers a retry', async () => {
+  const view = await page({
+    session: { ...session, session_id: 's-other' },
+    entries: turn('wrong session', 'done'),
+  })
+  expect(view.get('[role="alert"]').text()).toContain('another session')
+  expect(view.text()).not.toContain('wrong session')
+  expect(view.find('[data-read-again]').exists()).toBe(true)
+  view.unmount()
+})
+
+test.each([false, true])(
+  'switching sessions hides previous data, cached destination: %s',
+  async (cached) => {
+    const view = await page({ entries: turn('previous prompt', 'done') })
+    expect(view.text()).toContain('previous prompt')
+    const next = held()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/timeline') ? next.promise : Promise.resolve(json({})),
+      ),
+    )
+    if (cached)
+      testQueryClient().setQueryData(['sessions', 'timeline', 's-2'], {
+        session: { ...session, session_id: 's-2' },
+        entries: turn('cached prompt', 'done'),
+        total: 3,
+        earlier_prompts: 0,
+      })
+    await view.vm.$router.push('/sessions/s-2')
+    await flushPromises()
+    expect(view.text()).not.toContain('previous prompt')
+    expect(view.text()).not.toContain('cached prompt')
+    expect(view.find('#timeline-region').exists()).toBe(false)
+    expect(view.text()).toContain('Reading the session')
+    next.resolve(
+      json({
+        session: { ...session, session_id: 's-2' },
+        entries: turn('current prompt', 'done'),
+        total: 3,
+        earlier_prompts: 0,
+      }),
+    )
+    await flushPromises()
+    expect(view.text()).toContain('current prompt')
+    expect(view.find('[data-turn-context]').exists()).toBe(true)
+    view.unmount()
+  },
+)
+
+test('a transient timeline failure identifies stale rows and offers a retry', async () => {
+  const fixture = { entries: turn('last good read', 'done'), timelineStatus: 0 }
+  const view = await page(fixture)
+  fixture.timelineStatus = 503
+  await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+  await flushPromises()
+  expect(view.text()).toContain('last good read')
+  expect(view.get('[role="alert"]').text()).toContain('Showing the last successful read')
+  expect(view.find('[data-turn-context]').exists()).toBe(false)
+  fixture.timelineStatus = 0
+  fixture.entries = turn('current prompt', 'done')
+  await view.get('[data-read-again]').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('current prompt')
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+  expect(view.find('[data-turn-context]').exists()).toBe(true)
   view.unmount()
 })
 

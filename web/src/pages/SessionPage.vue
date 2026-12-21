@@ -3,7 +3,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import SectionCard from '../components/SectionCard.vue'
 import { Activity01Icon, ArrowDown01Icon, HelpCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, inject, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Empty,
@@ -18,16 +18,16 @@ import StartupLog from '../components/StartupLog.vue'
 import SessionFacts from '../components/SessionFacts.vue'
 import TurnContext from '../components/TurnContext.vue'
 import TraceRows from '../components/TraceRows.vue'
-import { ask, reasonOf, Refused, request } from '../lib/actions'
+import { ask } from '../lib/actions'
 import type { Card as BoardCard } from '../lib/board'
 import { clock, dur, short, thousands, trim } from '../lib/format'
 import { useDeliveryClock } from '../lib/delivery'
 import { BOARD } from '../lib/live'
-import { refusalText } from '../lib/notice'
+import { useSessionTimeline } from '../lib/sessionTimeline'
 import { useUsageWatch } from '../lib/teamLive'
 import { usePageRead } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
-import { turns, type Entry, type Session, type Turn, type Usage } from '../lib/sessions'
+import { turns, type Turn, type Usage } from '../lib/sessions'
 import { Button } from '@/components/ui/button'
 import {
   Breadcrumb,
@@ -42,21 +42,23 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 
 // One session: its facts, then its
 // turns with their entries; the latest and failed turns open. Follows changes.
-// Entries asked for at first and added by each Show earlier: a long session's whole timeline is
-// tens of megabytes (CF-1066).
-const PAGE = 500
-
 const route = useRoute()
 const live = inject(BOARD)
 live?.follow()
 const id = computed(() => String(route.params.id ?? ''))
-const snapshot = ref<Session | null>(null)
+const { snapshot, readAt, contextAvailable, refresh, missing, failed, asking, showEarlier } =
+  useSessionTimeline(id)
 const clockMs = useDeliveryClock()
-const serverOffset = ref<number | null>(null)
-const now = computed(() => clockMs.value / 1000 + (serverOffset.value ?? 0))
+const now = computed(() => {
+  const view = snapshot.value?.session
+  if (view?.age_seconds === undefined) return clockMs.value / 1000
+  // The shared one-second clock may have last ticked before the answer arrived.
+  const elapsed = Math.max(0, clockMs.value - readAt.value) / 1000
+  return view.last_event_at + view.age_seconds + elapsed
+})
 const session = computed(() => {
-  const view = snapshot.value
-  if (!view || serverOffset.value === null || (view.state !== 'working' && view.state !== 'idle'))
+  const view = snapshot.value?.session
+  if (view?.age_seconds === undefined || (view.state !== 'working' && view.state !== 'idle'))
     return view
   const quiet = now.value - view.last_event_at
   // Match sessions/rules/settle.py between committed events.
@@ -64,74 +66,12 @@ const session = computed(() => {
   if (view.state === 'working' && quiet > 600) return { ...view, stale: true }
   return view
 })
-const entries = shallowRef<Entry[]>([])
-const total = ref(0)
-const earlierPrompts = ref(0)
-// How many of each session's latest entries are asked for; a session opened afresh starts at PAGE.
-// It is read inside the timeline's read, not its key, so the cache keeps one timeline a session.
-const shown = reactive<Record<string, number>>({})
-const last = computed(() => shown[id.value] ?? PAGE)
-const asking = ref(false)
+const entries = computed(() => snapshot.value?.entries ?? [])
+const total = computed(() => snapshot.value?.total ?? 0)
+const earlierPrompts = computed(() => snapshot.value?.earlier_prompts ?? 0)
 // A turn the person opened or closed keeps that choice across refreshes, until the session changes.
 const chosen = ref<Record<number, boolean>>({})
 
-interface Timeline {
-  session: Session & { age_seconds?: number }
-  entries: Entry[]
-  total: number
-  earlier_prompts: number
-}
-
-// A 404 is an answer, the session is gone; any other refusal is a failed read.
-const timeline = usePageRead(
-  () => keys.session(id.value),
-  async (signal): Promise<Timeline | null> => {
-    const params = new URLSearchParams({ last: String(last.value) })
-    const first = entries.value[0]
-    if (first && last.value > PAGE && snapshot.value?.session_id === id.value && !asking.value) {
-      params.set('first_seq', String(first.seq))
-    }
-    const path = `/api/sessions/${encodeURIComponent(id.value)}/timeline?${params.toString()}`
-    const response = await request(path, { signal })
-    const body: unknown = await response.json().catch(() => null)
-    if (response.status === 404) return null
-    if (!response.ok) throw new Refused(reasonOf(body, response.status))
-    return body as Timeline
-  },
-)
-// A retained or placeholder page is insufficient evidence of a current authorized read.
-const contextAvailable = computed(
-  () =>
-    timeline.query.isSuccess.value &&
-    timeline.query.isFetchedAfterMount.value &&
-    !timeline.query.isPlaceholderData.value &&
-    timeline.data.value?.session.session_id === id.value &&
-    snapshot.value?.session_id === id.value,
-)
-const refresh = timeline.refresh
-const missing = computed(() => timeline.query.isSuccess.value && timeline.data.value === null)
-// Once the session is shown, the page stands until the next tick reads it.
-const failed = computed(() =>
-  !session.value && timeline.query.error.value ? refusalText(timeline.query.error.value) : '',
-)
-watch(
-  [timeline.data, timeline.query.dataUpdatedAt],
-  () => {
-    const answer = timeline.data.value
-    if (!answer) return
-    serverOffset.value =
-      answer.session.age_seconds === undefined
-        ? null
-        : answer.session.last_event_at +
-          answer.session.age_seconds -
-          timeline.query.dataUpdatedAt.value / 1000
-    snapshot.value = answer.session
-    entries.value = answer.entries
-    total.value = answer.total
-    earlierPrompts.value = answer.earlier_prompts
-  },
-  { immediate: true },
-)
 // Usage reads the whole transcript, seconds for a long session: the timeline does not wait on it.
 const usageWhere = computed(() => `/api/sessions/usage?session=${encodeURIComponent(id.value)}`)
 useUsageWatch(() => [id.value])
@@ -144,14 +84,6 @@ const usage = computed<Usage | null>(() => used.data.value?.[id.value] ?? null)
 watch(id, () => {
   chosen.value = {}
 })
-async function showEarlier(): Promise<void> {
-  asking.value = true
-  shown[id.value] = Math.max(last.value, entries.value.length) + PAGE
-  // A poll sent before the click asked for fewer entries: it must not stand for this read.
-  await refresh()
-  asking.value = false
-}
-
 // Once a read settles without the session, the heading says so instead of loading.
 const heading = computed(() => {
   if (session.value) return session.value.repository || 'unknown repository'
@@ -215,6 +147,13 @@ const ticket = computed<BoardCard | undefined>(() => {
     </Empty>
   </div>
   <div v-else-if="session" id="timeline-region" class="page-wide">
+    <ReadState
+      v-if="failed"
+      class="mb-4 p-0"
+      what="the session"
+      :failed="`${failed} Showing the last successful read.`"
+      @retry="void refresh()"
+    />
     <StartupLog v-if="ticket" :ticket="ticket" />
     <SessionFacts :session="session" :ticket="ticket" :usage="usage" :now="now" />
     <p
