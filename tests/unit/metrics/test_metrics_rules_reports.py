@@ -13,6 +13,7 @@ from code_factory.metrics.rules.gates import (
     steps_table,
     summarize_steps,
 )
+from code_factory.runs.models import SPAWN_FAILED_CODE, STOPPED_CODE
 
 START = 1_793_000_000.0
 MINUTE = 60.0
@@ -299,6 +300,20 @@ def test_an_estimated_cost_marks_the_row_and_only_then() -> None:
     [plain] = agent_rows([run(1.0, cost=1.0)], 0.0)
     [flagged] = agent_rows([run(1.0, cost=1.0), run(2.0, cost=2.0, estimated=True)], 0.0)
     assert (plain.estimated, flagged.estimated, flagged.cost) == (None, True, 3.0)
+
+
+def test_failed_starts_count_as_failures_without_grouping_by_the_diagnostic() -> None:
+    runs = [
+        run(1, exit_code=SPAWN_FAILED_CODE, halted="cannot start /private/path: unavailable"),
+        run(2, exit_code=SPAWN_FAILED_CODE),
+        run(3, exit_code=STOPPED_CODE, halted="owner requested stop"),
+    ]
+    [row] = agent_rows(runs, 0.0)
+    assert (row.failed, row.stopped) == (2, 1)
+    assert [(e.reason, e.count) for e in row.endings] == [
+        ("failed to start", 2),
+        ("owner requested stop", 1),
+    ]
 
 
 def test_rows_are_ordered_by_runs_then_by_agent_model_and_connection() -> None:

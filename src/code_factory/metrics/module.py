@@ -1,8 +1,7 @@
 """The `metrics` module as the platform sees it.
 
-The adapters here are the only place another module is imported: each wraps an owning service in
-the port this module reads. The runs module is listed after this one, so its service is asked
-when a port is read.
+The adapters here wrap each owning service in the port this module reads. The runs module is
+listed after this one, so its service is asked when a port is read.
 """
 
 from bisect import bisect_left
@@ -33,7 +32,7 @@ from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
-from code_factory.runs.models import Run
+from code_factory.runs.models import SPAWN_FAILED_CODE, Run
 from code_factory.runs.service import RunService
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import ActivityEntry, Column
@@ -130,6 +129,8 @@ def _outcome(run: Run, evidence: set[tuple[str, str]]) -> bool | None:
 
 
 def _finding(run: Run) -> str:
+    if run.exit_code == SPAWN_FAILED_CODE:
+        return "Agent failed to start"
     if run.halted:
         return "Run halted"
     if run.limited_until is not None:
@@ -138,6 +139,10 @@ def _finding(run: Run) -> str:
         return (
             "No exit recorded" if run.exit_code is None else f"Run exited with code {run.exit_code}"
         )
+    return _missing_evidence(run)
+
+
+def _missing_evidence(run: Run) -> str:
     if run.stage == "review":
         return "No review verdict submitted"
     if run.uncommitted:

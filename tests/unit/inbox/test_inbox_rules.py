@@ -10,6 +10,7 @@ from code_factory.inbox.rules import (
     hide_covered,
     oldest_first,
     permission_item,
+    start_diagnostic,
 )
 
 GOLDEN = json.loads(
@@ -30,6 +31,8 @@ def test_each_kind_of_item_has_its_sentence() -> None:
     assert describe(Item(ticket=ticket, reason="agent failed (exit 1)")) == (
         "CF-3 stopped: agent failed (exit 1)"
     )
+    failed = Item(ticket=ticket, kind="start_failure", reason="command unavailable")
+    assert describe(failed) == "CF-3 agent failed to start · command unavailable"
     main = {"repository": "r", "commit": "abcdef123", "step": "lint"}
     assert describe(Item(main=main)) == "r: main fails lint at abcdef1"
 
@@ -42,6 +45,13 @@ def test_a_question_covers_a_stopped_item_of_its_ticket() -> None:
         "stopped": [Item(ticket=ticket, reason="x"), Item(ticket=other, reason="y")],
     }
     assert [i.ticket.id for i in hide_covered(sections)["stopped"] if i.ticket] == ["CF-4"]
+
+
+def test_failed_start_details_are_masked_before_truncation() -> None:
+    detail = 'cannot start with token="' + "x" * 500 + '"\nsecond line'
+    assert start_diagnostic(detail) == 'cannot start with token="[redacted]"'
+    assert start_diagnostic("") == "No start details recorded"
+    assert start_diagnostic("x" * 40_000) == "See the start log for details"
 
 
 def test_undated_items_lead_then_the_oldest() -> None:

@@ -14,6 +14,12 @@ import { announce, failed, refusalText } from '../../lib/notice'
 import { usePaged, type Paged } from '../../lib/paging'
 import { ticketHref } from '../../lib/ticket'
 
+/** Both failed starts and stopped runs use the same ticket action and pagination. */
+export function agentHeading(items: InboxItem[]): string {
+  if (!items.some((item) => item.kind === 'start_failure')) return 'Stopped agents'
+  return items.every((item) => item.kind === 'start_failure') ? 'Failed starts' : 'Agent issues'
+}
+
 /** The address of an inbox item's ticket page. */
 export const itemHref = (item: InboxItem): string =>
   ticketHref(item.ticket?.repository ?? '', item.ticket?.id ?? '')

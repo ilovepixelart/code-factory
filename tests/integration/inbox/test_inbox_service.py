@@ -18,6 +18,7 @@ from code_factory.inbox.service import InboxService
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.models import SPAWN_FAILED_CODE
 from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import HALTED, RunService
 from code_factory.talk.models import Reply
@@ -230,7 +231,9 @@ async def test_a_repository_that_merges_on_its_own_leaves_an_unheld_pull_to_the_
     assert page["mergeable"] == []
 
 
-async def _refused_by_the_halt(app: FastAPI, uow: UnitOfWork, reason: str) -> str:
+async def _refused_by_the_halt(
+    app: FastAPI, uow: UnitOfWork, reason: str, *, exit_code: int = -1
+) -> str:
     """A ticket whose newest run ended before its process started, with `reason`."""
     services = cast("Services", app.state.services)
     ticket = await services.get(TicketService).create(
@@ -242,7 +245,7 @@ async def _refused_by_the_halt(app: FastAPI, uow: UnitOfWork, reason: str) -> st
             a_run(
                 ticket.number,
                 f"{ticket.number:012d}",
-                exit_code=-1,
+                exit_code=exit_code,
                 ended_at=now,
                 started_at=now,
                 halted=reason,
@@ -301,21 +304,29 @@ async def test_untracking_a_green_pulls_checkout_keeps_other_inbox_items_availab
     assert await inbox.waiting_ticket_ids() == {asked.id}
 
 
+@pytest.mark.parametrize(
+    ("code", "kind", "diagnostic"),
+    [(-1, "", "agent failed (exit 1)"), (SPAWN_FAILED_CODE, "start_failure", "token=[redacted]")],
+)
 async def test_run_failure_and_queue_refusal_share_one_restart_action(
-    app: FastAPI, uow: UnitOfWork
+    app: FastAPI, uow: UnitOfWork, code: int, kind: str, diagnostic: str
 ) -> None:
     services = app.state.services
-    ticket = await _refused_by_the_halt(app, uow, "agent failed (exit 1)")
+    reason = "token=fixture" if kind else diagnostic
+    ticket = await _refused_by_the_halt(app, uow, reason, exit_code=code)
+    inbox = services.get(InboxService)
+    if kind:
+        assert (await inbox.count())["latest"] == f"{ticket} agent failed to start · {diagnostic}"
     await services.get(QueueService).write(
         {ticket: "no agent takes build"}, datetime.now(UTC), owner={ticket}
     )
-    inbox = services.get(InboxService)
     page = await inbox.page()
     [item] = page["stopped"]
+    assert item["kind"] == kind
     assert (item["ticket"]["id"], item["reason"], item["note"]) == (
         ticket,
         "no agent takes build",
-        "agent failed (exit 1)",
+        diagnostic,
     )
     assert item["since"] is not None
     assert (await inbox.count())["count"] == page["count"] == 1

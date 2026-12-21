@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from code_factory.inbox.models import COUNTED, SECTIONS, Item, Sections
+from code_factory.platform.text import INLINE_LIMIT, masked
 
 COVERING = ("questions", "screens", "mergeable")
 COVERED = ("stopped", "failing", "idle")
@@ -13,6 +14,13 @@ SUMMARY_CUT = 80
 
 def _id(item: Item) -> str:
     return item.ticket.id if item.ticket else ""
+
+
+def start_diagnostic(reason: str) -> str:
+    """Mask the complete diagnostic before limiting the text shown in inbox notifications."""
+    if len(reason) > INLINE_LIMIT:
+        return "See the start log for details"
+    return masked(reason).partition("\n")[0].strip()[:300] or "No start details recorded"
 
 
 def _describe_main(main: Mapping[str, object]) -> str:
@@ -44,6 +52,8 @@ def describe(item: Item) -> str:  # noqa: PLR0911  # one sentence per kind of it
         return f"{_id(item)}: screens wait for your approval"
     if item.kind == "permission":
         return f"{_id(item)} asks permission: {item.reason}"
+    if item.kind == "start_failure":
+        return f"{_id(item)} agent failed to start · {item.reason}"
     return f"{_id(item)} stopped: {item.reason}"
 
 
