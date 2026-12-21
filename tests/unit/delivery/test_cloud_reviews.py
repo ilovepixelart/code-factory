@@ -40,6 +40,14 @@ AZ = {
             "https://dev.azure.com/acme/My%20Project/_git/tools",
         ),
         (
+            "git@vs-ssh.visualstudio.com:v3/acme/My%20Project/tools",
+            "https://dev.azure.com/acme/My%20Project/_git/tools",
+        ),
+        (
+            "acme@vs-ssh.visualstudio.com:v3/acme/app/tools",
+            "https://dev.azure.com/acme/app/_git/tools",
+        ),
+        (
             "https://acme@dev.azure.com/acme/app/_git/tools",
             "https://dev.azure.com/acme/app/_git/tools",
         ),
@@ -61,6 +69,12 @@ def test_remote_identity_is_canonical(remote: str, web: str) -> None:
         "https://github.com.invalid/acme/demo",
         "https://gitlab.com/a/%2e%2e/b",
         "https://dev.azure.com/org/x/_git/a%2fb",
+        "git@vs-ssh.visualstudio.com.invalid:v3/acme/app/repo",
+        "acme@vs-ssh.visualstudio.com:v3/other/app/repo",
+        "git@vs-ssh.visualstudio.com:v3/acme/%2e%2e/repo",
+        "git@vs-ssh.visualstudio.com:v2/acme/app/repo",
+        "https://vs-ssh.visualstudio.com/v3/acme/app/repo",
+        "ssh://git@ssh.dev.azure.com:invalid/v3/acme/app/repo",
         "../checkout",
         "https://gitlab.com:123/a/b",
     ],
