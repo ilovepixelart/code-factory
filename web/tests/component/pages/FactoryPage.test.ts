@@ -840,3 +840,20 @@ test('stage usage distinguishes unknown prices from measured zero and partial co
   expect(rows('stage-usage')[0]).toEqual(['build', '1 / 2', '135', '2 / 3', 'Unknown', '0 / 3'])
   expect(rows('stage-usage')[1]).toContain('Unknown')
 })
+
+test('distinguishes partial PRs, missing component prices, zero and absent stages', async () => {
+  await show('/analytics/factory', (d) => {
+    d.cost.complete = 4
+    d.cost.by_component = [
+      { component: 'build', median: null, total: null, applicable: 5, priced: 0, complete: 0 },
+      { component: 'spec', median: 0, total: 0, applicable: 2, priced: 2, complete: 1 },
+      { component: 'other', median: null, total: null, applicable: 0, priced: 0, complete: 0 },
+    ]
+  })
+  expect(tileNote('Cost per PR')).toContain('4 complete · 2 partial · 1 unknown')
+  const items = rows('cost-heading')
+  expect(items[0]?.slice(1)).toEqual(['Unknown', 'Unknown'])
+  expect(items[1]?.slice(1)).toEqual(['$0.00', '$0.00'])
+  expect(items[1]?.[0]).toContain('1 of 2 complete · 1 partial')
+  expect(items[2]?.slice(1)).toEqual(['N/A', 'N/A'])
+})

@@ -55,7 +55,10 @@ interface Cycle {
 interface Component {
   component: 'spec' | 'build' | 'review' | 'other'
   median: number | null
-  total: number
+  total: number | null
+  applicable?: number
+  priced?: number
+  complete?: number
 }
 
 interface SizeCost {
@@ -66,6 +69,7 @@ interface SizeCost {
 }
 
 export interface Cost {
+  complete?: number
   median: number | null
   priced: number
   of: number
