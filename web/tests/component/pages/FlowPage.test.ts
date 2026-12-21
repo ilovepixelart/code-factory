@@ -595,7 +595,9 @@ test('a late pull chart reserves its space without blocking the merge figures', 
   )
   expect(tile('Shipped')).toBe('1')
   expect(page.find('[aria-label="Whether it held"]').exists()).toBe(true)
-  expect(page.text()).toContain('Reading board-opened pull requests')
+  expect(page.get('output[aria-label="PR chart status"]').text()).toBe(
+    'Reading board-opened pull requests',
+  )
   expect(page.find('#shipped-heading').exists()).toBe(false)
 
   release(answer(dashboard().series))
