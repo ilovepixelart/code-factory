@@ -57,7 +57,9 @@ test('e2e_back_closes_the_ticket_panel_and_stays_on_the_board', async ({ writesB
   const address = page.url()
   await card(page, 'CF-2').click()
   const panel = page.getByRole('dialog', { name: /CF-2$/ })
-  await panel.getByRole('button', { name: 'Delete' }).waitFor({ timeout: TIMEOUT })
+  await expect(panel.getByRole('button', { name: 'Archive', exact: true })).toBeVisible({
+    timeout: TIMEOUT,
+  })
 
   await page.goBack()
 
@@ -68,7 +70,9 @@ test('e2e_back_closes_the_ticket_panel_and_stays_on_the_board', async ({ writesB
 test('e2e_the_menu_archives_the_open_ticket', async ({ served, writesBoard: page }) => {
   await card(page, 'CF-2').click()
   const panel = page.getByRole('dialog', { name: /CF-2$/ })
-  await panel.getByRole('button', { name: 'Delete' }).waitFor({ timeout: TIMEOUT })
+  await expect(panel.getByRole('button', { name: 'Archive', exact: true })).toBeVisible({
+    timeout: TIMEOUT,
+  })
 
   await page.keyboard.press('Meta+k')
   const menu = page.getByRole('dialog', { name: 'Command menu' })
