@@ -10,6 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import PageNav from '../components/PageNav.vue'
 import ReadState from '../components/ReadState.vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import StartupLog from '../components/StartupLog.vue'
 import SessionCard from '../components/SessionCard.vue'
 import SessionRow from '../components/SessionRow.vue'
 import type { Card as BoardCard } from '../lib/board'
@@ -185,6 +186,7 @@ const noSessions = computed((): [string, string] => {
     </Field>
   </Teleport>
   <div v-if="sessions" id="sessions-region" class="page-wide">
+    <StartupLog />
     <!-- The page's toolbar: the state filter, over both sections. -->
     <nav
       v-if="filter || anySession"

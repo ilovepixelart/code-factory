@@ -273,6 +273,7 @@ def _provide(
     services.get(BrokerService).attach_run_control(BrokerRuns(runs, services))
     board = services.get(Served).base_url or "http://localhost"
     services.add(RunService, runs)
+    resources.live_sources["startup-log"] = runs.bind_startup_log
 
     async def active_on_ticket(ticket: TicketAddress) -> bool:
         return await runs.has_active_ticket(ticket.repository, ticket.id)

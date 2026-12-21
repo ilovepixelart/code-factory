@@ -15,6 +15,7 @@ variables with which git names a repository (`child_environment`).
 import asyncio
 import os
 import stat
+import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
@@ -24,6 +25,7 @@ import anyio.to_thread
 
 from code_factory.platform.errors import UnavailableError
 
+_BREW_BINS = ("/opt/homebrew/bin", "/usr/local/bin") if sys.platform == "darwin" else ()
 MOST_LINKS = 32  # what macOS follows on the way to a file (MAXSYMLINKS)
 NVMRC_BYTES = 32
 FILE_LOOKUP_TIMEOUT_S = 10.0
@@ -199,6 +201,9 @@ def trusted_program(
     for folder in _absolute_folders(places, search_path):
         if found := _trusted_file(folder / name, places):
             return found
+    # GUI and service launches can omit Homebrew. Keep explicit search paths hermetic.
+    if name in {"claude", "codex"} and search_path is None and _BREW_BINS:
+        return trusted_program(name, places, search_path=os.pathsep.join(_BREW_BINS))
     return None
 
 

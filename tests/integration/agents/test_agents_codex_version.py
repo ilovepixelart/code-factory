@@ -75,3 +75,23 @@ async def test_verify_startup_reports_only_a_supported_cli_version(bin_folder: P
     binary.unlink()
     with pytest.raises(BadRequestError, match="Could not start claude"):
         await AgentService.verify_harness("claude", excluded)
+
+
+@pytest.mark.parametrize(
+    ("runtime", "output"),
+    [
+        ("claude", "2.1.99 (Claude Code)"),
+        ("codex", "codex-cli 2.1.99"),
+    ],
+)
+async def test_homebrew_cli_is_discovered_and_verified_without_shell_path(
+    bin_folder: Path, monkeypatch: pytest.MonkeyPatch, runtime: str, output: str
+) -> None:
+    binary = bin_folder / runtime
+    binary.write_text(f"#!/bin/sh\necho '{output}'\n")
+    binary.chmod(0o755)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr("code_factory.platform.programs._BREW_BINS", (str(bin_folder),))
+    state = bin_folder.parent / "state"
+    assert (await AgentService.local_harnesses(state))[runtime]
+    assert (await AgentService.verify_harness(runtime, state))["version"] == "2.1.99"

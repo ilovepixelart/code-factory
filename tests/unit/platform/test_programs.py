@@ -320,3 +320,22 @@ def test_digits_outside_ascii_pin_nothing(tmp_path: Path) -> None:
     for part in (folder.parent, folder):
         part.chmod(0o755)
     assert pinned_node("\uff12\uff12", [], home=tmp_path / "home") is None
+
+
+def test_homebrew_claude_respects_trust_and_explicit_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    arm, intel = tmp_path / "arm", tmp_path / "intel"
+    monkeypatch.setattr("code_factory.platform.programs._BREW_BINS", (str(arm), str(intel)))
+    monkeypatch.setenv("PATH", "")
+    target = make_program(tmp_path / "Caskroom", "claude")
+    intel.mkdir()
+    (intel / "claude").symlink_to(target)
+    assert trusted_program("claude", []) == target
+    assert trusted_program("claude", [target.parent]) is None
+    assert trusted_program("claude", [], search_path="") is None
+    first = make_program(arm, "claude")
+    assert trusted_program("claude", []) == first
+    preferred = make_program(tmp_path / "preferred", "claude")
+    monkeypatch.setenv("PATH", str(preferred.parent))
+    assert trusted_program("claude", []) == preferred

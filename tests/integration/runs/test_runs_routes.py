@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from fastapi import FastAPI
 
+from code_factory.platform.errors import ConflictError
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import RunService
 from code_factory.stages.service import StageService
@@ -136,3 +137,20 @@ async def test_manual_start_uses_declared_board_stage(
     assert response.status_code == 201, response.text
     assert start.await_args is not None
     assert start.await_args.kwargs["stage"] == "build"
+
+
+async def test_manual_refusal_visible_without_a_session(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    ticket = await app.state.services.get(TicketService).create(
+        NewTicket(repository="sample", title="Test startup"), by="owner"
+    )
+    with patch.object(
+        RunService, "start", side_effect=ConflictError("No agent available\nprivate")
+    ):
+        response = await client.post(f"/api/tickets/sample/{ticket.id}/runs")
+    assert response.status_code == 409
+    (entry,) = (await client.get("/api/agents/startup-log")).json()
+    assert entry["ticket"] == ticket.id
+    assert entry["source"] == "Manual"
+    assert entry["reason"] == "No agent available"

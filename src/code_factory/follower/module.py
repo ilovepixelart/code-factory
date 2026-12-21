@@ -22,6 +22,7 @@ from code_factory.platform.db import create_engine
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.service import RunService
 
 PASS_S = float(os.environ.get("CODE_FACTORY_FOLLOWER_SECONDS", "5"))
 
@@ -48,6 +49,7 @@ def _provide(services: Services, resources: Resources) -> None:
             ports,
             queue,
             factory_id=factory_id,
+            on_hold=services.get(RunService).record_startup,
             readiness=swarm.blockers if factory_id else None,
             preflight=None if factory_id else swarm.local_preflight,
         ),

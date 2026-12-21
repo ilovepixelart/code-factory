@@ -4,24 +4,53 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI, WebSocketDisconnect
-from starlette.testclient import TestClient
+from starlette.testclient import TestClient, WebSocketTestSession
 
-from code_factory.app import build_resources
+from code_factory.app import build_resources, build_services
 from code_factory.platform.config import Settings
 from code_factory.platform.web import live
+from code_factory.runs.models import StartupEvent
+from code_factory.runs.service import RunService
 
 ORIGIN = "http://127.0.0.1:4000"
 EVENT = '{"type":"question","repository":"sample","ticket":"CF-1"}'
+
+
+def _check_startup_burst(
+    client: TestClient, runs: RunService, first: WebSocketTestSession, second: WebSocketTestSession
+) -> None:
+    def hold_tickets() -> None:
+        for number in range(101):
+            runs.record_startup(
+                StartupEvent(
+                    at=datetime.now(UTC),
+                    ticket=f"CF-{number}",
+                    repository="sample",
+                    stage="spec",
+                    source="Queue",
+                    reason="Private detail",
+                )
+            )
+
+    assert client.portal is not None
+    client.portal.call(hold_tickets)
+    assert (
+        first.receive_json() == second.receive_json() == {"type": "views", "group": "startup-log"}
+    )
+    assert len(runs.startup_log) == 100
+    assert runs.startup_log[0].ticket == "CF-100"
 
 
 def test_overflow_resyncs_tabs_and_revocation_closes_them(
     monkeypatch: pytest.MonkeyPatch, offline_settings: Settings
 ) -> None:
     resources = build_resources(offline_settings)
+    runs = build_services(resources).get(RunService)
     allowed = True
     deliver = Mock()
     lose_listener = Mock()
@@ -55,7 +84,6 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
     monkeypatch.setattr(live, "ListenConnection", listener)
     app = FastAPI(lifespan=lifespan)
     live.install_live(app, resources, check, 4000)
-    headers = {"origin": ORIGIN}
 
     def burst() -> None:
         for _ in range(33):
@@ -70,17 +98,20 @@ def test_overflow_resyncs_tabs_and_revocation_closes_them(
             ),
         ):
             pytest.fail("unexpected socket acceptance")
-        with client.websocket_connect("ws://127.0.0.1:4000/api/live", headers=headers) as first:
+        with client.websocket_connect(
+            "ws://127.0.0.1:4000/api/live", headers={"origin": ORIGIN}
+        ) as first:
             assert first.receive_json() == {"type": "ready"}
             with client.websocket_connect(
-                "ws://127.0.0.1:4000/api/live", headers=headers
+                "ws://127.0.0.1:4000/api/live", headers={"origin": ORIGIN}
             ) as second:
                 assert second.receive_json() == {"type": "ready"}
                 assert client.portal is not None
+                _check_startup_burst(client, runs, first, second)
                 client.portal.call(lose_listener)
                 assert first.receive_json() == second.receive_json() == {"type": "unavailable"}
                 with client.websocket_connect(
-                    "ws://127.0.0.1:4000/api/live", headers=headers
+                    "ws://127.0.0.1:4000/api/live", headers={"origin": ORIGIN}
                 ) as late:
                     client.portal.call(restore_listener)
                     assert late.receive_json() == {"type": "ready"}

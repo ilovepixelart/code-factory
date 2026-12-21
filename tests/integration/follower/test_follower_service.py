@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import override
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -702,3 +702,20 @@ async def test_maintenance_success_does_not_clear_failed_dispatch(
     for step in ("start_queued", "collect", "start_queued"):
         await follower._pass((step,), reports.append)
     assert reports == [("start_queued",), ("start_queued",), ()]
+
+
+async def test_repeated_queue_hold_emits_one_startup_event_per_ticket(
+    uow: UnitOfWork, fakes: Fakes
+) -> None:
+    observed = Mock()
+    follower = FollowerService(
+        uow,
+        FollowerPorts(board=fakes, work=fakes, filing=fakes),
+        QueueService(uow),
+        preflight=AsyncMock(return_value="Missing tools"),
+        on_hold=observed,
+    )
+    await follower.run_pass(("start_queued",))
+    await follower.run_pass(("start_queued",))
+    assert observed.call_count == len(fakes.ids)
+    assert observed.call_args.args[0].reason == "Missing tools"

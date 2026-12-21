@@ -23,6 +23,17 @@ trusted PATH. It also detects `srt`, Pi (`pi`) and the Apple Foundation Models C
 Pi and Apple Foundation Models appear for information when installed. Factory can dispatch
 tickets to Claude Code and Codex. Account sign-in and model selection are separate steps.
 
+On macOS, Factory checks the existing PATH first for Claude Code and Codex, then the trusted Homebrew
+locations `/opt/homebrew/bin` and `/usr/local/bin`. This also works when a service starts Factory
+without your shell profile. Codex still needs the sandbox runtime (`srt`) and Node on the service
+PATH. Use **Agents → Local harnesses** to verify startup.
+
+Open **Sessions → Startup logs** for recent queue holds, refused manual starts and executable
+launch failures, including attempts that never created a session. Select a ticket to investigate.
+A linked session shows entries for its ticket. While open, the panel follows the board's
+WebSocket and reloads the log after reconnecting. The panel retains the latest 100 entries in
+memory on this server and resets on restart. Queue and manual refusals also go to server stderr.
+
 In Agents, choose Claude Code and leave the connection unset to use the machine's Claude Code
 login. To use Codex with ChatGPT, sign in with `codex login`, create a `codex-login` connection in
 Factory, and choose a model from the connection's account catalog. Factory checks availability
