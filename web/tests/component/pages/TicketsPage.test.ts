@@ -70,6 +70,23 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+test('grouped stages share one scroll area and keep empty lane targets when unfolded', async () => {
+  const { page, router } = await pageAt('/tickets?lanes=repository', ['BoardColumn'])
+  const grid = page.get<HTMLElement>('[data-board-columns]')
+  expect(grid.element.style.gridTemplateRows).toBe('auto repeat(2, auto auto)')
+  expect(grid.element.style.gridTemplateColumns).toContain('2.75rem')
+  expect(grid.findAll('[data-slot="scroll-area"]')).toHaveLength(0)
+  await page.get('#column-review').trigger('click')
+  expect(grid.findAll('#stage-review [data-lane] ul')).toHaveLength(2)
+  expect(grid.get('#stage-review').attributes('data-collapsed')).toBeUndefined()
+  await page.get('#column-review').trigger('click')
+  await router.push('/tickets')
+  await flushPromises()
+  expect(grid.element.style.gridTemplateRows).toBe('')
+  expect(grid.findAll('[data-slot="scroll-area"]')).toHaveLength(4)
+  page.unmount()
+})
+
 describe('the filter box in the address', () => {
   test('every_board_link_keeps_the_filter_text', async () => {
     const list = await pageAt('/tickets/list?q=search+me&type=bug', ['TicketList'])

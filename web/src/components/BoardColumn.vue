@@ -75,9 +75,13 @@ const rest = computed(() =>
     :data-collapsed="collapsed ? '' : undefined"
     :data-over-limit="over ? '' : undefined"
     :aria-description="over ? 'over its work-in-progress limit' : undefined"
-    class="group/column relative flex max-h-full min-w-64 flex-1 basis-0 flex-col gap-1.5 rounded-xl border pt-2.5 pb-2 text-sm data-[collapsed]:w-11 data-[collapsed]:min-w-11 data-[collapsed]:flex-none"
+    :class="lanes && !collapsed ? 'grid grid-rows-subgrid' : 'flex max-h-full flex-col'"
+    class="group/column relative row-span-full min-w-64 flex-1 basis-0 gap-1.5 rounded-xl border pt-2.5 pb-2 text-sm data-[collapsed]:w-11 data-[collapsed]:min-w-11 data-[collapsed]:flex-none"
   >
-    <div class="px-3 pb-2 group-data-[collapsed]/column:px-0">
+    <div
+      class="px-3 pb-2 group-data-[collapsed]/column:px-0"
+      :class="lanes && 'sticky top-0 z-10 bg-background'"
+    >
       <div class="text-sm font-medium">
         <h2
           :title="`${hint}. Click to fold or open.`"
@@ -116,38 +120,39 @@ const rest = computed(() =>
         </h2>
       </div>
     </div>
-    <div class="min-h-0 flex-1 px-0.5 group-data-[collapsed]/column:hidden">
-      <ScrollArea class="h-full">
-        <div v-if="lanes" class="grid min-h-20 content-start gap-3 p-1 pb-2">
-          <section
-            v-for="([name, cells], index) in lanes"
-            :key="name"
-            :data-lane="name"
-            :data-lane-count="cells[stage].length"
-            class="grid min-w-0 gap-1.5"
-            :aria-label="name"
-          >
-            <h3 class="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
-              {{ name }}<span class="tabular-nums">{{ cells[stage].length }}</span>
-            </h3>
-            <ul
-              v-sortable="sorting(`lane-${index}`)"
-              :aria-label="`${name}, ${STAGE_LABELS[stage]} tickets`"
-              :data-stage="stage"
-              class="grid min-h-10 min-w-0 content-start gap-2 rounded-md"
-            >
-              <TicketCard
-                v-for="card in cells[stage]"
-                :key="`${card.repository}/${card.id}`"
-                :card="card"
-                :stage="stage"
-                :today="today"
-              />
-            </ul>
-          </section>
-        </div>
+    <template v-if="lanes">
+      <section
+        v-for="([name, cells], index) in lanes"
+        :key="name"
+        :data-lane="name"
+        :data-lane-count="cells[stage].length"
+        class="row-span-2 grid min-w-0 grid-rows-subgrid gap-1.5 px-1.5 pb-1.5 group-data-[collapsed]/column:hidden"
+        :aria-label="name"
+      >
+        <h3
+          class="flex items-center justify-between gap-1.5 px-1 wrap-anywhere text-sm font-medium text-muted-foreground"
+        >
+          {{ name }}<span class="tabular-nums">{{ cells[stage].length }}</span>
+        </h3>
         <ul
-          v-else
+          v-sortable="sorting(`lane-${index}`)"
+          :aria-label="`${name}, ${STAGE_LABELS[stage]} tickets`"
+          :data-stage="stage"
+          class="grid min-h-10 min-w-0 content-start gap-2 rounded-md"
+        >
+          <TicketCard
+            v-for="card in cells[stage]"
+            :key="`${card.repository}/${card.id}`"
+            :card="card"
+            :stage="stage"
+            :today="today"
+          />
+        </ul>
+      </section>
+    </template>
+    <div v-else class="min-h-0 flex-1 px-0.5 group-data-[collapsed]/column:hidden">
+      <ScrollArea class="h-full">
+        <ul
           v-sortable="sorting('tickets')"
           :aria-label="`${STAGE_LABELS[stage]} tickets`"
           :data-stage="stage"
