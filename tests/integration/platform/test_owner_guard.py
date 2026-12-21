@@ -39,10 +39,11 @@ async def client(offline_settings: Settings, tmp_path: Path) -> AsyncGenerator[h
         yield client
 
 
+@pytest.mark.parametrize("path", ["/api/about", "/api/evals/improvement-failures?pull_url=sample"])
 async def test_a_read_without_the_cookie_is_refused_naming_the_link(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, path: str
 ) -> None:
-    response = await client.get("/api/about")
+    response = await client.get(path)
     assert (response.status_code, response.json()["detail"]) == (403, READ_REFUSAL)
 
 

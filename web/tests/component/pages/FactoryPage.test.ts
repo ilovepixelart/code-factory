@@ -279,6 +279,27 @@ describe('cost per pull request', () => {
     expect(section('cost-heading')?.querySelector('table')).toBeNull()
     expect(words(section('cost-heading'))).toContain('No pull request has a recorded cost')
   })
+
+  test('a cohort with only unpriced runs keeps component coverage visible', async () => {
+    await show('/analytics/factory', (d) => {
+      d.cost = {
+        ...d.cost,
+        median: null,
+        complete: 0,
+        priced: 0,
+        by_component: [
+          { component: 'build', median: null, total: null, applicable: 1, priced: 0, complete: 0 },
+          { component: 'other', median: null, total: null, applicable: 0, priced: 0, complete: 0 },
+        ],
+        by_size: [],
+      }
+    })
+    const items = rows('cost-heading')
+    expect(items[0]?.[0]).toContain('0 of 1 complete · 0 partial · 1 unknown')
+    expect(items[0]?.slice(1)).toEqual(['Unknown', 'Unknown'])
+    expect(items[1]?.slice(1)).toEqual(['N/A', 'N/A'])
+    expect(words(section('cost-heading'))).toContain('7 PRs have no recorded cost')
+  })
 })
 
 describe('runs', () => {
@@ -541,7 +562,7 @@ describe('scorers', () => {
 
     expect(cards()).toHaveLength(0)
     expect(words(section('scorers-heading'))).toContain(
-      'No scorers definedAdd [[scorers]] to .code-factory/config.toml.',
+      'No scorers definedAdd [[scorers]] in repository settings.',
     )
   })
 
@@ -764,7 +785,12 @@ test('weekly outcomes count only assessed PRs and preserve blank versus zero', a
     ).trigger('click')
     await flushPromises()
   }
+  const toggle = wrapper.get('button[aria-controls="weekly-outcomes"]')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  expect(toggle.get('svg').classes()).not.toContain('rotate-180')
   await click('Weekly outcomes')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(toggle.get('svg').classes()).toContain('rotate-180')
   expect(rows('weekly-heading')).toEqual([
     ['2026-11-09', '2', '1 / 1', '1 / 1', '2 / 2', '3.00', '2.00'],
   ])
@@ -834,4 +860,21 @@ test('stage usage distinguishes unknown prices from measured zero and partial co
   })
   expect(rows('stage-usage')[0]).toEqual(['build', '1 / 2', '135', '2 / 3', 'Unknown', '0 / 3'])
   expect(rows('stage-usage')[1]).toContain('Unknown')
+})
+
+test('distinguishes partial PRs, missing component prices, zero and absent stages', async () => {
+  await show('/analytics/factory', (d) => {
+    d.cost.complete = 4
+    d.cost.by_component = [
+      { component: 'build', median: null, total: null, applicable: 5, priced: 0, complete: 0 },
+      { component: 'spec', median: 0, total: 0, applicable: 2, priced: 2, complete: 1 },
+      { component: 'other', median: null, total: null, applicable: 0, priced: 0, complete: 0 },
+    ]
+  })
+  expect(tileNote('Cost per PR')).toContain('4 complete · 2 partial · 1 unknown')
+  const items = rows('cost-heading')
+  expect(items[0]?.slice(1)).toEqual(['Unknown', 'Unknown'])
+  expect(items[1]?.slice(1)).toEqual(['$0.00', '$0.00'])
+  expect(items[1]?.[0]).toContain('1 of 2 complete · 1 partial')
+  expect(items[2]?.slice(1)).toEqual(['N/A', 'N/A'])
 })

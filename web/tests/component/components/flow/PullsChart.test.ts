@@ -29,7 +29,7 @@ test('the_description_names_the_bucket_size', () => {
 })
 
 test('the_heading_names_the_chart_for_the_page', () => {
-  expect(chart(false).get('h2#shipped-heading').text()).toBe('Shipped')
+  expect(chart(false).get('h2#shipped-heading').text()).toBe('Board-opened PRs')
 })
 
 // The owner: a range with no pull request draws no empty grid; the chart's Card says so instead.

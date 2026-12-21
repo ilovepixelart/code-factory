@@ -4,6 +4,8 @@
 import { present } from '../../support/present'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { useTeamLive } from '@/lib/teamLive'
 import type { Improvements } from '@/lib/factory'
 import { improvements } from '../../support/factory'
 import { json, links, pageAt, words, readAgain } from '../../support/factoryPage'
@@ -139,4 +141,105 @@ test('twenty_rows_show_on_a_page_and_the_rest_are_a_page_away', async () => {
   )
   expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(20)
   expect(document.body.textContent).toContain('Load more pull requests')
+})
+
+test('linked evidence loads on demand, retries and links to its session', async () => {
+  const proposals = many(1)
+  let tries = 0
+  const { sent, wrapper } = await pageAt(
+    FactoryImprovementPage,
+    '/analytics/self-improvement',
+    (url) => {
+      if (!url.includes('improvement-failures')) return json(proposals)
+      tries++
+      if (tries === 1) return new Response('', { status: 403 })
+      return json([
+        {
+          scorer: 'Review',
+          repository: 'sample',
+          session_id: 's-17',
+          at: '2026-11-07T00:00:00Z',
+          evidence: 'Tests missing',
+        },
+      ])
+    },
+  )
+  expect(sent).toHaveLength(1)
+  await wrapper.get('[data-slot="collapsible-trigger"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Could not load the linked failures')
+  expect(
+    new URL(present(sent[1], 'failure request').url, 'http://localhost').searchParams.get(
+      'pull_url',
+    ),
+  ).toBe(proposals.items[0]?.url)
+  await wrapper.get('[role="alert"] button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Tests missing')
+  expect(wrapper.get('a[href="/sessions/s-17"]').text()).toBe('Open session')
+})
+
+test('a missing linked judgement leaves no session navigation', async () => {
+  const { wrapper } = await pageAt(FactoryImprovementPage, '/analytics/self-improvement', (url) =>
+    url.includes('improvement-failures') ? json([]) : json(many(1)),
+  )
+  await wrapper.get('[data-slot="collapsible-trigger"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('No linked evidence available.')
+  expect(wrapper.find('a[href^="/sessions/"]').exists()).toBe(false)
+})
+
+test('the live count and open evidence refresh together without reading closed panels', async () => {
+  let receive: ((event: { data: string }) => void) | undefined
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      set onmessage(callback: typeof receive) {
+        receive = callback
+      }
+      close() {
+        /* The mounted shell releases its connection. */
+      }
+    },
+  )
+  const page = defineComponent(() => {
+    useTeamLive(() => true)
+    return () => h(FactoryImprovementPage)
+  })
+  const proposals = many(1)
+  const item = present(proposals.items[0], 'proposal')
+  item.failures = 1
+  let reads = 0
+  const { wrapper } = await pageAt(page, '/analytics/self-improvement', (url) => {
+    if (!url.includes('improvement-failures')) return json(proposals)
+    reads++
+    return json(
+      Array.from({ length: item.failures }, (_, index) => ({
+        scorer: 'Review',
+        repository: 'sample',
+        session_id: 's-' + String(index),
+        at: '2026-11-07T00:00:00Z',
+        evidence: 'Failure ' + String(index + 1),
+      })),
+    )
+  })
+  const change = async (count: number) => {
+    item.failures = count
+    receive?.({ data: '{"type":"views","group":"improvements"}' })
+    await flushPromises()
+    expect(wrapper.text()).toContain(String(count) + ' linked failures')
+  }
+  try {
+    const trigger = wrapper.get('[data-slot="collapsible-trigger"]')
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Failure 1')
+    await change(2)
+    expect(wrapper.text()).toContain('Failure 2')
+    await trigger.trigger('click')
+    await change(3)
+    expect(reads).toBe(2)
+  } finally {
+    wrapper.unmount()
+  }
 })

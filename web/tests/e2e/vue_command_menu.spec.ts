@@ -22,18 +22,26 @@ test('e2e_a_long_title_stays_inside_the_command_menu', async ({ served, page }) 
   await expect(row).toHaveCount(1)
 
   const list = menu.getByRole('listbox', { name: 'Commands' })
-  const [listBox, hintBox] = await Promise.all([
-    list.boundingBox(),
-    row.getByText('sample', { exact: true }).boundingBox(),
-  ])
   const label = row.getByText(/^CF-2 A bug in flight/)
-  expect(await list.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
-  expect(
-    await label.evaluate(
-      (e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis',
-    ),
-  ).toBe(true)
-  expect(hintBox && listBox && hintBox.x + hintBox.width <= listBox.x + listBox.width).toBe(true)
+  const fullTitle = `CF-2 ${title.trim()}`
+  await expect(label).toHaveText(fullTitle)
+  await expect(label).toHaveAttribute('title', fullTitle)
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 660 })
+    await expect(label).toBeVisible()
+    const [listBox, hintBox] = await Promise.all([
+      list.boundingBox(),
+      row.getByText('sample', { exact: true }).boundingBox(),
+    ])
+    expect(await list.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+    expect(listBox?.width).toBeGreaterThan(Math.min(600, width - 80))
+    const wrapped = await label.evaluate((e) => ({
+      fits: e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight,
+      multipleLines: e.clientHeight > Number.parseFloat(getComputedStyle(e).lineHeight),
+    }))
+    expect(wrapped).toStrictEqual({ fits: true, multipleLines: true })
+    expect(hintBox && listBox && hintBox.x + hintBox.width <= listBox.x + listBox.width).toBe(true)
+  }
 })
 
 test('e2e_arrowing_down_the_command_menu_keeps_the_active_option_in_view', async ({

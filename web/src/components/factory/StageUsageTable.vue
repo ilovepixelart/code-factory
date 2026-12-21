@@ -21,7 +21,7 @@ const columns: DataTableColumn<StageUsage>[] = [
     title="Efficiency by stage"
     :count="rows.length"
     show-description
-    description="Board runs started in this period. Totals include only measured runs. Finished counts successful exits among ended runs."
+    description="Board runs started in this period. Measured counts runs with token data. Spend includes only priced runs. Finished counts successful exits among ended runs."
   >
     <DataTable
       :columns="columns"

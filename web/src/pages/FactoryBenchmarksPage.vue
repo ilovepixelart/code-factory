@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { Analytics01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from '@/components/ui/empty'
 import { Badge } from '@/components/ui/badge'
 import BenchmarkComparison from '../components/BenchmarkComparison.vue'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
@@ -70,7 +73,19 @@ function setupLabel(row: BenchmarkResult) {
     @retry="void query.refetch()"
   >
     <SectionCard heading="benchmarks-heading" title="Results" :empty="groups.length === 0">
-      <template #empty>No completed benchmarks in this range.</template>
+      <template #empty>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"
+              ><HugeiconsIcon :icon="Analytics01Icon" aria-hidden="true" /></EmptyMedia
+            ><EmptyTitle>No completed benchmarks in this range.</EmptyTitle>
+            <EmptyDescription
+              >Try a wider date range or run a benchmark to compare scores, test cases and costs
+              across setups.</EmptyDescription
+            >
+          </EmptyHeader>
+        </Empty>
+      </template>
       <section v-for="group in groups" :key="group.key" class="grid min-w-0 gap-3 py-3 first:pt-0">
         <h3 class="font-semibold">{{ group.first.repository }} / {{ group.first.set_name }}</h3>
         <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

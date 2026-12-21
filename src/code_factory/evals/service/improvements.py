@@ -1,5 +1,6 @@
 """Self-improvement evidence linking and the Factory summary provider."""
 
+from code_factory.evals.models.improvements import LinkedFailure
 from code_factory.evals.repository.improvements import ImprovementRepository
 from code_factory.factory.models import ImprovementPage, Improvements
 from code_factory.platform.db import UnitOfWork
@@ -15,6 +16,11 @@ class LinkedImprovements:
         """Associate a negative scorer judgement with a PR owned by that repository."""
         async with self._uow() as session:
             await ImprovementRepository(session).link(repository, failure_id, url)
+
+    async def failures(self, url: str) -> list[LinkedFailure]:
+        """Read the failure evidence only when the owner opens a proposal."""
+        async with self._uow() as session:
+            return await ImprovementRepository(session).failures(url)
 
     async def newest(self, limit: int) -> Improvements:
         """The newest linked PRs for the Factory summary."""

@@ -32,6 +32,7 @@ import { keys, PULL_SERIES_PATH } from '../lib/queryKeys'
 import type { Flow } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
 import { HELD, heldList, notHeld } from '../lib/shipped'
+import { useTicketLabel } from '../lib/ticketLabel'
 import TicketHoverCard from '../components/TicketHoverCard.vue'
 import { NUMBER } from '../components/data-table/look'
 
@@ -42,6 +43,7 @@ import { NUMBER } from '../components/data-table/look'
 // board's checks having passed on their head, each figure a link that lists its merges.
 const TABLE_SIZE = 10
 
+const ticketLabel = useTicketLabel()
 const route = useRoute()
 const range = computed(() => rangeOf(route.query.range))
 // Each range is its own read (`keys.flow`); a failed one leaves the last answer shown, beside why.
@@ -103,7 +105,7 @@ type Stuck = Flow['stuck'][number]
 const STUCK_COLUMNS: DataTableColumn<Stuck>[] = [
   {
     id: 'ticket',
-    accessorFn: (t) => `${t.id} ${t.title}`,
+    accessorFn: (t) => `${t.id} ${ticketLabel(t.repository, t.id)} ${t.title}`,
     header: 'Ticket',
     meta: { cell: 'min-w-56 whitespace-normal' },
   },
@@ -176,14 +178,6 @@ const counted = (shown: number | null, all: number): number | string =>
 
       <FlowTiles :flow="flow" />
 
-      <QueueWait />
-
-      <RecoveryPanel :range="range" />
-
-      <QuestionWait :range="range" />
-
-      <GateTimings />
-
       <SectionCard
         heading="stuck-heading"
         show-description
@@ -224,7 +218,8 @@ const counted = (shown: number | null, all: number): number | string =>
         >
           <template #cell-ticket="{ row: t }">
             <TicketHoverCard :repository="t.repository" :ticket="t.id" class="hover:underline"
-              ><span class="font-mono text-muted-foreground">{{ t.id }}&nbsp;</span
+              ><span class="font-mono text-muted-foreground"
+                >{{ ticketLabel(t.repository, t.id) }}&nbsp;</span
               ><span class="font-medium">{{ t.title }}</span></TicketHoverCard
             >
           </template>
@@ -236,6 +231,14 @@ const counted = (shown: number | null, all: number): number | string =>
           <template #cell-needs="{ row: t }">{{ t.needs }}</template>
         </DataTable>
       </SectionCard>
+
+      <QueueWait />
+
+      <RecoveryPanel :range="range" />
+
+      <QuestionWait :range="range" />
+
+      <GateTimings />
 
       <SectionCard
         heading="merged-heading"
