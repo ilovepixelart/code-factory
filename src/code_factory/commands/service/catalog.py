@@ -15,6 +15,7 @@ from code_factory.settings.service import Provider
 
 PAGE_SIZE = 100
 MAX_PAGES = 50
+_GITHUB_OWN_REPOS = "https://api.github.com/user/repos"
 
 
 def namespace_for(host: GitHost, value: str) -> str:
@@ -58,6 +59,27 @@ def _page(provider: Provider, rows: object) -> list[HostedRepository]:
     return [_remote(provider, row) for row in rows]
 
 
+async def _personal_endpoint(client: httpx.AsyncClient, provider: Provider) -> str:
+    """Only the token owner's personal listing includes private repositories."""
+    if "authorization" in client.headers:
+        profile = await client.get("https://api.github.com/user")
+        profile.raise_for_status()
+        if profile.json()["login"].casefold() == provider.namespace.casefold():
+            return _GITHUB_OWN_REPOS
+    return f"https://api.github.com/users/{quote(provider.namespace, safe='')}/repos"
+
+
+def _params(host: GitHost, endpoint: str, page: int) -> dict[str, int | str] | None:
+    if host == GitHost.AZURE:
+        return None
+    params: dict[str, int | str] = {"per_page": PAGE_SIZE, "page": page}
+    if host == GitHost.GITLAB:
+        params.update(include_subgroups="true", with_shared="false")
+    if endpoint == _GITHUB_OWN_REPOS:
+        params["affiliation"] = "owner"
+    return params
+
+
 async def catalog(provider: Provider, key: SecretStr | None) -> list[HostedRepository]:
     """List canonical repositories without following redirects."""
     headers = provider_headers(provider.host, key.get_secret_value() if key is not None else "")
@@ -68,19 +90,16 @@ async def catalog(provider: Provider, key: SecretStr | None) -> list[HostedRepos
             headers=headers, timeout=20, follow_redirects=False, trust_env=False
         ) as client:
             for page in range(1, MAX_PAGES + 1):
-                params = {"per_page": PAGE_SIZE, "page": page}
-                if provider.host == GitHost.GITLAB:
-                    params.update(include_subgroups="true", with_shared="false")
-                response = await client.get(
-                    endpoint, params=None if provider.host == GitHost.AZURE else params
-                )
+                response = await client.get(endpoint, params=_params(provider.host, endpoint, page))
                 if (
                     response.status_code == HTTPStatus.NOT_FOUND
                     and provider.host == GitHost.GITHUB
                     and page == 1
                 ):
-                    endpoint = endpoint.replace("/orgs/", "/users/")
-                    response = await client.get(endpoint, params=params)
+                    endpoint = await _personal_endpoint(client, provider)
+                    response = await client.get(
+                        endpoint, params=_params(provider.host, endpoint, page)
+                    )
                 response.raise_for_status()
                 rows = response.json()
                 if provider.host == GitHost.AZURE:
