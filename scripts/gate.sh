@@ -3,8 +3,14 @@
 # and the web checks run side by side, each writing its whole output to its own log, and the gate
 # passes only when both exit 0 (each status is read from `wait`, never through a pipe).
 # Python tests use a disposable PostgreSQL database, from the runner or the macOS keychain.
+# Non-interactive dash cannot create process groups with set -m. Bash can,
+# including when a CI runner starts the gate as sh without a terminal.
+if [ -z "${BASH_VERSION:-}" ] && [ -x /bin/bash ]; then
+  exec /bin/bash --posix -p "$0" "$@"
+fi
 set -eu
-cd "$(dirname "$0")/.."
+unset CDPATH
+cd -P -- "$(dirname "$0")/.."
 
 force=0
 fast=0
@@ -210,8 +216,57 @@ FAST_PYTEST_WORKERS=${CODE_FACTORY_FAST_TEST_WORKERS:-$PYTEST_WORKERS}
 # vitest otherwise starts a worker per core in every gate that runs at once.
 WEB_TEST_WORKERS=${CODE_FACTORY_WEB_TEST_WORKERS:-2}
 
+# Waiting on an explicit child lets a signal sent only to the gate interrupt
+# preparation. Reap that child before the EXIT trap removes its interpreter.
+# Shell kill builtins differ in how they parse a negative process group.
+send_signal() {
+  kill "-$1" -- "$2" 2>/dev/null || kill "-$1" "$2" 2>/dev/null
+}
+prepare_pid=""
+launching=0
+stop_prepare() {
+  trap '' HUP INT TERM
+  if [ "$launching" = 1 ]; then preserve_scratch=1; fi
+  if [ -n "$prepare_pid" ]; then
+    target=$prepare_pid
+    if send_signal 0 "-$prepare_pid"; then
+      target=-$prepare_pid
+    else
+      # Without a distinct group the tool may have descendants we cannot verify.
+      preserve_scratch=1
+    fi
+    send_signal TERM "$target" || true
+    tries=0
+    while send_signal 0 "$target" && [ "$tries" -lt 20 ]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+    if send_signal 0 "$target"; then
+      send_signal KILL "$target" || true
+      preserve_scratch=1
+    else
+      wait "$prepare_pid" 2>/dev/null || true
+    fi
+  fi
+  exit 130
+}
+prepare_uv() {
+  launching=1
+  if command -v setsid >/dev/null 2>&1; then
+    setsid uv "$@" &
+  else
+    set -m 2>/dev/null || true
+    uv "$@" &
+  fi
+  prepare_pid=$!
+  launching=0
+  result=0
+  wait "$prepare_pid" || result=$?
+  prepare_pid=""
+  return "$result"
+}
 prepare() {
-  uv lock --check && uv sync --locked && no_old_name_in_commits
+  prepare_uv lock --check && prepare_uv sync --locked && no_old_name_in_commits
 }
 static_checks() {
   uv run --no-sync ruff format --check . &&
@@ -263,10 +318,41 @@ cache_save() {
 
 # uv sync can replace an existing environment even offline. Never sync the caller's
 # interpreter, the checkout's .venv or another gate's workspace.
-temp_root=$(CDPATH= cd -- "${TMPDIR:-/tmp}" && pwd -P)
+temp_root=$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)
+# Compare directory identity so aliases, relative targets and case-insensitive
+# paths cannot put scratch files under an existing environment.
+check_scratch_root() {
+  ancestor=$1
+  while :; do
+    if [ -f "$ancestor/pyvenv.cfg" ] || [ -d "$ancestor/conda-meta" ]; then
+      echo "gate: choose a TMPDIR outside Python environments" >&2
+      return 1
+    fi
+    for target in .venv "${UV_PROJECT_ENVIRONMENT:-}" "${VIRTUAL_ENV:-}" "${CONDA_PREFIX:-}"; do
+      if [ -n "$target" ] && [ "$ancestor" -ef "$target" ]; then
+        echo "gate: TMPDIR is inside a protected environment" >&2
+        return 1
+      fi
+    done
+    [ "$ancestor" != / ] || break
+    ancestor=${ancestor%/*}
+    ancestor=${ancestor:-/}
+  done
+}
+check_scratch_root "$temp_root"
+export TMPDIR="$temp_root"
 LOG_DIR=$(mktemp -d "$temp_root/code-factory-gate.XXXXXX")
 readonly LOG_DIR
-trap 'rm -rf "$LOG_DIR"' EXIT
+preserve_scratch=0
+cleanup_scratch() {
+  if [ "$preserve_scratch" = 1 ]; then
+    echo "gate: could not confirm worker shutdown; retained $LOG_DIR" >&2
+  else
+    rm -rf "$LOG_DIR"
+  fi
+}
+trap cleanup_scratch EXIT
+trap stop_prepare HUP INT TERM
 unset VIRTUAL_ENV CONDA_PREFIX UV_ACTIVE
 export UV_PROJECT_ENVIRONMENT="$LOG_DIR/venv"
 
@@ -384,30 +470,53 @@ pytest_pid=""
 web_pid=""
 # Job control gives each background job a process group of its own, so a signal stops pytest, its
 # workers, pnpm and its children together (a plain kill would stop only the first process of each).
-set -m
+set -m 2>/dev/null || true
 # SIGINT first: pytest then runs its fixture teardown, which drops the schemas its workers built.
 # Whatever is still running after the grace period gets SIGTERM.
 GRACE_SECONDS=30
 signal_jobs() {
   for pid in "$pytest_pid" "$web_pid"; do
-    [ -z "$pid" ] || kill "-$1" -- "-$pid" 2>/dev/null || true
+    [ -n "$pid" ] || continue
+    if ! send_signal "$1" "-$pid" && kill -0 "$pid" 2>/dev/null; then
+      # Non-interactive shells may not create a process group. A direct
+      # child's exit alone does not prove its descendants have stopped.
+      preserve_scratch=1
+      kill "-$1" "$pid" 2>/dev/null || true
+    fi
   done
 }
 any_job_alive() {
   for pid in "$pytest_pid" "$web_pid"; do
-    [ -z "$pid" ] || ! kill -0 -- "-$pid" 2>/dev/null || return 0
+    [ -n "$pid" ] || continue
+    if send_signal 0 "-$pid" || kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
   done
   return 1
 }
-stop_jobs() {
-  signal_jobs INT
+allow_shutdown() {
   waited=0
-  while any_job_alive && [ "$waited" -lt "$GRACE_SECONDS" ]; do
+  while any_job_alive && [ "$waited" -lt "$1" ]; do
     sleep 1
     waited=$((waited + 1))
   done
+}
+stop_jobs() {
+  trap '' HUP INT TERM
+  if [ "$launching" = 1 ]; then preserve_scratch=1; fi
+  signal_jobs INT
+  allow_shutdown "$GRACE_SECONDS"
   signal_jobs TERM
-  wait 2>/dev/null || true
+  allow_shutdown 5
+  signal_jobs KILL
+  allow_shutdown 2
+  if any_job_alive; then
+    preserve_scratch=1
+    return
+  fi
+  for pid in "$pytest_pid" "$web_pid"; do
+    [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
+  done
 }
 trap 'stop_jobs; exit 130' HUP INT TERM
 
@@ -427,8 +536,10 @@ report() {
 
 # worksteal: an idle worker takes queued tests from a busy one, so a slow file never ends alone.
 # Stream failure identifiers on stderr as soon as the controller receives them.
+launching=1
 CODE_FACTORY_GATE_PROGRESS=1 timed pytest uv run --no-sync pytest -n "$PYTEST_WORKERS" --dist worksteal >"$LOG_DIR/pytest.log" &
 pytest_pid=$!
+launching=0
 run_web() {
   timed web web_checks >"$LOG_DIR/web.log" 2>&1 || {
     code=$?
@@ -437,18 +548,25 @@ run_web() {
   }
   report web 0
 }
+launching=1
 run_web &
 web_pid=$!
+launching=0
 
 pytest_status=0
 web_status=0
 wait "$pytest_pid" || pytest_status=$?
+pytest_pid=""
 wait "$web_pid" || web_status=$?
+web_pid=""
 build_status=0
 if [ "$pytest_status" = 0 ] && [ "$web_status" = 0 ]; then
+  launching=1
   timed build web_build >"$LOG_DIR/build.log" 2>&1 &
   web_pid=$!
+  launching=0
   wait "$web_pid" || build_status=$?
+  web_pid=""
 fi
 
 report pytest "$pytest_status"
