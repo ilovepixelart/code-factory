@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LinkedFailures from './LinkedFailures.vue'
 import ContentCard from '../ContentCard.vue'
 import StatusBadge from '../StatusBadge.vue'
 import { span } from '../../lib/format'
@@ -7,7 +8,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemMedia,
   ItemTitle,
@@ -38,9 +38,7 @@ const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
                 >{{ item.title }}</a
               ></ItemTitle
             >
-            <ItemDescription v-if="item.failures !== null">
-              {{ item.failures }} linked {{ item.failures === 1 ? 'failure' : 'failures' }}
-            </ItemDescription>
+            <LinkedFailures v-if="item.failures" :count="item.failures" :url="item.url" />
           </ItemContent>
           <ItemActions>
             <StatusBadge :state="item.state" />

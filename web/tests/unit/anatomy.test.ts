@@ -24,6 +24,7 @@ const CARDS: Record<string, string> = {
 
 /** The Empty states that are a line inside a control or a form, not a section's state. */
 const INLINE_EMPTIES: Record<string, string> = {
+  'components/factory/LinkedFailures.vue': 'the evidence disclosure within one improvement row',
   'components/TurnContext.vue':
     'the evidence disclosure inside one session turn, independent of the surrounding trace',
   'components/AgentContextField.vue': "the preview tab's line before anything is written",

@@ -76,6 +76,8 @@ the numeric judgement ID of a negative scorer answer, and the URL already record
 
 A successful link or replay returns HTTP 204. The Factory summary shows the three newest PRs.
 The Self-improvement tab reads `GET /api/evals/improvements` and loads 20 per page.
+Expand a linked failure count to request the newest 50 negative scorer answers for that exact PR
+from `GET /api/evals/improvement-failures`. The session link can outlive the session.
 It follows observed Delivery state changes over the team socket. Delivery records the host PR title. Older PRs use the linked ticket title until
 the next host observation supplies one.
 

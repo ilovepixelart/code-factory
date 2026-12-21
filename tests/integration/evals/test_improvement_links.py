@@ -61,6 +61,16 @@ async def test_linked_pr_lifecycle(url: str, client: httpx.AsyncClient, uow: Uni
     for failure in (other, passing):
         response = await client.put(endpoint, json=body | {"failure_id": failure})
         assert response.status_code == 400
+    endpoint = "/api/evals/improvement-failures"
+    response = await client.get(endpoint, params={"pull_url": url})
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+    for row in response.json():
+        assert row["scorer"] == "review"
+        assert row["session_id"] == "session"
+        assert row["repository"] == "sample"
+    missing = await client.get(endpoint, params={"pull_url": url + "-unknown"})
+    assert missing.json() == []
     states: tuple[PullState, ...] = ("open", "closed", "open", "merged")
     for state in states:
         async with uow() as session:
