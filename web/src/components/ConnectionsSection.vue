@@ -14,7 +14,7 @@ import {
   type ConnectionStatus,
   type FoundServer,
 } from '../lib/connections'
-import { useAction } from '../lib/notice'
+import { failed, useAction } from '../lib/notice'
 import { usePaged } from '../lib/paging'
 import ConnectionForm from './ConnectionForm.vue'
 import ConnectionRow from './ConnectionRow.vue'
@@ -55,10 +55,12 @@ function open(server: FoundServer | null = null): void {
 }
 
 async function add(draft: ConnectionDraft): Promise<void> {
+  if (busy.value) return
   await send('POST', '/api/connections', connectionBodyOf(draft), () => {
-    adding.value = null
     emit('changed')
   })
+  if (!error.value) adding.value = null
+  else if (!adding.value) failed(error.value)
 }
 </script>
 
@@ -87,7 +89,7 @@ async function add(draft: ConnectionDraft): Promise<void> {
     >
 
     <Teleport to="#header-controls">
-      <Button type="button" @click="open()">
+      <Button type="button" :disabled="busy" aria-haspopup="dialog" @click="open()">
         <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />New
         connection
       </Button>
@@ -99,7 +101,6 @@ async function add(draft: ConnectionDraft): Promise<void> {
     <ConnectionForm
       v-if="adding"
       :key="`${adding.kind} ${adding.base_url}`"
-      class="mb-3"
       name="New connection"
       :start="adding"
       :kinds="list.kinds"
@@ -146,7 +147,13 @@ async function add(draft: ConnectionDraft): Promise<void> {
             <ItemContent class="min-w-0">
               <div data-found-title class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <ItemTitle>{{ kindLabel(list.kinds, server.kind) }}</ItemTitle>
-                <Button type="button" variant="secondary" @click="open(server)">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  :disabled="busy"
+                  aria-haspopup="dialog"
+                  @click="open(server)"
+                >
                   Add <span class="sr-only">{{ kindLabel(list.kinds, server.kind) }}</span>
                 </Button>
               </div>
