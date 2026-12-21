@@ -16,7 +16,6 @@ from code_factory.delivery.repository.merges import (
 )
 from code_factory.delivery.rules import entered_since, ticket_id, ticket_number
 from code_factory.delivery.tables import (
-    AtlassianSiteRow,
     EventRow,
     PollRow,
     PullHistoryRow,
@@ -75,20 +74,6 @@ def _event(row: EventRow) -> DeliveryEvent:
 
 class DeliveryRepository(IntakeRepository):
     """Pull requests, events, polls and intake."""
-
-    async def atlassian_site(self, profile: str) -> str:
-        """Return the profile's site, or an empty hostname before setup."""
-        row = await self._session.get(AtlassianSiteRow, profile)
-        return row.hostname if row else ""
-
-    async def save_atlassian_site(self, profile: str, hostname: str) -> None:
-        """Replace this profile's site in one statement."""
-        statement = pg_insert(AtlassianSiteRow).values(profile=profile, hostname=hostname)
-        await self._session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[AtlassianSiteRow.profile], set_={"hostname": hostname}
-            )
-        )
 
     async def pulls(self, ids: Iterable[str]) -> dict[str, PullView]:
         """The recorded pull requests of the tickets, by id."""
