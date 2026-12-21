@@ -1,10 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { INLINE } from '../../support/overlay'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { nextTick } from 'vue'
 import type { ContextVersion } from '@/generated/ContextVersion'
 import { draftOf, type AgentDraft } from '@/lib/roster'
 import AgentForm from '@/components/AgentForm.vue'
 import { validated } from '../../support/form'
+import type { Changed } from '@/generated/Changed'
+
+enableAutoUnmount(afterEach)
 
 const NOW = 1_793_790_000
 
@@ -13,11 +17,14 @@ function form(
     context?: string
     error?: string
     history?: ContextVersion[]
-    restore?: (at: number) => Promise<boolean>
+    restore?: (at: number) => Promise<Changed | undefined>
+    undoRestore?: (token: string) => Promise<Changed | undefined>
   } = {},
 ) {
   const start: AgentDraft = { ...draftOf(null), name: 'granite', context: options.context ?? '' }
   return mount(AgentForm, {
+    attachTo: document.body,
+    global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
     props: {
       name: 'Edit granite',
       start,
@@ -32,6 +39,7 @@ function form(
       history: options.history ?? [],
       now: NOW,
       restore: options.restore,
+      undoRestore: options.undoRestore,
     },
   })
 }
@@ -118,7 +126,7 @@ test('a_restored_version_fills_the_context', async () => {
     history,
     restore: (at) => {
       asked.push(at)
-      return Promise.resolve(true)
+      return Promise.resolve({ notice: 'Restored', undo: null })
     },
   })
   const details = view.get('[data-slot="collapsible"][data-history]')
@@ -142,12 +150,40 @@ test('a_restored_version_fills_the_context', async () => {
   expect(rows[1]?.findAll('button')[1]?.text()).toMatch(/^Restore the version of /)
 })
 
+test.each(['', 'new draft'])(
+  'Undo returns to the pre-restore draft unless edited again (%s)',
+  async (later) => {
+    const undoRestore = vi.fn().mockResolvedValue({ notice: 'Taken back', undo: null })
+    const view = form({
+      context: 'saved',
+      history: [{ at: NOW - 60, context: 'earlier' }],
+      restore: () => Promise.resolve({ notice: 'Restored', undo: 'only-this-change' }),
+      undoRestore,
+    })
+    await area(view).setValue('unsaved draft')
+    await view.get('[data-history] li').findAll('button')[1]?.trigger('click')
+    await flushPromises()
+    expect(view.get('[data-slot="dialog-footer"]').text()).toContain('Restored')
+    if (later) await area(view).setValue(later)
+    const undo = view
+      .get('[data-slot="dialog-footer"]')
+      .findAll('button')
+      .find((b) => b.text() === 'Undo')
+    await undo?.trigger('click')
+    await flushPromises()
+    expect(undoRestore).toHaveBeenCalledExactlyOnceWith('only-this-change')
+    expect((area(view).element as HTMLTextAreaElement).value).toBe(later || 'unsaved draft')
+    expect(view.get('[data-slot="dialog-footer"]').text()).toContain('Taken back')
+    expect(view.get('[data-slot="dialog-footer"]').text()).not.toContain('Undo')
+  },
+)
+
 // CF-1163-R8: a refused restore leaves the area as it was; no History without versions.
 test('a_refused_restore_keeps_the_context', async () => {
   const kept = form({
     context: 'third',
     history: [{ at: NOW - 60, context: 'second' }],
-    restore: () => Promise.resolve(false),
+    restore: () => Promise.resolve(undefined),
   })
   const none = form({ context: 'third' })
 
@@ -243,9 +279,10 @@ test('an_empty_or_refused_preview_says_so', async () => {
   )
 })
 
-test('a_form_that_opens_focuses_its_name', () => {
+test('a_form_that_opens_focuses_its_name', async () => {
   const view = mount(AgentForm, {
     attachTo: document.body,
+    global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
     props: {
       name: 'New agent',
       start: draftOf(null),
@@ -260,6 +297,7 @@ test('a_form_that_opens_focuses_its_name', () => {
     },
   })
 
+  await flushPromises()
   expect(document.activeElement).toBe(view.get('input[name="name"]').element)
   view.unmount()
 })

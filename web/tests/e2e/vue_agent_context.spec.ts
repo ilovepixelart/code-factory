@@ -35,7 +35,7 @@ async function editWriter(page: Page) {
     .getByRole('listitem', { name: 'writer' })
   await card.waitFor({ timeout: TIMEOUT })
   await card.getByRole('button', { name: 'Edit writer' }).click()
-  const form = card.getByRole('form', { name: 'Edit writer' })
+  const form = page.getByRole('dialog', { name: 'Edit writer' })
   return { card, form, context: form.getByRole('textbox', { name: 'Context' }) }
 }
 
@@ -55,7 +55,7 @@ test('e2e_an_agents_context_is_written_counted_and_kept', async ({ served, write
     context: 'Keep each step small.',
   })
   await card.getByRole('button', { name: 'Edit writer' }).click()
-  await expect(card.getByRole('textbox', { name: 'Context' })).toHaveValue('Keep each step small.')
+  await expect(context).toHaveValue('Keep each step small.')
 })
 
 // CF-1163-A2
@@ -90,16 +90,18 @@ test('e2e_a_context_version_is_restored_from_history', async ({ served, writesBo
   await expect(form.getByText(/· 12 characters/)).toBeVisible()
   await form.getByRole('button', { name: /^Restore the version of / }).click()
 
-  await expect(toasts(writesBoard).getByText(/^Restored writer's context of/)).toBeVisible()
-  await expect(toasts(writesBoard).getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect(form.getByText(/^Restored writer's context of/)).toBeInViewport()
+  await expect(form.getByRole('button', { name: 'Undo' })).toBeVisible()
   await expect(context).toHaveValue('First words.')
   await expect(form.getByText(/· 13 characters/)).toBeVisible()
   expect(await savedWriter(served)).toMatchObject({
     context: 'First words.',
     context_history: [{ at: second.context_at, context: 'Second words.' }],
   })
-  await toasts(writesBoard).getByRole('button', { name: 'Undo' }).click()
+  await form.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => savedWriter(served)).toStrictEqual(second)
+  await expect(context).toHaveValue('Second words.')
+  await expect(form.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 })
 
 // CF-1163-A7

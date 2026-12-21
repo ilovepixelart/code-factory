@@ -158,14 +158,14 @@ describe('the form footers', () => {
   const common = { submit: 'Save it', error: '', busy: false }
   const footer = (wrapper: ReturnType<typeof mount>) =>
     wrapper
-      .findAll(
-        'form > [data-slot="field-group"] > [data-slot="field"]:last-child button, form [data-slot="dialog-footer"] button',
-      )
+      .findAll('form [data-slot="dialog-footer"] button')
       .map((b) => [b.text(), b.attributes('type')])
 
   test('every form puts Cancel on the left and the primary button on the right', () => {
     const forms = [
       mount(AgentForm, {
+        attachTo: document.body,
+        global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
         props: {
           ...common,
           name: 'Add',
@@ -180,6 +180,8 @@ describe('the form footers', () => {
         },
       }),
       mount(ConnectionForm, {
+        attachTo: document.body,
+        global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
         props: {
           ...common,
           name: 'Add',

@@ -179,6 +179,8 @@ test('e2e_an_installed_harness_starts_the_matching_agent_setup', async ({
   await expect(local.getByText('Installed', { exact: true })).toBeVisible()
   await local.getByRole('button', { name: 'Set up Codex agent' }).click()
   await expect(
-    writesBoard.getByRole('form', { name: 'New agent' }).getByLabel('Harness'),
-  ).toHaveValue('codex')
+    writesBoard
+      .getByRole('dialog', { name: 'New agent' })
+      .getByRole('combobox', { name: 'Harness' }),
+  ).toHaveAttribute('data-value', 'codex')
 })

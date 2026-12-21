@@ -31,7 +31,7 @@ test('e2e_an_agent_card_names_what_its_harness_lacks', async ({ served, page }) 
 test('e2e_the_agent_form_lists_what_the_picked_harness_lacks', async ({ served, page }) => {
   await page.goto(`${served.url}/agents`)
   await page.getByRole('button', { name: 'New agent' }).click()
-  const form = page.getByRole('form', { name: 'New agent' })
+  const form = page.getByRole('dialog', { name: 'New agent' })
   const harness = form.getByRole('combobox', { name: 'Harness' })
 
   await choose(harness, 'codex')

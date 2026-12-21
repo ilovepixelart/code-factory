@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import AgentForm from './AgentForm.vue'
 import SectionCard from './SectionCard.vue'
-import { draftOf, type AgentDraft, type AgentList } from '../lib/roster'
+import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { failed, useAction } from '@/lib/notice'
+import { bodyOf, draftOf, type AgentDraft, type AgentList } from '../lib/roster'
 import { useApplied } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 
@@ -13,25 +16,23 @@ const props = defineProps<{
   connections: { name: string; kind: string }[]
   models: Record<string, string[]>
   harnessModels?: Record<string, string[]> | undefined
-  busy: boolean
-  error: string
 }>()
-const emit = defineEmits<{ save: [draft: AgentDraft]; prepare: []; edit: [name: string] }>()
-const adding = defineModel<boolean>('adding', { required: true })
+const emit = defineEmits<{ changed: []; edit: [name: string] }>()
+const { busy, error, send } = useAction()
+const adding = ref<AgentDraft | null>(null)
 const installed = ref<Record<string, boolean> | null>(null)
-const requested = ref('')
 const harnessLabels: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 
 useApplied<Record<string, boolean>>(keys.harnesses, '/api/harnesses', (read) => {
   installed.value = read
 })
-watch(adding, (open) => {
-  if (!open) requested.value = ''
-})
-
-function setup(runtime: string): void {
-  requested.value = runtime
-  emit('prepare')
+async function add(draft: AgentDraft) {
+  if (busy.value) return
+  await send('POST', '/api/agent-definitions', bodyOf(draft), () => {
+    emit('changed')
+  })
+  if (!error.value) adding.value = null
+  else if (!adding.value) failed(error.value)
 }
 
 const configured = computed(() =>
@@ -43,38 +44,41 @@ const configured = computed(() =>
   ),
 )
 
-const draft = computed(() => {
+function setup(requested = ''): void {
   const runtimes = props.list.runtimes
   const runtime =
-    requested.value === ''
-      ? (runtimes.find((name) => installed.value?.[name]) ?? runtimes[0])
-      : requested.value
+    requested === '' ? (runtimes.find((name) => installed.value?.[name]) ?? runtimes[0]) : requested
   const start = draftOf(null, runtime)
-  if (requested.value === 'codex') {
+  if (requested === 'codex') {
     start.connection = props.connections.find((entry) => entry.kind === 'codex-login')?.name ?? ''
   }
-  return start
-})
+  error.value = ''
+  adding.value = start
+}
 </script>
 
 <template>
-  <SectionCard v-if="adding" key="new-agent" heading="agent-adding" title="New agent">
-    <AgentForm
-      name="New agent"
-      :start="draft"
-      :runtimes="list.runtimes"
-      :gaps="list.gaps"
-      :roles="list.roles"
-      :connections="connections.map((entry) => entry.name)"
-      :models="models"
-      :harness-models="harnessModels"
-      submit="Add"
-      :error="error"
-      :busy="busy"
-      @save="emit('save', $event)"
-      @cancel="adding = false"
-    />
-  </SectionCard>
+  <Teleport to="#header-controls">
+    <Button type="button" :disabled="busy" aria-haspopup="dialog" @click="setup()">
+      <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />New agent
+    </Button>
+  </Teleport>
+  <AgentForm
+    v-if="adding"
+    name="New agent"
+    :start="adding"
+    :runtimes="list.runtimes"
+    :gaps="list.gaps"
+    :roles="list.roles"
+    :connections="connections.map((entry) => entry.name)"
+    :models="models"
+    :harness-models="harnessModels"
+    submit="Add"
+    :error="error"
+    :busy="busy"
+    @save="add($event)"
+    @cancel="adding = null"
+  />
   <SectionCard
     v-if="installed"
     key="local-harnesses"
@@ -107,7 +111,9 @@ const draft = computed(() => {
           </p>
         </div>
         <Button
-          v-if="installed[runtime] && !adding"
+          v-if="installed[runtime]"
+          :disabled="busy"
+          aria-haspopup="dialog"
           type="button"
           variant="outline"
           size="sm"
@@ -133,6 +139,7 @@ const draft = computed(() => {
               variant="ghost"
               size="sm"
               :aria-label="`Edit ${agent.name}`"
+              aria-haspopup="dialog"
               @click="emit('edit', agent.name)"
               >Edit</Button
             >
