@@ -30,6 +30,8 @@ ORIGIN_REQUIRED = (
     "/api/agent-context",
     "/api/connections",
     "/api/integrations/",
+    "/api/git-providers",
+    "/api/projects",
 )
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 SIGN_IN_HINT = "run uv run code-factory open"

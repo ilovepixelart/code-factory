@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldError } from '@/components/ui/field'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Analytics01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -149,19 +149,22 @@ async function save() {
       />
       <div class="grid gap-3 mt-4">
         <Field
-          ><FieldLabel for="observed-pull">Record a merge outcome</FieldLabel>
-          <NativeSelect
+          ><FieldLabel id="observed-pull-label" for="observed-pull"
+            >Record a merge outcome</FieldLabel
+          >
+          <Select
             id="observed-pull"
+            aria-labelledby="observed-pull-label"
             :model-value="selected"
             class="max-w-full"
             :disabled="saving"
             @update:model-value="selected = String($event)"
           >
-            <NativeSelectOption value="">Choose a merged PR</NativeSelectOption>
-            <NativeSelectOption v-for="row in data" :key="row.pull_url" :value="row.pull_url"
-              >{{ row.repository }} · {{ row.ticket }} · {{ row.pull_url }}</NativeSelectOption
+            <SelectItem value="">Choose a merged PR</SelectItem>
+            <SelectItem v-for="row in data" :key="row.pull_url" :value="row.pull_url"
+              >{{ row.repository }} · {{ row.ticket }} · {{ row.pull_url }}</SelectItem
             >
-          </NativeSelect></Field
+          </Select></Field
         >
         <template v-if="current">
           <p class="text-sm text-muted-foreground">

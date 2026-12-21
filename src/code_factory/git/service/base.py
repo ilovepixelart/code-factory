@@ -29,6 +29,7 @@ from code_factory.git.repository import GitStore
 from code_factory.git.rules.folders import board_tree_of, validate_tree
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import ConflictError, NotFoundError
+from code_factory.platform.text.git_auth import OriginLookup
 
 Clock = Callable[[], datetime]
 
@@ -43,6 +44,7 @@ class GitPorts:
     checks: ChecksPort
     screen: ScreenPort
     hooks: HooksPort
+    origin: OriginLookup | None = None
 
 
 def _now() -> datetime:

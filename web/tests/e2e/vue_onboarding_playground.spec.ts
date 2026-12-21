@@ -69,7 +69,12 @@ async function round(page: Page, first: boolean) {
         await expect(page.getByLabel('Repository setup result')).toContainText('passed', {
           timeout: checkTimeout,
         })
-        expect(existsSync(config)).toBe(true)
+        expect(existsSync(config)).toBe(false)
+        const saved = await served.api('GET', '/api/projects/javascript/settings')
+        expect(saved.json).toMatchObject({
+          revision: 1,
+          config: expect.stringContaining('main = "npm run check"'),
+        })
       }
       await page.getByRole('button', { name: first ? reset : finish }).click()
     }

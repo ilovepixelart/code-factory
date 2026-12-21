@@ -1,3 +1,4 @@
+import '../../../support/select-fields'
 // CF-364: docs/ui.md (The kanban), the ticket's properties beside its content: each row puts its
 // label left of its field, an empty one says what empty means, a code value carries its whole
 // value as the tooltip, and each saves itself when changed.

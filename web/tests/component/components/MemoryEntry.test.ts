@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // CF-364: docs/ui.md (The kanban, the Memory page), each entry shows its statement, why, source
 // and dates, its guard state, and marks an incomplete or stale entry; Mark reviewed, Edit, Merge
 // and Retire change it in place, and a refusal shows under the entry.

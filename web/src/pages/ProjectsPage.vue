@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ManagedProject from '@/components/ManagedProject.vue'
+import ProjectSettings from '@/components/ProjectSettings.vue'
 import { FieldError } from '@/components/ui/field'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { computed, ref, inject } from 'vue'
@@ -80,6 +82,7 @@ const groups = computed(() => {
         >Refresh report</Button
       >
     </header>
+    <ManagedProject @created="onlyIssues = false" />
     <p v-if="scan.isError.value" role="alert">
       Could not load the readiness report. Refresh to try again.
     </p>
@@ -120,7 +123,7 @@ const groups = computed(() => {
             projects.length ? 'No reported failures.' : 'No repositories'
           }}</EmptyTitle>
           <EmptyDescription v-if="!projects.length"
-            >Track a repository from New ticket to see its checks here.</EmptyDescription
+            >Choose a provider and repository above to get started.</EmptyDescription
           >
         </Empty>
       </template>
@@ -170,6 +173,7 @@ const groups = computed(() => {
           <FieldError v-if="repo.environment_failed" class="mt-2">
             Inspect setup, repair the environment and rerun verification to resume automatic work.
           </FieldError>
+          <ProjectSettings :name="repo.name" />
           <RepositorySetupCheck
             v-if="expanded === repo.name"
             :repository="repo.name"

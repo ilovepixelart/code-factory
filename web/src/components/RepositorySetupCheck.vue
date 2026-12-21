@@ -118,8 +118,8 @@ async function verify(apply = false): Promise<void> {
             <p>{{ report.recommendation.reason }}</p>
             <template v-if="report.can_create">
               <p>
-                Creates <code>.code-factory/config.toml</code> locally and runs setup and checks in
-                a clean checkout. Only run scripts from trusted projects.
+                Saves project settings in the database and runs setup and checks in a clean
+                checkout. Only run scripts from trusted projects.
               </p>
               <Button
                 class="justify-self-start"
@@ -167,8 +167,7 @@ async function verify(apply = false): Promise<void> {
           Verify runs the configured default branch check. Suggestions are never run automatically.
         </p>
         <p v-else-if="!report.recommendation || !report.can_create" class="text-sm">
-          Set <code>main</code> under <code>[checks]</code> in
-          <code>.code-factory/config.toml</code>, then scan again.
+          Set <code>main</code> under <code>[checks]</code> in Project settings, then scan again.
         </p>
       </template>
       <p v-else class="text-sm">Commit or fetch the default branch, then scan again.</p>
@@ -205,8 +204,7 @@ async function verify(apply = false): Promise<void> {
     >
     <template v-if="result?.diagnostic">
       <p class="text-sm">
-        Check the command and working directory in <code>.code-factory/config.toml</code>, then
-        verify again.
+        Check the command and working directory in Project settings, then verify again.
       </p>
       <pre class="max-w-full overflow-auto whitespace-pre-wrap text-sm">{{
         result.diagnostic

@@ -43,7 +43,7 @@ test('explains how to add the first project and identifies a stopped scheduler',
   )
   const page = mount(ProjectsPage)
   await flushPromises()
-  expect(page.get('[data-section-empty]').text()).toContain('Track a repository from New ticket')
+  expect(page.get('[data-section-empty]').text()).toContain('Choose a provider and repository')
   expect(page.get('[role=alert]').text()).toContain('scheduler on this host stopped')
   page.unmount()
 })

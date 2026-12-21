@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 import { testQueryClient } from '../../support/unstubbed-fetch'
 // CF-358: the Agents page lists the agents defined on this machine, says what none means, shows
 // every refusal where it happened and disables a change's button while it is sent. CF-373: each

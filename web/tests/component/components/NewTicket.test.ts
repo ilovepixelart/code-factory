@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // CF-364: the new ticket dialog opens blank on the first repository, its description follows the
 // type's template until the person writes in it, and Create sends every field, closing only once
 // the board took it (docs/ui.md, Frontend rules).
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { clear, notice } from '@/lib/notice'
 import { answer, spiedBoard, stubFetch } from '../../support/board'
 import { present } from '../../support/present'
-import { INLINE, escape, isOpen, named } from '../../support/overlay'
+import { INLINE, escape, isOpen, named, openMenu } from '../../support/overlay'
 import NewTicket from '@/components/NewTicket.vue'
 import { addTag, tagsOf, validated } from '../../support/form'
 
@@ -49,10 +50,24 @@ async function reopen(wrapper: VueWrapper, preset?: { repository?: string; paren
   await flushPromises()
 }
 
+async function chooseProjects(wrapper: VueWrapper, ...names: string[]) {
+  await openMenu(wrapper, '#new-repository')
+  for (const name of names) {
+    await wrapper
+      .findAll('[role=option]')
+      .find((o) => o.text() === name)
+      ?.trigger('click')
+    await flushPromises()
+  }
+  await wrapper.get('[aria-label="Search projects"]').trigger('keydown', { key: 'Escape' })
+  await flushPromises()
+}
+
 const valueOf = (wrapper: VueWrapper, selector: string) =>
   (wrapper.get(selector).element as HTMLInputElement).value
 
 afterEach(() => {
+  localStorage.removeItem('codeFactoryLastRepository')
   vi.unstubAllGlobals()
   clear()
   document.body.innerHTML = ''
@@ -94,10 +109,8 @@ describe('opening the dialog', () => {
     const { wrapper } = await opened()
 
     expect(isOpen(wrapper)).toBe(true)
-    expect(wrapper.findAll('#new-repository option').map((o) => o.text())).toEqual([
-      'sample',
-      'second',
-    ])
+    await openMenu(wrapper, '#new-repository')
+    expect(wrapper.findAll('[role=option]').map((o) => o.text())).toEqual(['sample', 'second'])
     expect(valueOf(wrapper, '#new-repository')).toBe('sample')
   })
 
@@ -427,7 +440,7 @@ describe('the draft', () => {
   test('a_kept_draft_keeps_its_repository_and_is_not_overwritten_by_the_template', async () => {
     board()
     const { wrapper } = await opened()
-    await wrapper.get('#new-repository').setValue('second')
+    await chooseProjects(wrapper, 'second', 'sample')
     await wrapper.get('#new-description').setValue('My own words')
     await flushPromises()
 
@@ -535,7 +548,7 @@ describe('a lighter new ticket', () => {
   test('the_repository_of_the_last_ticket_is_chosen_next_time', async () => {
     board(undefined, () => answer({ repository: 'second', id: 'CF-9' }))
     const first = await opened()
-    await first.wrapper.get('#new-repository').setValue('second')
+    await chooseProjects(first.wrapper, 'second', 'sample')
     await first.wrapper.get('input[name="title"]').setValue('Fix')
     await first.wrapper.get('form[aria-label="New ticket"]').trigger('submit')
     await validated()
@@ -565,21 +578,34 @@ describe('a lighter new ticket', () => {
 })
 
 test('track another checkout and keep the in-progress ticket', async () => {
-  const requests = stubFetch((url, init) => {
-    if (url === '/api/repositories')
-      return init?.method === 'POST' ? answer({ name: 'frontend' }) : answer(['sample'])
-    return answer({ text: '' })
-  })
+  const projects = ['sample']
+  const sent = stubFetch((url) =>
+    url === '/api/projects' ? answer(projects) : answer({ text: '' }),
+  )
   const { wrapper } = await opened()
   await wrapper.get('#new-title').setValue('Keep my draft')
-  await named(wrapper, 'Track repository').trigger('click')
-  const path = wrapper.get('input[placeholder="Local repository path"]')
-  await path.setValue(' /home/dev/frontend ')
-  await path.trigger('keydown.enter')
+  projects.push('frontend')
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  await chooseProjects(wrapper, 'frontend', 'sample')
+  expect(valueOf(wrapper, '#new-title')).toBe('Keep my draft')
+  expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
+  expect(sent.filter((r) => r.method === 'POST')).toHaveLength(0)
+})
+
+test('returning from Projects refreshes choices without losing the draft', async () => {
+  const projects: string[] = []
+  stubFetch((url) => (url === '/api/projects' ? answer(projects) : answer({ text: '' })))
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Keep my draft')
+  expect(wrapper.get('a[href="/projects"]').text()).toBe('Add project')
+  projects.push('frontend')
+  window.dispatchEvent(new Event('focus'))
   await flushPromises()
   expect(valueOf(wrapper, '#new-title')).toBe('Keep my draft')
   expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
-  expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1)
+  expect(wrapper.find('a[href="/projects"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Track repository')
 })
 
 test.each(['in Trash', 'archived'])(
@@ -613,16 +639,25 @@ test.each(['in Trash', 'archived'])(
   },
 )
 
+test('filtering projects keeps the primary selection and permits adding another', async () => {
+  board()
+  const { wrapper } = await opened({ repository: 'sample' })
+  await openMenu(wrapper, '#new-repository')
+  const search = wrapper.get('[aria-label="Search projects"]')
+  await search.setValue('eco')
+  await flushPromises()
+  expect(wrapper.findAll('[role=option]').map((row) => row.text())).toEqual(['second'])
+  await wrapper.get('[role=option]').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('#new-repository').text()).toBe('sample, second')
+  expect(search.attributes('aria-expanded')).toBe('true')
+})
+
 test('files a single atomic request for selected repositories', async () => {
   const sent = board()
   const { wrapper } = await opened({ repository: 'sample' })
   await wrapper.get('input[name="title"]').setValue('Update totals')
-  await wrapper
-    .findAll('button')
-    .find((b) => b.text() === 'Add repositories')
-    ?.trigger('click')
-  await flushPromises()
-  await wrapper.get('[aria-label="Include second"]').trigger('click')
+  await chooseProjects(wrapper, 'second')
   await wrapper.get('[aria-label="Primary first"]').trigger('click')
   await wrapper.get('[aria-label="Scope for second"]').setValue('Update the form')
   await wrapper.get('form[aria-label="New ticket"]').trigger('submit')
@@ -645,9 +680,9 @@ test('a group read error keeps manual repository selection available', async () 
   board()
   const { wrapper } = await opened({ repository: 'sample' })
   stubFetch(() => answer({ detail: 'Saved groups unavailable' }, 503))
-  await named(wrapper, 'Add repositories').trigger('click')
+  await named(wrapper, 'Saved project groups').trigger('click')
   await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('Saved groups unavailable')
-  await wrapper.get('[aria-label="Include second"]').trigger('click')
+  await chooseProjects(wrapper, 'second')
   expect(wrapper.find('[aria-label="Scope for second"]').exists()).toBe(true)
 })

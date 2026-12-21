@@ -259,6 +259,8 @@ describe('the first run checklist', () => {
     const sent = world([], 0)
     const { page } = await pageAt('/tickets', [], noTickets)
 
+    await page.get('[data-step="track"] button[aria-expanded]').trigger('click')
+    await flushPromises()
     await page.get('[data-step="track"] input').setValue('/src/shop')
     await page.get('[data-step="track"] form').trigger('submit')
     await flushPromises()
@@ -278,6 +280,8 @@ describe('the first run checklist', () => {
     world([], 0, '/src/shop is not a git repository: run git init there')
     const { page } = await pageAt('/tickets', [], noTickets)
 
+    await page.get('[data-step="track"] button[aria-expanded]').trigger('click')
+    await flushPromises()
     await page.get('[data-step="track"] input').setValue('/src/shop')
     await page.get('[data-step="track"] form').trigger('submit')
     await flushPromises()

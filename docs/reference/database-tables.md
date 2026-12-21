@@ -69,6 +69,32 @@ One board-wide whole-number setting; a key with no row is unset.
 | `key` | `TEXT` | no |  | primary key |
 | `value` | `INTEGER` | no |  |  |
 
+### git_providers
+
+Public cloud namespace and an opaque local credential reference.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `factory_id` | `TEXT` | no |  | primary key |
+| `id` | `TEXT` | no |  | primary key |
+| `host` | `TEXT` | no |  |  |
+| `namespace` | `TEXT` | no |  |  |
+| `credential` | `TEXT` | no |  |  |
+
+### project_settings
+
+NULL text retains legacy file ownership. Empty text explicitly selects defaults.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `factory_id` | `TEXT` | no |  | primary key |
+| `root` | `TEXT` | no |  | primary key |
+| `config` | `TEXT` | yes |  |  |
+| `revision` | `INTEGER` | no | `0` |  |
+| `provider` | `TEXT` | yes |  |  |
+| `allow_override` | `BOOLEAN` | no | `false` |  |
+| `origin` | `TEXT` | yes |  |  |
+
 ## undo
 
 ### undo_entries

@@ -5,7 +5,7 @@ import { usePluginSkills } from '@/lib/pluginSkills'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 import SectionCard from './SectionCard.vue'
 
 const {
@@ -148,7 +148,7 @@ const {
       <strong>{{ active.name }}</strong>
       <div v-if="projects.length" class="flex items-center gap-2">
         Project
-        <NativeSelect
+        <Select
           id="skill-project"
           :key="String(busy)"
           :model-value="project"
@@ -156,10 +156,10 @@ const {
           :disabled="busy"
           @update:model-value="changeProject(String($event))"
         >
-          <NativeSelectOption v-for="repo in projects" :key="repo" :value="repo"
-            >{{ repo }} ({{ active.projects[repo]?.paths?.length ?? 0 }})</NativeSelectOption
+          <SelectItem v-for="repo in projects" :key="repo" :value="repo"
+            >{{ repo }} ({{ active.projects[repo]?.paths?.length ?? 0 }})</SelectItem
           >
-        </NativeSelect>
+        </Select>
       </div>
       <span v-else>Track a project to enable skills.</span>
       <Badge variant="secondary">{{ installed?.paths.length ?? 0 }} enabled</Badge>
@@ -213,7 +213,7 @@ const {
       >
       <template #toolbar
         ><div class="flex flex-wrap items-center gap-2">
-          <NativeSelect
+          <Select
             v-if="
               active && project && Object.keys(active.projects).some((repo) => repo !== project)
             "
@@ -223,24 +223,24 @@ const {
             model-value=""
             @update:model-value="copyFrom(String($event))"
           >
-            <NativeSelectOption value="">Copy selection from…</NativeSelectOption>
-            <NativeSelectOption
+            <SelectItem value="">Copy selection from…</SelectItem>
+            <SelectItem
               v-for="repo in Object.keys(active.projects).filter((repo) => repo !== project)"
               :key="repo"
               :value="repo"
-              >{{ repo }}</NativeSelectOption
+              >{{ repo }}</SelectItem
             >
-          </NativeSelect>
-          <NativeSelect
+          </Select>
+          <Select
             aria-label="Plugin"
             :model-value="plugin"
             @update:model-value="plugin = String($event)"
           >
-            <NativeSelectOption value="">All plugins</NativeSelectOption>
-            <NativeSelectOption v-for="group in plugins" :key="group" :value="group">{{
+            <SelectItem value="">All plugins</SelectItem>
+            <SelectItem v-for="group in plugins" :key="group" :value="group">{{
               group
-            }}</NativeSelectOption>
-          </NativeSelect>
+            }}</SelectItem>
+          </Select>
           <Button
             type="button"
             size="sm"

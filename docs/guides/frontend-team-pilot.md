@@ -139,9 +139,9 @@ In **Agents**, create an agent for Spec and Build. New agents have those two
 columns selected. Assign Review separately for an independent reviewer. If the
 board says agents are stopped, resume them before expecting work to start.
 
-In **New ticket**, choose **Track repository** and enter the absolute Linux path
-to the checkout, such as `/home/dev/src/frontend`. The board selects the new
-repository and keeps your draft. Paste the complete issue URL in **Source**,
+Register the checkout during first-run setup or use **Projects** to clone the
+repository from a configured Git provider. In **New ticket**, open **Projects**
+and select the frontend project. Paste the complete issue URL in **Source**,
 for example `https://example.atlassian.net/browse/DEMO-42`. A ticket titled
 `Search` with the prefix above gets the branch `factory/DEMO-42-search`. A source
 link provides the tracker key. Include the requirements and expected checks

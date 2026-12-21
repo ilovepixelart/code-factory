@@ -23,6 +23,9 @@ from repo_files import ROOT
 SCHEMA_INFO_REVISION = "2fdc42b35fd5"  # the schema revision the seed revision follows
 # Columns that are genuinely optional: absence is a fact (never revoked, never used), not a default.
 NULLABLE = {
+    ("project_settings", "config"),  # legacy checkout awaiting owner import
+    ("project_settings", "provider"),  # existing local checkout
+    ("project_settings", "origin"),  # existing local checkout
     ("broker_tokens", "connection"),  # null: the run uses no named connection
     ("broker_tokens", "cap_usd"),  # null: no spending cap
     ("broker_tokens", "run_key_id"),  # null until a run key is minted
@@ -468,3 +471,44 @@ def test_legacy_setup_failure_moves_to_machine_health(
     command.downgrade(config, "c95d5010ad98")
     assert asyncio.run(_scalar(settings, "select count(*) from check_main_records")) == 2
     command.upgrade(config, "head")
+
+
+def test_project_backfill_keeps_peer_and_local_roots(
+    serve_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODE_FACTORY_DB_SCHEMA", serve_env["CODE_FACTORY_DB_SCHEMA"])
+    settings = Settings(_env_file=None)
+    config = alembic_config()
+    command.downgrade(config, "f972a96f47ab")
+
+    async def seed() -> None:
+        engine = create_migration_engine(settings)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "INSERT INTO repositories(factory_id,name,path) VALUES "
+                        "('a','web','/missing/web'),('b','web','/missing/web')"
+                    )
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "head")
+    assert (
+        asyncio.run(
+            _scalar(
+                settings,
+                "SELECT count(*) FROM project_settings WHERE root='/missing/web' "
+                "AND config IS NULL AND revision=0",
+            )
+        )
+        == 2
+    )
+    assert (
+        asyncio.run(
+            _scalar(settings, "SELECT count(*) FROM repositories WHERE path='/missing/web'")
+        )
+        == 2
+    )

@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 import { answer as confirmAnswer } from '@/lib/confirm'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'

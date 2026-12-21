@@ -1,3 +1,4 @@
+import '../../../support/select-fields'
 // CF-1168: an agent's memory proposal waits in the Inbox with where it came from, and the owner
 // approves, edits or dismisses it there; a running action disables its buttons and a refusal
 // shows under its item (docs/ui.md).

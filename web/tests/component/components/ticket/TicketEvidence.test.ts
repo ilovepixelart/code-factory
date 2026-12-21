@@ -1,3 +1,4 @@
+import '../../../support/select-fields'
 import { afterEach, expect, test, vi } from 'vitest'
 import { form, view } from '../../../support/ticketForm'
 

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { captureDesign, expect, git, serve, test } from './fixtures'
 import { createProject, projects } from './onboardingProjects'
 
@@ -40,7 +40,10 @@ for (const [name, language, manifest, command] of stacks) {
       await captureDesign(page, 'verified-' + name)
       expect(await result.innerText(), await page.getByRole('main').innerText()).toContain('passed')
       await expect(result).toContainText(git(root, 'rev-parse', 'HEAD').slice(0, 8))
-      expect(readFileSync(config, 'utf8')).toContain(`main = "${command}"`)
+      expect(existsSync(config)).toBe(false)
+      const saved = await served.api('GET', `/api/projects/${name}/settings`)
+      expect(saved.status).toBe(200)
+      expect((saved.json as { config: string }).config).toContain(`main = "${command}"`)
     } finally {
       await stop()
     }

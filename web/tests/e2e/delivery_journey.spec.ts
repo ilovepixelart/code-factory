@@ -93,7 +93,7 @@ esac
     await page.goto(server.url + '/tickets')
     const repos = Promise.withResolvers<boolean>()
     await page.route(
-      '**/api/repositories',
+      '**/api/projects',
       async (route) => {
         await repos.promise
         await route.continue()
@@ -102,9 +102,6 @@ esac
     )
     await page.keyboard.press('n')
     const dialog = page.getByRole('dialog', { name: 'New ticket' })
-    const created = page.waitForResponse(
-      (r) => r.url().endsWith('/api/tickets') && r.request().method() === 'POST',
-    )
     await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Deliver a release note')
     const create = dialog.getByRole('button', { name: 'Create ticket' })
     try {
@@ -112,6 +109,9 @@ esac
     } finally {
       repos.resolve(true)
     }
+    const created = page.waitForResponse(
+      (r) => r.url().endsWith('/api/tickets') && r.request().method() === 'POST',
+    )
     await create.click()
     expect((await created).status()).toBe(201)
     const card = (column: string) =>

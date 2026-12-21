@@ -51,7 +51,7 @@ const shell = inject(SHELL)
 const attention = inject(ATTENTION)
 
 const GROUPS: { label: string; paths: string[] }[] = [
-  { label: 'Work', paths: ['/tickets', '/projects', '/inbox'] },
+  { label: 'Work', paths: ['/tickets', '/projects', '/git-providers', '/inbox'] },
   { label: 'Agents', paths: ['/', '/agents', '/team'] },
   { label: 'Insights', paths: ['/analytics', '/archive', '/memory'] },
 ]
