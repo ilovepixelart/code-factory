@@ -1,14 +1,17 @@
 """Identify repairs on the current branch head from settled checks and open pull requests."""
 
 import hashlib
+import secrets
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 
+from code_factory.agents.service import StartKit
 from code_factory.checks.service import CheckService
 from code_factory.delivery.models import PullView
 from code_factory.delivery.service import DeliveryService
 from code_factory.platform.errors import ConflictError
 from code_factory.platform.services import Services
+from code_factory.platform.text import masked
 from code_factory.runs.models import Repair
 from code_factory.stages.models import StageAssessment
 from code_factory.stages.service import StageService
@@ -77,6 +80,16 @@ def hosted_digest(evidence: str) -> str:
     return hashlib.sha256("\n".join(stable).encode()).hexdigest()
 
 
+def _evidence(title: str, text: str) -> str:
+    """Treat both repository output and CI job descriptions as untrusted data."""
+    return StartKit.evidence_block(
+        title,
+        "Verify these observations against the failing revision.",
+        text.splitlines(),
+        secrets.token_hex(16),
+    )
+
+
 async def current_repair(services: Services, ticket_id: str, planned: Repair) -> Repair:
     """Recheck evidence that could have changed while the ticket waited for its slot."""
     stages = services.get(StageService)
@@ -89,9 +102,12 @@ async def current_repair(services: Services, ticket_id: str, planned: Repair) ->
     if current.reason == "conflict":
         base = await delivery.conflict_base(ticket_id, current.head)
         return current.model_copy(update={"base_branch": base})
-    local = await stages.checks_task(ticket_id, current.head)
-    hosted = await delivery.failed_job_evidence(ticket_id, current.head)
-    digest = hosted_digest(hosted or "")
+    local = await stages.checks_task(
+        ticket_id, current.head, quote=lambda text: _evidence("Local checks", text)
+    )
+    hosted = await delivery.failed_job_evidence(ticket_id, current.head) or ""
+    digest = hosted_digest(hosted)
     advice = await stages.hosted_strategy(ticket_id, current.head, digest) if digest else ""
-    task = "\n\n".join(part for part in (local or current.task, advice, hosted or "") if part)
+    remote = _evidence("Hosted checks", masked(hosted)) if hosted else ""
+    task = "\n\n".join(filter(None, (current.task, local, advice, remote)))
     return current.model_copy(update={"task": task, "hosted_digest": digest})
