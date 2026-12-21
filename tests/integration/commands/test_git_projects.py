@@ -1,5 +1,6 @@
 """Real Git and PostgreSQL, with no network provider or real credential lookup."""
 
+import tomllib
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -17,7 +18,9 @@ from code_factory.platform.process import ProcessResult, run_process
 from code_factory.platform.text.git_auth import ManagedRemote
 from code_factory.platform.text.git_host import hosted_repository
 from code_factory.repositories.service import RepositoryService
+from code_factory.settings.models.errors import ConfigUnjudgedError
 from code_factory.settings.rules.config_help import CONFIG_HELP
+from code_factory.settings.rules.project import overlay
 from code_factory.settings.service import SettingsService
 from code_factory.tickets.service import TicketService
 from git_support import commit, git
@@ -159,6 +162,15 @@ async def test_clone_failure_retry_and_existing_checkout(
     assert FAKE not in caplog.text
     assert (await projects.settings.load(root)).checks is None
     assert (await projects.edit("web")).origin == URL
+    remote = await projects.managed_origin(root)
+    assert remote
+    assert remote.remote.web == URL
+    assert await projects.managed_origin(tmp_path) is None
+    monkeypatch.setattr(projects, "_owned", lambda _: False)
+    with pytest.raises(ConflictError, match="missing"):
+        await projects.managed_origin(root)
+    assert (await client.post("/api/projects", json=body)).is_error
+    assert len(attempts) == 2
 
 
 async def test_legacy_import_edit_and_project_group_trees(
@@ -315,3 +327,70 @@ async def test_origin_change_blocks_credential_forwarding(
     assert FAKE not in failed.stderr
     assert FAKE not in str(mock.await_args.args)
     assert mock.await_args.kwargs["env"]["GIT_CONFIG_KEY_0"] == f"http.{URL}.extraHeader"
+
+
+async def test_duplicate_provider_and_missing_credential_do_not_replace_account(
+    client: httpx.AsyncClient, projects: ProjectService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identity = await configure(client, "azure")
+    previous = await projects.store.provider(identity)
+    for namespace, token in [
+        ("team", FAKE),
+        ("team", None),
+        ("team", "invalid token"),
+        ("a/b", FAKE),
+        ("..", FAKE),
+    ]:
+        reply = await client.post(
+            "/api/git-providers", json={"host": "azure", "namespace": namespace, "token": token}
+        )
+        assert reply.is_error
+        assert FAKE not in reply.text
+    assert await projects.store.provider(identity) == previous
+    monkeypatch.setattr(projects.agents, "read_key", AsyncMock(return_value=None))
+    with pytest.raises(ConflictError, match="unavailable"):
+        await projects.options(identity)
+
+
+async def test_public_user_catalog_without_token_and_invalid_page(
+    client: httpx.AsyncClient, projects: ProjectService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = []
+
+    async def respond(_self: object, request: httpx.Request) -> httpx.Response:
+        assert "authorization" not in request.headers
+        paths.append(request.url.path)
+        if "/orgs/" in request.url.path:
+            return httpx.Response(404, request=request)
+        rows = [{"html_url": "https://github.com/team/app"}] if len(paths) == 2 else {}
+        return httpx.Response(200, json=rows, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    result = await client.post("/api/git-providers", json={"host": "github", "namespace": "team"})
+    assert result.status_code == 201
+    assert paths == ["/orgs/team/repos", "/users/team/repos"]
+    with pytest.raises(UnavailableError):
+        await projects.options(result.json()["id"])
+    assert paths[-1] == "/users/team/repos"
+
+
+async def test_missing_git_fails_before_reserving_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = hosted_repository(URL)
+    assert remote
+    assert ManagedRemote(remote, None).environment() == {}
+    monkeypatch.setattr(managed, "find_program", AsyncMock(return_value=None))
+    with pytest.raises(UnavailableError, match="Install Git"):
+        await managed.clone(tmp_path, remote, None)
+    assert not (tmp_path / "projects").exists()
+
+
+def test_overrides_replace_repeated_entries_and_retain_model_map() -> None:
+    base = '[agents]\nmodels = { brd = "sonnet" }'
+    local = '[[blueprints]]\nprofile="bug-fix"\nlabel="ui"\nregression="run-tests"'
+    text, keys = overlay(base, local)
+    assert keys == ["blueprints"]
+    assert tomllib.loads(text) == tomllib.loads(base) | tomllib.loads(local)
+    with pytest.raises(ConfigUnjudgedError):
+        overlay(base, "[broken")
