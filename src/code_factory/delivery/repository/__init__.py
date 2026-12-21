@@ -15,12 +15,7 @@ from code_factory.delivery.repository.merges import (
     pending_merge_rows,
 )
 from code_factory.delivery.rules import entered_since, ticket_id, ticket_number
-from code_factory.delivery.tables import (
-    EventRow,
-    PollRow,
-    PullHistoryRow,
-    PullRow,
-)
+from code_factory.delivery.tables import EventRow, PollRow, PullHistoryRow, PullRow
 
 POLL_EVERY = timedelta(seconds=60)
 
