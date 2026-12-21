@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-918 acceptance flows: the Agents page names the guarantees a harness lacks, from the list the
 // real route answers, served by the server with a stand-in agent.
 
@@ -33,13 +34,13 @@ test('e2e_the_agent_form_lists_what_the_picked_harness_lacks', async ({ served, 
   const form = page.getByRole('form', { name: 'New agent' })
   const harness = form.getByRole('combobox', { name: 'Harness' })
 
-  await harness.selectOption('codex')
+  await choose(harness, 'codex')
 
   await expect(form.getByText('This harness lacks:')).toBeVisible()
   await expect(form.getByRole('listitem')).toHaveCount(1)
   await expect(form.getByRole('listitem')).toContainText('permission requests reach the Inbox')
 
-  await harness.selectOption('claude')
+  await choose(harness, 'claude')
 
   await expect(form.getByText('This harness lacks:')).toBeHidden()
   await expect(form.getByRole('listitem')).toHaveCount(0)

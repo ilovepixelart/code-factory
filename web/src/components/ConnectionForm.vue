@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 
 // The fields of a connection, for adding one or changing it. A key is never typed here: only the
 // name of the environment variable that holds it, and only for a kind that reads one. The form's
@@ -73,17 +73,17 @@ const save = handleSubmit(() => {
         <VeeField v-slot="{ value, handleChange }" name="kind">
           <Field>
             <FieldLabel :for="`${uid}-kind`">Kind</FieldLabel>
-            <NativeSelect
+            <Select
               :id="`${uid}-kind`"
               name="kind"
               :model-value="value"
               class="w-full"
               @update:model-value="handleChange($event)"
             >
-              <NativeSelectOption v-for="option in kinds" :key="option.kind" :value="option.kind">
+              <SelectItem v-for="option in kinds" :key="option.kind" :value="option.kind">
                 {{ option.label }}
-              </NativeSelectOption>
-            </NativeSelect>
+              </SelectItem>
+            </Select>
           </Field>
         </VeeField>
         <VeeField v-slot="{ value, handleChange }" name="base_url">

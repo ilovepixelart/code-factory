@@ -30,7 +30,7 @@ import { type LoadGroup, type Memory, dateOf, loadGroups, reviewDue, sizeOf } fr
 import { announce, refusalText, undone } from '../lib/notice'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 
 // What the factory remembers, reviewed in place, and a search of what the repository knows: what
 // loads against its budget and the entries without a why, which `?why=none` lists alone, then what
@@ -220,16 +220,16 @@ onScopeDispose(search.cancel)
     <SectionCard v-if="adding" heading="memory-adding" title="Add an entry">
       <Field v-if="memory.repositories.length > 1" class="mb-2">
         <FieldLabel for="memory-add-repository">Repository</FieldLabel>
-        <NativeSelect
+        <Select
           id="memory-add-repository"
           :model-value="repository"
           class="w-full"
           @update:model-value="repository = String($event)"
         >
-          <NativeSelectOption v-for="name in memory.repositories" :key="name" :value="name">
+          <SelectItem v-for="name in memory.repositories" :key="name" :value="name">
             {{ name }}
-          </NativeSelectOption>
-        </NativeSelect>
+          </SelectItem>
+        </Select>
       </Field>
       <MemoryForm
         name="Add an entry"

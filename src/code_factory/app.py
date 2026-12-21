@@ -23,6 +23,7 @@ from code_factory.checks.module import GitChecks
 from code_factory.checks.module import build_module as build_checks
 from code_factory.checks.service import CheckService
 from code_factory.commands.module import module as commands
+from code_factory.commands.service import ProjectService
 from code_factory.delivery.module import ChecksForge, DeliveredPulls, GitForge
 from code_factory.delivery.module import module as delivery
 from code_factory.evals.module import LinkedImprovements, RecordedMeasurementSpend, ScorerAnswers
@@ -166,6 +167,7 @@ def _git_ports(services: Services) -> GitPorts:
     forge = GitForge(services)
     return GitPorts(
         directory=_Directory(services), tickets=_GitTickets(services),
+        origin=lambda root: services.get(ProjectService).managed_origin(root),
         forge=forge, checks=GitChecks(services), screen=forge, hooks=_TreeHooks(services),
     )  # fmt: skip
 

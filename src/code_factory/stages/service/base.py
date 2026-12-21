@@ -146,7 +146,9 @@ class StageBase:
             sensitive_paths=tuple(agents.sensitive_paths or ()) if agents is not None else (),
             unreviewed_lines=merge.unreviewed_lines if merge is not None else None,
             sensitive=tuple(merge.sensitive or ()) if merge is not None else (),
-            unreadable=not config.model_dump(exclude_none=True) and await config_has_content(root),
+            unreadable=not config.model_dump(exclude_none=True)
+            and (await self._ports.settings.project(root)).config is None
+            and await config_has_content(root),
         )
 
     async def _records(self, ticket_id: str) -> list[Record]:

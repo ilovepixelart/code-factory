@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // The Factory page reads the dashboard of the range its address names and draws it: what a cohort
 // of work cost and how it went. Every expected value is worked by hand from the specification's
 // fixture F1 (section 4.4), never taken from what the page drew.

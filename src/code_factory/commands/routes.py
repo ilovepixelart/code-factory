@@ -6,6 +6,15 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from code_factory.commands.models import TrackBody
+from code_factory.commands.projects import (
+    Connection,
+    Editor,
+    ProjectService,
+    ProviderInput,
+    Selection,
+    Update,
+    connection,
+)
 from code_factory.commands.service import RepositoryTracker
 from code_factory.platform.web.dependencies import service_of
 
@@ -24,3 +33,60 @@ async def track(body: TrackBody, tracker: TrackerDep) -> JSONResponse:
     return JSONResponse(
         record.model_dump(), status_code=201, headers={"Location": "/api/repositories"}
     )
+
+
+ProjectsDep = Annotated[ProjectService, Depends(service_of(ProjectService))]
+
+
+@router.get("/git-providers")
+async def providers(service: ProjectsDep) -> list[Connection]:
+    """List configured Git providers on this Factory."""
+    return [connection(item) for item in await service.store.providers()]
+
+
+@router.post("/git-providers", status_code=201)
+async def configure_provider(body: ProviderInput, service: ProjectsDep) -> Connection:
+    """Verify and save a provider."""
+    return await service.configure(body)
+
+
+@router.get("/git-providers/{identity}/repositories")
+async def choices(identity: str, service: ProjectsDep) -> list[str]:
+    """List repositories on the selected provider."""
+    return await service.options(identity)
+
+
+@router.get("/project-options")
+async def project_options(service: ProjectsDep) -> list[dict[str, str | bool]]:
+    """The configuration schema for the editor."""
+    return service.settings.options()
+
+
+@router.get("/projects")
+async def project_names(service: ProjectsDep) -> list[str]:
+    """All registered projects, including team peers but excluding historical tickets."""
+    return sorted(await service.repositories.registered_names())
+
+
+@router.post("/projects", status_code=201)
+async def create_project(body: Selection, service: ProjectsDep) -> dict[str, str]:
+    """Clone a repository from its canonical link."""
+    return {"name": await service.create(body)}
+
+
+@router.get("/projects/{name}/settings")
+async def read_project(name: str, service: ProjectsDep) -> Editor:
+    """Return current settings and revision."""
+    return await service.edit(name)
+
+
+@router.post("/projects/{name}/settings")
+async def update_project(name: str, body: Update, service: ProjectsDep) -> Editor:
+    """Validate and save settings without editing the checkout."""
+    await service.settings.save_project(
+        await service.repositories.get(name),
+        body.config,
+        body.revision,
+        allow_override=body.allow_override,
+    )
+    return await service.edit(name)

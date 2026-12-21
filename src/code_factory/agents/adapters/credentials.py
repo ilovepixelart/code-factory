@@ -6,6 +6,7 @@ raised in an error or passed on a command line.
 """
 
 import asyncio
+import ctypes
 import os
 import re
 import sys
@@ -161,3 +162,50 @@ class CredentialStore:
         except asyncio.CancelledError:
             await asyncio.shield(_end(process))
             raise
+
+    async def store_pasted(self, name: str, secret: SecretStr) -> None:
+        """Create a new, random account without putting its value in process arguments."""
+        _check_name(name)
+        data = secret.get_secret_value().encode()
+        try:
+            if _MACOS:
+                if await asyncio.to_thread(_keychain_add, name.encode(), data):
+                    return
+            elif (program := await self._found()) is not None:
+                child = await asyncio.create_subprocess_exec(
+                    program,
+                    *_arguments("store", name),
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                try:
+                    async with asyncio.timeout(30):
+                        await child.communicate(data)
+                    if child.returncode == 0:
+                        return
+                finally:
+                    await asyncio.shield(_end(child))
+        except OSError, TimeoutError:
+            pass
+        raise UnavailableError("Could not save the token in the operating system credential store.")
+
+
+def _keychain_add(account: bytes, data: bytes) -> bool:
+    """Security.framework writes the same generic item as security add-generic-password."""
+    security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+    add = security.SecKeychainAddGenericPassword
+    add.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_char_p,
+        ctypes.c_uint32,
+        ctypes.c_char_p,
+        ctypes.c_uint32,
+        ctypes.c_char_p,
+        ctypes.c_void_p,
+    ]
+    add.restype = ctypes.c_int32
+    service = SERVICE.encode()
+    status = int(add(None, len(service), service, len(account), account, len(data), data, None))
+    return status == 0

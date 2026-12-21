@@ -34,11 +34,19 @@ from code_factory.settings.models.problems import (
     ReviewGuide,
     TicketFacts,
 )
-from code_factory.settings.repository import BoardSettingsRepository, GrantRepository
+from code_factory.settings.repository import (
+    BoardSettingsRepository,
+    GrantRepository,
+    Project,
+    Projects,
+    Provider,
+)
 from code_factory.settings.rules import (
     ticket_prefix,
 )
 from code_factory.settings.rules.config import loaded_config, names_container_mounts
+from code_factory.settings.rules.pages import project_options
+from code_factory.settings.rules.project import overlay
 from code_factory.settings.rules.secrets import VALIDATION_HOME, Unjudged
 from code_factory.settings.rules.templates import (
     AGENTS_FOLDER,
@@ -73,7 +81,7 @@ def _whole(value: object) -> bool:
 class SettingsService:
     """Reads and checks the configuration of tracked repositories, and holds tracker key grants."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # injected adapters and profile identity
         self,
         uow: UnitOfWork,
         *,
@@ -81,8 +89,10 @@ class SettingsService:
         files: Files | None = None,
         git: GitFacts | None = None,
         home: Path | None = None,
+        factory_id: str | None = None,
     ) -> None:
         self._uow = uow
+        self.projects = Projects(uow, factory_id) if factory_id is not None else None
         self._clock = clock
         self._files = files or Files()
         self._git = git or GitFacts()
@@ -99,12 +109,85 @@ class SettingsService:
         self._tickets = facts
         self._checks.bind_ticket_facts(facts)
 
+    async def project(self, root: Path) -> Project:
+        """Resolve database state before consulting legacy files."""
+        return await self.projects.read(root) if self.projects is not None else Project()
+
+    async def editable(self, root: Path) -> Project:
+        """Preview project settings without changing the checkout."""
+        project = await self.project(root)
+        if project.config is not None:
+            return project
+        try:
+            text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
+        except FileTimedOut as exc:
+            raise ConflictError("Reading the existing settings timed out.") from exc
+        if text is None and await self._files.present(root, CONFIG_FILE):
+            raise ConflictError("Cannot safely read existing settings.")
+        return Project(text or "")
+
+    @staticmethod
+    def options() -> list[dict[str, str | bool]]:
+        """All supported settings for the project editor."""
+        return project_options(RepositoryConfig)
+
+    async def effective(self, root: Path, project: Project) -> tuple[str | None, list[str]]:
+        """Only explicit opt-in lets repository content change managed project settings."""
+        if not project.allow_override or project.config is None:
+            return project.config, []
+        try:
+            local = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
+        except FileTimedOut as exc:
+            raise ConfigUnjudgedError("Reading project overrides timed out.") from exc
+        if local is None:
+            if await self._files.present(root, CONFIG_FILE):
+                raise ConfigUnjudgedError("Cannot safely read project overrides.")
+            return project.config, []
+        merged = await in_thread(overlay, project.config, local)
+        if merged is None:
+            raise ConfigUnjudgedError("Project override validation timed out.")
+        report = await self._checks.check_config(root, merged[0])
+        if report.problems:
+            raise ConfigUnjudgedError(str(report.problems[0]))
+        return merged
+
+    async def _effective(self, root: Path) -> str | None:
+        text, _ = await self.effective(root, await self.project(root))
+        return text
+
+    async def save_project(
+        self, root: Path, text: str, revision: int, *, allow_override: bool = False
+    ) -> None:
+        """Validate the complete configuration before committing it."""
+        if self.projects is None:
+            raise ConflictError("Project storage is unavailable.")
+        if len(text.encode()) > CONFIG_BYTES or "\x00" in text:
+            raise BadRequestError("Settings must be text up to 256 KiB.")
+        report = await self._checks.check_config(root, text)
+        if report.problems:
+            raise BadRequestError(str(report.problems[0]))
+        if allow_override:
+            try:
+                await self.effective(root, Project(config=text, allow_override=True))
+            except ConfigUnjudgedError as exc:
+                raise BadRequestError(str(exc)) from exc
+        await self.projects.save(root, text, revision, allow_override=allow_override)
+
     async def can_create_config(self, root: Path) -> bool:
         """Tell onboarding whether the destination is free."""
+        project = await self.project(root)
+        if project.config is not None:
+            return bool(project.origin and project.revision == 1 and not project.config)
         return await in_thread(starter.available, root) is True
 
     async def create_config(self, root: Path, text: str) -> None:
         """Create a reviewed starter file without replacing owner settings."""
+        if self.projects is not None:
+            project = await self.project(root)
+            if not await self.can_create_config(root):
+                raise ConflictError("Settings already exist.")
+            await self.save_project(root, text, project.revision)
+            return
         try:
             await anyio.to_thread.run_sync(starter.create, root, text)
         except OSError as error:
@@ -123,7 +206,9 @@ class SettingsService:
         mounts: a file that cannot be read in time may hold some.
         """
         try:
-            text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
+            text = await self._effective(root)
+            if text is None:
+                text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
         except FileTimedOut as timed_out:
             raise self._refusal(root, ()) from timed_out
         if text is None:
@@ -293,11 +378,11 @@ class SettingsService:
 
     async def check_config(self, root: Path) -> ConfigReport:
         """The problems of `config.toml` (`ConfigChecks.check_config`)."""
-        return await self._checks.check_config(root)
+        return await self._checks.check_config(root, await self._effective(root))
 
     async def check_repository(self, root: Path) -> ConfigReport:
         """`check_config`, `check_exceptions` and the templates (`ConfigChecks`)."""
-        return await self._checks.check_repository(root)
+        return await self._checks.check_repository(root, await self._effective(root))
 
 
 __all__ = [
@@ -305,6 +390,8 @@ __all__ = [
     "EXCEPTIONS_FILE",
     "REVIEW_GUIDE_FILE",
     "TIMED_OUT",
+    "Projects",
+    "Provider",
     "SettingsService",
     "prune_cutoff",
 ]

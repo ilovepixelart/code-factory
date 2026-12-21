@@ -151,22 +151,24 @@ const listOf = (text: string | undefined): string[] =>
     .map((id) => id.trim())
     .filter(Boolean)
 const linked = computed(() => listOf(mode === 'edit' ? model.value.caused_by : ''))
+defineSlots<{ projects?: () => unknown }>()
 </script>
 
 <template>
   <DefineRow v-slot="{ row }">
     <component :is="mode === 'edit' ? PropertyShown : Bare" v-bind="shownOf(row)">
-      <PropertySelect
-        v-if="row.key === 'repository'"
-        :id="`${prefix}-repository`"
-        key="repository"
-        v-bind="bind('repository')"
-        label="Repository"
-        :error="errors[row.key]"
-        :options="repositories"
-        name="repository"
-        required
-      />
+      <slot v-if="row.key === 'repository'" name="projects">
+        <PropertySelect
+          :id="`${prefix}-repository`"
+          key="repository"
+          v-bind="bind('repository')"
+          label="Repository"
+          :error="errors[row.key]"
+          :options="repositories"
+          name="repository"
+          required
+        />
+      </slot>
       <PropertySelect
         v-else-if="row.key === 'stage'"
         :id="`${prefix}-stage`"

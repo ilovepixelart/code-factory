@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // The new ticket dialog applies only the latest answer of its reads: an earlier open's repositories
 // never override a later open's preset, an old template never lands in a form opened since, and a
 // template read the board does not answer leaves the description as it is, silently.
@@ -53,7 +54,7 @@ test('an_earlier_open_answered_last_never_overrides_the_later_opens_repository',
   let release: (response: Response) => void = () => undefined
   let listed = 0
   stubFetch((url) => {
-    if (url === '/api/repositories') {
+    if (url === '/api/projects') {
       listed += 1
       return listed === 1
         ? new Promise<Response>((resolve) => (release = resolve))
@@ -79,7 +80,7 @@ test('a_template_read_answered_after_the_form_was_opened_again_is_dropped', asyn
   let release: (response: Response) => void = () => undefined
   let templates = 0
   stubFetch((url) => {
-    if (url === '/api/repositories') return answer(REPOSITORIES)
+    if (url === '/api/projects') return answer(REPOSITORIES)
     templates += 1
     return templates === 1
       ? new Promise<Response>((resolve) => (release = resolve))
@@ -100,7 +101,7 @@ test('a_template_read_answered_after_the_form_was_opened_again_is_dropped', asyn
 
 test('a_template_read_the_board_does_not_answer_leaves_the_description_and_says_nothing', async () => {
   stubFetch((url) =>
-    url === '/api/repositories'
+    url === '/api/projects'
       ? answer(REPOSITORIES)
       : Promise.reject(new TypeError('Failed to fetch')),
   )

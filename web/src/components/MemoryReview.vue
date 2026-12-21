@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 
 // One of an entry's review forms, in place of its actions: the source to add, the entry to merge
 // it into (the first of `targets` chosen), or why it no longer applies. `submit` carries what was
@@ -39,7 +39,7 @@ const ready = computed(() => answer.value.trim() !== '')
     <FieldGroup class="gap-2">
       <Field>
         <FieldLabel :for="`${uid}-${mode}`">{{ WORK[mode].field }}</FieldLabel>
-        <NativeSelect
+        <Select
           v-if="mode === 'merge'"
           :id="`${uid}-${mode}`"
           :model-value="into"
@@ -47,10 +47,10 @@ const ready = computed(() => answer.value.trim() !== '')
           class="w-full"
           @update:model-value="into = String($event ?? '')"
         >
-          <NativeSelectOption v-for="other in targets" :key="other.id" :value="other.id">
+          <SelectItem v-for="other in targets" :key="other.id" :value="other.id">
             {{ other.statement }}
-          </NativeSelectOption>
-        </NativeSelect>
+          </SelectItem>
+        </Select>
         <Input
           v-else
           :id="`${uid}-${mode}`"

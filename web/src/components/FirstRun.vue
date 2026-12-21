@@ -2,6 +2,7 @@
 import { Folder01Icon, PlugSocketIcon, Rocket01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, inject, ref } from 'vue'
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import TrackRepository from './TrackRepository.vue'
@@ -99,7 +100,17 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
         <output v-else-if="repositories.isPending.value" aria-label="Repository loading status"
           >Loading repositories…</output
         >
-        <TrackRepository v-else />
+        <div v-else class="grid gap-2">
+          <a href="/git-providers" class="underline underline-offset-4">Set up a Git provider</a>
+          <a href="/projects" class="underline underline-offset-4">Choose a repository to clone</a>
+          <Collapsible
+            ><CollapsibleTrigger as-child
+              ><Button type="button" variant="outline" size="sm"
+                >Use an existing local checkout</Button
+              ></CollapsibleTrigger
+            ><CollapsibleContent><TrackRepository /></CollapsibleContent
+          ></Collapsible>
+        </div>
         <RepositorySetupCheck
           v-for="repository in repositories.data.value"
           v-show="active === repository"

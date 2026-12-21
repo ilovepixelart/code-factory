@@ -25,14 +25,16 @@ code-factory
 │       ├── GET /api/health
 │       ├── GET /api/ready
 │       └── GET /api/health/workers
-├── settings: Reads and validates the configuration a tracked repository keeps in `.code-factory/`.
+├── settings: Validates database project settings, legacy checkout files and optional TOML overrides.
 │   ├── commands
 │   │   ├── config: check or show a repository's .code-factory/config.toml
 │   │   ├── docs: write the reference pages of the commands, settings, modules and tables
 │   │   └── intake-key: list or revoke the repository and address each tracker key may serve
 │   └── tables
 │       ├── board_settings
-│       └── intake_key_grants
+│       ├── git_providers
+│       ├── intake_key_grants
+│       └── project_settings
 ├── undo: Undo: a stored inverse of a change, claimed once within 30 seconds.
 │   ├── commands
 │   │   └── undo: delete the expired undo entries
@@ -363,14 +365,22 @@ code-factory
 │   └── routes
 │       ├── GET /api/reply/{token}
 │       └── POST /api/reply/{token}
-├── commands: Everyday commands: install the hooks, track repositories.
+├── commands: Manages Git providers, project onboarding, legacy checkout tracking and hooks.
 │   ├── commands
 │   │   ├── install: install the board's hooks into Claude Code settings
 │   │   ├── uninstall: remove the board's hooks from Claude Code settings
 │   │   ├── track: track a repository
 │   │   └── untrack: stop tracking a repository
 │   └── routes
-│       └── POST /api/repositories
+│       ├── POST /api/repositories
+│       ├── GET /api/git-providers
+│       ├── POST /api/git-providers
+│       ├── GET /api/git-providers/{identity}/repositories
+│       ├── GET /api/project-options
+│       ├── GET /api/projects
+│       ├── POST /api/projects
+│       ├── GET /api/projects/{name}/settings
+│       └── POST /api/projects/{name}/settings
 ├── board: What the web app reads about the work as a whole: the board, a ticket's page, the archive.
 │   ├── tables
 │   │   └── board_views

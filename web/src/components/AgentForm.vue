@@ -16,7 +16,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 
 // The fields of an agent, for adding one or changing it. While a connection is chosen, the models
 // it answered with are offered in the Model field's menu; the picked harness's gaps are listed below its
@@ -124,7 +124,7 @@ const save = handleSubmit(() => {
         <VeeField v-slot="{ value, handleChange }" name="runtime">
           <Field>
             <FieldLabel :for="`${uid}-runtime`">Harness</FieldLabel>
-            <NativeSelect
+            <Select
               :id="`${uid}-runtime`"
               name="runtime"
               :model-value="value"
@@ -132,10 +132,10 @@ const save = handleSubmit(() => {
               :aria-describedby="lacks.length ? `${uid}-lacks` : undefined"
               @update:model-value="handleChange($event)"
             >
-              <NativeSelectOption v-for="runtime in runtimes" :key="runtime" :value="runtime">
+              <SelectItem v-for="runtime in runtimes" :key="runtime" :value="runtime">
                 {{ runtime }}
-              </NativeSelectOption>
-            </NativeSelect>
+              </SelectItem>
+            </Select>
           </Field>
         </VeeField>
         <VeeField v-slot="{ value, handleChange }" name="model">
@@ -169,7 +169,7 @@ const save = handleSubmit(() => {
       <VeeField v-slot="{ value, handleChange }" name="connection">
         <Field>
           <FieldLabel :for="`${uid}-connection`">Connection</FieldLabel>
-          <NativeSelect
+          <Select
             :id="`${uid}-connection`"
             name="connection"
             :model-value="value"
@@ -177,17 +177,13 @@ const save = handleSubmit(() => {
             :aria-describedby="`${uid}-connection-hint`"
             @update:model-value="handleChange($event)"
           >
-            <NativeSelectOption value="" :disabled="values.runtime === 'codex'">{{
+            <SelectItem value="" :disabled="values.runtime === 'codex'">{{
               values.runtime === 'codex' ? 'Choose a connection' : 'None'
-            }}</NativeSelectOption>
-            <NativeSelectOption
-              v-for="connection in connections"
-              :key="connection"
-              :value="connection"
-            >
+            }}</SelectItem>
+            <SelectItem v-for="connection in connections" :key="connection" :value="connection">
               {{ connection }}
-            </NativeSelectOption>
-          </NativeSelect>
+            </SelectItem>
+          </Select>
           <FieldDescription :id="`${uid}-connection-hint`"
             ><template v-if="values.runtime === 'codex'"
               >Codex requires a Codex login, OpenRouter or local server connection.</template

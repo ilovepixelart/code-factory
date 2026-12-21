@@ -15,10 +15,11 @@ def build_module(ports_of: Callable[[Services], GitPorts]) -> Module:
     """The module over the ports `ports_of` builds from the registry (`code_factory.app`)."""
 
     def provide(services: Services, resources: Resources) -> None:
+        ports = ports_of(services)
         service = GitService(
             resources.uow,
-            GitRunner(()),
-            ports_of(services),
+            GitRunner((), origin=ports.origin),
+            ports,
             factory_id=resources.settings.factory_id,
         )
         services.add(GitService, service)

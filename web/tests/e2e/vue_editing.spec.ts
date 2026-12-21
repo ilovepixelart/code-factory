@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-225 acceptance flows: editing a ticket in the Vue panel and on its page, served by the
 // server over the writes sample state.
 
@@ -24,7 +25,7 @@ test('e2e_the_panel_saves_each_field', async ({ served, writesBoard }) => {
     .poll(() => served.fields('CF-2'), { timeout: TIMEOUT })
     .toMatchObject({ title: 'Renamed in the panel' })
   await form.getByRole('button', { name: 'Priority', exact: true }).click()
-  await form.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('low')
+  await choose(form.getByRole('combobox', { name: 'Priority', exact: true }), 'low')
   await expect
     .poll(() => served.fields('CF-2'), { timeout: TIMEOUT })
     .toMatchObject({ priority: 'low' })
@@ -46,7 +47,7 @@ test('e2e_a_refused_field_is_not_saved', async ({ served, writesBoard }) => {
   await card(writesBoard, 'CF-1').getByRole('link', { name: 'Specs written' }).click()
   const form = panel(writesBoard, 'CF-1')
   await form.getByRole('button', { name: 'Stage', exact: true }).click()
-  await form.getByRole('combobox', { name: 'Stage', exact: true }).selectOption('review')
+  await choose(form.getByRole('combobox', { name: 'Stage', exact: true }), 'review')
   await toasts(writesBoard)
     .getByText('CF-1 moves one column at a time: Build is next')
     .waitFor({ timeout: TIMEOUT })
@@ -165,7 +166,7 @@ test('e2e_typing_survives_another_field_saving', async ({ served, writesBoard })
     else await route.continue()
   })
   await form.getByRole('button', { name: 'Priority', exact: true }).click()
-  await form.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('low')
+  await choose(form.getByRole('combobox', { name: 'Priority', exact: true }), 'low')
   await expect.poll(() => held.length).toBeGreaterThan(0)
   await form.getByRole('button', { name: 'Labels', exact: true }).click()
   await form.getByRole('textbox', { name: 'Labels', exact: true }).fill('typed meanwhile')

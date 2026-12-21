@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { present } from '../../support/present'
 import { flushPromises } from '@vue/test-utils'
