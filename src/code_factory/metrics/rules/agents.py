@@ -5,15 +5,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from code_factory.metrics.models import AgentRuns, Ending, RunFacts
+from code_factory.runs.models import SPAWN_FAILED_CODE, STOPPED_CODE
 
 DEFAULT_AGENT = "the default agent"
-STOPPED = -15  # SIGTERM: a run the board stopped
 
 
 def ending_words(halted: str, exit_code: int) -> str:
     """How a run that did not finish ended, in the words the Flow page counts by."""
+    if exit_code == SPAWN_FAILED_CODE:
+        return "failed to start"
     if not halted:
-        return "stopped, no reason recorded" if exit_code == STOPPED else f"exit {exit_code}"
+        return "stopped, no reason recorded" if exit_code == STOPPED_CODE else f"exit {exit_code}"
     if halted.startswith("stopped at its cap:"):
         return "token cap" if halted.endswith(" tokens") else "time cap"
     if halted.startswith("read enough: stopped at "):
@@ -44,7 +46,7 @@ def _count(row: _Row, run: RunFacts) -> None:
     elif run.exit_code == 0:
         row.finished += 1
     else:
-        if run.halted or run.exit_code == STOPPED:
+        if run.exit_code != SPAWN_FAILED_CODE and (run.halted or run.exit_code == STOPPED_CODE):
             row.stopped += 1
         else:
             row.failed += 1

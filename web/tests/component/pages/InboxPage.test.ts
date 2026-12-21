@@ -768,6 +768,13 @@ const actions: Action[] = [
     button: 'Restart agent',
   },
   {
+    name: 'Retry start',
+    section: 'stopped',
+    item: { ...request, kind: 'start_failure', reason: 'command unavailable', request: null },
+    path: `${ticketPath}/runs`,
+    button: 'Retry start',
+  },
+  {
     name: 'Approve screens',
     section: 'screens',
     item: screens,
@@ -839,6 +846,7 @@ const ITEM_NAMES: Record<string, string> = {
   Deny: 'CF-1 permission',
   'Always allow': 'Rule Bash npm test',
   'Restart agent': 'CF-1 stopped agent',
+  'Retry start': 'CF-1 failed start',
   'Approve screens': 'CF-1 screens',
   'Send back': 'CF-1 screens',
   Merge: 'CF-1 pull request',

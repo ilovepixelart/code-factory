@@ -8,12 +8,13 @@ from code_factory.delivery.models import PullView
 from code_factory.delivery.service import DeliveryService
 from code_factory.follower.service import QueueService
 from code_factory.inbox.models import Item, Sections, TicketRef
-from code_factory.inbox.rules import permission_item
+from code_factory.inbox.rules import permission_item, start_diagnostic
 from code_factory.memory.models import MemoryFilter
 from code_factory.memory.service import MemoryService
 from code_factory.platform.errors import NotFoundError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.models import SPAWN_FAILED_CODE
 from code_factory.runs.service import HALTED, PermissionService, RunService
 from code_factory.screens.service import ScreensService
 from code_factory.sessions.models import SessionState
@@ -28,6 +29,15 @@ from code_factory.tickets.service import ActivityService, TicketService
 STOPPED_WINDOW = timedelta(days=30)
 PULL_IDLE_AFTER = timedelta(days=2)
 PAGE = 100
+
+
+def _restart_item(ended: datetime, reason: str, code: int | None, *, held: bool) -> Item | None:
+    """Keep one retry action for a failed launch, stopped run or current hold."""
+    if code == SPAWN_FAILED_CODE:
+        return Item(since=ended.timestamp(), kind="start_failure", reason=start_diagnostic(reason))
+    if code is None or not reason or (not held and reason == HALTED):
+        return None
+    return Item(since=ended.timestamp(), reason=reason)
 
 
 class InboxSources:
@@ -216,23 +226,26 @@ class _InboxRead:
             item = items.get(ticket)
             if item is None:
                 items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
-            elif item.reason != reason:
-                item.note, item.reason = item.reason, reason
+                continue
+            action = start_diagnostic(reason) if item.kind == "start_failure" else reason
+            if item.reason != action:
+                item.note, item.reason = item.reason, action
 
     async def _stopped(self, now: datetime) -> list[Item]:
         runs = self._services.get(RunService)
-        latest: dict[str, tuple[datetime, str]] = {}
+        latest: dict[str, tuple[datetime, str, int | None]] = {}
         for run in await runs.runs_since(now - STOPPED_WINDOW):
             ended = run.ended_at or run.started_at
             if run.ticket_key not in latest or ended >= latest[run.ticket_key][0]:
-                latest[run.ticket_key] = (ended, run.halted if run.exit_code is not None else "")
+                latest[run.ticket_key] = (ended, run.halted, run.exit_code)
         # A start the hold refused says to resume; once agents may start again it is not stopped.
         held = await runs.halted_at() is not None
-        items = {
-            ticket: Item(since=ended.timestamp(), reason=halted, ticket=await self._ref(ticket))
-            for ticket, (ended, halted) in latest.items()
-            if halted and (held or halted != HALTED)
-        }
+        items: dict[str, Item] = {}
+        for ticket, (ended, reason, code) in latest.items():
+            item = _restart_item(ended, reason, code, held=held)
+            if item is not None:
+                item.ticket = await self._ref(ticket)
+                items[ticket] = item
         await self._add_owner_actions(items, held=held)
         if items:
             for ticket in await runs.active_ticket_keys():

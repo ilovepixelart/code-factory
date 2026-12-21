@@ -184,6 +184,32 @@ describe('desktop notifications', () => {
 })
 
 describe('a stopped agent', () => {
+  test('failed starts keep their own diagnostic and action alongside stopped agents', async () => {
+    const launch = {
+      ...stopped(1),
+      kind: 'start_failure',
+      reason: 'no agent takes build',
+      note: 'command unavailable',
+    }
+    const { page } = await open(listing({ stopped: [launch, stopped(3)], questions: [asked] }))
+    expect(page.get('nav[aria-label="Inbox summary"]').text()).toContain('Agent issues · 2')
+    expect(page.get('#inbox-stopped').text()).toContain('Agent issues')
+    const [failed, stoppedRow] = rows(page)
+    expect(failed?.text()).toContain('Failed to start · no agent takes build')
+    expect(failed?.text()).toContain('Last attempt · command unavailable')
+    expect(failed?.text()).toContain('Retry start')
+    expect(failed?.text()).not.toContain('Stopped')
+    expect(stoppedRow?.text()).toContain('Restart agent')
+  })
+
+  test('a failed start alone is not listed as a stopped agent', async () => {
+    const launch = { ...stopped(1), kind: 'start_failure', reason: 'command unavailable' }
+    const { page } = await open(listing({ stopped: [launch] }))
+    expect(page.get('#inbox-stopped').text()).toContain('Failed starts')
+    expect(page.text()).toContain('Failed to start · command unavailable')
+    expect(page.text()).not.toContain('Stopped agents')
+  })
+
   // The row leads with its ticket; why it stopped is the muted line under it, not a bold title.
   test('a_stopped_row_leads_with_its_ticket_and_mutes_the_reason', async () => {
     const item = { ...stopped(1), note: 'agent failed (exit 1)' }
