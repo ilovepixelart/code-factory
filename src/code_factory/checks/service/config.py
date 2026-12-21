@@ -9,7 +9,7 @@ from code_factory.checks.models import Containment, Scope
 from code_factory.platform.errors import BadRequestError
 
 if TYPE_CHECKING:  # the models module is not a layer another module may import at run time
-    from code_factory.settings.models.config import AgentsTable, RepositoryConfig
+    from code_factory.settings.models.config import AgentsTable, ChecksTable, RepositoryConfig
 
 DEFAULT_SETUP_LIMIT_S = 600
 _MISSING = {
@@ -103,15 +103,21 @@ def _gate(config: RepositoryConfig) -> tuple[str | None, str]:
     return command, revision
 
 
+def _container_spec(checks: ChecksTable | None) -> ContainerSpec:
+    if checks is None:
+        return ContainerSpec()
+    return ContainerSpec(
+        engine=checks.container_engine,
+        image=checks.container,
+        file=checks.container_file,
+        mounts=tuple(checks.container_mounts or ()),
+    )
+
+
 def run_config(config: RepositoryConfig) -> RunConfig:
     """`config` read for a run."""
     checks, agents, release = config.checks, config.agents, config.release
-    spec = ContainerSpec(
-        engine=checks.container_engine if checks else None,
-        image=checks.container if checks else None,
-        file=checks.container_file if checks else None,
-        mounts=tuple(checks.container_mounts or ()) if checks else (),
-    )
+    spec = _container_spec(checks)
     command, revision = _gate(config)
     return RunConfig(
         formatter=checks.format if checks else None,
