@@ -2344,6 +2344,7 @@ test('unconfigured MCP explains setup without taking credentials in the browser'
   await flushPromises()
   expect(wrapper.text()).toContain('secret set ATLASSIAN_MCP_TOKEN')
   expect(wrapper.find('input[type="password"]').exists()).toBe(false)
+  await button(wrapper, 'Set Jira site').trigger('click')
   expect(wrapper.get('#jira-site').attributes('placeholder')).toBe('https://acme.atlassian.net')
 })
 
@@ -2441,7 +2442,7 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
     return found
   }
   await button('Add server').trigger('click')
-  await button('Microsoft Learn').trigger('click')
+  await wrapper.get('#mcp-preset').setValue('Microsoft Learn')
   expect((wrapper.get('#server-url').element as HTMLInputElement).value).toBe(
     'https://learn.microsoft.com/api/mcp',
   )
@@ -2478,8 +2479,7 @@ test('custom MCP discovery and cancelled approval do not run a tool', async () =
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(wrapper.text()).toContain('Enter a JSON object')
-  await button('Configure').trigger('click')
-  await button('Remove').trigger('click')
+  await button('Remove Docs').trigger('click')
   confirmAnswer(true)
   await flushPromises()
   expect(calls.at(-1)?.method).toBe('DELETE')
@@ -2584,9 +2584,10 @@ test('MCP cards isolate edits, disabled connections and JSON configuration', asy
     await button.trigger('click')
     await flushPromises()
   }
-  await click('Configure')
+  await click('Edit First')
   expect(one.find('#label-one').exists()).toBe(true)
   expect(two.find('form').exists()).toBe(false)
+  await click('Cancel')
   await click('Disable')
   expect(one.text()).toContain('Disabled')
   expect(two.text()).toContain('Enabled')
@@ -2652,15 +2653,22 @@ test('saving a Jira URL reloads the normalized site without entering credentials
     return other(url)
   })
   const wrapper = await shown('/agents?tab=mcp')
+  await button(wrapper, 'Set Jira site').trigger('click')
   await wrapper.get('#jira-site').setValue('https://example.atlassian.net/')
   await button(wrapper, 'Save site').trigger('click')
   await flushPromises()
   expect(calls.find((c) => c.url === base + '/site')?.body).toEqual({
     site: 'https://example.atlassian.net/',
   })
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('https://example.atlassian.net')
+  await button(wrapper, 'Edit Jira site').trigger('click')
   expect((wrapper.get('#jira-site').element as HTMLInputElement).value).toBe(
     'https://example.atlassian.net',
   )
+  await button(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   expect(button(wrapper, 'Test connection').exists()).toBe(true)
 })
 
@@ -2763,4 +2771,53 @@ test('a live status change cannot move the edited agent off its page and discard
   document.getElementById('header-controls')?.querySelector('button')?.focus()
   await flushPromises()
   expect(screen.find('[role="listitem"][aria-label="draft-10"]').exists()).toBe(true)
+})
+
+test('a managed Jira host is readable with no editor or site write', async () => {
+  const calls = stubFetch((url) =>
+    url === '/api/integrations/atlassian'
+      ? answer({ site: 'locked.atlassian.net', site_locked: true, token_set: false, oauth: false })
+      : served(url, []),
+  )
+  const screen = await shown('/agents?tab=mcp')
+  expect(screen.text()).toContain('https://locked.atlassian.net')
+  expect(screen.text()).toContain('Managed by CODE_FACTORY_ATLASSIAN_SITE')
+  expect(screen.text()).not.toContain('Edit Jira site')
+  expect(screen.find('#jira-site').exists()).toBe(false)
+  expect(calls.every((call) => call.method === 'GET')).toBe(true)
+})
+
+test('a server refusal keeps the Jira draft and a failed read after saving retries only the read', async () => {
+  const base = '/api/integrations/atlassian'
+  let writes = 0
+  let reads = 0
+  const calls = stubFetch((url) => {
+    if (url === base + '/site')
+      return ++writes === 1
+        ? answer({ detail: 'Invalid host' }, 422)
+        : answer({ notice: 'Jira site saved' })
+    if (url !== base) return served(url, [])
+    const site = ++reads === 1 ? 'old.atlassian.net' : 'next.atlassian.net'
+    return reads === 2
+      ? answer({ detail: 'Unavailable' }, 503)
+      : answer({ site, token_set: true, oauth: false })
+  })
+  const screen = await shown('/agents?tab=mcp')
+  await button(screen, 'Edit Jira site').trigger('click')
+  const edit = screen.get('[role="dialog"][aria-label="Edit Jira site"]')
+  await edit.get('#jira-site').setValue('https://next.atlassian.net')
+  await edit.trigger('submit')
+  await flushPromises()
+  expect(edit.get('[role="alert"]').text()).toContain('Invalid host')
+  expect(edit.get<HTMLInputElement>('#jira-site').element.value).toBe('https://next.atlassian.net')
+  await edit.trigger('submit')
+  await flushPromises()
+  expect(screen.find('[role="dialog"]').exists()).toBe(false)
+  expect(screen.text()).toContain('Saved')
+  expect(screen.text()).toContain('Unavailable')
+  expect(screen.text()).not.toContain('old.atlassian.net')
+  await button(screen, 'Retry').trigger('click')
+  await flushPromises()
+  expect(screen.text()).toContain('https://next.atlassian.net')
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2)
 })
