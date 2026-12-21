@@ -43,6 +43,11 @@ _PLAIN = {
 }
 
 
+# Only these ledger events start visible rows. Results and permissions after
+# the first visible row still belong to the suffix used to derive its status.
+VISIBLE_EVENTS = (*_PLAIN, "PreToolUse")
+
+
 def _plain_entry(event: Event) -> Entry | None:
     found = _PLAIN.get(event.name)
     if found is None:
