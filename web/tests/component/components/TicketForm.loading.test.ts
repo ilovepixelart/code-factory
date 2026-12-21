@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { goldenBoard, memoryRouter, spiedBoard } from '../../support/board'

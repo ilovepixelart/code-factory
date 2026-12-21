@@ -144,13 +144,14 @@ class ConfigChecks:
         found = await in_thread(intake_key_problems, config, text, grants, str(root))
         return [Problem(CONFIG_FILE, 0, TIMED_OUT)] if found is None else found
 
-    async def check_config(self, root: Path) -> ConfigReport:
+    async def check_config(self, root: Path, text: str | None = None) -> ConfigReport:
         """The problems of `config.toml`.
 
         Syntax, model, across keys, the automation templates the board must read, and tracker keys
         held on this machine for another repository or address.
         """
-        text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES)
+        if text is None:
+            text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES)
         if text is None:
             if await self._files.present(root, CONFIG_FILE):
                 return ConfigReport((Problem(CONFIG_FILE, 0, unreadable_message(CONFIG_BYTES)),))
@@ -183,12 +184,12 @@ class ConfigChecks:
                     found.append(Problem(relative, 0, unreadable_message(TEMPLATE_BYTES)))
         return found
 
-    async def check_repository(self, root: Path) -> ConfigReport:
+    async def check_repository(self, root: Path, text: str | None = None) -> ConfigReport:
         """`check_config`, `check_exceptions` and the templates, sorted by path and line.
 
         The notes and `unchecked` are those of `check_exceptions`.
         """
-        config = await self.check_config(root)
+        config = await self.check_config(root, text)
         exceptions = await self.check_exceptions(root)
         problems = [*config.problems, *exceptions.problems, *await self._text_file_problems(root)]
         return ConfigReport(tuple(sorted(problems)), exceptions.notes, exceptions.unchecked)

@@ -6,9 +6,10 @@ work.
 """
 
 import builtins
+from collections.abc import Callable
 from pathlib import Path
 
-from code_factory.platform.db import UnitOfWork
+from code_factory.platform.db import AsyncSession, UnitOfWork
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.repositories.models import RepositoryRecord
 from code_factory.repositories.repository import RepositoryStore
@@ -58,7 +59,9 @@ class RepositoryService:
             raise NotFoundError(msg)
         return Path(row.path)
 
-    async def track(self, root: Path) -> RepositoryRecord:
+    async def track(
+        self, root: Path, *, initialize: Callable[[AsyncSession], None] | None = None
+    ) -> RepositoryRecord:
         """Track the checkout at `root`; tracking the same root again changes nothing.
 
         Raises `ConflictError` when another folder of the same name is tracked, and
@@ -71,6 +74,8 @@ class RepositoryService:
             if row.path != path:  # raised inside the block so the no-op write rolls back
                 msg = f"a repository named {name} is tracked already at {row.path}"
                 raise ConflictError(msg)
+            if initialize is not None:
+                initialize(session)
             return _record(row)
 
     async def untrack(self, root: Path) -> bool:

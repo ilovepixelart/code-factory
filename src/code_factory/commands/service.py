@@ -5,11 +5,14 @@ from pathlib import Path
 
 from code_factory.commands.adapters import SettingsFile, folder_problem, settings_path
 from code_factory.commands.models import HookChange, HookEntry, Scope
+from code_factory.commands.projects import ProjectService
 from code_factory.commands.rules import add_hooks, remove_hooks
 from code_factory.platform.errors import BadRequestError
 from code_factory.repositories.models import RepositoryRecord
 from code_factory.repositories.service import RepositoryService
 from code_factory.settings.service import SettingsService
+
+__all__ = ["CommandService", "ProjectService", "RepositoryTracker", "hook_entries"]
 
 RECALL_MATCHER = "startup|resume|clear|compact"
 GUARD_TIMEOUT_S = 30

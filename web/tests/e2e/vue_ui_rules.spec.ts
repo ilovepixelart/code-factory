@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-338: the rules of docs/ui.md a person meets on the served board, each named for its rule;
 // reading over the api sample state, changing over the writes sample state.
 
@@ -481,7 +482,7 @@ test('e2e_a_memory_entry_is_merged_into_another_in_place', async ({ served, writ
   await twice.getByText('Run the gate once').click()
   await twice.getByRole('button', { name: 'Merge' }).click()
   const form = twice.getByRole('form', { name: 'Merge the entry' })
-  await form.getByLabel('Merge into').selectOption({ label: 'Keep every rule small' })
+  await choose(form.getByLabel('Merge into'), { label: 'Keep every rule small' })
 
   await form.getByRole('button', { name: 'Merge' }).click()
 

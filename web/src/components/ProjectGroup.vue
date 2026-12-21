@@ -11,6 +11,12 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 const { primary, repositories } = defineProps<{ primary: string; repositories: string[] }>()
+const emit = defineEmits<{ primary: [name: string] }>()
+function makePrimary(name: string) {
+  const keep = [primary, ...extra.value].filter((item) => item !== name)
+  extra.value = keep
+  emit('primary', name)
+}
 const extra = defineModel<string[]>({ required: true })
 const coordination = defineModel<{ primary_first: boolean; scopes: Record<string, string> }>(
   'coordination',
@@ -51,11 +57,6 @@ const available = computed(() =>
     (g) => g.repos.includes(primary) && g.repos.every((repo) => repositories.includes(repo)),
   ),
 )
-function toggle(repo: string) {
-  extra.value = extra.value.includes(repo)
-    ? extra.value.filter((r) => r !== repo)
-    : [...extra.value, repo]
-}
 async function update(group: string, remove = false) {
   if (busy.value) return
   busy.value = true
@@ -88,16 +89,15 @@ async function update(group: string, remove = false) {
 }
 </script>
 <template>
-  <Collapsible class="grid gap-2" @update:open="refresh($event)">
+  <Collapsible v-if="primary" class="grid gap-2" @update:open="refresh($event)">
     <CollapsibleTrigger as-child
-      ><Button type="button" variant="outline">{{
-        extra.length ? `Working across ${extra.length + 1} repositories` : 'Add repositories'
-      }}</Button></CollapsibleTrigger
+      ><Button type="button" variant="outline" class="justify-between"
+        >Saved project groups</Button
+      ></CollapsibleTrigger
     >
     <CollapsibleContent class="grid gap-3 py-3 text-sm">
-      <p>
-        Each repository gets a ticket with this brief, its own budget and delivery settings. They
-        can run in parallel. Verify setup below before creating tickets.
+      <p v-if="!available.length && !error">
+        Choose multiple projects and save the group to reuse it here.
       </p>
       <FieldError v-if="error">{{ error }}</FieldError>
       <div v-for="group in available" :key="group.name" class="flex items-center justify-between">
@@ -112,56 +112,53 @@ async function update(group: string, remove = false) {
           >Forget group</Button
         >
       </div>
-      <div class="grid max-h-48 gap-2 overflow-auto">
-        <div v-for="repo in repositories" :key="repo" class="flex items-center gap-2">
-          <Checkbox
-            :aria-label="'Include ' + repo"
-            :disabled="repo === primary"
-            :model-value="repo === primary || extra.includes(repo)"
-            @update:model-value="toggle(repo)"
-          />{{ repo }} {{ repo === primary ? '· Primary' : '' }}
-        </div>
-      </div>
-      <template v-if="extra.length">
-        <div class="flex items-start gap-2">
-          <Checkbox
-            aria-label="Primary first"
-            :model-value="coordination.primary_first"
-            @update:model-value="coordination = { ...coordination, primary_first: $event === true }"
-          />
-          <p>
-            Wait for {{ primary }} to reach Review with passing checks before starting the other
-            tickets automatically.
-          </p>
-        </div>
-        <div v-for="repo in [primary, ...extra]" :key="repo" class="grid gap-1">
-          <span>{{ repo }}</span>
-          <Textarea
-            :aria-label="'Scope for ' + repo"
-            :model-value="coordination.scopes[repo] ?? ''"
-            placeholder="Optional instructions for this repository"
-            @update:model-value="scope(repo, String($event))"
-          />
-        </div>
-      </template>
-      <div v-if="extra.length" class="flex gap-2">
-        <Input
-          :model-value="name"
-          aria-label="Group name"
-          placeholder="Workspace group name"
-          @update:model-value="name = String($event)"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          :disabled="busy || !name.trim() || groups.some((g) => g.name === name.trim())"
-          @click="update(name.trim())"
-          >Save group</Button
+    </CollapsibleContent>
+  </Collapsible>
+  <template v-if="extra.length">
+    <p class="text-sm text-muted-foreground">
+      Each project gets a linked ticket with its own budget and delivery settings. Projects run in
+      parallel by default.
+    </p>
+    <div class="flex items-start gap-2">
+      <Checkbox
+        aria-label="Primary first"
+        :model-value="coordination.primary_first"
+        @update:model-value="coordination = { ...coordination, primary_first: $event === true }"
+      />
+      <p>
+        Wait for {{ primary }} to reach Review with passing checks before starting the other tickets
+        automatically.
+      </p>
+    </div>
+    <div v-for="repo in [primary, ...extra]" :key="repo" class="grid gap-1">
+      <div class="flex items-center justify-between gap-2 text-sm">
+        <span class="break-all">{{ repo }}</span>
+        <span v-if="repo === primary" class="text-muted-foreground">Primary</span>
+        <Button v-else type="button" variant="ghost" size="xs" @click="makePrimary(repo)"
+          >Make primary</Button
         >
       </div>
-    </CollapsibleContent>
-    <p v-if="extra.length" class="text-sm text-muted-foreground">
-      {{ [primary, ...extra].join(' · ') }}
-    </p>
-  </Collapsible>
+      <Textarea
+        :aria-label="'Scope for ' + repo"
+        :model-value="coordination.scopes[repo] ?? ''"
+        placeholder="Optional instructions for this repository"
+        @update:model-value="scope(repo, String($event))"
+      />
+    </div>
+  </template>
+  <div v-if="extra.length" class="flex gap-2">
+    <Input
+      :model-value="name"
+      aria-label="Group name"
+      placeholder="Workspace group name"
+      @update:model-value="name = String($event)"
+    />
+    <Button
+      type="button"
+      variant="outline"
+      :disabled="busy || !name.trim() || groups.some((g) => g.name === name.trim())"
+      @click="update(name.trim())"
+      >Save group</Button
+    >
+  </div>
 </template>

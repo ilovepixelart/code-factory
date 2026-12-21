@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // CF-1201: the New ticket form and the edit form's properties list one set of property groups in
 // the same order and words (docs/ui.md, The kanban); the board's reason for a refused value shows
 // in the form, and every typed value stays.
@@ -120,7 +121,7 @@ describe('the groups of both forms', () => {
     const front = wrapper
       .findAll('[data-properties-front] [data-slot="field-label"]')
       .map((label) => label.text())
-    expect(front).toEqual(['Repository', 'Type', 'Priority', 'Labels', 'Source'])
+    expect(front).toEqual(['Projects', 'Type', 'Priority', 'Labels', 'Source'])
     expect(layout(wrapper)).toEqual({
       Relations: GROUPS.Relations,
       Code: GROUPS.Code,

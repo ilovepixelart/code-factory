@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // The core flow of the board in a real browser, signed in as the owner, over the `board` sample:
 // the board read from Postgres, a ticket page, create, edit, move, archive and the Memory page.
 
@@ -50,7 +51,7 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }) 
   const form = writesBoard.getByRole('dialog', { name: 'New ticket' })
   await form.waitFor({ timeout: TIMEOUT })
   await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Crash on save')
-  await form.getByLabel('Type').selectOption('bug')
+  await choose(form.getByLabel('Type'), 'bug')
   await addLabels(form, 'ui', 'data')
   await form.getByRole('button', { name: 'Create ticket' }).click()
   await form.waitFor({ state: 'hidden', timeout: TIMEOUT })

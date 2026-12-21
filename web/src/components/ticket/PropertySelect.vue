@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string">
 import { computed, nextTick } from 'vue'
 import { Field, FieldContent, FieldError, FieldLabel } from '@/components/ui/field'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 
 // A property of a ticket in its column chosen from a list: the label left of its select. `empty`
 // names the choice of no value; `names` shows each choice by another name; `hint` shows on hover.
@@ -47,7 +47,7 @@ const choices = computed(() => [
   <Field :data-invalid="error ? true : undefined">
     <FieldLabel :for="id">{{ label }}</FieldLabel>
     <FieldContent class="min-w-0">
-      <NativeSelect
+      <Select
         :id="id"
         :model-value="choice"
         class="w-full"
@@ -59,10 +59,8 @@ const choices = computed(() => [
         @update:model-value="choice = String($event ?? '')"
         @change="changed()"
       >
-        <NativeSelectOption v-for="c in choices" :key="c.value" :value="c.value">{{
-          c.text
-        }}</NativeSelectOption>
-      </NativeSelect>
+        <SelectItem v-for="c in choices" :key="c.value" :value="c.value">{{ c.text }}</SelectItem>
+      </Select>
       <FieldError v-if="error" :id="errorId">{{ error }}</FieldError>
     </FieldContent>
   </Field>

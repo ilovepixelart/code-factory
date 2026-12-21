@@ -69,7 +69,9 @@ Server mode uses the separate `code-factory-docker` project. The default board p
 If another app needs that port, run `CODE_FACTORY_PORT=0 sh scripts/start.sh --local` to choose
 a free port and print its sign-in link.
 
-Use **Track repository** on the board and give it the absolute path of a local Git checkout.
+Open **Git providers** to connect an account. In **Projects**, select that provider and a
+repository, then choose **Clone and add**. For a checkout already on this machine,
+choose **Use an existing local checkout** on the first-run board instead.
 Then open **Agents → Local harnesses** to set up a coding agent.
 
 Ctrl+C stops the board. To stop its database and keep the data, run:
@@ -206,7 +208,7 @@ unset any corresponding environment credential.
 
 ## Track a repository
 
-In Local mode, use **Track repository** on the board. For Server mode, see the
+In Local mode, choose **Use an existing local checkout** during first-run setup. For Server mode, see the
 [container checkout steps](#server-mode). From a shell configured for the board's database:
 
 ```sh

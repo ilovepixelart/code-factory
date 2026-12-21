@@ -1,11 +1,17 @@
-"""The settings module's one table: which repository and address a tracker key may serve.
-
-Everything else of this module is a file in a tracked repository.
-"""
+"""Board settings, intake grants and Factory-local projects and providers."""
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Integer, Text, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Integer,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from code_factory.platform.db import Base
@@ -45,3 +51,28 @@ class BoardSetting(Base):
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[int] = mapped_column(Integer)
+
+
+class GitProvider(Base):
+    """Public cloud namespace and an opaque local credential reference."""
+
+    __tablename__ = "git_providers"
+    __table_args__ = (UniqueConstraint("factory_id", "host", "namespace"),)
+    factory_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    host: Mapped[str] = mapped_column(Text)
+    namespace: Mapped[str] = mapped_column(Text)
+    credential: Mapped[str] = mapped_column(Text)
+
+
+class ProjectSettings(Base):
+    """NULL text retains legacy file ownership. Empty text explicitly selects defaults."""
+
+    __tablename__ = "project_settings"
+    factory_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    root: Mapped[str] = mapped_column(Text, primary_key=True)
+    config: Mapped[str | None] = mapped_column(Text)
+    revision: Mapped[int] = mapped_column(Integer, server_default="0")
+    provider: Mapped[str | None] = mapped_column(Text)
+    allow_override: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    origin: Mapped[str | None] = mapped_column(Text)

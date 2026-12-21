@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Select, SelectItem } from '@/components/ui/select'
 import { FieldLabel } from '@/components/ui/field'
 import DataTable from './data-table/DataTable.vue'
 import type { DataTableColumn } from './data-table/features'
@@ -54,14 +54,14 @@ const comparison = useQuery({
         class="grid min-w-0 gap-2"
       >
         <FieldLabel :for="fieldId + side"> {{ side }}</FieldLabel>
-        <NativeSelect
+        <Select
           :id="fieldId + side"
           class="w-full min-w-0"
           :model-value="side === 'Baseline' ? baseline : candidate"
           @update:model-value="selectRun(side, $event)"
         >
-          <NativeSelectOption :value="0">Select run</NativeSelectOption>
-          <NativeSelectOption
+          <SelectItem :value="0">Select run</SelectItem>
+          <SelectItem
             v-for="run in runs"
             :key="run.id"
             :value="run.id"
@@ -77,8 +77,8 @@ const comparison = useQuery({
                 .filter(Boolean)
                 .join(' · ')
             }}
-          </NativeSelectOption>
-        </NativeSelect>
+          </SelectItem>
+        </Select>
       </div>
     </div>
     <div v-if="ready" aria-live="polite">
