@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { choose } from './choose'
 // CF-359 acceptance flow: a connection to a model server is added on the Agents page and chosen
 // for an agent, served by the server over the writes sample state with a stand-in agent. The
@@ -5,9 +6,17 @@ import { choose } from './choose'
 
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { PRIMARY, TIMEOUT, expect, test, toasts } from './fixtures'
+import { PRIMARY, TIMEOUT, captureDesign, expect, test, toasts, useTheme } from './fixtures'
 
 const servers: Server[] = []
+async function fits(dialog: Locator) {
+  const overflow = await dialog.evaluate((el) => {
+    const body = el.querySelector('[data-editor-body]')
+    if (!body) throw new Error('Missing editor body')
+    return [el.scrollWidth - el.clientWidth, body.scrollWidth - body.clientWidth]
+  })
+  expect(overflow).toStrictEqual([0, 0])
+}
 
 test.afterEach(() => {
   for (const server of servers.splice(0)) server.close()
@@ -51,7 +60,7 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
     .click()
   const connections = writesBoard.getByRole('region', { name: /^Connections/ })
   await writesBoard.getByRole('button', { name: 'New connection' }).click()
-  const form = writesBoard.getByRole('form', { name: 'New connection' })
+  const form = writesBoard.getByRole('dialog', { name: 'New connection' })
   await form.getByRole('textbox', { name: 'Name' }).fill('local')
   await choose(form.getByRole('combobox', { name: 'Kind' }), { label: 'LM Studio' })
   await form.getByRole('textbox', { name: 'Address' }).fill(address)
@@ -70,7 +79,7 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
     .getByRole('tab', { name: 'Agents' })
     .click()
   await writesBoard.getByRole('button', { name: 'New agent' }).click()
-  const agent = writesBoard.getByRole('form', { name: 'New agent' })
+  const agent = writesBoard.getByRole('dialog', { name: 'New agent' })
   await agent.getByRole('textbox', { name: 'Name' }).fill('writer')
   await agent.getByRole('checkbox', { name: 'Spec' }).check()
   await choose(agent.getByRole('combobox', { name: 'Connection' }), 'local')
@@ -93,7 +102,9 @@ test('e2e_new_connection_is_the_headers_primary_and_its_form_takes_and_returns_f
   served,
   writesBoard,
 }) => {
+  await writesBoard.setViewportSize({ width: 1024, height: 660 })
   await writesBoard.goto(`${served.url}/agents?tab=connections`)
+  await useTheme(writesBoard, 'dark')
   const opener = writesBoard.getByRole('button', { name: 'New connection' })
   await opener.waitFor({ timeout: TIMEOUT })
   const last = await writesBoard.evaluate(() =>
@@ -108,7 +119,7 @@ test('e2e_new_connection_is_the_headers_primary_and_its_form_takes_and_returns_f
 
   expect([last, primaries]).toStrictEqual(['New connection', ['New connection']])
   await opener.click()
-  const form = writesBoard.getByRole('form', { name: 'New connection' })
+  const form = writesBoard.getByRole('dialog', { name: 'New connection' })
   await expect(form.getByRole('textbox', { name: 'Name' })).toBeFocused()
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(opener).toBeFocused()
@@ -119,20 +130,61 @@ test('e2e_new_connection_is_the_headers_primary_and_its_form_takes_and_returns_f
   await form.getByRole('button', { name: 'Add' }).click()
   await expect(form).toHaveCount(0, { timeout: TIMEOUT })
   await expect(opener).toBeFocused()
+
+  await expect(toasts(writesBoard).getByText('Added local')).toBeVisible()
+  const edit = writesBoard.getByRole('button', { name: 'Edit local' })
+  await edit.click()
+  const dialog = writesBoard.getByRole('dialog', { name: 'Edit local' })
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused()
+  await captureDesign(writesBoard, 'connection-edit')
+  await writesBoard.setViewportSize({ width: 360, height: 600 })
+  const address = dialog.getByRole('textbox', { name: 'Address' })
+  await expect(address).toHaveValue('http://127.0.0.1:9')
+  await address.fill('http://127.0.0.1:10')
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport()
+  await fits(dialog)
+  // A still-live page notice must not paint over the open editor's footer on a phone.
+  expect(
+    await dialog.evaluate((el) => {
+      const stack = document.querySelector('[data-sonner-toaster]')
+      if (!stack) throw new Error('The previous change should still be visible behind the dialog')
+      return Number(getComputedStyle(stack).zIndex) < Number(getComputedStyle(el).zIndex)
+    }),
+  ).toBe(true)
+  await captureDesign(writesBoard, 'connection-edit-mobile')
+  await writesBoard.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await edit.click()
+  await expect(address).toHaveValue('http://127.0.0.1:9')
+  await address.fill('http://127.0.0.1:10')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(edit).toBeFocused()
+  await edit.click()
+  await expect(address).toHaveValue('http://127.0.0.1:10')
 })
 
 test('e2e_new_agent_takes_focus_and_gives_it_back', async ({ served, writesBoard }) => {
+  await writesBoard.setViewportSize({ width: 1024, height: 660 })
   await writesBoard.goto(`${served.url}/agents`)
+  await useTheme(writesBoard, 'dark')
   const opener = writesBoard.getByRole('button', { name: 'New agent' })
   await opener.waitFor({ timeout: TIMEOUT })
 
   await opener.click()
-  const form = writesBoard.getByRole('form', { name: 'New agent' })
+  const form = writesBoard.getByRole('dialog', { name: 'New agent' })
   await expect(form.getByRole('textbox', { name: 'Name' })).toBeFocused()
+  await captureDesign(writesBoard, 'agent-add')
+  await writesBoard.setViewportSize({ width: 360, height: 600 })
+  await form.getByRole('textbox', { name: 'Context' }).fill('Temporary instructions')
+  await fits(form)
+  await expect(form.getByRole('button', { name: 'Add' })).toBeInViewport()
+  await captureDesign(writesBoard, 'agent-add-mobile')
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(opener).toBeFocused()
 
   await opener.click()
+  await expect(form.getByRole('textbox', { name: 'Context' })).toHaveValue('')
   await form.getByRole('textbox', { name: 'Name' }).fill('writer')
   await form.getByRole('checkbox', { name: 'Spec' }).check()
   await form.getByRole('button', { name: 'Add' }).click()

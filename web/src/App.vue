@@ -234,7 +234,9 @@ onMounted(measureGutter)
   <CommandMenu ref="commands" />
   <NewTicket ref="newTicket" />
   <ShortcutSheet ref="sheet" />
+  <!-- The page notice keeps its timer, but an open record editor owns the bottom edge. -->
   <Toaster
+    class="[body:has([data-editor-body])_&]:z-40!"
     position="bottom-center"
     :offset="toastLift === null ? '24px' : { bottom: toastLift }"
     v-bind="toastLift === null ? {} : { mobileOffset: { bottom: toastLift } }"

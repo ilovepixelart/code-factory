@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { INLINE, openMenu } from '../../support/overlay'
 import { expect, test } from 'vitest'
 import type { AgentDefinition } from '@/generated/AgentDefinition'
@@ -19,7 +19,8 @@ function card(model = 'recursivesi/flint', local = true) {
     paused_at: 1_793_784_556,
   }
   return mount(AgentCard, {
-    global: { stubs: INLINE },
+    attachTo: document.body,
+    global: { stubs: { ...INLINE, RouterLink: RouterLinkStub } },
     props: {
       agent,
       doing: undefined,
@@ -55,6 +56,7 @@ test('an_agent_card_shows_two_buttons_and_a_menu', async () => {
   expect(
     row.findAll('[data-slot="button"]:not([data-variant="ghost"]):not([data-menu])'),
   ).toHaveLength(1)
+  view.unmount()
 })
 
 // CF-1065-R1: a local agent with no model says it needs one, in the warning tone; one with no
@@ -112,6 +114,7 @@ function contextCard(context: string | undefined, receivedAt: number | undefined
     ...(receivedAt === undefined ? {} : { context_at: receivedAt }),
   }
   return mount(AgentCard, {
+    global: { stubs: { RouterLink: RouterLinkStub } },
     props: {
       agent,
       doing: undefined,
