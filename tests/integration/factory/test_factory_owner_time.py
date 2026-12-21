@@ -70,11 +70,19 @@ async def test_the_owner_api_records_a_known_merge_without_ticket_activity(
     assert figures.json()["merged_cost"]["owner_recorded"] == 1
 
 
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        PULLS,
+        "https://gitlab.com/sample/sample/-/merge_requests",
+        "https://dev.azure.com/sample/project/_git/sample/pullrequest",
+    ],
+)
 async def test_replacing_the_current_pull_preserves_the_earlier_merge(
-    client: httpx.AsyncClient, uow: UnitOfWork, tickets: TicketService
+    client: httpx.AsyncClient, uow: UnitOfWork, tickets: TicketService, reviews: str
 ) -> None:
     ticket = await tickets.create(NewTicket(repository="sample", title="Two pulls"), by=OWNER)
-    first, second = f"{PULLS}/1", f"{PULLS}/2"
+    first, second = f"{reviews}/1", f"{reviews}/2"
     async with uow() as session:
         repo = DeliveryRepository(session)
         await repo.record_pull(

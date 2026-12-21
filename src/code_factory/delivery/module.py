@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import logging
 import os
-import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
@@ -16,6 +15,7 @@ from code_factory.delivery.cli import delivery_command
 from code_factory.delivery.models import DeliveryEvent, PassReport
 from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.routes import router
+from code_factory.delivery.rules.pulls import pull_number
 from code_factory.delivery.service import DeliveryForge, DeliveryService
 from code_factory.delivery.service.atlassian import SitePreference
 from code_factory.delivery.service.neighbours import (
@@ -93,9 +93,6 @@ class ChecksForge:
         ]
 
 
-_NUMBER = re.compile(r"/pull/(\d+)$")
-
-
 class DeliveredPulls:
     """Pull requests the board recorded."""
 
@@ -114,8 +111,7 @@ class DeliveredPulls:
         authors = await self._services.get(MetricsService).pull_autonomy(merged) if merged else {}
         facts = []
         for h in history:
-            match = _NUMBER.search(h.url)
-            number = int(match.group(1)) if match else 0
+            number = pull_number(h.url) or 0
             author = authors.get((h.repository, h.ticket_id, number)) if number else None
             facts.append(
                 PullFact(

@@ -20,6 +20,9 @@ describe('Replacement for the legacy benchmark placeholder', () => {
         () => json({ items: [], next_cursor: null }),
       )
       expect(wrapper.text()).toContain('No completed benchmarks in this range.')
+      expect(wrapper.get('[data-slot="empty-description"]').text()).toContain(
+        'Try a wider date range',
+      )
       expect(sent).toHaveLength(1)
       expect(wrapper.find('nav[aria-label="Range"]').exists()).toBe(true)
     })
