@@ -4,6 +4,7 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import type { Turn } from '../lib/sessions'
 import { turnEvidence } from '../lib/turnEvidence'
 
@@ -82,7 +83,13 @@ const groups = computed(() => turnEvidence(props.turn.entries))
           </li>
         </ul>
       </template>
-      <p v-else>No identifiable prompt or source requests in the visible entries.</p>
+      <Empty v-else
+        ><EmptyHeader
+          ><EmptyDescription
+            >No identifiable prompt or source requests in the visible entries.</EmptyDescription
+          ></EmptyHeader
+        ></Empty
+      >
       <p class="text-muted-foreground">
         <strong>Unavailable</strong> · Token use by source, memory contents and context changes.
         Requests do not establish what the model used. No estimates are shown.
