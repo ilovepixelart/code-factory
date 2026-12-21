@@ -64,7 +64,15 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
     <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          Machines report every 30 seconds. Reports expire after two minutes.
+          <template v-if="data?.local === ''">
+            This Factory runs in standalone mode and does not publish a machine report.
+            <RouterLink to="/repositories" class="underline underline-offset-4"
+              >View local repository readiness</RouterLink
+            >
+          </template>
+          <template v-else
+            >Named machines report every 30 seconds. Reports expire after two minutes.</template
+          >
         </p>
       </div>
       <Button type="button" variant="outline" :disabled="isFetching" @click="refetch()"
@@ -72,16 +80,21 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
       >
     </header>
     <Alert v-if="error" variant="destructive"
-      ><AlertDescription
-        >Couldn’t refresh machine status. Previous results may be stale.</AlertDescription
-      ></Alert
+      ><AlertDescription>{{
+        data
+          ? 'Couldn’t refresh machine status. Previous results may be stale.'
+          : 'Couldn’t load machine status. Use Refresh to try again.'
+      }}</AlertDescription></Alert
     >
     <template v-if="data">
       <dl class="grid grid-cols-2 gap-4 border-y py-4 md:grid-cols-4">
         <div>
           <dt class="text-muted-foreground text-sm">Machines online</dt>
           <dd class="font-semibold text-lg tabular-nums">
-            {{ online.length }} / {{ data.machines.length }}
+            <template v-if="data.machines.length"
+              >{{ online.length }} / {{ data.machines.length }}</template
+            >
+            <template v-else>No reports</template>
           </dd>
         </div>
         <div>
@@ -107,7 +120,13 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
           machine.</AlertDescription
         ></Alert
       >
-      <p v-if="!data.machines.length">Waiting for the first machine report.</p>
+      <p v-if="!data.machines.length">
+        {{
+          data.local
+            ? 'No report yet. Check that the named Factory is running and connected.'
+            : 'No named machines have reported.'
+        }}
+      </p>
       <section
         v-for="m in data.machines"
         :key="m.name"
@@ -179,7 +198,10 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
           </div>
           <p class="text-muted-foreground break-words">
             Commit {{ short(repo.commit) }} · Config {{ short(repo.revision) }} · Lock
-            {{ short(repo.lockfile) }} · {{ repo.tools.join(', ') }} · {{ repo.dependencies }}
+            {{ short(repo.lockfile) }} · {{ repo.tools.join(', ') }} ·
+            {{
+              repo.dependencies === 'Setup completed' ? 'Main check recorded' : repo.dependencies
+            }}
           </p>
           <Alert v-for="reason in repo.blockers" :key="reason" variant="destructive"
             ><AlertDescription>{{ reason }}</AlertDescription></Alert

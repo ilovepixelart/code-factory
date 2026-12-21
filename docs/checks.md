@@ -14,13 +14,13 @@ undetermined. A recommendation covers one manifest. In mixed repositories, check
 scope matches your ticket. Equally suitable projects at the same depth require manual selection
 of the commands in your config.
 
-**Apply and verify** creates a local `.code-factory/config.toml` and queues a check on the
+**Apply and verify** saves the starter settings in the database and queues a check on the
 reviewed commit in a clean checkout. Review the scripts first, including installation hooks.
 Factory rechecks the preview before writing. It leaves existing files alone. A failed check
-keeps the new file so you can adjust it and retry. Commit it yourself if you want to share it.
+keeps the settings so you can adjust them in **Repositories** and retry.
 
 Review any suggested commands in their project directory. For example, if the report shows
-`pnpm run test` for `web/package.json`, you can set this in `.code-factory/config.toml`
+`pnpm run test` for `web/package.json`, you can save this in repository settings
 once dependencies are available in a clean checkout.
 
 ```toml
@@ -105,8 +105,7 @@ Use **Verify** to test the configured check in a clean checkout.
 
 ## Format a Build and enforce quality before review
 
-Put the commands your repository already uses in the main checkout's
-`.code-factory/config.toml`. For example, a Python project that installs Ruff, ty, pytest
+Save the commands your repository already uses in [repository settings](settings.md#repositories-and-git-providers). For example, a Python project that installs Ruff, ty, pytest
 and coverage during setup can use the following settings.
 
 ```toml
@@ -156,7 +155,7 @@ their existing workflow.
 
 ## What runs
 
-| Scope | Command in `config.toml` | Used for |
+| Scope | Command in repository settings | Used for |
 |---|---|---|
 | `reached` | `[checks] command` | the verdict the merge asks for |
 | `fast` | `[checks] fast` | a quick check of a review fix, before the required one |

@@ -331,10 +331,10 @@ class SwarmService:
         """Check local launch prerequisites without requiring a shared heartbeat."""
         checks = self._services.get(CheckService)
         if repository in await checks.machine_incidents():
-            return "Check environment failed. Repair the setup and rerun verification in Projects."
+            return "Check environment failed. Fix setup and verify again in Repositories."
         tip, tools = await checks.readiness(repository)
         if tip is None:
-            return "Default branch unavailable. Check the local checkout in Projects."
+            return "Default branch unavailable. Check the local checkout in Repositories."
         if tools.missing:
             return "Missing tools on the Factory host: " + ", ".join(tools.missing)
         return ""

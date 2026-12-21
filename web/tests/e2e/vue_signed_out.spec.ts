@@ -81,7 +81,7 @@ test('e2e_first_run_fits_on_desktop_and_mobile', async ({ page }) => {
       )
       await expect(
         setup.getByRole('link', { name: 'Choose a repository to clone' }),
-      ).toHaveAttribute('href', '/projects')
+      ).toHaveAttribute('href', '/repositories')
       await expect(
         setup.getByRole('button', { name: 'Use an existing local checkout' }),
       ).toBeVisible()

@@ -8,6 +8,7 @@ lock; reads never wait on it.
 
 import asyncio
 import os
+import re
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -31,6 +32,17 @@ WRITE_TIMEOUT_S = 600.0
 OUTPUT_CAP = 8 * MIB
 DIFF_CAP = 4 * MIB
 FIXED_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+
+
+def _managed_output(args: Sequence[str], output: bytes) -> str:
+    """Only the requested branch hash may leave a credentialed transport."""
+    match args:
+        case ["ls-remote", "origin", ref] if ref.startswith("refs/heads/"):
+            for line in output.splitlines():
+                commit, _, name = line.partition(b"\t")
+                if name == ref.encode() and re.fullmatch(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit):
+                    return f"{commit.decode()}\t{ref}\n"
+    return ""
 
 
 class RunOptions(TypedDict, total=False):
@@ -119,9 +131,11 @@ class GitRunner:
         if (
             self._origin is None
             or not args
-            or args[0] not in {"fetch", "push"}
+            or args[0] not in {"fetch", "push", "ls-remote"}
             or "origin" not in args
         ):
+            return None
+        if args[0] == "ls-remote" and args[1] != "origin":
             return None
         auth = await self._origin(root)
         if auth is not None:
@@ -188,7 +202,7 @@ class GitRunner:
         if auth is not None:
             return GitResult(
                 done.code,
-                "",
+                _managed_output(args, done.stdout) if done.code == 0 else "",
                 "Managed Git transfer failed." if done.code != 0 else "",
                 truncated=done.truncated,
             )

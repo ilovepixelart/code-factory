@@ -61,7 +61,8 @@ const {
         >
       </template>
       <p class="mb-3 text-sm text-muted-foreground">
-        Connect a trusted checkout once. Choose which skills each project sends to Claude or Codex.
+        Connect a trusted checkout once. Choose which skills each repository sends to Claude or
+        Codex.
       </p>
       <div
         v-for="item in markets"
@@ -71,7 +72,7 @@ const {
         <div class="min-w-0 flex-1 basis-56">
           <div class="flex flex-wrap items-center gap-2">
             <strong>{{ item.name }}</strong>
-            <Badge variant="secondary">{{ Object.keys(item.projects).length }} projects</Badge>
+            <Badge variant="secondary">{{ Object.keys(item.projects).length }} repositories</Badge>
           </div>
           <p class="mt-1 truncate text-sm text-muted-foreground" :title="item.source">
             {{ item.source || 'Checkout unavailable' }}
@@ -147,12 +148,12 @@ const {
     <div v-if="active" class="flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm">
       <strong>{{ active.name }}</strong>
       <div v-if="projects.length" class="flex items-center gap-2">
-        Project
+        Repository
         <Select
           id="skill-project"
           :key="String(busy)"
           :model-value="project"
-          aria-label="Project"
+          aria-label="Repository"
           :disabled="busy"
           @update:model-value="changeProject(String($event))"
         >
@@ -161,7 +162,7 @@ const {
           >
         </Select>
       </div>
-      <span v-else>Track a project to enable skills.</span>
+      <span v-else>Track a repository to enable skills.</span>
       <Badge variant="secondary">{{ installed?.paths.length ?? 0 }} enabled</Badge>
       <code v-if="catalog" :title="catalog.revision">{{ catalog.revision.slice(0, 10) }}</code>
       <Button
@@ -184,7 +185,7 @@ const {
       >
     </div>
     <p v-if="conflict" role="alert">
-      This project uses the same name for another checkout. Disable that source first.
+      This repository uses the same name for another checkout. Disable that source first.
     </p>
     <p v-if="catalog && missing.length" role="alert">
       Saving will remove skills missing at this revision: {{ missing.join(', ') }}
@@ -208,7 +209,7 @@ const {
             (!dirty && installed?.revision === catalog.revision)
           "
           @click="save()"
-          >Save {{ selected.length }} for {{ project || 'project' }}</Button
+          >Save {{ selected.length }} for {{ project || 'repository' }}</Button
         ></template
       >
       <template #toolbar

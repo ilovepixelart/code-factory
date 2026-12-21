@@ -192,7 +192,7 @@ class Projects:
                 ProjectSettings, (self.factory, str(root)), with_for_update=True
             )
             if row is None or row.revision != revision:
-                raise ConflictError("Project settings changed. Reopen the editor before saving.")
+                raise ConflictError("Repository settings changed. Reopen the editor before saving.")
             row.allow_override = allow_override
             row.config = text
             row.revision += 1

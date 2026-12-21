@@ -138,14 +138,14 @@ class SettingsService:
         try:
             local = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
         except FileTimedOut as exc:
-            raise ConfigUnjudgedError("Reading project overrides timed out.") from exc
+            raise ConfigUnjudgedError("Reading repository overrides timed out.") from exc
         if local is None:
             if await self._files.present(root, CONFIG_FILE):
-                raise ConfigUnjudgedError("Cannot safely read project overrides.")
+                raise ConfigUnjudgedError("Cannot safely read repository overrides.")
             return project.config, []
         merged = await in_thread(overlay, project.config, local)
         if merged is None:
-            raise ConfigUnjudgedError("Project override validation timed out.")
+            raise ConfigUnjudgedError("Repository override validation timed out.")
         report = await self._checks.check_config(root, merged[0])
         if report.problems:
             raise ConfigUnjudgedError(str(report.problems[0]))
@@ -160,7 +160,7 @@ class SettingsService:
     ) -> None:
         """Validate the complete configuration before committing it."""
         if self.projects is None:
-            raise ConflictError("Project storage is unavailable.")
+            raise ConflictError("Repository settings storage is unavailable.")
         if len(text.encode()) > CONFIG_BYTES or "\x00" in text:
             raise BadRequestError("Settings must be text up to 256 KiB.")
         report = await self._checks.check_config(root, text)

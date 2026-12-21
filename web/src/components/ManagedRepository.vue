@@ -34,6 +34,13 @@ const filtered = computed(() =>
     decodeURIComponent(url).toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
 )
+const canClone = computed(() => !busy.value && !!choices.data.value?.includes(origin.value))
+watch(choices.data, (available) => {
+  if (available && origin.value && !available.includes(origin.value)) {
+    origin.value = ''
+    problem.value = 'The selected repository is no longer available. Choose another repository.'
+  }
+})
 watch(provider, () => {
   search.value = ''
   origin.value = ''
@@ -41,25 +48,25 @@ watch(provider, () => {
   message.value = ''
 })
 async function add() {
-  if (busy.value || !choices.data.value?.includes(origin.value)) return
+  if (!canClone.value) return
   busy.value = true
   problem.value = ''
   message.value = ''
   try {
-    const project = await post<{ name: string }>('/api/projects', {
+    const repository = await post<{ name: string }>('/api/projects', {
       provider: provider.value,
       origin: origin.value,
     })
-    message.value = project.name + ' is ready. Review its settings below.'
+    message.value = repository.name + ' is ready. Review its settings below.'
     origin.value = ''
-    emit('created', project.name)
+    emit('created', repository.name)
     await Promise.all(
       [keys.repositories, keys.board, ['project-health']].map((queryKey) =>
         client.invalidateQueries({ queryKey }),
       ),
     )
   } catch (e) {
-    problem.value = e instanceof Error ? e.message : 'Could not create project.'
+    problem.value = e instanceof Error ? e.message : 'Could not add repository.'
   } finally {
     busy.value = false
   }
@@ -73,7 +80,7 @@ async function add() {
           :icon="FolderGitIcon"
           class="size-5 text-muted-foreground"
           aria-hidden="true"
-        />Add project
+        />Add repository
       </h2>
       <RouterLink to="/git-providers" class="text-sm underline underline-offset-4"
         >Manage Git providers</RouterLink
@@ -135,7 +142,7 @@ async function add() {
           </SelectItem>
         </Select>
       </Field>
-      <Button :disabled="busy || !origin" type="submit"
+      <Button :disabled="!canClone" type="submit"
         ><HugeiconsIcon :icon="CloudDownloadIcon" data-icon="inline-start" aria-hidden="true" />{{
           busy ? 'Cloning…' : 'Clone and add'
         }}</Button

@@ -1,35 +1,35 @@
 # Settings
 
-## Projects and Git providers
+## Repositories and Git providers
 
 Open **Git providers** and choose GitHub, GitLab or Azure DevOps (VSTS). Enter a
 GitHub organization or username, GitLab group path or Azure organization. Provide
 an existing personal access token for private access. Azure requires one. Factory
 checks the listing before saving the token in macOS Keychain or Linux Secret Service.
 The database holds an account reference. Use **Update token** to replace an expired
-credential without changing the projects that use it. This does not create provider
+credential without changing the repositories that use it. This does not create provider
 grants or configure review and merge credentials.
 
-In **Projects**, choose a configured provider and repository. Factory rechecks the
+In **Repositories**, choose a configured provider and repository. Factory rechecks the
 selection and clones it under the private `projects` folder in its state directory.
 The canonical HTTPS link identifies the remote. The checkout keeps the repository's
 short name for compatibility with existing ticket addresses. A conflicting name is
 refused. Retrying the same selection preserves a registered checkout. Untracking a
 checkout does not delete it. Each ticket run still gets its own isolated Git tree.
 
-**Project settings** saves a validated configuration per Factory and checkout.
+**Repository settings** saves a validated configuration per Factory and checkout.
 A managed clone starts with database defaults. The migration registers existing
-paths without reading files. Legacy projects use their local configuration until
+paths without reading files. Legacy repositories use their local configuration until
 the first save imports it. The editor retains the original file. Empty saved text
-means defaults. For trusted projects, **Allow TOML overrides** lets
+means defaults. For trusted repositories, **Allow TOML overrides** lets
 `.code-factory/config.toml` in the main checkout replace individual keys, including
 commands and permissions. Lists and map-valued keys replace the entire value.
 Disabling overrides restores the saved baseline. An invalid override blocks reads
 until corrected or disabled. Updates apply on the next settings read, without restarting
 Factory. Already launched processes keep their original arguments.
 
-In **New ticket**, open **Projects** to select one or more registered projects.
-Review the primary project and optional instructions. A group creates one linked ticket per project in
+In **New ticket**, open **Repositories** to select one or more registered repositories.
+Review the primary repository and optional instructions. A group creates one linked ticket per repository in
 one transaction. Each has its own checkout, scope, budget and delivery settings. Select
 **Primary first** to wait for the primary's verified review before automatic dispatch.
 

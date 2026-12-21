@@ -102,7 +102,9 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
         >
         <div v-else class="grid gap-2">
           <a href="/git-providers" class="underline underline-offset-4">Set up a Git provider</a>
-          <a href="/projects" class="underline underline-offset-4">Choose a repository to clone</a>
+          <a href="/repositories" class="underline underline-offset-4"
+            >Choose a repository to clone</a
+          >
           <Collapsible
             ><CollapsibleTrigger as-child
               ><Button type="button" variant="outline" size="sm"

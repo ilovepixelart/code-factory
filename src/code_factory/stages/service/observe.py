@@ -5,6 +5,7 @@ import logging
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from code_factory.repositories.service import UntrackedRepositoryError
 from code_factory.stages import rules
 from code_factory.stages.models import BranchFacts, ObserveReport, PresenceChange
 from code_factory.stages.repository import StageRepository
@@ -94,6 +95,11 @@ class Observing(StageBase):
     async def _read(self, repository: str, tickets: list[Ticket]) -> dict[str, BranchFacts]:
         try:
             return await self._facts.read(repository, {t.id: t.branch for t in tickets})
+        except UntrackedRepositoryError:
+            # Sample and historical tickets can exist before a local checkout is registered.
+            # Keep placement, mark evidence unknown and retry on the next pass.
+            logger.debug("No registered checkout for %r", repository)
+            return {}
         except Exception:
             logger.exception("the facts of repository %s cannot be read", repository)
             return {}

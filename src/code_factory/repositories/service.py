@@ -21,6 +21,10 @@ def _record(row: RepositoryRow) -> RepositoryRecord:
     return RepositoryRecord(name=row.name, path=row.path)
 
 
+class UntrackedRepositoryError(NotFoundError):
+    """A ticket may outlive its local checkout registration."""
+
+
 class RepositoryService:
     """Tracked repositories: list, look up a root by name, track and untrack."""
 
@@ -56,7 +60,7 @@ class RepositoryService:
             row = await RepositoryStore(session, self._factory_id).find(name)
         if row is None:
             msg = "unknown repository"
-            raise NotFoundError(msg)
+            raise UntrackedRepositoryError(msg)
         return Path(row.path)
 
     async def track(
