@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 from datetime import datetime
 
+from anyio.to_thread import run_sync
+
 from code_factory.platform.errors import BadRequestError
 from code_factory.platform.text import masked
 from code_factory.stages import rules
@@ -199,7 +201,7 @@ class FixLoop(StageBase):
             return ""
         signature = None
         for path in paths:
-            reading = rules.read_log(await reader.read(path) or "")
+            reading = await run_sync(rules.read_log, await reader.read(path) or "")
             evidence = (reading.failing_tests, reading.failing_lines)
             if not reading.failing_tests or (signature is not None and signature != evidence):
                 return ""
@@ -223,12 +225,12 @@ class FixLoop(StageBase):
         log = check.text("log")
         reader = self._log_reader
         text = await reader.read(log) if reader and log else None
-        current = rules.read_log(text or "")
+        current = await run_sync(rules.read_log, text or "")
         prior = prior_failure(records, check) if current.failing_tests else ""
         old = await reader.read(prior) if reader and prior and prior != log else None
-        advice = strategy(current, rules.read_log(old) if old is not None else None)
-        task = rules.checks_task(
-            head, code, rules.failed_steps(check), current.failing_lines, masked
+        advice = strategy(current, await run_sync(rules.read_log, old) if old is not None else None)
+        task = await run_sync(
+            rules.checks_task, head, code, rules.failed_steps(check), current.failing_lines, masked
         )
         return f"{task}\n{advice}" if advice else task
 

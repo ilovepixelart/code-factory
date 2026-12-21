@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from code_factory.follower.models import Card, Planned
 from code_factory.follower.rules.queue import FAILURES_CAP, NOT_STARTED, ready
-from code_factory.platform.text import masked
+from code_factory.platform.text import masked_summary
 
 
 def _identity(card: Card) -> tuple[str, str, datetime | None, str, str, str]:
@@ -68,7 +68,7 @@ class CheckoutRetries:
         decision = Planned(
             id=card.id,
             requires_owner=True,
-            reason=f"{NOT_STARTED}{masked(reason)} ({failures}/{FAILURES_CAP}, {action})",
+            reason=f"{NOT_STARTED}{masked_summary(reason)} ({failures}/{FAILURES_CAP}, {action})",
         )
         self._holds[card.id] = _Hold(_identity(card), failures, retry, decision)
         return decision

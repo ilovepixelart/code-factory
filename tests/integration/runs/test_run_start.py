@@ -864,3 +864,21 @@ async def test_linked_build_records_inspection_before_diagnostic(
     event = fakes.tickets.events[0][3]
     assert event["recovery_strategy"] == "inspect"
     assert event["retry_of"] == previous
+
+
+async def test_failed_launch_retains_a_bounded_masked_reason(
+    runs: RunService,
+    facts: TicketFacts,
+    registry: ProcessRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    run_repo: RunRepository,
+) -> None:
+    detail = "cannot start: token=private-value " + ("x" * 750) + "\nsecond line"
+    monkeypatch.setattr(registry, "spawn", AsyncMock(side_effect=UnavailableError(detail)))
+    with pytest.raises(UnavailableError):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == SPAWN_FAILED_CODE
+    assert ended.halted.startswith("cannot start: token=[redacted]")
+    assert "private-value" not in ended.halted
+    assert len(ended.halted) <= 500

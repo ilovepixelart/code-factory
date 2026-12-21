@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 
-from code_factory.platform.text import REDACTED, masked
+from code_factory.platform.text import REDACTED, masked, masked_summary
 from growth import LINEAR_BOUND, growth
 
 KEYS = ["token", "api_key", "api-key", "apikey", "secret", "password", "passwd"]
@@ -144,3 +144,10 @@ def test_a_literal_quote_inside_a_nested_json_value_does_not_end_it() -> None:
     assert masked(once) == r"{\"password\":\"[redacted]\",\"n\":1}"
     thrice = r"{\\\"password\\\":\\\"ab\\\\\\\"cd\\\",\\\"n\\\":1}"
     assert masked(thrice) == r"{\\\"password\\\":\\\"[redacted]\\\",\\\"n\\\":1}"
+
+
+def test_masked_summary_does_not_split_a_credential_before_redacting() -> None:
+    assert masked_summary('error token="' + "a" * 700 + '"', 24) == 'error token="[redacted]"'
+    assert masked_summary("a\x00b\x1b\rsecond line") == "ab"
+    assert masked_summary("") == ""
+    assert masked_summary("x" * 100_000) == "Diagnostic too long to display safely"
