@@ -8,7 +8,7 @@ export interface Provider {
   token_set: boolean
 }
 export const gitProviders = '/api/git-providers'
-export async function projectNames(): Promise<string[]> {
+export async function repositoryNames(): Promise<string[]> {
   const listed = await readJson<string[]>('/api/projects').catch(() => null)
   if (Array.isArray(listed)) return listed
   const legacy = await readJson<string[]>('/api/repositories').catch(() => null)

@@ -37,7 +37,7 @@ const TicketsPage = () => import('./pages/TicketsPage.vue')
 export const PAGES = [
   { path: '/', name: 'Sessions', icon: Activity01Icon },
   { path: '/git-providers', name: 'Git providers', icon: GitBranchIcon },
-  { path: '/projects', name: 'Projects', icon: Folder01Icon },
+  { path: '/repositories', name: 'Repositories', icon: Folder01Icon },
   { path: '/tickets', name: 'Tickets', icon: KanbanIcon },
   { path: '/inbox', name: 'Inbox', icon: InboxIcon },
   { path: '/analytics', name: 'Analytics', icon: Analytics01Icon },
@@ -56,9 +56,9 @@ export const router = createRouter({
       meta: { title: 'Git providers' },
     },
     {
-      path: '/projects',
-      component: () => import('./pages/ProjectsPage.vue'),
-      meta: { title: 'Projects' },
+      path: '/repositories',
+      component: () => import('./pages/RepositoriesPage.vue'),
+      meta: { title: 'Repositories' },
     },
     { path: '/tickets', component: TicketsPage, meta: { title: 'Tickets', list: false } },
     { path: '/tickets/list', component: TicketsPage, meta: { title: 'Tickets', list: true } },

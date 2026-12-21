@@ -118,8 +118,8 @@ async function verify(apply = false): Promise<void> {
             <p>{{ report.recommendation.reason }}</p>
             <template v-if="report.can_create">
               <p>
-                Saves project settings in the database and runs setup and checks in a clean
-                checkout. Only run scripts from trusted projects.
+                Saves repository settings in the database and runs setup and checks in a clean
+                checkout. Only run scripts from trusted repositories.
               </p>
               <Button
                 class="justify-self-start"
@@ -155,7 +155,7 @@ async function verify(apply = false): Promise<void> {
         </div>
         <p v-if="report.omitted" class="text-sm">{{ report.omitted }} more manifests omitted.</p>
         <p class="text-sm">
-          Local settings · Sandbox {{ report.containment }} · Setup
+          Local settings · Sandbox {{ report.containment }} · Setup command
           {{ report.setup ? 'configured' : 'unset' }} · Ticket check
           {{ report.ticket_check ? 'configured' : 'unset' }}
         </p>
@@ -167,7 +167,7 @@ async function verify(apply = false): Promise<void> {
           Verify runs the configured default branch check. Suggestions are never run automatically.
         </p>
         <p v-else-if="!report.recommendation || !report.can_create" class="text-sm">
-          Set <code>main</code> under <code>[checks]</code> in Project settings, then scan again.
+          Set <code>main</code> under <code>[checks]</code> in Repository settings, then scan again.
         </p>
       </template>
       <p v-else class="text-sm">Commit or fetch the default branch, then scan again.</p>
@@ -204,7 +204,7 @@ async function verify(apply = false): Promise<void> {
     >
     <template v-if="result?.diagnostic">
       <p class="text-sm">
-        Check the command and working directory in Project settings, then verify again.
+        Check the command and working directory in Repository settings, then verify again.
       </p>
       <pre class="max-w-full overflow-auto whitespace-pre-wrap text-sm">{{
         result.diagnostic

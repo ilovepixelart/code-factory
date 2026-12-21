@@ -28,6 +28,7 @@ test('a_build_ticket_keeps_the_checks_notice', async () => {
   const { page } = await form(unchecked('build'))
 
   expect(page.find('[aria-label="Checks"]').text()).toContain('No checks command')
+  expect(page.get('[aria-label="Checks"] a').attributes('href')).toBe('/repositories')
   page.unmount()
 })
 
@@ -155,5 +156,18 @@ test('an unattributed check shows unknown without a run link', async () => {
   const checks = page.get('[aria-label="Checks"]')
   expect(checks.text()).toContain('Commit producer unknown')
   expect(checks.find('a').exists()).toBe(false)
+  page.unmount()
+})
+
+test('a flaky failure can be checked again without starting a repair agent', async () => {
+  const { page, changes } = await form({
+    ...unchecked('build'),
+    check: { ...check, exit_code: 1 },
+    checks_configured: true,
+  })
+  const button = page.get('[data-shortcut="checks"]')
+  expect(button.text()).toBe('Re-run checks only')
+  await button.trigger('click')
+  expect(changes).toEqual(['POST /api/tickets/sample/CF-1/checks'])
   page.unmount()
 })

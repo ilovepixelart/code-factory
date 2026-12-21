@@ -2,9 +2,11 @@
 keeps its old placement, and the loop survives a failing pass and stops when cancelled."""
 
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
+from code_factory.repositories.service import UntrackedRepositoryError
 from code_factory.stages.models import ObserveReport
 from code_factory.stages.service import StageService
 from code_factory.tickets.models import NewTicket, Ticket
@@ -85,13 +87,32 @@ async def test_a_git_read_that_failed_keeps_the_old_placement_and_loses_its_trus
     assert shape(found.checklist) == "PrPr-r-r-o"
 
 
+async def test_untracked_checkout_loses_trust_and_recovers_without_error_logs(
+    stages: StageService,
+    started: Ticket,
+    facts: FakeFacts,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    facts.give(started.id, local=True)
+    assert (await stages.observe()).observed == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(facts, "read", AsyncMock(side_effect=UntrackedRepositoryError("missing")))
+        assert (await stages.observe()).unknown == 1
+        assert not (await stages.assess(started.id)).facts_known
+        assert "cannot be read" not in caplog.text
+    assert (await stages.observe()).observed == 1
+    assert (await stages.assess(started.id)).facts_known
+
+
 async def test_a_repository_that_cannot_be_read_makes_its_tickets_unknown_not_the_pass_fail(
-    stages: StageService, started: Ticket, facts: FakeFacts
+    stages: StageService, started: Ticket, facts: FakeFacts, caplog: pytest.LogCaptureFixture
 ) -> None:
     facts.failing = True
 
     report = await stages.observe()
 
+    assert "cannot be read" in caplog.text
     assert (report.observed, report.unknown) == (0, 1)
     assert not (await stages.assess(started.id)).facts_known
 

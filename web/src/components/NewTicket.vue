@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useTicketLabel } from '@/lib/ticketLabel'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import TicketProjects from './TicketProjects.vue'
+import TicketRepositories from './TicketRepositories.vue'
 import { useEventListener } from '@vueuse/core'
-import { useProjectGroup } from '@/lib/projectGroup'
-import ProjectGroup from './ProjectGroup.vue'
+import { useRepositoryGroup } from '@/lib/repositoryGroup'
+import RepositoryGroup from './RepositoryGroup.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -15,7 +15,7 @@ import { ticketHref } from '../lib/ticket'
 import { BOARD } from '../lib/live'
 import { announce, useAction } from '../lib/notice'
 import { useOverlay } from '../lib/overlayHistory'
-import { projectNames } from '../lib/gitProviders'
+import { repositoryNames } from '../lib/gitProviders'
 import { followTemplate, templateFor } from '../lib/templates'
 import PropertyGroups from './ticket/PropertyGroups.vue'
 import { Button } from '@/components/ui/button'
@@ -79,7 +79,7 @@ const blank = () => ({
   source: '',
 })
 const ticket = reactive(blank())
-const { resetGroup, groupPayload, extra, targets, coordination } = useProjectGroup(ticket)
+const { resetGroup, groupPayload, extra, targets, coordination } = useRepositoryGroup(ticket)
 let lastTemplate = ''
 // The preset the form was last opened for: a form dismissed and opened again for the same one
 // keeps its text, any other starts blank.
@@ -88,11 +88,11 @@ const opens = latest()
 const templates = latest()
 // Onboarding opens in another tab. A failed refresh must leave a draft intact.
 useEventListener(window, 'focus', () => {
-  if (open.value && !busy.value) void refreshProjects()
+  if (open.value && !busy.value) void refreshRepositories()
 })
-async function refreshProjects() {
+async function refreshRepositories() {
   const before = repositories.value
-  const listed = await projectNames()
+  const listed = await repositoryNames()
   if (!open.value || before !== repositories.value || !listed.length) return
   if (targets.value.some((name) => name && !listed.includes(name))) return
   repositories.value = listed
@@ -130,7 +130,7 @@ async function show(preset: { repository?: string; parent?: string } = {}): Prom
   // A read the board does not answer, or answers with anything but a list, leaves the list empty
   // and the form open.
   repositories.value = []
-  const listed = await projectNames()
+  const listed = await repositoryNames()
   if (!current()) return
   repositories.value = listed
   extra.value = extra.value.filter((name) => repositories.value.includes(name))
@@ -270,16 +270,16 @@ const ticketLabel = useTicketLabel()
             folded
           >
             <template v-if="!ticket.parent" #projects>
-              <TicketProjects
+              <TicketRepositories
                 :id="`${prefix}-repository`"
                 v-model="ticket.repository"
                 v-model:extra="extra"
-                :projects="repositories"
+                :repositories="repositories"
               />
             </template>
           </PropertyGroups>
         </section>
-        <ProjectGroup
+        <RepositoryGroup
           v-if="repositories.length > 1 && !ticket.parent"
           v-model="extra"
           v-model:coordination="coordination"
