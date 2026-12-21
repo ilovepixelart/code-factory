@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import McpServerSettings from './McpServerSettings.vue'
 import { Textarea } from '@/components/ui/textarea'
 import { FieldLabel, FieldError } from '@/components/ui/field'
 import { act, post } from '@/lib/actions'
@@ -13,8 +13,6 @@ import { base, type Connection } from './mcpConfig'
 const props = defineProps<{ server: Connection; inspectOnMount: boolean }>()
 const emit = defineEmits<{ removed: []; updated: [value: Connection] }>()
 const editing = ref(false)
-const label = ref('')
-const seconds = ref('25')
 const expanded = ref(false)
 const available = ref<number>()
 interface Tool {
@@ -60,19 +58,20 @@ async function inspect() {
   available.value = tools.value.length
 }
 function edit() {
-  label.value = props.server.name
-  seconds.value = String(props.server.timeout_seconds)
-  editing.value = !editing.value
   error.value = ''
+  editing.value = true
 }
-async function configure(toggle = false) {
-  const server = props.server
-  const updated = await post<Connection>(base + '/' + server.id + '/settings', {
-    name: toggle ? server.name : label.value.trim(),
-    timeout_seconds: toggle ? server.timeout_seconds : Number(seconds.value),
-    enabled: toggle ? !server.enabled : server.enabled,
+async function save(changes: Pick<Connection, 'name' | 'timeout_seconds'>) {
+  if (busy.value || !editing.value) return
+  await perform(() => configure(changes.name, changes.timeout_seconds, props.server.enabled))
+  if (!error.value) editing.value = false
+}
+async function configure(name: string, timeout_seconds: number, enabled: boolean) {
+  const updated = await post<Connection>(base + '/' + props.server.id + '/settings', {
+    name,
+    timeout_seconds,
+    enabled,
   })
-  editing.value = false
   if (!updated.enabled) {
     expanded.value = false
     available.value = undefined
@@ -167,67 +166,37 @@ onMounted(() => {
           type="button"
           variant="outline"
           :disabled="busy"
-          :aria-expanded="editing"
+          aria-haspopup="dialog"
           @click="edit()"
-          >Configure</Button
+          >Edit <span class="sr-only">{{ server.name }}</span></Button
         >
         <Button
           type="button"
           variant="outline"
           :disabled="busy"
-          @click="perform(() => configure(true))"
+          @click="perform(() => configure(server.name, server.timeout_seconds, !server.enabled))"
           >{{ !server.enabled ? 'Enable' : 'Disable' }}</Button
         >
-        <Button type="button" :disabled="busy || !server.enabled" @click="perform(inspect)"
+        <Button
+          type="button"
+          variant="secondary"
+          :disabled="busy || !server.enabled"
+          @click="perform(inspect)"
           >Inspect tools</Button
+        >
+        <Button type="button" variant="ghost" :disabled="busy" @click="perform(remove)"
+          >Remove <span class="sr-only">{{ server.name }}</span></Button
         >
       </div>
     </div>
-    <form
+    <McpServerSettings
       v-if="editing"
-      class="grid min-w-0 gap-3 border-t pt-4"
-      @submit.prevent="perform(configure)"
-    >
-      <FieldLabel :for="'label-' + server.id">Name</FieldLabel>
-      <Input
-        :id="'label-' + server.id"
-        :model-value="label"
-        required
-        maxlength="64"
-        @update:model-value="label = String($event)"
-      />
-      <FieldLabel :for="'timeout-' + server.id">Request timeout in seconds</FieldLabel>
-      <Input
-        :id="'timeout-' + server.id"
-        class="w-28"
-        type="number"
-        min="1"
-        max="120"
-        required
-        :model-value="seconds"
-        @update:model-value="seconds = String($event)"
-      />
-      <p class="text-muted-foreground">
-        For a different destination, add a new server. Credentials and permissions stay with this
-        endpoint.
-      </p>
-      <p v-if="server.url.startsWith('https://')" class="wrap-anywhere">
-        Optional bearer token on the Factory host
-        <code>uv run code-factory secret set {{ server.credential }}</code>
-      </p>
-      <div class="flex flex-wrap gap-2">
-        <Button type="submit" :disabled="busy || !label.trim()">Save changes</Button>
-        <Button type="button" variant="ghost" :disabled="busy" @click="edit()">Cancel</Button>
-        <Button
-          type="button"
-          class="ml-auto"
-          variant="ghost"
-          :disabled="busy"
-          @click="perform(remove)"
-          >Remove</Button
-        >
-      </div>
-    </form>
+      :server="server"
+      :busy="busy"
+      :error="error"
+      @save="save($event)"
+      @cancel="editing = false"
+    />
     <template v-if="expanded">
       <Button
         type="button"
@@ -283,7 +252,7 @@ onMounted(() => {
       </form></template
     >
 
-    <output v-if="busy" aria-label="MCP activity">Working…</output>
-    <FieldError v-if="error">{{ error }}</FieldError>
+    <output v-if="busy && !editing" aria-label="MCP activity">Working…</output>
+    <FieldError v-if="error && !editing">{{ error }}</FieldError>
   </article>
 </template>
