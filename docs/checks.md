@@ -177,7 +177,7 @@ existing repository configuration. Leave it unset to preserve Node defaults.
 node_heap_mib = 1536
 ```
 
-Accepts 128–65536 MiB. The check shell appends `--max-old-space-size` to
+Choose 128 to 65536 MiB. The check shell appends `--max-old-space-size` to
 `NODE_OPTIONS` for the required, fast and default-branch commands and their
 children, including quality steps and sealed regressions. This works in a
 container, the sandbox and direct execution. Setup, the separate formatting
