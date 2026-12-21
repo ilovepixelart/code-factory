@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from code_factory.platform.text.paging import Paging
 from code_factory.platform.web.dependencies import service_of
@@ -15,6 +15,9 @@ router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
 SessionsDep = Annotated[SessionService, Depends(service_of(SessionService))]
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: problem_doc("No session of that id.")}
+# SQLAlchemy binds LIMIT as an integer. Ledger sequence numbers use a bigint.
+MAX_LAST = 2**31 - 1
+MAX_SEQ = 2**63 - 1
 
 
 @router.get(
@@ -48,8 +51,8 @@ async def usage(
 async def timeline(
     session_id: str,
     service: SessionsDep,
-    last: Annotated[int, Query(ge=1)] = DEFAULT_LAST,
-    first_seq: Annotated[int | None, Query(ge=0)] = None,
+    last: Annotated[int, Query(ge=1, le=MAX_LAST)] = DEFAULT_LAST,
+    first_seq: Annotated[int | None, Query(ge=0, le=MAX_SEQ)] = None,
 ) -> Any:  # noqa: ANN401  # the timeline answer the service shapes
     """The `last` events, oldest first."""
     return await service.timeline(session_id, last, first_seq)
@@ -60,6 +63,8 @@ async def timeline(
     summary="The input and output of one tool call",
     responses=NOT_FOUND,
 )
-async def call(session_id: str, seq: int, service: SessionsDep) -> Any:  # noqa: ANN401
+async def call(
+    session_id: str, seq: Annotated[int, Path(ge=0, le=MAX_SEQ)], service: SessionsDep
+) -> Any:  # noqa: ANN401
     """`seq` is the call's place in the session."""
     return await service.call(session_id, seq)
