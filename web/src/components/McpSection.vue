@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import JiraSite from './JiraSite.vue'
 import AtlassianManual from './AtlassianManual.vue'
 import { FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -14,6 +15,7 @@ import SectionCard from './SectionCard.vue'
 
 interface Settings {
   site: string
+  site_locked: boolean
   repository: string
   personal: boolean
   token_set: boolean
@@ -76,7 +78,7 @@ const router = useRouter()
 const route = useRoute()
 const loginError = ref('')
 async function login(
-  action: 'connect' | 'complete' | 'disconnect' | 'select',
+  action: 'connect' | 'complete' | 'disconnect' | 'select' | 'site',
   data: Record<string, string> = {},
 ) {
   if (busy.value) return
@@ -167,13 +169,23 @@ onMounted(async () => {
           <Badge :variant="ready ? 'info' : 'warning'">{{
             ready ? 'Configured' : 'Setup needed'
           }}</Badge>
-          <strong class="break-all">{{ settings.site || 'No site configured' }}</strong>
+          <strong v-if="settings.oauth && settings.site" class="break-all"
+            >https://{{ settings.site }}</strong
+          >
           <span v-if="settings.oauth" class="text-muted-foreground">Signed in with Atlassian</span>
           <span v-else class="text-muted-foreground"
             >{{ settings.personal ? 'Personal' : 'Service account' }} token
             {{ settings.token_set ? 'stored' : 'missing' }}</span
           >
         </div>
+        <JiraSite
+          v-if="!settings.oauth"
+          :key="settings.site"
+          :site="settings.site"
+          :busy="busy"
+          :locked="!!settings.site_locked"
+          @save="login('site', { site: $event })"
+        />
         <p v-if="!settings.oauth">
           Sign in with Atlassian to read Jira and Confluence. Approve access in your browser on the
           Factory host.

@@ -192,13 +192,13 @@ onMounted(measureGutter)
         <SidebarTrigger class="-ml-1" title="Toggle sidebar ([)" />
         <Separator
           orientation="vertical"
-          class="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
+          class="sm:mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
         />
         <h1 v-if="title" class="cn-font-heading text-lg font-semibold">{{ title }}</h1>
         <div id="header-title" class="contents"></div>
-        <!-- min-w-22 holds the width of the longest status word, so a wrapped header keeps its
+        <!-- On wider screens min-w-22 holds the width of the longest status word, so a wrapped header keeps its
              rows when connecting gives way to live. -->
-        <p class="flex min-w-22 items-center gap-1.5 text-sm text-muted-foreground">
+        <p class="flex items-center gap-1.5 text-sm text-muted-foreground sm:ml-2 sm:min-w-22">
           <span
             v-if="!signedOut"
             data-testid="live-dot"

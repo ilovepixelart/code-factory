@@ -10,7 +10,7 @@ import pytest
 
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.runs.adapters import files
-from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run
+from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run, StartupEvent
 from code_factory.runs.ports import Given, Limit, LogUsage, TicketFacts
 from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.service import RunService
@@ -381,3 +381,42 @@ async def test_missing_executable_reaches_startup_log(
     assert event.ticket == facts.id
     assert event.source == "Launch"
     assert "claude: not found" in event.reason
+
+
+async def test_queue_hold_retains_the_failed_attempt(
+    runs: RunService, fakes: Fakes, facts: TicketFacts
+) -> None:
+    fakes.agents.script = """echo '{"type":"error","message":"Login expired"}'; exit 1"""
+    run = await started(runs, facts)
+    await wait_for_exit(runs, run)
+    await runs.collect()
+    (failure,) = runs.startup_log
+    assert failure.run_id == run.id
+    runs.record_startup(failure.model_copy(update={"source": "Queue", "reason": "On hold"}))
+    hold, _ = await runs.startup_details()
+    assert "Login expired" in hold.diagnostic
+
+
+async def test_hold_recovers_redacted_output_from_another_factory(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    run = a_run(facts.number, "aaaaaaaaaaaa", started_at=NOW)
+    await run_repo.insert(run)
+    await run_repo.end(
+        run.id,
+        RunEnd(exit_code=3, ended_at=NOW),
+        shared_tail='{"type":"turn.failed","error":{"message":"Model unavailable"}}',
+    )
+    runs.record_startup(
+        StartupEvent(
+            at=NOW,
+            ticket=facts.id,
+            repository=run.repository,
+            stage=run.stage,
+            source="Queue",
+            reason="On hold",
+            run_id=run.id,
+        )
+    )
+    (hold,) = await runs.startup_details()
+    assert hold.diagnostic == "Agent exited with code 3. Model unavailable"

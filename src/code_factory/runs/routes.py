@@ -80,7 +80,7 @@ def _agents(count: int) -> str:
 @router.get("/agents/startup-log", summary="Recent start failures and queue holds")
 async def startup_log(runs: RunsDep) -> list[StartupEvent]:
     """Newest first, scoped to this board process."""
-    return runs.startup_log
+    return await runs.startup_details()
 
 
 @router.get("/agents", summary="Whether agents are held from starting")

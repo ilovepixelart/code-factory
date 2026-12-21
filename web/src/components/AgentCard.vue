@@ -54,6 +54,7 @@ const props = defineProps<{
   roles: Stage[]
   connections: string[]
   models: Record<string, string[]>
+  harnessModels?: Record<string, string[]> | undefined
   reach: Reach
   checking: boolean
 }>()
@@ -173,6 +174,7 @@ const restore = async (at: number): Promise<boolean> => {
         :roles="roles"
         :connections="connections"
         :models="models"
+        :harness-models="harnessModels"
         submit="Save"
         :error="error"
         :busy="busy"

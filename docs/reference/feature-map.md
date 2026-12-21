@@ -285,6 +285,7 @@ code-factory
 │   ├── MCP tools (each caller's list is in tests/support/golden/mcp/)
 │   ├── background work, started with the served app
 │   ├── tables
+│   │   ├── delivery_atlassian_sites
 │   │   ├── delivery_events
 │   │   ├── delivery_intake
 │   │   ├── delivery_issue_status
@@ -299,6 +300,7 @@ code-factory
 │       ├── POST /api/integrations/atlassian/preview
 │       ├── POST /api/integrations/atlassian/connect
 │       ├── POST /api/integrations/atlassian/complete
+│       ├── POST /api/integrations/atlassian/site
 │       ├── POST /api/integrations/atlassian/select
 │       ├── POST /api/integrations/atlassian/disconnect
 │       ├── GET /api/integrations/mcp

@@ -24,13 +24,30 @@ def ending_words(halted: str, exit_code: int) -> str:
     return halted.split(":", maxsplit=1)[0]
 
 
-def _tool_name(line: str) -> str:
+def _record(line: str) -> dict[str, object]:
     try:
         event = json.loads(line)
     except ValueError, RecursionError:
+        return {}
+    return dict(event) if isinstance(event, dict) else {}
+
+
+def _diagnostic(event: dict[str, object]) -> str:
+    """Only explicit Claude and Codex errors, never prompts, tool arguments or normal output."""
+    kind = event.get("type")
+    message: object = None
+    if kind == "turn.failed" and isinstance(error := event.get("error"), dict):
+        message = error.get("message")
+    elif kind == "error":
+        message = event.get("message")
+    elif kind == "result" and event.get("is_error") is True:
+        message = event.get("result")
+    if not isinstance(message, str) or not message.strip():
         return ""
-    if not isinstance(event, dict):
-        return ""
+    return masked(message.strip().splitlines()[0][:500])
+
+
+def _tool_name(event: dict[str, object]) -> str:
     item = event.get("item")
     if isinstance(item, dict) and item.get("type") == "mcp_tool_call":
         name = item.get("tool")
@@ -43,10 +60,22 @@ def failure_context(log: str, exit_code: int) -> str:
     """Summarize observed tool names and diagnostics from the redacted log tail."""
     tool = error = ""
     for line in log.split("\n"):
-        if line.startswith(("failed printing to stdout:", "ERROR:", "Error:")):
+        if line.startswith(
+            (
+                "failed printing to stdout:",
+                "ERROR:",
+                "Error:",
+                "error:",
+                "agent launch failed (",
+                "claude: not found",
+                "codex: not found",
+            )
+        ):
             error = masked(line[:500])
         elif line.startswith("{"):
-            tool = _tool_name(line) or tool
+            event = _record(line)
+            tool = _tool_name(event) or tool
+            error = _diagnostic(event) or error
     parts = [f"Agent exited with code {exit_code}."]
     if tool:
         parts.append(f"Last recorded MCP tool: {tool}.")

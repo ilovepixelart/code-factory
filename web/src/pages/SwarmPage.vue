@@ -60,10 +60,9 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
 </script>
 
 <template>
-  <div class="page-wide flex flex-col gap-6">
-    <header class="flex items-center justify-between gap-4">
+  <div class="page-wide flex flex-col gap-6 wrap-anywhere">
+    <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="text-lg font-semibold">Swarm</h1>
         <p class="text-sm text-muted-foreground">
           Machines report every 30 seconds. Reports expire after two minutes.
         </p>
@@ -81,21 +80,25 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
       <dl class="grid grid-cols-2 gap-4 border-y py-4 md:grid-cols-4">
         <div>
           <dt class="text-muted-foreground text-sm">Machines online</dt>
-          <dd class="font-semibold text-lg">{{ online.length }} / {{ data.machines.length }}</dd>
+          <dd class="font-semibold text-lg tabular-nums">
+            {{ online.length }} / {{ data.machines.length }}
+          </dd>
         </div>
         <div>
           <dt class="text-muted-foreground text-sm">Database clients</dt>
-          <dd class="font-semibold text-lg">{{ data.clients }} / {{ data.connection_limit }}</dd>
+          <dd class="font-semibold text-lg tabular-nums">
+            {{ data.clients }} / {{ data.connection_limit }}
+          </dd>
         </div>
         <div>
           <dt class="text-muted-foreground text-sm">Free connections</dt>
-          <dd class="font-semibold text-lg">
+          <dd class="font-semibold text-lg tabular-nums">
             {{ data.unknown ? 'Up to ' : '' }}{{ data.headroom }}
           </dd>
         </div>
         <div>
           <dt class="text-muted-foreground text-sm">Online pool limits</dt>
-          <dd class="font-semibold text-lg">{{ poolLimit }}</dd>
+          <dd class="font-semibold text-lg tabular-nums">{{ poolLimit }}</dd>
         </div>
       </dl>
       <Alert v-if="poolLimit >= data.connection_limit - data.reserved" variant="destructive"
@@ -108,7 +111,7 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
       <section
         v-for="m in data.machines"
         :key="m.name"
-        class="flex flex-col gap-3 rounded-lg border p-4"
+        class="flex flex-col gap-3 rounded-lg border bg-card p-4"
       >
         <header class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-semibold">{{ m.name || 'Local Factory' }}</h2>

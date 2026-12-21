@@ -1,7 +1,7 @@
 """The delivery module's tables. A ticket is addressed by `ticket_number` (the tickets key).
 
-Every row but intake goes with its ticket (`CASCADE`); intake outlives it, so a deleted ticket's
-issue is never imported again. Times are `timestamptz`; every field is a column.
+Every ticket row but intake goes with its ticket (`CASCADE`); intake outlives it, so a deleted
+ticket's issue is never imported again. Times are `timestamptz`; every field is a column.
 """
 
 from datetime import datetime
@@ -22,6 +22,16 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from code_factory.platform.db.base import Base
+
+
+class AtlassianSiteRow(Base):
+    """The site preference shares the local MCP credential profile, never the credential."""
+
+    __tablename__ = "delivery_atlassian_sites"
+
+    profile: Mapped[str] = mapped_column(Text, primary_key=True)
+    hostname: Mapped[str] = mapped_column(Text)
+
 
 _EMPTY = text("''")
 _FALSE = text("false")

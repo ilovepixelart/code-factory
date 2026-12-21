@@ -172,6 +172,15 @@ class RunRepository:
         )
         return done is not None
 
+    async def failed_outputs(self, ids: Sequence[str]) -> dict[str, tuple[int, str]]:
+        """Read bounded, redacted diagnostics for the exact attempts held by the queue."""
+        rows = await self._session.execute(
+            select(RunRow.id, RunRow.exit_code, RunRow.shared_tail).where(
+                RunRow.id.in_(ids), RunRow.ticket_id.is_not(None)
+            )
+        )
+        return {key: (code, tail) for key, code, tail in rows if code is not None}
+
     async def shared_tail(self, run_id: str) -> str:
         """Read the bounded peer diagnostic without resolving another host's path."""
         return (

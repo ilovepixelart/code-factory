@@ -13,6 +13,8 @@ type Question = TicketView['questions'][number]
 
 const { busy, send, press } = useTicketForm()
 const asks = reactive<Record<string, { clear: () => void } | null>>({})
+// The API returns insertion order. Keep the document indexes intact when displaying newest first.
+const newestFirst = computed(() => [...view.questions].reverse())
 const waiting = computed(() => view.questions.filter((q) => !q.answer).length)
 const keyOf = (q: Question): string => `${q.document}-${String(q.index)}`
 
@@ -44,7 +46,7 @@ async function answer(
       <span class="text-muted-foreground font-normal">{{ waiting }} waiting</span>
     </SectionHeading>
     <ul aria-label="Open questions" class="grid gap-6">
-      <li v-for="q in view.questions" :key="keyOf(q)">
+      <li v-for="q in newestFirst" :key="keyOf(q)">
         <QuestionAsk
           :ref="(el) => (asks[keyOf(q)] = el as { clear: () => void } | null)"
           :asked="q"
