@@ -46,3 +46,13 @@ test('does not classify masked, malformed or unrelated entries from their payloa
     ]),
   ).toEqual([])
 })
+
+test('rejects incomplete MCP coordinates and handles long separator runs', () => {
+  const names = [
+    'mcp__server__',
+    'mcp____list',
+    'mcp__server',
+    'mcp__server' + '_'.repeat(120000) + '!',
+  ]
+  expect(turnEvidence(names.map(call))).toEqual([])
+})

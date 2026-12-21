@@ -2,6 +2,13 @@ import type { Entry } from './sessions'
 
 // Only fixed labels and event coordinates leave this projection. Tool names and
 // payloads may be redacted or contain private identifiers.
+function isMcpRequest(name: string): boolean {
+  const prefix = 'mcp__'
+  if (!name.startsWith(prefix)) return false
+  const separator = name.indexOf('__', prefix.length)
+  return separator > prefix.length && separator + 2 < name.length && /^[\w.-]+$/.test(name)
+}
+
 function category(entry: Entry): string | null {
   if (entry.kind === 'prompt') return 'Prompt events'
   if (entry.kind !== 'tool') return null
@@ -17,7 +24,7 @@ function category(entry: Entry): string | null {
     case 'WebSearch':
       return 'Web requests'
     default:
-      return /^mcp__[\w.-]+__[\w.-]+$/.test(entry.title) ? 'MCP requests' : null
+      return isMcpRequest(entry.title) ? 'MCP requests' : null
   }
 }
 
