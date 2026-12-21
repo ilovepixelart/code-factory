@@ -4,10 +4,12 @@ import { confirm } from '@/lib/confirm'
 import { refusalText } from '@/lib/notice'
 
 import { picker, type Catalog } from './pluginPicker'
-interface Market {
+export interface MarketplaceDraft {
   name: string
   source: string
   revision: string
+}
+export interface Market extends MarketplaceDraft {
   projects: Record<string, Catalog>
 }
 const api = '/api/plugin-skills'
@@ -37,10 +39,7 @@ function skillState() {
   const projects = ref<string[]>([])
   const project = ref('')
   const active = ref<Market>()
-  const adding = ref(false)
-  const name = ref('')
-  const source = ref('')
-  const revision = ref('')
+  const loaded = ref(false)
   const { busy, error, message, run } = requestState()
   const endpoint = computed(() => api + '/projects/' + encodeURIComponent(project.value))
   const installed = computed(() =>
@@ -71,13 +70,14 @@ function skillState() {
   )
   async function refresh() {
     markets.value = await ask<Market[]>(registry)
-    adding.value = !markets.value.length
+    loaded.value = true
   }
   function start() {
     void run(async () => {
       projects.value = await ask<string[]>(api)
       await refresh()
-      project.value = Object.keys(markets.value[0]?.projects ?? {})[0] ?? projects.value[0] ?? ''
+      if (!project.value)
+        project.value = Object.keys(markets.value[0]?.projects ?? {})[0] ?? projects.value[0] ?? ''
     })
   }
   onMounted(start)
@@ -87,10 +87,7 @@ function skillState() {
     projects,
     project,
     active,
-    adding,
-    name,
-    source,
-    revision,
+    loaded,
     busy,
     error,
     message,
@@ -108,22 +105,10 @@ function skillState() {
 type State = ReturnType<typeof skillState>
 
 function browsing(state: State) {
-  const {
-    clear,
-    adding,
-    active,
-    installed,
-    catalog,
-    selected,
-    message,
-    dirty,
-    project,
-    run,
-    preview,
-  } = state
+  const { clear, active, installed, catalog, selected, message, dirty, project, run, preview } =
+    state
   async function open(item: Market, latest = false) {
     clear()
-    adding.value = false
     active.value = item
     const pin = installed.value
     const result = await post<Catalog>(api + '/catalog', {
@@ -257,22 +242,25 @@ function selection(fields: State) {
 }
 export function usePluginSkills() {
   const state = skillState()
-  const { name, source, revision, markets, run, refresh, message } = state
+  const { markets, run, refresh, message } = state
   const { open, discard, ...actions } = browsing(state)
-  function connect() {
-    void run(async () => {
-      if (!(await discard())) return
-      await act('POST', registry, {
-        name: name.value,
-        source: source.value,
-        revision: revision.value || 'HEAD',
-      })
-      await refresh()
-      const item = markets.value.find((m) => m.name === name.value && m.source === source.value)
-      name.value = source.value = revision.value = ''
-      if (item) await open(item)
-      message.value = 'Marketplace connected. Choose skills to enable for a repository.'
+  async function connect(draft: MarketplaceDraft) {
+    let accepted = false
+    await run(async () => {
+      await act('POST', registry, draft)
+      accepted = true
+      message.value = 'Marketplace connected. Browse skills to choose what to enable.'
+      try {
+        await refresh()
+      } catch (reason) {
+        // The registration already exists. Recovery must only read the registry.
+        state.loaded.value = false
+        throw reason
+      }
+      const item = markets.value.find((m) => m.name === draft.name && m.source === draft.source)
+      if (item && !state.dirty.value) await open(item)
     })
+    return accepted
   }
   function copyFrom(repo: string) {
     void run(async () => {
