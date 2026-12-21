@@ -69,9 +69,22 @@ interface Posted {
 
 let page: VueWrapper | null = null
 
-async function shown(questions: InboxItem[], permissions: InboxItem[] = []) {
+async function shown(
+  questions: InboxItem[],
+  permissions: InboxItem[] = [],
+  stopped: InboxItem[] = [],
+) {
   const empty = Object.fromEntries(SECTIONS.map((s) => [s, [] as InboxItem[]]))
-  const listed = { ...empty, questions, permissions, count: 1, latest: '', next_up: null } as Inbox
+  const next_up = stopped.length ? { section: 'stopped', index: 0 } : null
+  const listed = {
+    ...empty,
+    questions,
+    permissions,
+    stopped,
+    count: 1,
+    latest: '',
+    next_up,
+  } as Inbox
   const posted: Posted[] = []
   vi.stubGlobal(
     'fetch',
@@ -182,6 +195,35 @@ test('enter_opens_the_focused_items_ticket', async () => {
 
   expect(router.currentRoute.value.path).toBe('/tickets/sample/CF-1')
 })
+
+test.each(['keyboard', 'pointer'])(
+  'a failed launch opens its ticket by %s without starting a run',
+  async (input) => {
+    const launch = {
+      ...base,
+      ticket: { repository: 'team/a b', id: 'CF-27', title: 'Keep my settings' },
+      kind: 'start_failure',
+      reason: 'command unavailable',
+    }
+    const { posted, router } = await shown([], [], [launch])
+    const row = document.querySelector('section[aria-labelledby="inbox-stopped"] [role="listitem"]')
+    const action = row?.querySelector<HTMLAnchorElement>('a[data-slot="button"]')
+    expect(action?.textContent.trim()).toBe('Review start options')
+    expect(action?.dataset.variant).toBe('default')
+    expect(action?.getAttribute('href')).toBe('/tickets/team%2Fa%20b/CF-27')
+    expect(row?.querySelector('button')).toBeNull()
+    if (input === 'keyboard') {
+      await press('j')
+      expect(document.activeElement).toBe(action)
+      await press('Enter')
+    } else {
+      action?.click()
+      await flushPromises()
+    }
+    expect(router.currentRoute.value.path).toBe('/tickets/team%2Fa%20b/CF-27')
+    expect(posted).toEqual([])
+  },
+)
 
 test('accept_recommended_lists_what_it_sends_and_answers_each_question', async () => {
   const { posted } = await shown([expiry, order, open])

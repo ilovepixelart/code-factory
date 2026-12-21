@@ -14,7 +14,7 @@ import { announce, failed, refusalText } from '../../lib/notice'
 import { usePaged, type Paged } from '../../lib/paging'
 import { ticketHref } from '../../lib/ticket'
 
-/** Both failed starts and stopped runs use the same ticket action and pagination. */
+/** Failed starts and stopped runs share one paginated section. */
 export function agentHeading(items: InboxItem[]): string {
   if (!items.some((item) => item.kind === 'start_failure')) return 'Stopped agents'
   return items.every((item) => item.kind === 'start_failure') ? 'Failed starts' : 'Agent issues'

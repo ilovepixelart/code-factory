@@ -197,7 +197,11 @@ describe('a stopped agent', () => {
     const [failed, stoppedRow] = rows(page)
     expect(failed?.text()).toContain('Failed to start · no agent takes build')
     expect(failed?.text()).toContain('Last attempt · command unavailable')
-    expect(failed?.text()).toContain('Retry start')
+    expect(failed?.find('router-link-stub[data-slot="button"]').attributes('to')).toBe(
+      '/tickets/sample/CF-1',
+    )
+    expect(failed?.find('button').exists()).toBe(false)
+    expect(failed?.text()).not.toContain('Retry start')
     expect(failed?.text()).not.toContain('Stopped')
     expect(stoppedRow?.text()).toContain('Restart agent')
   })

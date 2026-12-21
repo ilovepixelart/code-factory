@@ -141,7 +141,7 @@ const names = {
   permissions: (item: InboxItem) => `${id(item)} permission`,
   rules: (item: InboxItem) => `Rule ${item.reason}`,
   memory: (item: InboxItem) => `Memory proposal ${item.memory?.statement ?? ''}`,
-  stopped: (i) => `${id(i)} ${i.kind === 'start_failure' ? 'failed start' : 'stopped agent'}`,
+  stopped: (item: InboxItem) => `${id(item)} stopped agent`,
   screens: (item: InboxItem) => `${id(item)} screens`,
   mergeable: (item: InboxItem) => `${id(item)} pull request`,
 } satisfies Record<keyof typeof actionKeys, (item: InboxItem) => string>
