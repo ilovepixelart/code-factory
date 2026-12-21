@@ -47,7 +47,8 @@ def arguments_sentence(error: ValidationError, fields: Collection[str] | None = 
             problems.append(_unknown_argument(name, fields))
         else:
             message = issue["msg"]
-            problems.append(f"{name} {message[:1].lower()}{message[1:]}")
+            hint = ". Shorten this field and retry" if issue["type"] == "string_too_long" else ""
+            problems.append(f"{name} {message[:1].lower()}{message[1:]}{hint}")
     return f"bad arguments: {'; '.join(problems)}. Call again within the tool's input schema."
 
 
