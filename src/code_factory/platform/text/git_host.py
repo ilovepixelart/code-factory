@@ -75,14 +75,19 @@ def _azure_parts(domain: str, parts: list[str]) -> list[str]:
     return []
 
 
+def _ssh_url(remote: str) -> str:
+    """Older Azure remotes may use the organization as the SSH user."""
+    legacy = re.fullmatch(r"([\w-]+)@vs-ssh\.visualstudio\.com:v3/([^/]+)/(.+)", remote, re.ASCII)
+    if legacy and legacy[1] in {"git", legacy[2]}:
+        return f"ssh://git@ssh.dev.azure.com/v3/{legacy[2]}/{legacy[3]}"
+    scp = re.fullmatch(r"git@([\w.-]+):(.+)", remote)
+    return f"ssh://git@{scp[1]}/{scp[2]}" if scp else remote
+
+
 def hosted_repository(remote: str) -> HostedRepository | None:
     """Recognize public cloud remotes and reject traversal or embedded path separators."""
-    remote = remote.strip()
-    scp = re.fullmatch(r"git@([\w.-]+):(.+)", remote)
-    if scp:
-        remote = f"ssh://git@{scp[1]}/{scp[2]}"
     try:
-        url = urlsplit(remote)
+        url = urlsplit(_ssh_url(remote.strip()))
         domain = url.hostname or ""
         if url.port is not None or url.query or url.fragment or url.scheme not in {"ssh", "https"}:
             return None
