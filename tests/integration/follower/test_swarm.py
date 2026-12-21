@@ -174,7 +174,7 @@ async def test_local_preflight_distinguishes_setup_failure_from_missing_tools(
         "readiness",
         AsyncMock(side_effect=[(None, ready), ("tip", missing), ("tip", ready)]),
     )
-    assert "Repair" in await local.local_preflight("api")
+    assert "Fix setup and verify again in Repositories" in await local.local_preflight("api")
     assert "Default branch" in await local.local_preflight("api")
     assert "dotnet" in await local.local_preflight("api")
     assert not await local.local_preflight("api")

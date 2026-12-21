@@ -63,9 +63,7 @@ async def test_a_ticket_that_does_not_exist_is_not_found(checks: CheckService) -
 async def test_a_repository_without_a_checks_command_refuses(
     checks: CheckService, started: Ticket
 ) -> None:
-    with pytest.raises(
-        BadRequestError, match=r"^no checks command in \.code-factory/config\.toml$"
-    ):
+    with pytest.raises(BadRequestError, match=r"^no checks command in repository settings$"):
         await checks.start(started.id)
 
 
@@ -74,7 +72,7 @@ async def test_the_fast_scope_wants_its_own_command(
 ) -> None:
     write_config(root, PLAIN)
     with pytest.raises(
-        BadRequestError, match=r"^no \[checks\] fast command in \.code-factory/config\.toml$"
+        BadRequestError, match=r"^no \[checks\] fast command in repository settings$"
     ):
         await checks.start(started.id, Scope.FAST)
     write_config(root, PLAIN.replace('command = "true"', 'command = "true"\nfast = "true"'))

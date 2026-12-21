@@ -96,3 +96,10 @@ describe('the Analytics pages', () => {
     ])
   })
 })
+
+test('repositories_is_the_only_repository_management_route', () => {
+  expect(PAGES.find((page) => page.path === '/repositories')?.name).toBe('Repositories')
+  expect(router.resolve('/repositories').meta.title).toBe('Repositories')
+  expect(router.resolve('/projects').meta.title).toBe('Not found')
+  expect(router.getRoutes().some((route) => route.path === '/projects')).toBe(false)
+})

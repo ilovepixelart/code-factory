@@ -45,12 +45,11 @@ Use the same state directory as the board. This example uses the default for
 The command prints the directory containing the packages and registry metadata.
 Protect it like the private source code. The helper copies only the root
 `pnpm-lock.yaml` and optional `pnpm-workspace.yaml` to an empty working directory.
-It ignores pnpmfile hooks and disables lifecycle scripts during fetch. Projects
+It ignores pnpmfile hooks and disables lifecycle scripts during fetch. Repositories
 requiring local patches, custom fetch hooks or registry mappings only in a project
 `.npmrc` may need additional preparation.
 
-Add these keys to the existing `[agents]` table in the tracked checkout's
-`.code-factory/config.toml`.
+In **Repositories**, edit the repository settings and add these keys under `[agents]`.
 
 ```toml
 [agents]
@@ -66,10 +65,9 @@ lockfile changes. A different repository or lockfile cannot reuse this seed. An 
 install with the settings above fails offline. Stop affected runs before removing old
 seed directories or replacing a seed after a pnpm upgrade.
 
-## Configure the project
+## Configure the repository
 
-In the pilot repository's `.code-factory/config.toml`, select the team documents by their
-actual paths. For example:
+In repository settings, use the actual paths to the team's documents.
 
 ```toml
 [agents]
@@ -139,9 +137,9 @@ In **Agents**, create an agent for Spec and Build. New agents have those two
 columns selected. Assign Review separately for an independent reviewer. If the
 board says agents are stopped, resume them before expecting work to start.
 
-Register the checkout during first-run setup or use **Projects** to clone the
-repository from a configured Git provider. In **New ticket**, open **Projects**
-and select the frontend project. Paste the complete issue URL in **Source**,
+Register the checkout during first-run setup or use **Repositories** to clone the
+repository from a configured Git provider. In **New ticket**, open **Repositories**
+and select the frontend repository. Paste the complete issue URL in **Source**,
 for example `https://example.atlassian.net/browse/DEMO-42`. A ticket titled
 `Search` with the prefix above gets the branch `factory/DEMO-42-search`. A source
 link provides the tracker key. Include the requirements and expected checks

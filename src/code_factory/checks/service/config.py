@@ -12,11 +12,10 @@ if TYPE_CHECKING:  # the models module is not a layer another module may import 
     from code_factory.settings.models.config import AgentsTable, RepositoryConfig
 
 DEFAULT_SETUP_LIMIT_S = 600
-CONFIG_FILE = ".code-factory/config.toml"
 _MISSING = {
-    Scope.REACHED: f"no checks command in {CONFIG_FILE}",
-    Scope.FAST: f"no [checks] fast command in {CONFIG_FILE}",
-    Scope.FULL: f"no [checks] main command in {CONFIG_FILE}",
+    Scope.REACHED: "no checks command in repository settings",
+    Scope.FAST: "no [checks] fast command in repository settings",
+    Scope.FULL: "no [checks] main command in repository settings",
 }
 
 

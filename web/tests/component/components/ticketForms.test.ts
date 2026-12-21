@@ -121,7 +121,7 @@ describe('the groups of both forms', () => {
     const front = wrapper
       .findAll('[data-properties-front] [data-slot="field-label"]')
       .map((label) => label.text())
-    expect(front).toEqual(['Projects', 'Type', 'Priority', 'Labels', 'Source'])
+    expect(front).toEqual(['Repositories', 'Type', 'Priority', 'Labels', 'Source'])
     expect(layout(wrapper)).toEqual({
       Relations: GROUPS.Relations,
       Code: GROUPS.Code,

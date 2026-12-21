@@ -59,7 +59,7 @@ async function chooseProjects(wrapper: VueWrapper, ...names: string[]) {
       ?.trigger('click')
     await flushPromises()
   }
-  await wrapper.get('[aria-label="Search projects"]').trigger('keydown', { key: 'Escape' })
+  await wrapper.get('[aria-label="Search repositories"]').trigger('keydown', { key: 'Escape' })
   await flushPromises()
 }
 
@@ -598,13 +598,14 @@ test('returning from Projects refreshes choices without losing the draft', async
   stubFetch((url) => (url === '/api/projects' ? answer(projects) : answer({ text: '' })))
   const { wrapper } = await opened()
   await wrapper.get('#new-title').setValue('Keep my draft')
-  expect(wrapper.get('a[href="/projects"]').text()).toBe('Add project')
+  expect(wrapper.get('a[href="/repositories"]').text()).toBe('Add repository')
+  expect(wrapper.find('label[for="new-repository"]').exists()).toBe(false)
   projects.push('frontend')
   window.dispatchEvent(new Event('focus'))
   await flushPromises()
   expect(valueOf(wrapper, '#new-title')).toBe('Keep my draft')
   expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
-  expect(wrapper.find('a[href="/projects"]').exists()).toBe(false)
+  expect(wrapper.find('a[href="/repositories"]').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('Track repository')
 })
 
@@ -643,13 +644,16 @@ test('filtering projects keeps the primary selection and permits adding another'
   board()
   const { wrapper } = await opened({ repository: 'sample' })
   await openMenu(wrapper, '#new-repository')
-  const search = wrapper.get('[aria-label="Search projects"]')
+  const search = wrapper.get('[aria-label="Search repositories"]')
   await search.setValue('eco')
   await flushPromises()
   expect(wrapper.findAll('[role=option]').map((row) => row.text())).toEqual(['second'])
   await wrapper.get('[role=option]').trigger('click')
   await flushPromises()
-  expect(wrapper.get('#new-repository').text()).toBe('sample, second')
+  expect(wrapper.get('#new-repository').attributes('aria-describedby')).toBe(
+    'new-repository-selection',
+  )
+  expect(wrapper.get('#new-repository-selection').text()).toBe('sample, second')
   expect(search.attributes('aria-expanded')).toBe('true')
 })
 
@@ -680,7 +684,7 @@ test('a group read error keeps manual repository selection available', async () 
   board()
   const { wrapper } = await opened({ repository: 'sample' })
   stubFetch(() => answer({ detail: 'Saved groups unavailable' }, 503))
-  await named(wrapper, 'Saved project groups').trigger('click')
+  await named(wrapper, 'Saved repository groups').trigger('click')
   await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('Saved groups unavailable')
   await chooseProjects(wrapper, 'second')

@@ -68,7 +68,7 @@ function toggle(path: string) {
             :model-value="inherit"
             :disabled="busy"
             @update:model-value="defaults($event === true)"
-          />Use project defaults ({{ available.length }})</FieldLabel
+          />Use repository defaults ({{ available.length }})</FieldLabel
         >
         <template v-if="!inherit">
           <p class="text-muted-foreground">
@@ -91,7 +91,9 @@ function toggle(path: string) {
           <Button type="button" variant="outline" size="sm" :disabled="busy" @click="update(true)"
             >Save ticket skills</Button
           >
-          <RouterLink to="/agents?tab=skills" class="underline">Manage project skills</RouterLink>
+          <RouterLink to="/agents?tab=skills" class="underline"
+            >Manage repository skills</RouterLink
+          >
           <output aria-label="Ticket skills status">{{ status }}</output>
         </div>
       </template>
