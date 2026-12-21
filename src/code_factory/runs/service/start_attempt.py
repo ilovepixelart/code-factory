@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import CodeFactoryError, ConflictError, UnavailableError
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    ConflictError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
 from code_factory.platform.text import masked_summary
 from code_factory.runs.adapters.processes import Spawned
 from code_factory.runs.models import SPAWN_FAILED_CODE, UNKNOWN_CODE, Run, StartOptions
@@ -44,8 +50,10 @@ class StartAttempt:
         """Count command and spawn errors separately from cancellation or a lost claim."""
         code = UNKNOWN_CODE
         during_spawn = self.attached and self.spawned is None
-        if (self.building_command or during_spawn) and isinstance(
-            failure, (OSError, UnavailableError)
+        if (
+            (self.building_command or during_spawn)
+            and isinstance(failure, (OSError, UnavailableError))
+            and not isinstance(failure, (DatabaseBusyError, DatabaseUnavailableError))
         ):
             code = SPAWN_FAILED_CODE
         reason = masked_summary(str(failure)) or type(failure).__name__
