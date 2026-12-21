@@ -7,7 +7,7 @@ import { PRIMARY } from '../../support/button'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { clear, notice } from '@/lib/notice'
-import { answer, spiedBoard, stubFetch } from '../../support/board'
+import { answer, memoryRouter, spiedBoard, stubFetch } from '../../support/board'
 import { present } from '../../support/present'
 import { INLINE, escape, isOpen, named, openMenu } from '../../support/overlay'
 import NewTicket from '@/components/NewTicket.vue'
@@ -30,7 +30,7 @@ function board(
 ) {
   return stubFetch((url, init) => {
     if (init?.method === 'POST') return create()
-    if (url === '/api/repositories') return answer(repositories)
+    if (url === '/api/projects') return answer(repositories)
     return template(url.split('/').at(-1) ?? '')
   })
 }
@@ -689,4 +689,216 @@ test('a group read error keeps manual repository selection available', async () 
   expect(wrapper.get('[role=alert]').text()).toContain('Saved groups unavailable')
   await chooseProjects(wrapper, 'second')
   expect(wrapper.find('[aria-label="Scope for second"]').exists()).toBe(true)
+})
+
+test('a failed repository lookup is retryable and keeps the ticket draft', async () => {
+  let reads = 0
+  const calls = stubFetch((url) => {
+    if (url === '/api/projects')
+      return ++reads === 1 ? answer({ detail: 'Unavailable' }, 503) : answer(['web', 'api'])
+    if (url === '/api/repositories') return answer(['historical'])
+    return answer({ text: '' })
+  })
+  const { wrapper } = await opened({ repository: 'api' })
+  await wrapper.get('#new-title').setValue('Keep the title')
+  await wrapper.get('#new-description').setValue('Keep the description')
+  expect(wrapper.get('[role=alert]').text()).toContain('Could not load repositories')
+  expect(wrapper.find('a[href="/repositories"]').exists()).toBe(false)
+  expect(named(wrapper, 'Create ticket').attributes('disabled')).toBeDefined()
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  await named(wrapper, 'Read again').trigger('click')
+  await flushPromises()
+  expect(valueOf(wrapper, '#new-repository')).toBe('api')
+  expect(valueOf(wrapper, '#new-title')).toBe('Keep the title')
+  expect(valueOf(wrapper, '#new-description')).toBe('Keep the description')
+  expect(calls.some((c) => c.url === '/api/repositories' || c.method === 'POST')).toBe(false)
+})
+
+test('a legacy server can list repositories when the registry endpoint does not exist', async () => {
+  const calls = stubFetch((url) => {
+    if (url === '/api/projects') return answer({}, 404)
+    return url === '/api/repositories' ? answer(['legacy']) : answer({ text: '' })
+  })
+  const { wrapper } = await opened()
+  expect(valueOf(wrapper, '#new-repository')).toBe('legacy')
+  expect(calls.filter((c) => c.url === '/api/repositories')).toHaveLength(1)
+})
+
+test('a delayed list never looks like an empty workspace and a malformed list offers a retry', async () => {
+  const pending: ((response: Response) => void)[] = []
+  stubFetch(() => new Promise<Response>((resolve) => pending.push(resolve)))
+  const { provide } = spiedBoard()
+  const wrapper = mount(NewTicket, { global: { provide, stubs: INLINE }, attachTo: document.body })
+  const ready = (wrapper.vm as unknown as { open: Open }).open()
+  await flushPromises()
+  expect(wrapper.text()).toContain('Loading repositories')
+  expect(wrapper.find('a[href="/repositories"]').exists()).toBe(false)
+  pending[0]?.(answer([null]))
+  await ready
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Could not load repositories')
+  expect(wrapper.find('a[href="/repositories"]').exists()).toBe(false)
+})
+
+test('a pending create ignores repeated submits and prevents accidental dismissal', async () => {
+  const pending: ((response: Response) => void)[] = []
+  const sent = board(undefined, () => new Promise<Response>((resolve) => pending.push(resolve)))
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Just once')
+  const form = wrapper.get('form')
+  await form.trigger('submit')
+  await validated()
+  expect(named(wrapper, 'Cancel').attributes('disabled')).toBeDefined()
+  await form.trigger('submit')
+  await validated()
+  // Real keydown events are cancelable. The shared escape helper sends a non-cancelable event.
+  form.element.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  )
+  await flushPromises()
+  expect(isOpen(wrapper)).toBe(true)
+  expect(sent.filter((c) => c.method === 'POST')).toHaveLength(1)
+  pending[0]?.(answer({ detail: 'Try another title' }, 400))
+  await flushPromises()
+  expect(wrapper.get('[data-slot="dialog-footer"] [role="alert"]').text()).toContain(
+    'Try another title',
+  )
+  expect(valueOf(wrapper, '#new-title')).toBe('Just once')
+})
+
+test('a successful create followed by a failed board read closes the draft and keeps the ticket link', async () => {
+  const calls = board()
+  const { wrapper, live } = await opened()
+  vi.mocked(live.refresh).mockRejectedValueOnce(new Error('Offline'))
+  await wrapper.get('#new-title').setValue('Keep the receipt')
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  expect(isOpen(wrapper)).toBe(false)
+  expect(notice.follow?.label).toBe('Open CF-9')
+  expect(notice.text).toContain('Created CF-9')
+  expect(notice.text).toContain('refresh')
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
+
+test('an unavailable primary requires explicit removal and keeps the other selections and scopes', async () => {
+  const listed = ['api', 'web', 'docs']
+  const calls = board(listed)
+  const { wrapper } = await opened({ repository: 'api' })
+  await wrapper.get('#new-title').setValue('Group')
+  await chooseProjects(wrapper, 'web', 'docs')
+  await wrapper.get('[aria-label="Scope for web"]').setValue('Update the form')
+  listed.shift()
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('api')
+  expect(named(wrapper, 'Create 3 tickets').attributes('disabled')).toBeDefined()
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await named(wrapper, 'Remove unavailable').trigger('click')
+  await flushPromises()
+  expect(valueOf(wrapper, '#new-repository')).toBe('web')
+  expect(wrapper.get('#new-repository-selection').text()).toBe('web, docs')
+  expect(valueOf(wrapper, '[aria-label="Scope for web"]')).toBe('Update the form')
+  await named(wrapper, 'Create 2 tickets').trigger('click')
+  await validated()
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    expect.objectContaining({
+      url: '/api/ticket-groups',
+      body: expect.objectContaining({
+        repositories: ['web', 'docs'],
+        scopes: { web: 'Update the form' },
+      }),
+    }),
+  ])
+})
+
+test('a failed focus refresh cannot retarget a saved draft to the first remaining repository', async () => {
+  let result = answer(['old'])
+  const sent = stubFetch((url) => (url === '/api/projects' ? result : answer({ text: '' })))
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Unfinished')
+  result = answer({ detail: 'Permission denied' }, 403)
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  expect(valueOf(wrapper, '#new-repository')).toBe('old')
+  expect(named(wrapper, 'Create ticket').attributes('disabled')).toBeDefined()
+  expect(sent.map((c) => c.url)).not.toContain('/api/repositories')
+  result = answer(['another'])
+  await named(wrapper, 'Read again').trigger('click')
+  await flushPromises()
+  await named(wrapper, 'Remove unavailable').trigger('click')
+  expect(valueOf(wrapper, '#new-repository')).toBe('')
+  expect(named(wrapper, 'Create ticket').attributes('disabled')).toBeDefined()
+  expect(valueOf(wrapper, '#new-title')).toBe('Unfinished')
+})
+
+test('an active Jira conflict offers the link to the existing ticket in the footer', async () => {
+  board(undefined, () => answer({ detail: 'CF-3 is active and already owns this link.' }, 409))
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Same issue')
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  const link = wrapper.get('[data-slot="dialog-footer"] a')
+  expect(link.text()).toBe('Open CF-3')
+  expect(link.attributes('href')).toContain('sample/CF-3')
+  await wrapper.get('#new-source').setValue('https://example.atlassian.net/browse/SI-100')
+  await flushPromises()
+  expect(wrapper.find('[data-slot="dialog-footer"] a').exists()).toBe(false)
+})
+
+test('the setup disclosure follows the primary and the selected group without writing', async () => {
+  const calls = board()
+  const { provide } = spiedBoard()
+  const wrapper = mount(NewTicket, {
+    global: {
+      provide,
+      stubs: {
+        ...INLINE,
+        RepositorySetupCheck: {
+          props: ['repository'],
+          template: '<p data-target>{{repository}}</p>',
+        },
+      },
+    },
+    attachTo: document.body,
+  })
+  await reopen(wrapper, { repository: 'sample' })
+  await chooseProjects(wrapper, 'second')
+  await named(wrapper, 'Make primary').trigger('click')
+  await flushPromises()
+  await named(wrapper, 'Verify repository setup').trigger('click')
+  await flushPromises()
+  expect(wrapper.findAll('[data-target]').map((node) => node.text())).toEqual(['second', 'sample'])
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+
+test('restoring an archived ticket sends the original ID and the receipt opens its route', async () => {
+  let requests = 0
+  const sent = board(undefined, () =>
+    ++requests === 1
+      ? answer({ detail: 'CF-5 is archived. Restore it or create a fresh ticket.' }, 409)
+      : answer({ id: 'CF-5' }),
+  )
+  const { provide } = spiedBoard()
+  const router = memoryRouter()
+  const wrapper = mount(NewTicket, {
+    global: { provide, stubs: INLINE, plugins: [router] },
+    attachTo: document.body,
+  })
+  await reopen(wrapper)
+  await wrapper.get('#new-title').setValue('Return to the original')
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  await named(wrapper, 'Restore CF-5').trigger('click')
+  await validated()
+  expect(sent.filter((c) => c.method === 'POST').at(-1)?.body).toMatchObject({
+    source_action: 'restore',
+    source_ticket: 'CF-5',
+  })
+  expect(notice.text).toBe('Restored CF-5')
+  notice.follow?.run()
+  await flushPromises()
+  expect(router.currentRoute.value.fullPath).toBe('/tickets/sample/CF-5')
 })
