@@ -1,15 +1,20 @@
 """What every part of the runs service shares: the unit of work, the ports, the clock, the paths."""
 
 import asyncio
+import logging
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 from code_factory.platform.db import UnitOfWork
+from code_factory.platform.errors import CodeFactoryError
+from code_factory.platform.text import masked
 from code_factory.runs.adapters.processes import ProcessRegistry, Target
 from code_factory.runs.models import Run, StartupEvent
 from code_factory.runs.ports import RunPorts
+
+logger = logging.getLogger(__name__)
 
 START_SLOTS = 4  # starts in flight at once: the model probe, the files, the spawn
 STOP_PREFIX = "the run could not start: "
@@ -54,6 +59,30 @@ class ServiceBase:
     def bind_startup_log(self, changed: Callable[[], None]) -> None:
         """Notify signed-in tabs when the local startup log changes."""
         self._startup_changed = changed
+
+    def manual_refusal(
+        self, ticket: str, repository: str, stage: str, error: CodeFactoryError | OSError
+    ) -> None:
+        """Record an owner start that failed before the board could show a session."""
+        reason = str(error) if isinstance(error, CodeFactoryError) else error.strerror
+        reason = masked((reason or type(error).__name__).splitlines()[0][:300])
+        self.record_startup(
+            StartupEvent(
+                at=self._clock(),
+                ticket=ticket,
+                repository=repository,
+                stage=stage,
+                source="Manual",
+                reason=reason,
+            )
+        )
+        logger.warning(
+            "Manual start refused ticket=%s repository=%s stage=%s: %s",
+            ticket,
+            repository,
+            stage,
+            reason,
+        )
 
     def record_startup(self, event: StartupEvent) -> None:
         """A scheduler pass can hold many tickets at once. Send one invalidation per turn."""
