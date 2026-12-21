@@ -279,6 +279,27 @@ describe('cost per pull request', () => {
     expect(section('cost-heading')?.querySelector('table')).toBeNull()
     expect(words(section('cost-heading'))).toContain('No pull request has a recorded cost')
   })
+
+  test('a cohort with only unpriced runs keeps component coverage visible', async () => {
+    await show('/analytics/factory', (d) => {
+      d.cost = {
+        ...d.cost,
+        median: null,
+        complete: 0,
+        priced: 0,
+        by_component: [
+          { component: 'build', median: null, total: null, applicable: 1, priced: 0, complete: 0 },
+          { component: 'other', median: null, total: null, applicable: 0, priced: 0, complete: 0 },
+        ],
+        by_size: [],
+      }
+    })
+    const items = rows('cost-heading')
+    expect(items[0]?.[0]).toContain('0 of 1 complete · 0 partial · 1 unknown')
+    expect(items[0]?.slice(1)).toEqual(['Unknown', 'Unknown'])
+    expect(items[1]?.slice(1)).toEqual(['N/A', 'N/A'])
+    expect(words(section('cost-heading'))).toContain('7 PRs have no recorded cost')
+  })
 })
 
 describe('runs', () => {
