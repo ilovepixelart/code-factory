@@ -369,8 +369,9 @@ async def test_public_user_catalog_without_token_and_invalid_page(
     result = await client.post("/api/git-providers", json={"host": "github", "namespace": "team"})
     assert result.status_code == 201
     assert paths == ["/orgs/team/repos", "/users/team/repos"]
+    identity = result.json()["id"]
     with pytest.raises(UnavailableError):
-        await projects.options(result.json()["id"])
+        await projects.options(identity)
     assert paths[-1] == "/users/team/repos"
 
 

@@ -186,7 +186,7 @@ class CredentialStore:
                         return
                 finally:
                     await asyncio.shield(_end(child))
-        except OSError, TimeoutError:
+        except OSError:
             pass
         raise UnavailableError("Could not save the token in the operating system credential store.")
 

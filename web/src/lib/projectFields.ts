@@ -23,32 +23,29 @@ interface Block {
 export function title(name: string) {
   return name
     .split('_')
-    .map((word, i) =>
-      ['usd', 'acp', 'pr', 'uat'].includes(word)
-        ? word.toUpperCase()
-        : i
-          ? word
-          : word.charAt(0).toUpperCase() + word.slice(1),
-    )
+    .map((word, i) => {
+      if (['usd', 'acp', 'pr', 'uat'].includes(word)) return word.toUpperCase()
+      return i ? word : word.charAt(0).toUpperCase() + word.slice(1)
+    })
     .join(' ')
 }
 export function inputKind(field: Option) {
   if (field.kind === 'true or false') return 'flag'
   if (field.kind.startsWith('one of ')) return 'choice'
   if (field.example.startsWith('"')) return 'text'
-  if (/^[\[{]/.test(field.example)) return 'literal'
+  if (field.example.startsWith('[') || field.example.startsWith('{')) return 'literal'
   return 'number'
 }
 function parseField(current: Block, trimmed: string, line: number, options: Option[]) {
-  const match = /^(\w+)\s*=\s*(.*)$/.exec(trimmed)
-  const key = match?.[1]
-  if (!key || current.fields.has(key)) return false
-  const option = options.find((o) => o.section === current.name && o.key === key)
-  if (!option) return false
-  const expression = match[2] ?? ''
-  const literal = /^("(?:[^"\\]|\\.)*"|'[^']*'|\[.*\]|\{.*\}|[\w.+-]+)(\s*(?:#.*)?)$/.exec(
-    expression,
-  )
+  const delimiter = trimmed.indexOf('=')
+  if (delimiter < 1) return false
+  const key = trimmed.slice(0, delimiter).trimEnd()
+  if (current.fields.has(key)) return false
+  if (!options.some((o) => o.section === current.name && o.key === key)) return false
+  const expression = trimmed.slice(delimiter + 1).trimStart()
+  const literal = expression.startsWith('"')
+    ? /^("(?:[^"\\]|\\.)*")(\s*(?:#.*)?)$/.exec(expression)
+    : /^('[^']*'|\[.*\]|\{.*\}|[\w.+-]+)(\s*(?:#.*)?)$/.exec(expression)
   if (!literal?.[1]) return false
   let value = literal[1]
   if (value.startsWith('"')) {
@@ -82,6 +79,11 @@ export function readFields(text: string, options: Option[]) {
   }
   return blocks
 }
+function assignment(field: Option, value: string) {
+  const kind = inputKind(field)
+  const raw = kind === 'choice' || kind === 'text' ? JSON.stringify(value) : value
+  return field.key + ' = ' + raw
+}
 export function writeField(text: string, field: Option, block: Block | undefined, value: string) {
   const lines = text ? text.split('\n') : []
   const before = block?.fields.get(field.key)
@@ -89,9 +91,7 @@ export function writeField(text: string, field: Option, block: Block | undefined
     if (!before) return text
     lines.splice(before.line, 1, ...(before.comment ? [before.comment.trim()] : []))
   } else {
-    const kind = inputKind(field)
-    const raw = kind === 'choice' || kind === 'text' ? JSON.stringify(value) : value
-    const next = field.key + ' = ' + raw
+    const next = assignment(field, value)
     if (before) lines[before.line] = next + before.comment
     else if (block) lines.splice(block.end, 0, next)
     else lines.push(...(text ? [''] : []), '[' + field.section + ']', next)

@@ -84,6 +84,15 @@ def connection(provider: Provider) -> Connection:
     )
 
 
+def _validated_token(body: ProviderInput) -> SecretStr | None:
+    token = body.token
+    if token is not None and not re.fullmatch(r"[!-~]{1,4096}", token.get_secret_value()):
+        raise BadRequestError("Enter a valid personal access token.")
+    if token is None and body.host == GitHost.AZURE:
+        raise BadRequestError("Azure DevOps requires a personal access token.")
+    return token
+
+
 class ProjectService:
     """Onboard repositories under the local state directory."""
 
@@ -110,11 +119,7 @@ class ProjectService:
     async def configure(self, body: ProviderInput) -> Connection:
         """Verify access before storing the credential."""
         namespace = namespace_for(body.host, body.namespace)
-        token = body.token
-        if token is not None and not re.fullmatch(r"[!-~]{1,4096}", token.get_secret_value()):
-            raise BadRequestError("Enter a valid personal access token.")
-        if token is None and body.host == GitHost.AZURE:
-            raise BadRequestError("Azure DevOps requires a personal access token.")
+        token = _validated_token(body)
         previous = (
             await self.store.provider(body.replace_id) if body.replace_id is not None else None
         )

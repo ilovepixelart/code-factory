@@ -22,7 +22,7 @@ def namespace_for(host: GitHost, value: str) -> str:
     parts = value.strip().split("/")
     if host != GitHost.GITLAB and len(parts) != 1:
         raise BadRequestError("Enter the organization name, without a URL.")
-    if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", part) for part in parts):
+    if not all(re.fullmatch(r"\w[\w.-]{0,99}", part, re.ASCII) for part in parts):
         raise BadRequestError("Enter a valid account or organization name.")
     return "/".join(parts)
 
@@ -88,7 +88,7 @@ async def catalog(provider: Provider, key: SecretStr | None) -> list[HostedRepos
                 found.update(_page(provider, rows))
                 if len(rows) < PAGE_SIZE or provider.host == GitHost.AZURE:
                     return sorted(found, key=lambda r: r.parts)
-    except httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, UnicodeError:
+    except httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError:
         raise UnavailableError(
             "Could not list repositories. Check the provider, account and read access."
         ) from None

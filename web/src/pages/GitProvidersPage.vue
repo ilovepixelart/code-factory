@@ -116,9 +116,10 @@ async function save() {
           </Button>
         </fieldset>
         <Field
-          ><FieldLabel for="git-namespace">{{ label }}</FieldLabel>
+          ><FieldLabel id="git-namespace-label" for="git-namespace">{{ label }}</FieldLabel>
           <Input
             id="git-namespace"
+            aria-labelledby="git-namespace-label"
             :model-value="namespace"
             :readonly="!!replacing"
             :disabled="busy"
