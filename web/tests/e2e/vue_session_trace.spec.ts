@@ -131,7 +131,7 @@ test('e2e_a_call_s_bar_stands_at_its_share_of_the_turn_s_axis', async ({ page })
   expect(inner.width / outer.width).toBeCloseTo(300 / TURN_SECONDS, 2)
 })
 
-test('e2e_idle_gaps_follow_the_newest_first_trace', async ({ page }) => {
+test('e2e_an_idle_gap_shows_its_length', async ({ page }) => {
   await expect(page.getByTestId('gap')).toHaveText([/^\s*3m idle\s*$/, /^\s*2m idle\s*$/])
 })
 
