@@ -13,7 +13,7 @@ from code_factory.platform.errors import (
     UnavailableError,
 )
 from code_factory.runs.adapters.processes import ProcessRegistry
-from code_factory.runs.models import Repair, StartOptions
+from code_factory.runs.models import SPAWN_FAILED_CODE, Repair, StartOptions
 from code_factory.runs.ports import Given, Settings, TicketFacts
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.service import RunService, starting
@@ -443,7 +443,7 @@ async def test_a_program_that_does_not_start_ends_the_run_unknown_with_its_token
     with pytest.raises(UnavailableError, match="cannot start /no/such/program"):
         await runs.start(facts.id)
     (ended,) = await run_repo.for_ticket(facts.number)
-    assert (ended.exit_code, ended.pid) == (-1, None)
+    assert (ended.exit_code, ended.pid) == (SPAWN_FAILED_CODE, None)
     assert "revoke" in fakes.calls.log
     assert fakes.calls.log[-1] == "end_claim"
     assert "event:run.started" not in fakes.calls.log
@@ -666,6 +666,18 @@ async def test_a_failed_spawn_releases_its_repair_round(
     (ended,) = await run_repo.for_ticket(facts.number)
     assert fakes.flow.reservations == [(facts.id, repair, ended.id)]
     assert fakes.flow.released == [(facts.id, ended.id)]
+    history = await runs.card_runs([facts.id])
+    assert [run.state for run in history[facts.id]] == ["failed"]
+
+
+async def test_cancelled_spawn_does_not_count_as_a_failure(
+    runs: RunService, facts: TicketFacts, registry: ProcessRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "spawn", AsyncMock(side_effect=asyncio.CancelledError))
+    with pytest.raises(asyncio.CancelledError):
+        await runs.start(facts.id)
+    history = await runs.card_runs([facts.id])
+    assert [run.state for run in history[facts.id]] == ["stopped"]
 
 
 async def test_a_repair_uses_one_build_run_and_passes_the_task_as_a_nudge(
