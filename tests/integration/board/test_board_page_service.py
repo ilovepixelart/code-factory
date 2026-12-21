@@ -335,6 +335,19 @@ async def test_a_board_with_nothing_tracked_or_filed_names_no_repository(
     assert await board.repositories() == []
 
 
+@pytest.mark.usefixtures("board_ids")
+async def test_archive_search_and_display_clean_legacy_titles_without_rewriting_them(
+    board: BoardService, connection: AsyncConnection
+) -> None:
+    raw = "[UI] Fix [2mfailed[22m layout"
+    await connection.execute(
+        text("UPDATE tickets SET title=:raw WHERE title='Archived'"), {"raw": raw}
+    )
+    answer = await board.archive({"q": "fix failed layout"})
+    assert [row["title"] for row in answer["rows"]] == ["[UI] Fix failed layout"]
+    assert await connection.scalar(text("SELECT title FROM tickets WHERE archived")) == raw
+
+
 async def test_the_archive_lists_a_ticket_taken_off_by_hand(
     board: BoardService, board_ids: dict[str, str]
 ) -> None:

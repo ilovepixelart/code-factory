@@ -176,10 +176,10 @@ def test_the_summary_by_size_is_always_four_rows_with_priced_of_counts() -> None
 def test_the_summary_by_component_has_medians_per_priced_pull_request_and_totals() -> None:
     got = cost_summary(all_costed(), 0)
     assert [(c.component, c.median, c.total) for c in got.by_component] == [
-        (Component.SPEC, 0.0, 0.5),
+        (Component.SPEC, 0.5, 0.5),
         (Component.BUILD, 1.5, 16.0),
         (Component.REVIEW, 0.5, 5.0),
-        (Component.OTHER, 0.0, 0.0),
+        (Component.OTHER, None, None),
     ]
 
 
@@ -201,9 +201,11 @@ def test_the_summary_is_estimated_when_a_priced_pull_request_is() -> None:
 
 
 def test_an_empty_cohort_has_no_median_and_zero_totals() -> None:
+    """All coverage counts are zero. There is no measured monetary total."""
     got = cost_summary([], 0.0)
     assert (got.median, got.priced, got.of, got.estimated) == (None, 0, 0, False)
-    assert [(c.median, c.total) for c in got.by_component] == [(None, 0.0)] * 4
+    assert [(c.median, c.total) for c in got.by_component] == [(None, None)] * 4
+    assert [(c.applicable, c.priced, c.complete) for c in got.by_component] == [(0, 0, 0)] * 4
     assert [(s.median, s.priced, s.of) for s in got.by_size] == [(None, 0, 0)] * 4
 
 
@@ -276,3 +278,28 @@ def test_replacement_gets_full_cost_from_the_instant_the_first_pr_closes() -> No
     assert a.complete
     assert b.complete
     assert b.by_component == {Component.BUILD: 25}
+
+
+def test_price_coverage_distinguishes_missing_zero_absent_and_partial() -> None:
+    missing = costed(P1, {**COSTS, "r01": RunCost(cost=None)})
+    got = cost_summary([missing], None)
+    assert (got.priced, got.complete, got.median) == (1, 0, 0.5)
+    rows = {row.component: row for row in got.by_component}
+    build = rows[Component.BUILD]
+    assert (build.applicable, build.priced, build.complete) == (1, 0, 0)
+    assert (build.median, build.total) == (None, None)
+    assert rows[Component.OTHER].applicable == 0
+    zero = costed(P1, {**COSTS, "r01": RunCost(cost=0.0)})
+    priced = cost_summary([zero], None)
+    assert priced.complete == 1
+    build = next(row for row in priced.by_component if row.component == Component.BUILD)
+    assert (build.median, build.total, build.complete) == (0.0, 0.0, 1)
+
+
+def test_a_partially_priced_component_excludes_unknowns_from_its_recorded_subtotal() -> None:
+    retry = run("retry", "CF-1", "build", "builder", "opus", "finished", nov(2, 10))
+    partial = pr_cost(P1, [*RUNS, retry], COSTS, NOW)
+    summary = cost_summary([partial], None)
+    build = next(row for row in summary.by_component if row.component == Component.BUILD)
+    assert (build.applicable, build.priced, build.complete) == (1, 1, 0)
+    assert (build.median, build.total) == (1.0, 1.0)

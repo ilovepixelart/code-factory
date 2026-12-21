@@ -6,9 +6,11 @@ from sqlalchemy import DateTime, Text, column, func, select, table, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from code_factory.evals.models.improvements import LinkedFailure
 from code_factory.evals.tables import ImprovementLinkRow, JudgementRow
 from code_factory.factory.models import ImprovementPage, ImprovementPR, PullState
 from code_factory.platform.errors import BadRequestError
+from code_factory.platform.text import masked
 
 # Delivery history and its ticket title, projected by the improvement_pull_facts database view.
 _PULL = table(
@@ -52,6 +54,36 @@ class ImprovementRepository:
             .values(failure_id=failure_id, pull_url=url)
             .on_conflict_do_nothing()
         )
+
+    async def failures(self, url: str) -> list[LinkedFailure]:
+        """Newest 50 confirmed failures for this exact pull in its own repository."""
+        j = JudgementRow
+        links = ImprovementLinkRow
+        query = (
+            select(j.repository, j.scorer, j.session_id, j.at, j.evidence)
+            .join(links, links.failure_id == j.id)
+            .join(_PULL, _PULL.c.url == links.pull_url)
+            .where(
+                links.pull_url == url,
+                j.repository == _PULL.c.repository,
+                j.kind == "answer",
+                j.answer == "no",
+            )
+            .order_by(j.at.desc(), j.id.desc())
+            .limit(50)
+        )
+        return [
+            LinkedFailure(
+                repository=repository,
+                scorer=scorer or "",
+                session_id=session_id,
+                at=at,
+                evidence=masked(evidence)[:300],
+            )
+            for repository, scorer, session_id, at, evidence in (
+                await self._session.execute(query)
+            ).all()
+        ]
 
     async def page(self, limit: int, cursor: str | None = None) -> ImprovementPage:
         """Continue after the cursor in descending opening time and URL order."""

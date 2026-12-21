@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SectionCard from '../components/SectionCard.vue'
-import { Analytics01Icon } from '@hugeicons/core-free-icons'
+import { Analytics01Icon, ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import StageUsageTable from '../components/factory/StageUsageTable.vue'
 import WeeklyOutcomes from '../components/factory/WeeklyOutcomes.vue'
@@ -31,6 +31,10 @@ const weekly = ref(false)
 const reads = useFactoryRead<Dashboard>(FACTORY_DASHBOARD_PATH)
 const dashboard = reads.data
 const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_SHOWN) ?? [])
+const hasCostCoverage = computed(() => {
+  const cost = dashboard.value?.cost
+  return cost && (cost.priced > 0 || cost.by_component.some((row) => row.applicable))
+})
 </script>
 
 <template>
@@ -53,16 +57,25 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
         type="button"
         variant="outline"
         class="justify-self-start"
+        aria-controls="weekly-outcomes"
         :aria-expanded="weekly"
         @click="weekly = !weekly"
-        >Weekly outcomes</Button
       >
-      <WeeklyOutcomes
-        v-if="weekly"
-        :key="reads.shown.value ?? ''"
-        :start="dashboard.from"
-        :end="dashboard.to"
-      />
+        Weekly outcomes
+        <HugeiconsIcon
+          :icon="ArrowDown01Icon"
+          aria-hidden="true"
+          :class="{ 'rotate-180': weekly }"
+        />
+      </Button>
+      <div id="weekly-outcomes" :hidden="!weekly">
+        <WeeklyOutcomes
+          v-if="weekly"
+          :key="reads.shown.value ?? ''"
+          :start="dashboard.from"
+          :end="dashboard.to"
+        />
+      </div>
       <PullOutcomes :prs="dashboard.prs" :cycle="dashboard.cycle" />
 
       <FixRoundsTable v-if="dashboard.fix_rounds?.length" :rows="dashboard.fix_rounds" />
@@ -70,7 +83,7 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
 
       <MergedCostSection :summary="dashboard.merged_cost" />
 
-      <SectionCard heading="cost-heading" title="Cost per PR" :empty="!dashboard.cost.priced">
+      <SectionCard heading="cost-heading" title="Cost per PR" :empty="!hasCostCoverage">
         <template #empty
           ><Empty>
             <EmptyHeader>
@@ -84,7 +97,7 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
             </EmptyHeader>
           </Empty></template
         >
-        <CostTables v-if="dashboard.cost.priced" :costs="dashboard.cost" />
+        <CostTables v-if="hasCostCoverage" :costs="dashboard.cost" />
       </SectionCard>
 
       <SectionCard

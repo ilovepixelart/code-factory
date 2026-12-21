@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Flow, Merged } from '@/lib/metrics'
-import { answer, memoryRouter, stubFetch } from '../../support/board'
+import { answer, memoryRouter, stubFetch, goldenBoard, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
 import { dashboard } from '../../support/factory'
 import FlowPage from '@/pages/FlowPage.vue'
@@ -52,7 +52,12 @@ async function pageAt(
   })
   const router = flowRouter()
   await router.push(address)
-  const page = mount(FlowPage, { attachTo: '#app', global: { plugins: [router] } })
+  const board = goldenBoard()
+  board.ticket_prefixes = { example: 'EX' }
+  const page = mount(FlowPage, {
+    attachTo: '#app',
+    global: { plugins: [router], provide: provideBoard(board) },
+  })
   await flushPromises()
   return { page, router, sent }
 }
@@ -242,7 +247,7 @@ describe('the flow page', () => {
     ])
   })
 
-  // First-pass yield: of the range's merges, those that held, neither reverted nor fixed by a later
+  // Merges that held: of the range's merges, those that held, neither reverted nor fixed by a later
   // ticket. Four merges, one reverted and one fixed: two held, 50%.
   test('first_pass_yield_is_the_share_of_merges_neither_reverted_nor_fixed', async () => {
     await pageAt('/analytics', (flow) => {
@@ -255,9 +260,9 @@ describe('the flow page', () => {
       ]
     })
 
-    expect([tile('First-pass yield'), tileNote('First-pass yield')]).toEqual([
-      '50%',
-      '2 of 4 merges held: not reverted, no later fix',
+    expect([tile('Merges that held'), tileNote('Merges that held')]).toEqual([
+      '2 / 4',
+      '50% · no recorded revert or later fix',
     ])
   })
 
@@ -266,7 +271,7 @@ describe('the flow page', () => {
       flow.merged = []
     })
 
-    expect([tile('First-pass yield'), tileNote('First-pass yield')]).toEqual([
+    expect([tile('Merges that held'), tileNote('Merges that held')]).toEqual([
       'No data',
       'no merge in this range',
     ])
@@ -279,10 +284,10 @@ describe('the flow page', () => {
     const order = [...document.querySelectorAll('[aria-label]')]
       .map((e) => e.getAttribute('aria-label') ?? '')
       .filter((label) =>
-        ['First-pass yield', 'Human intervention', 'Reverted', 'Shipped'].includes(label),
+        ['Merges that held', 'Human intervention', 'Reverted', 'Shipped'].includes(label),
       )
 
-    expect(order).toEqual(['First-pass yield', 'Human intervention', 'Reverted', 'Shipped'])
+    expect(order).toEqual(['Merges that held', 'Human intervention', 'Reverted', 'Shipped'])
   })
 
   test('the_range_sits_in_the_toolbar_and_the_header_holds_only_the_tab_switch', async () => {
@@ -324,6 +329,27 @@ describe('the flow page', () => {
 
   // Every row of Stuck is past the threshold, so red on all of them says nothing: an age is red
   // only past twice the threshold.
+  test('shows a repository label while keeping the stable ticket address', async () => {
+    await pageAt('/analytics', (flow) => {
+      flow.stuck = [
+        {
+          id: 'CF-17',
+          repository: 'example',
+          title: 'Investigate',
+          stage: 'build',
+          age: 123456,
+          needs: '',
+        },
+      ]
+    })
+    const link = document
+      .querySelector('#stuck-heading')
+      ?.closest('section')
+      ?.querySelector('tbody a')
+    expect(link?.textContent).toContain('EX-17')
+    expect(link?.getAttribute('href')).toBe('/tickets/example/CF-17')
+  })
+
   test('a_stuck_age_is_red_only_past_twice_the_threshold', async () => {
     await pageAt('/analytics', (flow) => {
       flow.in_flight = 2
@@ -347,7 +373,10 @@ describe('the flow page', () => {
     expect(
       [...(section?.querySelectorAll('.text-destructive') ?? [])].map((e) => e.textContent),
     ).toEqual(['3d'])
-    expect(tileNote('In flight')).toBe('2 on a branch over 1d')
+    expect(tileNote('In flight')).toBe('2 stuck · on a branch over 1d')
+    expect(document.querySelector('[aria-label="In flight"] a')?.getAttribute('href')).toBe(
+      '#stuck-heading',
+    )
   })
 
   test('both_flow_tables_name_their_columns_with_the_terms_every_table_uses', async () => {

@@ -267,3 +267,25 @@ async def test_the_board_asked_for_an_earlier_moment_sees_the_sessions_live_then
     assert [view.session_id for view in earlier][2:4] == ["zz", ""]
     assert len(earlier) == 8
     assert [w.agent_id for w in await sessions.subagents_at_work(NOW)] == []
+
+
+async def test_timeline_suffix_matches_full_history_and_keeps_expanded_start(
+    sessions: SessionService,
+) -> None:
+    await sessions.ingest_once()
+    for session_id in ("s-idle", "s-work"):
+        full = mapping(await sessions.timeline(session_id))
+        entries = full["entries"]
+        for length in (1, 3, len(entries) + 1):
+            for anchor in (None, entries[1]["seq"], entries[-1]["seq"]):
+                page = mapping(await sessions.timeline(session_id, last=length, first_seq=anchor))
+                offset = max(0, len(entries) - length)
+                if anchor is not None:
+                    offset = min(
+                        offset, next(i for i, e in enumerate(entries) if e["seq"] >= anchor)
+                    )
+                assert page["entries"] == entries[offset:]
+                assert page["total"] == len(entries)
+                assert page["earlier_prompts"] == sum(
+                    e["kind"] == "prompt" for e in entries[:offset]
+                )

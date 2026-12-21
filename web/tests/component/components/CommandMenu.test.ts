@@ -56,7 +56,12 @@ async function searched(query: string, titles = TITLES): Promise<string[]> {
   await (menu.vm as unknown as { open: () => Promise<void> }).open()
   await flushPromises()
   await menu.get('input[role="combobox"]').setValue(query)
-  return menu.findAll('[role="option"]').map((option) => option.text())
+  return menu.findAll('[role="option"]').map((option) => {
+    const label = option.get('span[title]')
+    expect(label.attributes('title')).toBe(label.text())
+    expect(label.classes()).toContain('whitespace-normal')
+    return option.text()
+  })
 }
 
 // The menu reads the saved views when it opens; a test about requests stubs its own.

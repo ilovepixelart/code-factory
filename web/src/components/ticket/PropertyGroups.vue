@@ -140,6 +140,7 @@ function shownOf(row: Row): Record<string, unknown> {
     label: row.label,
     value,
     empty: row.key === 'stage' ? stageEmpty : (EMPTY[row.key] ?? (placeholderOf(row) || 'none')),
+    wrap: row.key === 'blocked',
     code: Boolean(row.code) || row.key === 'source',
     readonly: row.key === 'source',
     invalid: Boolean(errors[row.key]),

@@ -35,6 +35,8 @@ export const keys = {
   /** Under the ticket's key, so invalidating a ticket reaches its findings too. */
   findings: (repository: string, id: string) => ['tickets', repository, id, 'findings'] as const,
   factory: (path: string, range: RangeKey | null) => ['factory', path, range] as const,
+  /** The same socket event updates the proposal count and its expanded evidence. */
+  linkedFailures: (url: string) => ['factory', IMPROVEMENTS_PATH, 'failures', url] as const,
   flow: (range: string) => ['flow', range] as const,
   archive: (address: string) => ['archive', address] as const,
 }

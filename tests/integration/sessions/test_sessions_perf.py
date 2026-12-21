@@ -8,6 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.text import Paging
+from code_factory.sessions.repository import LedgerRepository
+from code_factory.sessions.rules.timeline import VISIBLE_EVENTS
 from code_factory.sessions.service import SessionService
 from sessions_values import NOW
 
@@ -41,3 +43,23 @@ async def test_a_page_with_ended_sessions_at_5000_sessions_answers_within_the_bu
         assert isinstance(page, dict)
         assert page["total"] == 5000
     assert statistics.median(took) < PAGE_BUDGET_S, json.dumps({"seconds": took})
+
+
+async def test_a_long_session_only_decodes_the_requested_timeline_suffix(
+    db_session: AsyncSession,
+) -> None:
+    ledger = LedgerRepository(db_session)
+    assert await ledger.timeline_suffix("absent", VISIBLE_EVENTS, 500, None) == ([], 0, 0)
+    await db_session.execute(
+        text(
+            "insert into session_events (session_id, event, captured_at, "
+            "spool, spool_offset, payload) "
+            "select 'long', case when g % 2 = 1 then 'UserPromptSubmit' else 'Stop' end, "
+            "now(), 'timeline-window', g, json_build_object('text', repeat('x', 2000)) "
+            "from generate_series(1, 5000) as g order by g"
+        )
+    )
+    events, total, earlier = await ledger.timeline_suffix("long", VISIBLE_EVENTS, 500, None)
+    assert (len(events), total, earlier) == (500, 5000, 2250)
+    assert events[0].name == "UserPromptSubmit"
+    assert events[-1].name == "Stop"

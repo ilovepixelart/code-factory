@@ -27,6 +27,10 @@ const unpriced = (): string => {
 </script>
 
 <template>
+  <p v-if="costs.complete !== undefined" class="text-sm text-muted-foreground">
+    PRs opened in this period. Amounts include partial prices and estimates. Component medians use
+    only PRs with a recorded price for that component. Totals exclude missing prices.
+  </p>
   <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
     <div :class="FRAME">
       <Table :class="TEXT">
@@ -40,15 +44,26 @@ const unpriced = (): string => {
         </TableHeader>
         <TableBody>
           <TableRow v-for="row in costs.by_component" :key="row.component">
-            <TableCell class="whitespace-nowrap">{{ COMPONENTS[row.component] }}</TableCell>
+            <TableCell class="whitespace-normal"
+              >{{ COMPONENTS[row.component] }}
+              <span
+                v-if="row.applicable && row.complete !== undefined && row.priced !== undefined"
+                class="block text-sm text-muted-foreground"
+                >{{ row.complete }} of {{ row.applicable }} complete ·
+                {{ row.priced - row.complete }} partial ·
+                {{ row.applicable - row.priced }} unknown</span
+              ></TableCell
+            >
             <TableCell :class="AMOUNT.cell" :title="note"
-              ><span v-if="row.median === null" class="font-normal text-muted-foreground"
-                >No data</span
+              ><span v-if="row.median === null" class="font-normal text-muted-foreground">{{
+                row.applicable === 0 ? 'N/A' : 'Unknown'
+              }}</span
               ><template v-else>{{ money(row.median) }}</template></TableCell
             >
             <TableCell :class="AMOUNT.cell" :title="note"
-              ><span v-if="row.total === null" class="font-normal text-muted-foreground"
-                >No data</span
+              ><span v-if="row.total === null" class="font-normal text-muted-foreground">{{
+                row.applicable === 0 ? 'N/A' : 'Unknown'
+              }}</span
               ><template v-else>{{ money(row.total) }}</template></TableCell
             >
           </TableRow>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommandResultText from './CommandResultText.vue'
 import { useTicketLabel } from '@/lib/ticketLabel'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -270,6 +271,7 @@ const ticketLabel = useTicketLabel()
   <CommandDialog
     v-model:open="shown"
     title="Command menu"
+    class="sm:max-w-3xl top-1/2 -translate-y-1/2"
     description="Jump to a ticket or a page, or run a command"
   >
     <div data-slot="command-input-wrapper" class="p-1 pb-0">
@@ -300,10 +302,7 @@ const ticketLabel = useTicketLabel()
           :value="result.key"
           @select="go(result)"
         >
-          <span class="min-w-0 flex-1 truncate">{{ result.label }}</span>
-          <span class="max-w-[45%] truncate text-muted-foreground" :title="result.hint">{{
-            result.hint
-          }}</span>
+          <CommandResultText :label="result.label" :hint="result.hint" />
           <CommandShortcut v-if="result.keys?.length">
             <KbdGroup
               ><Kbd v-for="key in result.keys" :key="key">{{ key }}</Kbd></KbdGroup
@@ -318,10 +317,7 @@ const ticketLabel = useTicketLabel()
           :value="result.key"
           @select="go(result)"
         >
-          <span class="min-w-0 flex-1 truncate">{{ result.label }}</span>
-          <span class="max-w-[45%] truncate text-muted-foreground" :title="result.hint">{{
-            result.hint
-          }}</span>
+          <CommandResultText :label="result.label" :hint="result.hint" />
         </CommandItem>
       </CommandGroup>
       <Empty v-if="!results.length && !archived.length" class="px-2.5 py-1.5">
