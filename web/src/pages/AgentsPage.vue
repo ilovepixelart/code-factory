@@ -72,17 +72,16 @@ const harnessModels = computed(() => modelsByHarness(list.value, connections.val
 const held = ref<string[] | null>(null)
 type Holder = 'pointer' | 'focus' | 'editor'
 const holders = new Set<Holder>()
-function hold(by: Holder, on: boolean): void {
-  if (on) {
-    held.value ??= cards.value.map((agent) => agent.name)
-    holders.add(by)
-  } else {
-    holders.delete(by)
-    if (!holders.size) held.value = null
-  }
+function hold(by: Holder): void {
+  held.value ??= cards.value.map((agent) => agent.name)
+  holders.add(by)
 }
-const focusLeft = (event: FocusEvent): void => {
-  hold('focus', (event.currentTarget as Element).contains(event.relatedTarget as Node))
+function release(by: Holder): void {
+  holders.delete(by)
+  if (!holders.size) held.value = null
+}
+function focusLeft(event: FocusEvent): void {
+  if (!(event.currentTarget as Element).contains(event.relatedTarget as Node)) release('focus')
 }
 const cards = computed(() => rosterCards(list.value, connections.value, status.value, held.value))
 
@@ -228,9 +227,9 @@ watch(undone, () => void changed())
         <ItemGroup
           aria-label="Agents"
           class="grid gap-4 md:grid-cols-2"
-          @pointerenter="hold('pointer', true)"
-          @pointerleave="hold('pointer', false)"
-          @focusin="hold('focus', true)"
+          @pointerenter="hold('pointer')"
+          @pointerleave="release('pointer')"
+          @focusin="hold('focus')"
           @focusout="focusLeft($event)"
         >
           <AgentCard
@@ -251,7 +250,7 @@ watch(undone, () => void changed())
             :harness-models="harnessModels"
             :reach="reachOf(agent, connections, status, checking)"
             :checking="checking"
-            @editing="hold('editor', $event)"
+            @editing="$event ? hold('editor') : release('editor')"
             @changed="refresh()"
             @check="check()"
           />

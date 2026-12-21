@@ -163,7 +163,9 @@ test.each(['', 'new draft'])(
     await area(view).setValue('unsaved draft')
     await view.get('[data-history] li').findAll('button')[1]?.trigger('click')
     await flushPromises()
-    expect(view.get('[data-slot="dialog-footer"]').text()).toContain('Restored')
+    expect(view.get('[data-slot="dialog-footer"] output[aria-label="Context change"]').text()).toBe(
+      'Restored',
+    )
     if (later) await area(view).setValue(later)
     const undo = view
       .get('[data-slot="dialog-footer"]')
