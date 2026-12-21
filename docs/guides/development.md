@@ -6,6 +6,11 @@ ruff, ty, the import contracts and the commit message check; then pytest with a 
 types, format, unused code and unit tests, and the web build last. The gate reports timings for
 database setup, test execution and each web step.
 
+Each gate invocation synchronizes dependencies into a fresh temporary environment.
+It ignores inherited virtual environment targets and removes only its own temporary
+directory on exit. The uv package cache can still be reused. Keep performance logs
+outside virtual environments.
+
 GitHub pull requests also require 90% coverage on changed executable lines, using the Python
 and web reports from those same test runs. Each new production file must meet that floor.
 
