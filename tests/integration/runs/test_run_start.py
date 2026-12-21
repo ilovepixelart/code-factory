@@ -9,6 +9,8 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
     StaleDispatchError,
     UnavailableError,
 )
@@ -378,6 +380,22 @@ async def test_a_command_that_cannot_be_built_ends_the_run_unknown_and_gives_eve
     (ended,) = await run_repo.for_ticket(facts.number)
     assert ended.exit_code == SPAWN_FAILED_CODE
     assert "interpreter's path" in ended.halted
+    assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
+
+
+@pytest.mark.parametrize("error", [DatabaseBusyError, DatabaseUnavailableError])
+async def test_database_failure_while_building_a_command_does_not_blame_the_agent(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    run_repo: RunRepository,
+    error: type[UnavailableError],
+) -> None:
+    fakes.agents.launch_error = error("database interrupted")
+    with pytest.raises(error, match="database interrupted"):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == -1
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
 
 

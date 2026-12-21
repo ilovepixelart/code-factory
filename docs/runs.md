@@ -106,7 +106,7 @@ drops the rows of dead previews. It never signals a run.
 | `-1` | ended and nothing says how |
 | `-256` | the wrapper killed it at the time limit |
 | `-257` | the board could not verify the Build's output |
-| `-258` | the agent process failed to start after attachment, counting toward the failed-run cap |
+| `-258` | command preparation or process launch failed before the agent ran, counting toward the failed-run cap |
 
 The board shows one state per run: `running`, `finished`, `failed`, `stopped` or `limited`
 (`state_of` in `rules/records.py`). `limited` is a run that ended on a usage limit.
