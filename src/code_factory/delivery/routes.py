@@ -96,12 +96,12 @@ class McpStatus(BaseModel):
     """Local installation information, without the secret or account address."""
 
     site: str
-    site_locked: bool
     repository: str
     personal: bool
     token_set: bool
     oauth: bool
     sites: list[str]
+    site_locked: bool
 
 
 class PreviewRequest(BaseModel):
@@ -117,12 +117,12 @@ async def mcp_status(site: SiteDep, agents: AgentsDep) -> McpStatus:
     grant = await site.login.load() if site.login else None
     return McpStatus(
         site=grant.selected if grant else await site.configured_site(),
-        site_locked=bool(site.site),
         repository=site.repository,
         personal=not grant and bool(site.email),
         token_set=bool(grant) or await agents.key_set(CREDENTIAL_NAME),
         oauth=bool(grant),
         sites=grant.sites if grant else [],
+        site_locked=bool(site.site),
     )
 
 
