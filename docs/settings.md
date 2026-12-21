@@ -2,13 +2,22 @@
 
 ## Repositories and Git providers
 
-Open **Git providers** and choose GitHub, GitLab or Azure DevOps (VSTS). Enter a
-GitHub organization or username, GitLab group path or Azure organization. Provide
-an existing personal access token for private access. Azure requires one. Factory
-checks the listing before saving the token in macOS Keychain or Linux Secret Service.
-The database holds an account reference. Use **Update token** to replace an expired
-credential without changing the repositories that use it. This does not create provider
-grants or configure review and merge credentials.
+Open **Git providers** and select **Add provider** in the upper right. Choose GitHub,
+GitLab or Azure DevOps (VSTS) and enter the GitHub organization or username, GitLab
+group path or Azure organization. For private repositories, paste an existing personal
+access token with repository read access. Azure requires a token even for public access.
+Select **Verify and save**. Factory checks the repository listing before saving.
+
+The token lives on the machine running Factory. The database holds a reference to it.
+On macOS, Factory uses Keychain. On Linux, including [WSL 2](guides/frontend-team-pilot.md),
+the Factory account needs `secret-tool` and an unlocked Secret Service keyring.
+Check the keyring after restarting the host. If it is unavailable, saving a token fails.
+A browser on Windows uses the Factory host's store.
+
+Select **Edit** beside an account to add or replace a token. The account and repository
+links stay fixed. To connect a different account, choose **Add provider**. Revoke an
+old token with its issuer once you have confirmed it is no longer needed. Saving a token
+in Factory does not create provider grants or configure review and merge credentials.
 
 In **Repositories**, choose a configured provider and repository. Factory rechecks the
 selection and clones it under the private `projects` folder in its state directory.
