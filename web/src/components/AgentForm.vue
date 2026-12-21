@@ -255,7 +255,7 @@ const save = handleSubmit(() => {
         v-if="receipt"
         class="flex min-w-0 basis-full items-center justify-between gap-2 text-sm"
       >
-        <p role="status" class="wrap-anywhere">{{ receipt.notice }}</p>
+        <output aria-label="Context change" class="wrap-anywhere">{{ receipt.notice }}</output>
         <Button
           v-if="receipt.undo"
           type="button"
