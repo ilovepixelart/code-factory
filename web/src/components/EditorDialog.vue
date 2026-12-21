@@ -20,11 +20,12 @@ const props = defineProps<{
   busy?: boolean
   error?: string
   errorId?: string
-  wide?: boolean
+  size?: 'standard' | 'medium' | 'wide'
+  novalidate?: boolean
   opener?: HTMLElement | null
   focusField?: () => void
 }>()
-const emit = defineEmits<{ submit: [event: Event] }>()
+const emit = defineEmits<{ submit: [event: Event]; cancel: [] }>()
 defineSlots<{
   trigger?: () => unknown
   default: () => unknown
@@ -32,6 +33,12 @@ defineSlots<{
   submit?: () => unknown
 }>()
 const open = defineModel<boolean>('open', { required: true })
+const widths = { standard: 'sm:max-w-xl', medium: 'sm:max-w-2xl', wide: 'sm:max-w-4xl' }
+function cancel() {
+  if (props.busy) return
+  emit('cancel')
+  open.value = false
+}
 let previous: HTMLElement | null = null
 watch(
   open,
@@ -60,7 +67,8 @@ function restore(event: Event) {
       as="form"
       :aria-label="title"
       class="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
-      :class="wide ? 'sm:max-w-4xl' : 'sm:max-w-xl'"
+      :class="widths[size ?? 'standard']"
+      :novalidate="novalidate"
       :show-close-button="!busy"
       :aria-busy="busy"
       @submit.prevent="emit('submit', $event)"
@@ -87,9 +95,7 @@ function restore(event: Event) {
           >{{ error }}</FieldError
         >
         <slot name="secondary" />
-        <Button type="button" variant="outline" :disabled="busy" @click="open = false"
-          >Cancel</Button
-        >
+        <Button type="button" variant="outline" :disabled="busy" @click="cancel()">Cancel</Button>
         <slot name="submit" />
       </DialogFooter>
     </DialogContent>

@@ -103,3 +103,30 @@ function present<T>(value: T | null): T {
   if (value === null) throw new Error('the fixture lost an element')
   return value
 }
+
+test.each(['dialog', 'alertdialog'])(
+  'a nested %s blocks ticket shortcuts even when the parent sheet appears first',
+  (role) => {
+    const { root, start, checks } = ticket()
+    const sheet = document.createElement('div')
+    sheet.setAttribute('role', 'dialog')
+    sheet.dataset.state = 'open'
+    document.body.append(sheet)
+    sheet.append(root)
+    const nested = document.createElement('div')
+    nested.setAttribute('role', role)
+    nested.dataset.state = 'open'
+    const cancel = document.createElement('button')
+    nested.append(cancel)
+    document.body.append(nested)
+    cancel.focus()
+    for (const key of ['s', 'r', 'e']) {
+      expect(press(root, key, {}, cancel).defaultPrevented).toBe(false)
+    }
+    expect(document.activeElement).toBe(cancel)
+    expect([start(), checks()]).toEqual([0, 0])
+    nested.dataset.state = 'closed'
+    press(root, 's')
+    expect(start()).toBe(1)
+  },
+)

@@ -19,8 +19,10 @@ export function onTicketKey(event: KeyboardEvent, root: Element | null): void {
   const target = TICKET_KEYS[event.key]
   if (!target || !root?.isConnected || event.defaultPrevented) return
   if (held(event) || typing(event.target) || gPending()) return
-  const dialog = document.querySelector(OPEN_DIALOG)
-  if (dialog && !dialog.contains(root)) return
+  // The sheet can precede its child editor or confirmation in the portal.
+  for (const dialog of document.querySelectorAll(OPEN_DIALOG)) {
+    if (!dialog.contains(root)) return
+  }
   const control = root.querySelector<HTMLElement>(`[data-shortcut="${target}"]`)
   if (!control || control.hasAttribute('disabled') || control.ariaDisabled === 'true') return
   event.preventDefault()

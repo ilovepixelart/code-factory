@@ -85,7 +85,7 @@ function properties(ticket: Record<string, string>, errors: Record<string, strin
 function board(create: () => Response = () => answer({ notice: 'Created CF-9', undo: null })) {
   return stubFetch((url, init) => {
     if (init?.method === 'POST') return create()
-    if (url === '/api/repositories') return answer(['sample', 'second'])
+    if (url === '/api/projects') return answer(['sample', 'second'])
     return answer({ text: '' })
   })
 }

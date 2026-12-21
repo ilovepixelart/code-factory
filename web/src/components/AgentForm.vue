@@ -129,7 +129,7 @@ const save = handleSubmit(() => {
   <EditorDialog
     v-model:open="open"
     :title="name"
-    wide
+    size="wide"
     :error-id="`${uid}-error`"
     description="Choose a harness, model and the work this agent can take."
     :busy="busy || restoring !== null"
