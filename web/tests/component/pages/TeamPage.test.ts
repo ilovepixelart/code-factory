@@ -191,15 +191,18 @@ test('an_empty_group_shows_a_check_only_where_nothing_is_wrong_and_no_summary_re
       'Stage times appear here as tickets move through the workflow.',
     ],
     [
-      'Nothing waits on you',
+      'No team requests here',
       'check',
-      'Open questions and screenshots that need your approval appear here.',
+      'Open the Inbox to review other items that need your attention.',
     ],
     ['Nothing waits', 'check', 'Work waiting on review, checks, or a merge appears here.'],
     ['Nobody is working', 'people', 'Start an agent on a ticket and it works here.'],
     ['Nothing merged today', 'people', 'See Recently merged in Flow for earlier merges.'],
     ['Nothing is stale', 'check', 'Work that stops reporting progress appears here.'],
   ])
+  expect(
+    document.querySelector('[data-slot="empty-description"] a[href="/analytics"]')?.textContent,
+  ).toContain('Recently merged')
   expect(text()).not.toContain('Nobody is working and nothing waits.')
 })
 

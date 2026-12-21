@@ -27,6 +27,12 @@ const {
   detail?: boolean
 }>()
 defineSlots<{ action?: () => unknown }>()
+const count = computed(() => {
+  if (!scorers.available) return null
+  if (!detail) return scorers.cards.length
+  const answers = scorers.cards.reduce((total, card) => total + card.asked, 0)
+  return String(answers) + (answers === 1 ? ' answer' : ' answers')
+})
 const many = computed(() => new Set(scorers.cards.map((c) => c.repository)).size > 1)
 </script>
 
@@ -34,7 +40,7 @@ const many = computed(() => new Set(scorers.cards.map((c) => c.repository)).size
   <SectionCard
     heading="scorers-heading"
     :title="title"
-    :count="scorers.available ? scorers.cards.length : null"
+    :count="count"
     :description="description"
     :show-description="detail"
     :empty="!scorers.available || scorers.cards.length === 0"
@@ -47,10 +53,7 @@ const many = computed(() => new Set(scorers.cards.map((c) => c.repository)).size
             ><HugeiconsIcon :icon="File01Icon" aria-hidden="true"
           /></EmptyMedia>
           <EmptyTitle>No scorers defined</EmptyTitle>
-          <EmptyDescription
-            >Add <code>[[scorers]]</code> to
-            <code>.code-factory/config.toml</code>.</EmptyDescription
-          >
+          <EmptyDescription>Add <code>[[scorers]]</code> in repository settings.</EmptyDescription>
         </EmptyHeader>
       </Empty>
       <Empty v-else key="unavailable">
