@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/vue'
 import { ref, watch } from 'vue'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { FieldGroup } from '@/components/ui/field'
 
 // The rows of a group as they are, or folded under "Tests and parallel" (CF-1206), a chevron
@@ -41,16 +39,7 @@ watch(
     :aria-label="name"
     class="mt-1"
   >
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="link" class="border-0 px-0"
-        ><HugeiconsIcon
-          :icon="ArrowRight01Icon"
-          data-icon="inline-start"
-          class="transition-transform group-data-[state=open]/button:rotate-90"
-          aria-hidden="true"
-        />{{ label }}</Button
-      ></CollapsibleTrigger
-    >
+    <DisclosureButton variant="link" class="border-0 px-0">{{ label }}</DisclosureButton>
     <CollapsibleContent
       ><FieldGroup :class="spacing"><slot /></FieldGroup
     ></CollapsibleContent>

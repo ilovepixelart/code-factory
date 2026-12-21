@@ -194,3 +194,43 @@ test('a pending Jira save stays single through Escape and Back and shows a late 
   await expect(dialog.getByRole('textbox', { name: 'Jira site URL' })).toHaveValue('')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
+
+test('manual setup shows its disclosure state and stays readable on a narrow screen', async ({
+  api,
+  page,
+}) => {
+  const posted = await integrations(page)
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(api.url + '/agents?tab=mcp')
+  await useTheme(page, 'light')
+  const trigger = page.getByRole('button', { name: 'Manual API token setup' })
+  const arrow = trigger.getByTestId('disclosure-chevron')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(arrow).toHaveAttribute('aria-hidden', 'true')
+  await trigger.focus()
+  await trigger.press('Enter')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(arrow).toHaveCSS('rotate', '90deg')
+  await expect(arrow).toHaveCSS('transition-duration', '0s')
+  const instructions = page.getByText(
+    'Restart the board, reload this page and test the connection.',
+  )
+  await expect(instructions).toBeVisible()
+  await trigger.evaluate((element) => {
+    element.scrollIntoView({ block: 'start' })
+  })
+  expect(
+    await trigger.evaluate((el) => {
+      const area = el.closest('[data-scroller]')
+      return area && area.scrollWidth - area.clientWidth
+    }),
+  ).toBe(0)
+  await captureDesign(page, 'disclosure-setup-mobile')
+  await trigger.press('Space')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(arrow).toHaveCSS('rotate', 'none')
+  await expect(instructions).toBeHidden()
+  expect(posted).toHaveLength(0)
+})

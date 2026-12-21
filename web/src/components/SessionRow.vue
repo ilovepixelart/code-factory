@@ -14,8 +14,8 @@ import { clock, count, money, short, span, trim } from '../lib/format'
 import { placeOf, rowLine } from '../lib/session_view'
 import type { Session, Usage } from '../lib/sessions'
 import { ticketHref } from '../lib/ticket'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   Item,
   ItemActions,
@@ -118,11 +118,7 @@ const ticketLabel = useTicketLabel()
       </ItemActions>
       <ItemFooter v-if="expandable" class="min-w-0 max-sm:order-2">
         <Collapsible :unmount-on-hide="false" class="relative min-w-0 w-full">
-          <CollapsibleTrigger as-child
-            ><Button type="button" variant="ghost" size="xs"
-              >Tool call and subagents</Button
-            ></CollapsibleTrigger
-          >
+          <DisclosureButton size="xs">Tool call and subagents</DisclosureButton>
           <CollapsibleContent>
             <p
               v-if="session.current_action"

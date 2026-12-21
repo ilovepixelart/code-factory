@@ -9,7 +9,8 @@ import SectionCard from './SectionCard.vue'
 import { Button } from '@/components/ui/button'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Badge } from '@/components/ui/badge'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 
 // The retired entries, closed until opened and absent while there are none (CF-1195); a merge
 // names the statement it went into, a retired one included (CF-1171-R6).
@@ -46,9 +47,7 @@ const mergedInto = (repository: string, id: string): string =>
       description="Expired, retired and merged entries."
     >
       <template #action>
-        <CollapsibleTrigger as-child>
-          <Button type="button" variant="ghost" size="sm">{{ open ? 'Hide' : 'Show' }}</Button>
-        </CollapsibleTrigger>
+        <DisclosureButton size="sm">{{ open ? 'Hide' : 'Show' }}</DisclosureButton>
       </template>
       <CollapsibleContent>
         <FieldError v-if="error">{{ error }}</FieldError>

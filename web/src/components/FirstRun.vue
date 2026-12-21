@@ -2,7 +2,8 @@
 import { Folder01Icon, PlugSocketIcon, Rocket01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, inject, ref } from 'vue'
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import TrackRepository from './TrackRepository.vue'
@@ -106,10 +107,8 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
             >Choose a repository to clone</a
           >
           <Collapsible
-            ><CollapsibleTrigger as-child
-              ><Button type="button" variant="outline" size="sm"
-                >Use an existing local checkout</Button
-              ></CollapsibleTrigger
+            ><DisclosureButton variant="outline" size="sm"
+              >Use an existing local checkout</DisclosureButton
             ><CollapsibleContent><TrackRepository /></CollapsibleContent
           ></Collapsible>
         </div>
