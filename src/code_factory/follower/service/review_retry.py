@@ -101,3 +101,9 @@ async def require_checked_head(
         if verdict != "passed":
             msg = f"Review waits for required checks on {head[:12]} ({verdict})"
             raise StaleDispatchError(msg)
+    if ticket.pull_request is None:
+        # Shipping can be enabled between local assessment and automatic dispatch.
+        # Keep explicit Review pins, but require fresh evidence for a derived local review.
+        current = (await services.get(StageService).assess_tickets([ticket]))[ticket_id]
+        if current.stage != "review" or current.head != head:
+            raise StaleDispatchError("Review waits for publication or a current local review head")
