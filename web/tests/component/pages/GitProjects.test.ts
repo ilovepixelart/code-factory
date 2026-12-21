@@ -119,3 +119,130 @@ test('repeated entries target only their own block and multiline input uses full
   )
   expect(readFields('[checks]\ncommand = """hello\nworld"""', [field])).toBeNull()
 })
+
+test('rotating a token clears failed input and allows cancellation', async () => {
+  stubFetch((_url, init) =>
+    init?.method === 'POST' ? answer({ detail: 'Provider refused' }, 409) : answer(providers),
+  )
+  const page = mount(GitProviders, { global })
+  await flushPromises()
+  const edit = page.findAll('button').find((b) => b.text() === 'Update token')
+  await edit?.trigger('click')
+  const token = page.get<HTMLInputElement>('#git-pat')
+  await token.setValue('fixture-only')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(page.text()).toContain('Provider refused')
+  expect(token.element.value).toBe('')
+  await page
+    .findAll('button')
+    .find((b) => b.text() === 'Cancel')
+    ?.trigger('click')
+  expect(page.text()).toContain('Add Git provider')
+  page.unmount()
+})
+
+test('an empty provider list points to onboarding', async () => {
+  stubFetch(() => answer([]))
+  const page = mount(GitProviders, { global })
+  await flushPromises()
+  expect(page.text()).toContain('Save your first provider')
+  page.unmount()
+})
+
+test('clone errors keep the selection for retry and filtering resets it', async () => {
+  const urls = Array.from({ length: 14 }, (_, i) => 'https://github.com/northwind/repo' + String(i))
+  stubFetch((url) =>
+    url === '/api/projects'
+      ? answer({ detail: 'Clone failed' }, 503)
+      : answer(url === '/api/git-providers' ? providers : urls),
+  )
+  const page = mount(ManagedProject, { global })
+  await flushPromises()
+  for (const id of ['#managed-provider', '#managed-origin']) {
+    await page.get(id).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const option = document.querySelector<HTMLElement>('[role=option]:not([data-disabled])')
+    option?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+  }
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(page.text()).toContain('Clone failed')
+  expect(page.get('#managed-origin').attributes('data-value')).toBe(urls[0])
+  await page.get('input[type=search]').setValue('absent')
+  expect(page.text()).toContain('Try a different repository name')
+  expect(page.get('#managed-origin').attributes('data-value')).toBe('')
+  page.unmount()
+})
+
+test('edit flags and repeated settings, then recover from a stale revision', async () => {
+  const options = [
+    { ...field, key: 'enabled', kind: 'true or false' },
+    { ...field, section: 'jobs', repeated: true },
+  ]
+  stubFetch((url, init) =>
+    init?.method === 'POST'
+      ? answer({ detail: 'Stale revision' }, 409)
+      : answer(
+          url === '/api/project-options'
+            ? options
+            : {
+                revision: 2,
+                config: '',
+                override_keys: ['checks.enabled'],
+                problem: 'Bad override',
+                allow_override: true,
+              },
+        ),
+  )
+  const page = mount(ProjectSettings, { props: { name: 'api' } })
+  async function click(label: string) {
+    const b = page.findAll('button').find((item) => item.text() === label)
+    expect(b, label).toBeDefined()
+    await b?.trigger('click')
+    await flushPromises()
+  }
+  await page.get('button').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('Bad override')
+  await page.get('[id$="0enabled"]').trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  document
+    .querySelector('[role=option][data-value=true]')
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await flushPromises()
+  await click('Edit TOML')
+  expect(page.get('textarea').element.value).toContain('enabled = true')
+  await page.get('textarea').setValue('[checks]\nenabled = false')
+  await click('Use form')
+  const search = page.get('input[type=search]')
+  await search.setValue('absent')
+  expect(page.text()).toContain('Try another option')
+  await search.setValue('jobs')
+  await click('Add entry')
+  expect(page.text()).toContain('Entry 1')
+  await click('Remove entry')
+  expect(page.text()).not.toContain('Entry 1')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(page.text()).toContain('Stale revision')
+  await click('Reload saved settings')
+  expect(page.text()).not.toContain('Stale revision')
+  await page.get('button').trigger('click')
+  expect(page.find('form').exists()).toBe(false)
+  page.unmount()
+})
+
+test('form edits preserve comments and reject unsupported string escapes', () => {
+  const text = "[checks]\ncommand = 'one' # keep"
+  const block = readFields(text, [field])?.[0]
+  expect(writeField(text, field, block, '')).toBe('[checks]\n# keep')
+  expect(writeField('', field, undefined, '')).toBe('')
+  expect(writeField('[checks]', field, readFields('[checks]', [field])?.[0], 'two')).toContain(
+    'command = "two"',
+  )
+  expect(readFields('[checks]\ncommand = "\\q"', [field])).toBeNull()
+  expect(writeField('', { ...field, example: '[]' }, undefined, '[]')).toContain('command = []')
+  expect(writeField('', { ...field, example: '10' }, undefined, '8')).toContain('command = 8')
+})
