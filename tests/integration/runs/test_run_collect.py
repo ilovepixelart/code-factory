@@ -368,3 +368,16 @@ async def test_formatter_failure_prevents_handoff_and_records_the_reason(
     assert ended.run.exit_code == BUILD_UNVERIFIED_CODE
     assert ended.run.halted == "formatter did not complete"
     assert not fakes.flow.calls
+
+
+async def test_missing_executable_reaches_startup_log(
+    runs: RunService, fakes: Fakes, facts: TicketFacts
+) -> None:
+    fakes.agents.script = "echo 'claude: not found in the absolute folders of PATH'; exit 127"
+    run = await started(runs, facts)
+    await wait_for_exit(runs, run)
+    await runs.collect()
+    (event,) = runs.startup_log
+    assert event.ticket == facts.id
+    assert event.source == "Launch"
+    assert "claude: not found" in event.reason

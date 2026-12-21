@@ -103,6 +103,9 @@ def install_live(app: FastAPI, resources: Resources, check: SessionCheck, port: 
         for queue in queues:
             enqueue(queue, payload)
 
+    for group, bind in resources.live_sources.items():
+        bind(partial(broadcast, json.dumps({"type": "views", "group": group})))
+
     resources.tasks.on_status = lambda name: _worker_changed(name, broadcast)
     listening = False
 

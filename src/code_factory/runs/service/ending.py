@@ -18,6 +18,7 @@ from code_factory.runs.models import (
     UNKNOWN_CODE,
     Ended,
     Run,
+    StartupEvent,
 )
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.rules.budget import limit_until
@@ -283,6 +284,22 @@ class Ending(BuildCollection):
         stopped = state_of(run) == "stopped"
         data = ended_event(run, stopped=stopped)
         tail = await files.read_tail(Path(run.log), LOG_WINDOW)
+        if (
+            run.ticket_key
+            and run.exit_code in {126, 127}
+            and tail is not None
+            and tail.startswith(("agent launch failed (", "claude: not found", "codex: not found"))
+        ):
+            self.record_startup(
+                StartupEvent(
+                    at=self._clock(),
+                    ticket=run.ticket_key,
+                    repository=run.repository,
+                    stage=run.stage,
+                    source="Launch",
+                    reason=masked(tail.splitlines()[0][:300]),
+                )
+            )
         if requests := skill_requests(tail or ""):
             data["skill_requests"] = requests
         partial_build = (

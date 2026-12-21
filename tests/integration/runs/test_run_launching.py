@@ -311,16 +311,22 @@ exit 3
 """
 
 
+@pytest.mark.parametrize("brew", [False, True])
 async def test_the_launch_runs_in_the_real_wrapper_which_starts_the_agent_and_records_its_exit(
-    app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, brew: bool
 ) -> None:
     folder = tmp_path / "bin"
     folder.mkdir()
     (folder / "claude").write_text(STAND_IN)
     (folder / "claude").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{folder}:{os.environ['PATH']}")
     monkeypatch.setenv("RECORD", str(tmp_path))
     plan = await _plan(app, tmp_path)
+    if brew:
+        monkeypatch.setenv("PATH", os.defpath)
+        monkeypatch.setattr("code_factory.platform.programs._BREW_BINS", (str(folder),))
+        plan = replace(plan, tree=plan.tree.model_copy(update={"path": tmp_path / "checkout"}))
+    else:
+        monkeypatch.setenv("PATH", f"{folder}:{os.environ['PATH']}")
     launch = await _launcher(app).launch(plan)
 
     done = await asyncio.create_subprocess_exec(
