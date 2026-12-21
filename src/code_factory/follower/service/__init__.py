@@ -216,30 +216,36 @@ class FollowerService:
             state = (stage, decision.reason, decision.requires_owner, run_id)
             current[ticket] = state
             if self._holds.get(ticket) != state:
-                reason = masked(decision.reason.splitlines()[0][:300])
-                if self._on_hold:
-                    self._on_hold(
-                        StartupEvent(
-                            at=self._clock(),
-                            ticket=ticket,
-                            repository=card.repository,
-                            stage=stage,
-                            source="Queue",
-                            run_id=run_id,
-                            agent=failed.agent if failed else "",
-                            reason=reason,
-                        )
-                    )
-                logger.log(
-                    logging.WARNING if decision.requires_owner else logging.INFO,
-                    "dispatch refused ticket=%s stage=%s next=%s repository=%s: %s",
-                    ticket,
-                    stage,
-                    "owner" if decision.requires_owner else "scheduler",
-                    card.repository,
-                    reason,
-                )
+                self._report_hold(ticket, card, decision, stage, run_id)
         self._holds = current
+
+    def _report_hold(
+        self, ticket: str, card: Card, decision: Planned, stage: str, run_id: str
+    ) -> None:
+        failed = card.failed_run
+        reason = masked(decision.reason.splitlines()[0][:300])
+        if self._on_hold:
+            self._on_hold(
+                StartupEvent(
+                    at=self._clock(),
+                    ticket=ticket,
+                    repository=card.repository,
+                    stage=stage,
+                    source="Queue",
+                    run_id=run_id,
+                    agent=failed.agent if failed else "",
+                    reason=reason,
+                )
+            )
+        logger.log(
+            logging.WARNING if decision.requires_owner else logging.INFO,
+            "dispatch refused ticket=%s stage=%s next=%s repository=%s: %s",
+            ticket,
+            stage,
+            "owner" if decision.requires_owner else "scheduler",
+            card.repository,
+            reason,
+        )
 
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:

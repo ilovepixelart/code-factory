@@ -23,8 +23,8 @@ test('the_sections_follow_the_order_of_use', async () => {
   const status = page.get('section[aria-label="Status"]').element
   const first = page.get('[data-slot="section-heading"]').element
   expect(status.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  const before = ['description-heading', 'agent-heading', 'activity-heading']
-  const after = ['documents-heading', 'screens-heading', 'links-heading']
+  const before = ['documents-heading', 'links-heading', 'description-heading']
+  const after = ['agent-heading', 'activity-heading', 'screens-heading']
   const order = [...before, ...after].map(rank)
   expect(
     order.every((n) => n >= 0),
