@@ -7,7 +7,14 @@ git in a tree only after `validate_tree` accepts what an adapter read of it.
 import re
 from pathlib import PurePosixPath
 
-from code_factory.git.models import FolderSnapshot, Redirected, TreeFolders, TreeKind, TreeRecord
+from code_factory.git.models import (
+    FolderSnapshot,
+    Redirected,
+    TreeFolders,
+    TreeInfo,
+    TreeKind,
+    TreeRecord,
+)
 
 TREES = ".code-factory/worktrees"
 CLONE_TOKEN_FILE = "code-factory-clone"  # noqa: S105  # a file name inside a clone's .git
@@ -150,3 +157,27 @@ def kept_paths(folders: TreeFolders) -> list[str]:
         f"{folders.common}/hooks",
         f"{folders.admin}/HEAD",
     ]
+
+
+def tree_info(  # noqa: PLR0913  # the optional columns of a listing row
+    record: TreeRecord,
+    *,
+    ahead: int | None = None,
+    uncommitted: int = 0,
+    merged: bool = False,
+    valid: bool = True,
+    orphan: str = "",
+) -> TreeInfo:
+    """Combine a recorded workspace with the optional observations from listing it."""
+    return TreeInfo(
+        name=record.name,
+        kind=record.kind,
+        ticket_id=record.ticket_id,
+        branch=record.branch,
+        path=record.path,
+        ahead=ahead,
+        uncommitted=uncommitted,
+        merged=merged,
+        valid=valid,
+        orphan=orphan,
+    )
