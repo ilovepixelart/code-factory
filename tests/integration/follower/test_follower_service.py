@@ -19,6 +19,7 @@ from code_factory.follower.rules.queue import Rule
 from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.neighbours import BoardAdapter
 from code_factory.follower.tables import QueuePlanRow
+from code_factory.git.models import CheckoutBlockedError, SetupFailedError
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import ConflictError, DatabaseBusyError, DatabaseUnavailableError
@@ -719,3 +720,68 @@ async def test_repeated_queue_hold_emits_one_startup_event_per_ticket(
     await follower.run_pass(("start_queued",))
     assert observed.call_count == len(fakes.ids)
     assert observed.call_args.args[0].reason == "Missing tools"
+
+
+@pytest.mark.parametrize("error", [CheckoutBlockedError, SetupFailedError])
+async def test_setup_retries_back_off_without_holding_another_ticket(
+    fakes: Fakes, uow: UnitOfWork, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    now = NOW
+    first, second = fakes.ids
+    ports = FollowerPorts(board=fakes, work=fakes, filing=fakes)
+    queue = QueueService(uow)
+    observed = Mock()
+    service = FollowerService(uow, ports, queue, clock=lambda: now, on_hold=observed)
+    attempted: list[str] = []
+
+    async def launch(ticket: str, stage: str, *_: object, **__: object) -> None:
+        if ticket == first:
+            attempted.append(stage)
+            raise error("setup failed token=opaque")
+        fakes.started.append((ticket, stage))
+
+    monkeypatch.setattr(fakes, "start", launch)
+    for minute in (0, 1, 3, 7, 15):
+        now = NOW + timedelta(minutes=minute)
+        await service.run_pass(("start_queued",))
+        now += timedelta(seconds=10)
+        await service.run_pass(("start_queued",))
+    now += timedelta(days=1)
+    await service.run_pass(("start_queued",))
+    assert len(attempted) == 5
+    assert fakes.started == [(second, "build")] * 11
+    assert observed.call_count == 5
+    reason = (await queue.owner_actions())[first]
+    assert "setup failed" in reason
+    assert "opaque" not in reason
+    assert "start by hand" in reason
+    assert "10:01:00 UTC" in observed.call_args_list[0].args[0].reason
+
+    # A new stage or a manual run changes the attempt identity.
+    fakes.run_stage[first] = "review"
+    await service.run_pass(("start_queued",))
+    assert attempted[-1] == "review"
+    assert "start by hand" not in (await queue.owner_actions())[first]
+
+
+async def test_new_run_or_leaving_the_queue_clears_a_setup_hold(
+    follower: FollowerService, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = fakes.ids[0]
+    cards = (await fakes.cards())[:1]
+    monkeypatch.setattr(fakes, "cards", AsyncMock(return_value=cards))
+    start = AsyncMock(
+        side_effect=[SetupFailedError("setup"), None, CheckoutBlockedError("path"), None]
+    )
+    monkeypatch.setattr(fakes, "start", start)
+    await follower.run_pass(("start_queued",))
+    cards[0] = cards[0].model_copy(update={"last_end": NOW + timedelta(seconds=1)})
+    await follower.run_pass(("start_queued",))
+    await follower.run_pass(("start_queued",))
+    cards.clear()
+    await follower.run_pass(("start_queued",))
+    cards.append(
+        Card(id=first, repository="sample", stage="build", last_end=NOW + timedelta(seconds=1))
+    )
+    await follower.run_pass(("start_queued",))
+    assert start.await_count == 4

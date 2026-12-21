@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from code_factory.platform.errors import ConflictError
+from code_factory.platform.errors import ConflictError, UnavailableError
 
 FETCH_NOT_A_COMMIT = (
     "its run's branch is not a commit the board can take, so the board brought nothing back"
@@ -29,7 +29,15 @@ DIFF_LIMIT = 400
 MERGE_LOG_LIMIT = 1000
 
 
-class TreeRedirectedError(ConflictError):
+class CheckoutBlockedError(ConflictError):
+    """The ticket tree needs owner attention before another automatic start."""
+
+
+class SetupFailedError(UnavailableError):
+    """The setup hook failed before the run could be recorded."""
+
+
+class TreeRedirectedError(CheckoutBlockedError):
     """A board tree's git folder is not the one the board made, so no git was run in it."""
 
 

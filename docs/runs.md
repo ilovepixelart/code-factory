@@ -45,6 +45,14 @@ attempts`.
 
 ## Recovering a reused branch or a blocked clone
 
+A setup hook failure or a blocked ticket folder can stop a start before a run
+exists. The local scheduler waits 1, 2, 4 and 8 minutes between attempts. After
+the fifth failure it waits for a manual start. Check the queue reason and the
+setup log. You can start by hand as soon as the problem is fixed. This hold
+belongs to the local scheduler process. A restart, leaving the queue or a
+different intended run clears it. Database contention and stale claims do not
+count as checkout failures.
+
 A new clone can reuse a ticket branch from an earlier attempt. If setup fails
 on that branch, the diagnostic compares the local branch and its selected base
 without fetching. Ahead counts commits unique to the ticket and behind counts

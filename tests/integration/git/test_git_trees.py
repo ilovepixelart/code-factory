@@ -9,7 +9,15 @@ from fastapi import FastAPI
 
 from code_factory.git.adapters.runner import GitRunner
 from code_factory.git.adapters.trees import branch_setup_hint
-from code_factory.git.models import HookOutcome, Refused, TreeKind, TreeRecord, TreeRedirectedError
+from code_factory.git.models import (
+    CheckoutBlockedError,
+    HookOutcome,
+    Refused,
+    SetupFailedError,
+    TreeKind,
+    TreeRecord,
+    TreeRedirectedError,
+)
 from code_factory.git.repository import GitStore
 from code_factory.git.service import GitService
 from code_factory.platform.db import UnitOfWork
@@ -198,7 +206,7 @@ async def test_a_failed_setup_removes_the_tree_and_the_row(
     service: GitService, root: Path, fakes: Fakes
 ) -> None:
     fakes.setup = HookOutcome(code=3, log=root / "setup.log")
-    with pytest.raises(UnavailableError, match="setup failed with exit code 3; see"):
+    with pytest.raises(SetupFailedError, match="setup failed with exit code 3; see"):
         await service.start_worktree("sample", "CF-1")
     assert not tree_of(root).exists()
     assert await service.list_trees("sample") == []
@@ -217,7 +225,7 @@ async def test_a_by_hand_worktree_is_linked_and_a_run_start_refuses_it(
     assert info.kind is TreeKind.WORKTREE
     assert "gitdir:" in (tree_of(root) / ".git").read_text()
     assert (await service.validate_tree("sample", "CF-1")).is_clone is False
-    with pytest.raises(ConflictError, match="linked worktree of the main repository"):
+    with pytest.raises(CheckoutBlockedError, match="linked worktree of the main repository"):
         await service.start_worktree("sample", "CF-1")
 
 
@@ -295,7 +303,7 @@ async def test_a_by_hand_start_over_a_folder_with_no_row_refuses_and_keeps_the_f
     folder = tree_of(root)
     folder.mkdir(parents=True)
     (folder / "precious.txt").write_text("mine\n")
-    with pytest.raises(ConflictError, match=r"CF-1 .*no record.*preserve the entire folder"):
+    with pytest.raises(CheckoutBlockedError, match=r"CF-1 .*no record.*preserve the entire folder"):
         await service.start_worktree("sample", "CF-1", owner_by_hand=True)
     assert (folder / "precious.txt").read_text() == "mine\n"
 
