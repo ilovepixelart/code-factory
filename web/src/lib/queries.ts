@@ -33,6 +33,13 @@ export function createQueryClient(): QueryClient {
   return client
 }
 
+/** A dialog opened from a list must wait for a fresh row, even when the old
+ *  list stays visible after a successful save or an unsuccessful read. */
+export function editBlock(refreshing: boolean, refusal: string): string {
+  if (refreshing) return 'Refreshing the list…'
+  return refusal ? 'Select Read again to load the latest version before editing.' : ''
+}
+
 interface Refetchable {
   isFetching: Ref<boolean>
   refetch: () => Promise<unknown>

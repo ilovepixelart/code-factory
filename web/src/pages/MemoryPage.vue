@@ -23,7 +23,7 @@ import ReadState from '../components/ReadState.vue'
 import { ask } from '../lib/actions'
 import { clock, thousands } from '../lib/format'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { readAgain } from '../lib/queries'
+import { editBlock, readAgain } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { LIST_SIZE, fromAddress } from '../lib/paging'
 import { type LoadGroup, type Memory, dateOf, loadGroups, reviewDue, sizeOf } from '../lib/memory'
@@ -118,6 +118,7 @@ const memoryRead = useQuery({
 })
 const memory = computed(() => memoryRead.data.value ?? null)
 const failed = computed(() => (memoryRead.error.value ? refusalText(memoryRead.error.value) : ''))
+const blocked = computed(() => editBlock(memoryRead.isFetching.value, failed.value))
 const refresh = () => readAgain(client, memoryKey.value, memoryRead)
 watch(undone, () => void refresh())
 
@@ -213,6 +214,7 @@ onScopeDispose(search.cancel)
       <template #row="{ row }">
         <MemoryEntry
           :record="row"
+          :edit-block="blocked"
           :others="active"
           variant="due"
           :overdue="overdue.has(keyOf(row))"
@@ -242,6 +244,7 @@ onScopeDispose(search.cancel)
       :rows="rows"
       :others="active"
       :hashed="hashed"
+      :edit-block="blocked"
       @changed="refresh()"
     />
     <MemoryHistory :retired="memory.retired" :active="active" @changed="refresh()" />
