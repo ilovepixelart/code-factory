@@ -152,6 +152,7 @@ const themeName = computed(() => (darkTheme ? 'Light theme' : 'Dark theme'))
             <SidebarMenuButton
               type="button"
               data-action="new-ticket"
+              class="bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground active:bg-sidebar-primary/90 active:text-sidebar-primary-foreground"
               :tooltip="`New ticket (${keysOf('new').join(' ')})`"
               :aria-keyshortcuts="keysOf('new').join(' ')"
               @click="shell?.newTicket()"

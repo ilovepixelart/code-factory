@@ -3,10 +3,30 @@
 from pydantic import BaseModel, SecretStr
 
 from code_factory.agents.service import AgentService
+from code_factory.delivery.repository.atlassian import atlassian_site, save_atlassian_site
+from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import UnavailableError
 from code_factory.platform.mcp.atlassian import MAX_TEXT, Atlassian, Document
 
 CREDENTIAL_NAME = "ATLASSIAN_MCP_TOKEN"
+
+
+class SitePreference:
+    """One Factory's site, shared between its board and MCP processes."""
+
+    def __init__(self, uow: UnitOfWork, profile: str) -> None:
+        self._uow = uow
+        self._profile = profile
+
+    async def read(self) -> str:
+        """Read the configured hostname."""
+        async with self._uow() as session:
+            return await atlassian_site(session, self._profile)
+
+    async def save(self, hostname: str) -> None:
+        """Save a validated hostname."""
+        async with self._uow() as session:
+            await save_atlassian_site(session, self._profile, hostname)
 
 
 class Context(BaseModel):

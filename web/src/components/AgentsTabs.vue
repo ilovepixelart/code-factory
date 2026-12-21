@@ -14,7 +14,7 @@ const current = (on: boolean) => (on ? 'page' : undefined)
     :model-value="skills ? 'skills' : mcp ? 'mcp' : connections ? 'connections' : 'agents'"
     activation-mode="manual"
   >
-    <TabsList aria-label="Show">
+    <TabsList aria-label="Show" class="max-sm:h-auto! max-sm:w-full max-sm:flex-wrap">
       <TabsTrigger value="agents" as-child>
         <RouterLink to="/agents" :aria-current="current(!connections && !mcp && !skills)"
           >Agents</RouterLink

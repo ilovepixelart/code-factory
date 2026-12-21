@@ -87,6 +87,17 @@ async function page(
               reason: 'No available agent',
               at: '2026-12-21T10:00:00Z',
             },
+            {
+              ticket: 'CF-14',
+              repository: 'sample',
+              stage: 'spec',
+              source: 'Queue',
+              reason: 'Last six runs failed',
+              diagnostic: 'Login expired',
+              run_id: 'abc123',
+              agent: 'builder',
+              at: '2026-12-21T10:00:00Z',
+            },
           ]),
         )
       if (url.startsWith('/api/sessions/usage')) {
@@ -434,6 +445,8 @@ test('startup failures are visible even without a session', async () => {
   await details.get('button').trigger('click')
   await flushPromises()
   expect(details.text()).toContain('No available agent')
+  expect(details.text()).toContain('Login expired')
+  expect(details.get('a[target="_blank"]').attributes('href')).toBe('/api/runs/abc123/log')
   expect(details.get('a').attributes('href')).toContain('/tickets/sample/CF-14')
   view.unmount()
 })

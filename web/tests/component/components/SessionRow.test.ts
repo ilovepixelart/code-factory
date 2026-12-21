@@ -194,8 +194,9 @@ describe('a compact session row (CF-1204)', () => {
   // Beside the title on a phone, the cost and age squeezed it to a few letters and were drawn over
   // the session link.
   test('on_a_phone_the_cost_and_age_take_their_own_line', () => {
-    const actions = mounted(session('idle', false)).get('[data-slot="item-actions"]')
+    const row = mounted(session('idle', false))
 
-    expect(actions.classes()).toContain('max-sm:basis-full')
+    expect(row.get('[data-slot="item-content"]').classes()).toContain('max-sm:basis-full')
+    expect(row.get('[data-slot="item-actions"]').classes()).toContain('max-sm:flex-wrap')
   })
 })

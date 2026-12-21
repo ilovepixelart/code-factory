@@ -32,6 +32,7 @@ const props = withDefaults(
     roles: Stage[]
     connections: string[]
     models: Record<string, string[]>
+    harnessModels?: Record<string, string[]> | undefined
     submit: string
     error: string
     busy: boolean
@@ -39,7 +40,7 @@ const props = withDefaults(
     now?: number
     restore?: ((at: number) => Promise<boolean>) | undefined
   }>(),
-  { history: () => [], now: () => Date.now() / 1000, restore: undefined },
+  { harnessModels: undefined, history: () => [], now: () => Date.now() / 1000, restore: undefined },
 )
 const emit = defineEmits<{ save: [draft: AgentDraft]; cancel: [] }>()
 
@@ -81,8 +82,13 @@ async function restoreVersion(version: ContextVersion): Promise<void> {
   }
   restoring.value = null
 }
-const ready = computed(() => values.name.trim() !== '')
-const offered = computed(() => props.models[values.connection] ?? [])
+const needsConnection = computed(() => values.runtime === 'codex' && !values.connection)
+const ready = computed(() => values.name.trim() !== '' && !needsConnection.value)
+const offered = computed(() =>
+  values.connection
+    ? (props.models[values.connection] ?? [])
+    : (props.harnessModels?.[values.runtime] ?? []),
+)
 const lacks = computed(() => props.gaps[values.runtime] ?? [])
 // The harnesses a connection runs on are the ones the Harness field offers.
 const harnesses = computed(() =>
@@ -90,7 +96,7 @@ const harnesses = computed(() =>
 )
 const uid = useId()
 const save = handleSubmit(() => {
-  if (!props.busy) emit('save', { ...values })
+  if (!props.busy && ready.value) emit('save', { ...values })
 })
 </script>
 
@@ -138,14 +144,18 @@ const save = handleSubmit(() => {
             <ModelSelector
               :id="`${uid}-model`"
               :model-value="String(value ?? '')"
-              :connection="values.connection"
+              :connection="values.connection || values.runtime"
               :models="offered"
               :describedby="`${uid}-model-hint`"
               @update:model-value="handleChange($event)"
             />
             <FieldDescription :id="`${uid}-model-hint`"
-              >Empty: the harness's default model</FieldDescription
-            >
+              >Empty: the harness's default model.
+              <span v-if="offered.length">Choose from Models or enter a custom ID.</span>
+              <span v-else-if="values.runtime === 'codex' && !values.connection"
+                >Choose a Codex login connection to see its models.</span
+              >
+            </FieldDescription>
           </Field>
         </VeeField>
       </FieldGroup>
@@ -167,7 +177,9 @@ const save = handleSubmit(() => {
             :aria-describedby="`${uid}-connection-hint`"
             @update:model-value="handleChange($event)"
           >
-            <NativeSelectOption value="">None</NativeSelectOption>
+            <NativeSelectOption value="" :disabled="values.runtime === 'codex'">{{
+              values.runtime === 'codex' ? 'Choose a connection' : 'None'
+            }}</NativeSelectOption>
             <NativeSelectOption
               v-for="connection in connections"
               :key="connection"
@@ -177,8 +189,12 @@ const save = handleSubmit(() => {
             </NativeSelectOption>
           </NativeSelect>
           <FieldDescription :id="`${uid}-connection-hint`"
-            >None: the harness's own login; a connection runs on the
-            {{ harnesses }} harness</FieldDescription
+            ><template v-if="values.runtime === 'codex'"
+              >Codex requires a Codex login, OpenRouter or local server connection.</template
+            ><template v-else
+              >None: the harness's own login; a connection runs on the
+              {{ harnesses }} harness</template
+            ></FieldDescription
           >
         </Field>
       </VeeField>

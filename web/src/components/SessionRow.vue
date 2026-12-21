@@ -57,12 +57,12 @@ const ticketLabel = useTicketLabel()
   <ContentCard role="listitem" :data-session="session.session_id">
     <Item class="relative py-3">
       <ItemMedia><StatusBadge :state="session.stale ? 'stale' : session.state" /></ItemMedia>
-      <ItemContent class="min-w-0">
-        <ItemTitle class="line-clamp-none flex-wrap">
+      <ItemContent class="min-w-0 max-sm:order-1 max-sm:basis-full">
+        <ItemTitle class="line-clamp-none max-w-full flex-wrap">
           <RouterLink
             v-if="ticket"
             :to="ticketLink"
-            class="relative flex min-w-0 max-w-full items-baseline gap-2 hover:underline"
+            class="relative flex min-w-0 max-w-full items-baseline gap-x-2 gap-y-1 max-sm:flex-wrap hover:underline"
             ><span class="font-mono shrink-0 text-sm text-muted-foreground">{{
               ticketLabel(ticket.repository, ticket.id)
             }}</span
@@ -85,13 +85,13 @@ const ticketLabel = useTicketLabel()
         </ItemTitle>
         <ItemDescription
           v-if="rowLine(session, now)"
-          class="truncate"
+          class="truncate max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:wrap-anywhere"
           :title="rowLine(session, now)"
         >
           {{ rowLine(session, now) }}
         </ItemDescription>
       </ItemContent>
-      <ItemActions class="text-muted-foreground tabular-nums max-sm:basis-full">
+      <ItemActions class="text-muted-foreground tabular-nums max-sm:ml-auto max-sm:flex-wrap">
         <span
           :title="
             cost !== null
@@ -116,7 +116,7 @@ const ticketLabel = useTicketLabel()
           ><template v-else>{{ span(now - session.last_event_at) }} ago</template></span
         >
       </ItemActions>
-      <ItemFooter v-if="expandable" class="min-w-0">
+      <ItemFooter v-if="expandable" class="min-w-0 max-sm:order-2">
         <Collapsible :unmount-on-hide="false" class="relative min-w-0 w-full">
           <CollapsibleTrigger as-child
             ><Button type="button" variant="ghost" size="xs"

@@ -284,7 +284,7 @@ const ticketLabel = useTicketLabel()
           :aria-expanded="results.length > 0"
           autocomplete="off"
           placeholder="Jump to a ticket or a page"
-          class="w-full text-sm outline-hidden"
+          class="w-full min-w-0 text-sm outline-hidden"
         />
         <InputGroupAddon>
           <HugeiconsIcon :icon="Search01Icon" aria-hidden="true" />
@@ -301,7 +301,9 @@ const ticketLabel = useTicketLabel()
           @select="go(result)"
         >
           <span class="min-w-0 flex-1 truncate">{{ result.label }}</span>
-          <span class="text-muted-foreground">{{ result.hint }}</span>
+          <span class="max-w-[45%] truncate text-muted-foreground" :title="result.hint">{{
+            result.hint
+          }}</span>
           <CommandShortcut v-if="result.keys?.length">
             <KbdGroup
               ><Kbd v-for="key in result.keys" :key="key">{{ key }}</Kbd></KbdGroup
@@ -317,7 +319,9 @@ const ticketLabel = useTicketLabel()
           @select="go(result)"
         >
           <span class="min-w-0 flex-1 truncate">{{ result.label }}</span>
-          <span class="text-muted-foreground">{{ result.hint }}</span>
+          <span class="max-w-[45%] truncate text-muted-foreground" :title="result.hint">{{
+            result.hint
+          }}</span>
         </CommandItem>
       </CommandGroup>
       <Empty v-if="!results.length && !archived.length" class="px-2.5 py-1.5">

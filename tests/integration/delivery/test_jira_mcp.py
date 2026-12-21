@@ -183,6 +183,7 @@ async def test_board_mcp_panel(services: Services, provider: FastMCP) -> None:
         status = await client.get(base)
         assert status.json() == {
             "site": HOST,
+            "site_locked": True,
             "repository": "sample",
             "token_set": True,
             "personal": False,

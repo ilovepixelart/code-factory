@@ -92,6 +92,7 @@ const save = handleSubmit(() => {
             <Input
               :id="`${uid}-base_url`"
               name="base_url"
+              :placeholder="kind?.base_url || 'Server URL'"
               :model-value="value"
               class="font-mono"
               autocomplete="off"
@@ -108,6 +109,7 @@ const save = handleSubmit(() => {
           <Input
             :id="`${uid}-key_env`"
             name="key_env"
+            :placeholder="values.kind === 'openrouter' ? 'OPENROUTER_API_KEY' : 'ANTHROPIC_API_KEY'"
             :model-value="value"
             class="font-mono"
             autocomplete="off"

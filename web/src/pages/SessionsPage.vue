@@ -194,12 +194,12 @@ const noSessions = computed((): [string, string] => {
       class="mb-6 max-w-full overflow-x-auto overflow-y-hidden"
     >
       <Tabs :model-value="filter ?? ''" activation-mode="manual">
-        <TabsList class="h-auto!">
+        <TabsList class="h-auto! max-sm:w-full max-sm:flex-wrap">
           <TabsTrigger
             v-for="option in stateOptions"
             :key="option.value"
             :value="option.value"
-            class="h-[26px] py-0 pointer-coarse:h-11"
+            class="h-[26px] py-0 max-sm:basis-[30%] pointer-coarse:h-11"
             as-child
           >
             <RouterLink
@@ -216,7 +216,7 @@ const noSessions = computed((): [string, string] => {
       </Tabs>
     </nav>
     <SectionCard
-      v-if="!filter || filter === 'waiting'"
+      v-if="filter === 'waiting' || (!filter && (attention.length || !anySession))"
       class="mb-6"
       heading="attention-heading"
       title="Blocked sessions"

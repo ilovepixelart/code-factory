@@ -52,9 +52,13 @@ const ticketLabel = useTicketLabel()
       <template v-if="shown">
         <SheetHeader class="flex-row items-center pr-14">
           <SheetTitle ref="title" tabindex="-1" class="flex min-w-0 items-center gap-1">
-            <span class="text-muted-foreground">{{ shown.repository }}</span
+            <span class="truncate text-muted-foreground" :title="shown.repository">{{
+              shown.repository
+            }}</span
             ><span class="text-muted-foreground">/</span
-            ><span class="font-mono text-sm">{{ ticketLabel(shown.repository, shown.id) }}</span>
+            ><span class="font-mono shrink-0 text-sm">{{
+              ticketLabel(shown.repository, shown.id)
+            }}</span>
           </SheetTitle>
           <SheetDescription class="sr-only"
             >The ticket's fields, work and history.</SheetDescription

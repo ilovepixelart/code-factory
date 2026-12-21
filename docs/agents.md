@@ -28,8 +28,10 @@ locations `/opt/homebrew/bin` and `/usr/local/bin`. This also works when a servi
 without your shell profile. Codex still needs the sandbox runtime (`srt`) and Node on the service
 PATH. Use **Agents → Local harnesses** to verify startup.
 
-Open **Sessions → Startup logs** for recent queue holds, refused manual starts and executable
-launch failures, including attempts that never created a session. Select a ticket to investigate.
+Open **Sessions → Startup logs** for recent queue holds, refused manual starts and failed
+runs, including attempts that never created a session. A queue hold links to its last failed run
+when available. Check the exit code, reported harness error and last recorded MCP tool. Use
+**Open run log** for the original output. The last recorded tool may have succeeded.
 A linked session shows entries for its ticket. While open, the panel follows the board's
 WebSocket and reloads the log after reconnecting. The panel retains the latest 100 entries in
 memory on this server and resets on restart. Queue and manual refusals also go to server stderr.

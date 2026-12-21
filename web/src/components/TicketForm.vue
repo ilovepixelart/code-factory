@@ -200,6 +200,8 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
             <TicketTitle :id="id" />
             <TicketStatus :view="view" />
           </div>
+          <TicketDocuments :id="id" :repository="repository" :view="view" />
+          <TicketLinks :id="id" :repository="repository" :view="view" @changed="followLinks()" />
           <TicketQuestions v-if="view.questions.length" :view="view" />
           <TicketPlan v-if="view.plan" :plan="view.plan" />
           <TicketFindings :id="id" :repository="repository" />
@@ -239,9 +241,7 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
           <TicketSkills :key="base" :base="base" />
           <TicketEvidence :view="view" />
           <TicketActivity :view="view" :now="now" />
-          <TicketDocuments :id="id" :repository="repository" :view="view" />
           <TicketScreens v-if="labelledUi" :id="id" :repository="repository" :view="view" />
-          <TicketLinks :id="id" :repository="repository" :view="view" @changed="followLinks()" />
         </div>
         <TicketProperties :id="id" :view="view" />
       </div>
