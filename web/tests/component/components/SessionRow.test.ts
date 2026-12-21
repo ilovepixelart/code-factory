@@ -193,7 +193,7 @@ describe('a compact session row (CF-1204)', () => {
 
   // Beside the title on a phone, the cost and age squeezed it to a few letters and were drawn over
   // the session link.
-  test('on_a_phone_the_title_has_its_own_line_below_wrappable_cost_and_age', () => {
+  test('on_a_phone_the_cost_and_age_take_their_own_line', () => {
     const row = mounted(session('idle', false))
 
     expect(row.get('[data-slot="item-content"]').classes()).toContain('max-sm:basis-full')
