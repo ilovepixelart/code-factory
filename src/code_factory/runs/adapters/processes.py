@@ -102,7 +102,7 @@ class ProcessRegistry:
                     stderr=fd,
                     start_new_session=True,
                 )
-        except OSError as error:
+        except (OSError, ValueError) as error:
             why = getattr(error, "strerror", None) or "it did not start"
             msg = f"cannot start {argv[0]}: {why}"
             raise UnavailableError(msg) from error

@@ -9,11 +9,13 @@ from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
     StaleDispatchError,
     UnavailableError,
 )
 from code_factory.runs.adapters.processes import ProcessRegistry
-from code_factory.runs.models import Repair, StartOptions
+from code_factory.runs.models import SPAWN_FAILED_CODE, Repair, StartOptions
 from code_factory.runs.ports import Given, Settings, TicketFacts
 from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
 from code_factory.runs.service import RunService, starting
@@ -376,8 +378,24 @@ async def test_a_command_that_cannot_be_built_ends_the_run_unknown_and_gives_eve
         await runs.start(facts.id)
     assert await run_repo.active() == []
     (ended,) = await run_repo.for_ticket(facts.number)
-    assert ended.exit_code == -1
+    assert ended.exit_code == SPAWN_FAILED_CODE
     assert "interpreter's path" in ended.halted
+    assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
+
+
+@pytest.mark.parametrize("error", [DatabaseBusyError, DatabaseUnavailableError])
+async def test_database_failure_while_building_a_command_does_not_blame_the_agent(
+    runs: RunService,
+    fakes: Fakes,
+    facts: TicketFacts,
+    run_repo: RunRepository,
+    error: type[UnavailableError],
+) -> None:
+    fakes.agents.launch_error = error("database interrupted")
+    with pytest.raises(error, match="database interrupted"):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == -1
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
 
 
@@ -443,10 +461,39 @@ async def test_a_program_that_does_not_start_ends_the_run_unknown_with_its_token
     with pytest.raises(UnavailableError, match="cannot start /no/such/program"):
         await runs.start(facts.id)
     (ended,) = await run_repo.for_ticket(facts.number)
-    assert (ended.exit_code, ended.pid) == (-1, None)
+    assert (ended.exit_code, ended.pid) == (SPAWN_FAILED_CODE, None)
     assert "revoke" in fakes.calls.log
     assert fakes.calls.log[-1] == "end_claim"
     assert "event:run.started" not in fakes.calls.log
+
+
+async def test_a_failed_review_start_settles_without_touching_a_reused_workspace(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    fakes.agents.argv = ("/no/such/program",)
+    with pytest.raises(UnavailableError, match="cannot start"):
+        await runs.start(facts.id, stage="review")
+    (ended,) = await run_repo.for_ticket(facts.number)
+    fakes.trees.refusal = "different run owns this checkout"
+    await runs.collect()
+    assert (await runs.get(ended.id)).settled_at is not None
+    assert "event:run.ended" in fakes.calls.log
+    assert not {"fetch_back", "save", "event:branch_refused"}.intersection(fakes.calls.log)
+    assert not fakes.flow.calls
+    (failure,) = await runs.startup_details()
+    assert failure.source == "Launch"
+    assert "cannot start /no/such/program" in failure.reason
+
+
+async def test_invalid_command_arguments_count_as_a_launch_failure(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    fakes.agents.argv = ("/bin/echo", "invalid\x00argument")
+    with pytest.raises(UnavailableError, match="cannot start"):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == SPAWN_FAILED_CODE
+    assert "invalid" not in ended.halted
 
 
 async def _fail_after_spawn(*_: object, **__: object) -> None:
@@ -666,6 +713,18 @@ async def test_a_failed_spawn_releases_its_repair_round(
     (ended,) = await run_repo.for_ticket(facts.number)
     assert fakes.flow.reservations == [(facts.id, repair, ended.id)]
     assert fakes.flow.released == [(facts.id, ended.id)]
+    history = await runs.card_runs([facts.id])
+    assert [run.state for run in history[facts.id]] == ["failed"]
+
+
+async def test_cancelled_spawn_does_not_count_as_a_failure(
+    runs: RunService, facts: TicketFacts, registry: ProcessRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "spawn", AsyncMock(side_effect=asyncio.CancelledError))
+    with pytest.raises(asyncio.CancelledError):
+        await runs.start(facts.id)
+    history = await runs.card_runs([facts.id])
+    assert [run.state for run in history[facts.id]] == ["stopped"]
 
 
 async def test_a_repair_uses_one_build_run_and_passes_the_task_as_a_nudge(
@@ -852,3 +911,21 @@ async def test_linked_build_records_inspection_before_diagnostic(
     event = fakes.tickets.events[0][3]
     assert event["recovery_strategy"] == "inspect"
     assert event["retry_of"] == previous
+
+
+async def test_failed_launch_retains_a_bounded_masked_reason(
+    runs: RunService,
+    facts: TicketFacts,
+    registry: ProcessRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    run_repo: RunRepository,
+) -> None:
+    detail = "cannot start: token=private-value " + ("x" * 750) + "\nsecond line"
+    monkeypatch.setattr(registry, "spawn", AsyncMock(side_effect=UnavailableError(detail)))
+    with pytest.raises(UnavailableError):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == SPAWN_FAILED_CODE
+    assert ended.halted.startswith("cannot start: token=[redacted]")
+    assert "private-value" not in ended.halted
+    assert len(ended.halted) <= 500

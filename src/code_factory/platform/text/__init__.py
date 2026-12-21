@@ -11,7 +11,7 @@ from code_factory.platform.text.markdown_tables import (
     section,
     section_rows,
 )
-from code_factory.platform.text.masking import REDACTED, masked
+from code_factory.platform.text.masking import REDACTED, masked, masked_summary
 from code_factory.platform.text.moments import (
     day_minute,
     day_text,
@@ -61,6 +61,7 @@ __all__ = [
     "iso_date_days",
     "line_prefixes",
     "masked",
+    "masked_summary",
     "mentions",
     "name_matches",
     "one_line",

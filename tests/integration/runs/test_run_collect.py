@@ -10,7 +10,7 @@ import pytest
 
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.runs.adapters import files
-from code_factory.runs.models import BUILD_UNVERIFIED_CODE, Run, StartupEvent
+from code_factory.runs.models import BUILD_UNVERIFIED_CODE, SPAWN_FAILED_CODE, Run, StartupEvent
 from code_factory.runs.ports import Given, Limit, LogUsage, TicketFacts
 from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.service import RunService
@@ -420,3 +420,27 @@ async def test_hold_recovers_redacted_output_from_another_factory(
     )
     (hold,) = await runs.startup_details()
     assert hold.diagnostic == "Agent exited with code 3. Model unavailable"
+
+
+async def test_a_queue_hold_recovers_a_launch_failure_without_a_process_log(
+    runs: RunService, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    run = a_run(facts.number, "aaaaaaaaaaaa", started_at=NOW)
+    await run_repo.insert(run)
+    end = RunEnd(exit_code=SPAWN_FAILED_CODE, ended_at=NOW, halted="Missing CLI token=fakeonly")
+    await run_repo.end(run.id, end)
+    runs.record_startup(
+        StartupEvent(
+            at=NOW,
+            ticket=facts.id,
+            repository=run.repository,
+            stage=run.stage,
+            source="Queue",
+            reason="On hold",
+            run_id=run.id,
+        )
+    )
+    (hold,) = await runs.startup_details()
+    assert "Missing CLI" in hold.diagnostic
+    assert "fakeonly" not in hold.diagnostic
+    assert "-258" not in hold.diagnostic

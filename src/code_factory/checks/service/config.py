@@ -9,7 +9,7 @@ from code_factory.checks.models import Containment, Scope
 from code_factory.platform.errors import BadRequestError
 
 if TYPE_CHECKING:  # the models module is not a layer another module may import at run time
-    from code_factory.settings.models.config import AgentsTable, RepositoryConfig
+    from code_factory.settings.models.config import AgentsTable, ChecksTable, RepositoryConfig
 
 DEFAULT_SETUP_LIMIT_S = 600
 _MISSING = {
@@ -35,10 +35,12 @@ class RunConfig:
 
     formatter: str | None = None
     quality: str = ""
+    node_heap_mib: int | None = None
 
     def main_revision(self) -> str:
         """Hash only settings affecting main. Never store the commands or mounts."""
-        inputs = (self.commands[Scope.FULL], self.setup, self.timeout, self.spec, self.sandboxed)
+        main = self.launch_command(Scope.FULL) if self.commands[Scope.FULL] is not None else None
+        inputs = (main, self.setup, self.timeout, self.spec, self.sandboxed)
         return hashlib.sha256(repr(inputs).encode()).hexdigest()
 
     def command(self, scope: Scope) -> str:
@@ -47,6 +49,14 @@ class RunConfig:
         if found is None:
             raise BadRequestError(_MISSING[scope])
         return found
+
+    def launch_command(self, scope: Scope) -> str:
+        """Apply process settings after sealed blueprint commands have been compared."""
+        command = self.command(scope)
+        if self.node_heap_mib is None:
+            return command
+        option = f"--max-old-space-size={self.node_heap_mib}"
+        return 'export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }' + option + '"\n' + command
 
     def containment(self) -> Containment:
         """How a checks run is kept from the machine."""
@@ -93,15 +103,21 @@ def _gate(config: RepositoryConfig) -> tuple[str | None, str]:
     return command, revision
 
 
+def _container_spec(checks: ChecksTable | None) -> ContainerSpec:
+    if checks is None:
+        return ContainerSpec()
+    return ContainerSpec(
+        engine=checks.container_engine,
+        image=checks.container,
+        file=checks.container_file,
+        mounts=tuple(checks.container_mounts or ()),
+    )
+
+
 def run_config(config: RepositoryConfig) -> RunConfig:
     """`config` read for a run."""
     checks, agents, release = config.checks, config.agents, config.release
-    spec = ContainerSpec(
-        engine=checks.container_engine if checks else None,
-        image=checks.container if checks else None,
-        file=checks.container_file if checks else None,
-        mounts=tuple(checks.container_mounts or ()) if checks else (),
-    )
+    spec = _container_spec(checks)
     command, revision = _gate(config)
     return RunConfig(
         formatter=checks.format if checks else None,
@@ -112,6 +128,7 @@ def run_config(config: RepositoryConfig) -> RunConfig:
             Scope.FULL: checks.main if checks else None,
         },
         timeout=checks.timeout if checks else None,
+        node_heap_mib=checks.node_heap_mib if checks else None,
         spec=spec,
         containerised=spec.image is not None or spec.file is not None,
         slots=checks.container_slots if checks and checks.container_slots is not None else 1,

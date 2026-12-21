@@ -1,7 +1,9 @@
 """The board's checks on a head and the fix loop: attempts, rounds, halts and the agent's task."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
+
+from anyio.to_thread import run_sync
 
 from code_factory.platform.errors import BadRequestError
 from code_factory.platform.text import masked
@@ -199,7 +201,7 @@ class FixLoop(StageBase):
             return ""
         signature = None
         for path in paths:
-            reading = rules.read_log(await reader.read(path) or "")
+            reading = await run_sync(rules.read_log, await reader.read(path) or "")
             evidence = (reading.failing_tests, reading.failing_lines)
             if not reading.failing_tests or (signature is not None and signature != evidence):
                 return ""
@@ -209,11 +211,13 @@ class FixLoop(StageBase):
             "failed on three commits. Inspect the check log and make a manual fix or rerun checks."
         )
 
-    async def checks_task(self, ticket: str, head: str) -> str | None:
+    async def checks_task(
+        self, ticket: str, head: str, *, quote: Callable[[str], str] = str
+    ) -> str | None:
         """What the ticket's agent is told when the board's checks failed on `head`.
 
         From the latest `checks` record of the head: its failed steps and the failing lines of its
-        log, masked. Only a failed verdict gives the agent a repair task.
+        log, masked. The dispatcher quotes those facts separately from the board's advice.
         """
         records = await self._records(ticket)
         found = rules.own_checks(records, head, include_fast=True)
@@ -223,14 +227,15 @@ class FixLoop(StageBase):
         log = check.text("log")
         reader = self._log_reader
         text = await reader.read(log) if reader and log else None
-        current = rules.read_log(text or "")
+        current = await run_sync(rules.read_log, text or "")
         prior = prior_failure(records, check) if current.failing_tests else ""
         old = await reader.read(prior) if reader and prior and prior != log else None
-        advice = strategy(current, rules.read_log(old) if old is not None else None)
-        task = rules.checks_task(
-            head, code, rules.failed_steps(check), current.failing_lines, masked
+        advice = strategy(current, await run_sync(rules.read_log, old) if old is not None else None)
+        task = await run_sync(
+            rules.checks_task, head, code, rules.failed_steps(check), current.failing_lines, masked
         )
-        return f"{task}\n{advice}" if advice else task
+        evidence = quote(task)
+        return f"{evidence}\n{advice}" if advice else evidence
 
     async def ledger(self, ticket: str) -> FixLedger:
         """The ticket's fix rounds, halts, waits and review verdicts."""

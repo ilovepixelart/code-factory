@@ -1,18 +1,28 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import SectionCard from '../SectionCard.vue'
 import { ItemGroup } from '@/components/ui/item'
 import { PlayIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import type { InboxItem } from '../../lib/metrics'
-import { actionKeys, itemHref as page, rowId, ticketApi, useInbox, useSectionPage } from './inbox'
+import {
+  actionKeys,
+  agentHeading,
+  itemHref as page,
+  rowId,
+  ticketApi,
+  useInbox,
+  useSectionPage,
+} from './inbox'
 import InboxNav from './InboxNav.vue'
 import InboxRow from './InboxRow.vue'
 import { haltWords } from '../../lib/format'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
-// Agents stopped on a ticket, each restarted in place.
+// Agents whose start or run needs another attempt.
 const { items } = defineProps<{ items: InboxItem[] }>()
+const title = computed(() => agentHeading(items))
 const { now, busy, errors, run, primary } = useInbox()
 const { paged, offset } = useSectionPage('stopped', () => items)
 const { rows } = paged
@@ -22,9 +32,9 @@ const { rows } = paged
   <SectionCard
     v-if="items.length"
     heading="inbox-stopped"
-    title="Stopped agents"
+    :title="title"
     :count="items.length"
-    description="restart the agent, or open the ticket to see why"
+    description="open the ticket to investigate, then try again"
   >
     <ItemGroup class="gap-3">
       <template v-for="(item, n) in rows" :key="page(item)">
@@ -36,7 +46,21 @@ const { rows } = paged
           wrap
         >
           <template #actions>
-            <span class="flex gap-2">
+            <!-- A failed start does not tell us the original permissions or launch options. -->
+            <Button
+              v-if="item.kind === 'start_failure'"
+              as-child
+              :variant="primary('stopped', offset + n)"
+            >
+              <RouterLink
+                :to="page(item)"
+                data-inbox-item="Review start options"
+                :data-href="page(item)"
+              >
+                Review start options
+              </RouterLink>
+            </Button>
+            <span v-else class="flex gap-2">
               <Button as-child variant="ghost"
                 ><RouterLink :to="page(item)">Open ticket</RouterLink></Button
               >
@@ -63,14 +87,18 @@ const { rows } = paged
             </span>
           </template>
           <p class="min-w-0 break-words text-sm text-muted-foreground">
-            {{ haltWords(item.reason) }}
+            {{
+              item.kind === 'start_failure'
+                ? `Failed to start · ${item.reason}`
+                : haltWords(item.reason)
+            }}
           </p>
           <p v-if="item.note" class="min-w-0 break-words text-sm text-muted-foreground">
-            Last run: {{ item.note }}
+            {{ item.kind === 'start_failure' ? 'Last attempt ·' : 'Last run:' }} {{ item.note }}
           </p>
         </InboxRow>
       </template>
     </ItemGroup>
-    <InboxNav section="stopped" label="stopped agents" :paged="paged" />
+    <InboxNav section="stopped" :label="title.toLowerCase()" :paged="paged" />
   </SectionCard>
 </template>

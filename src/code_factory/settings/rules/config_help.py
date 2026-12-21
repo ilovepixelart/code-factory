@@ -46,6 +46,13 @@ CONFIG_HELP = {
         "Set the time limit for a check run in seconds.",
         "600",
     ),
+    "checks.node_heap_mib": (
+        (
+            "Limit V8 old space per Node process in check commands (MiB). "
+            "This does not cap total memory or worker count."
+        ),
+        "1536",
+    ),
     "checks.container": (
         "Select the image used to run checks in a container.",
         '"ghcr.io/astral-sh/uv:python3.13-bookworm-slim"',

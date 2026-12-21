@@ -57,6 +57,17 @@ async def test_the_container_gets_its_name_the_tree_read_write_and_the_git_folde
     assert any(v.startswith("CODE_FACTORY_CHECKS_BASE=") for v in variables)
 
 
+async def test_the_node_heap_setting_applies_inside_the_checks_container(
+    checks: CheckService, started: Ticket, root: Path, out: Path, engine: Path
+) -> None:
+    write_config(root, container_config(engine, "node_heap_mib = 2048"))
+    await run(checks, started)
+    argv = (out / "run_argv").read_text().splitlines()
+    shell = argv.index("/bin/sh")
+    assert "--max-old-space-size=2048" in argv[shell + 2]
+    assert argv[-1] == "true"
+
+
 async def test_a_container_that_exits_zero_passes(
     checks: CheckService, started: Ticket, root: Path, engine: Path
 ) -> None:

@@ -59,6 +59,7 @@ class ChecksTable(Table):
     main: Text | None = None
     main_tickets: Text | None = None
     timeout: Count | None = None
+    node_heap_mib: Annotated[int, Between(128, 65536)] | None = None
     container: Text | None = None
     container_engine: Text | None = None
     container_file: Text | None = None

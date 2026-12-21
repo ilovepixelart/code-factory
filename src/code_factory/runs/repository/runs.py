@@ -7,7 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, any_, func, literal, select, update
+from sqlalchemy import Select, any_, case, func, literal, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from code_factory.platform.db.ticket_lifecycle import admit_work
 from code_factory.platform.errors import ConflictError, StaleDispatchError
 from code_factory.platform.text.numbers import MAX_BIGINT
-from code_factory.runs.models import Run
+from code_factory.runs.models import SPAWN_FAILED_CODE, Run
 from code_factory.runs.tables import RunRow
 
 logger = logging.getLogger(__name__)
@@ -174,8 +174,11 @@ class RunRepository:
 
     async def failed_outputs(self, ids: Sequence[str]) -> dict[str, tuple[int, str]]:
         """Read bounded, redacted diagnostics for the exact attempts held by the queue."""
+        diagnostic = case(
+            (RunRow.exit_code == SPAWN_FAILED_CODE, RunRow.halted), else_=RunRow.shared_tail
+        )
         rows = await self._session.execute(
-            select(RunRow.id, RunRow.exit_code, RunRow.shared_tail).where(
+            select(RunRow.id, RunRow.exit_code, diagnostic).where(
                 RunRow.id.in_(ids), RunRow.ticket_id.is_not(None)
             )
         )

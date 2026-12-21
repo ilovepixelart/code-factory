@@ -38,10 +38,35 @@ the sentence the board shows. `start_refusal` answers the same question without 
 7. **Row, token, process.** The row is inserted, a run-scoped token issued and the process
    spawned through the wrapper.
 
-A failure after the claim undoes what the start made: the process, the row (ended with -1 and
-the reason), the token, a tree this start created and the claim (`_abandon`). A Build may start
+A failure after the claim undoes what the start made: the process, the row (ended with a code and
+a bounded, masked reason), the token, a tree this start created and the claim (`_abandon`). A Build may start
 several parallel attempts under one claim, from the ticket's own `parallel` or `[agents]
 attempts`.
+
+## Recovering a reused branch or a blocked clone
+
+A setup hook failure or a blocked ticket folder can stop a start before a run
+exists. The local scheduler waits 1, 2, 4 and 8 minutes between attempts. After
+the fifth failure it waits for a manual start. Check the queue reason and the
+setup log. You can start by hand as soon as the problem is fixed. This hold
+belongs to the local scheduler process. A restart, leaving the queue or a
+different intended run clears it. Database contention and stale claims do not
+count as checkout failures.
+
+A new clone can reuse a ticket branch from an earlier attempt. If setup fails
+on that branch, the diagnostic compares the local branch and its selected base
+without fetching. Ahead counts commits unique to the ticket and behind counts
+commits unique to the base. This is a local observation at failure time. A
+difference alone does not explain a setup failure.
+
+Read the setup log first. If the package seed and lockfile disagree, use a
+seed matching the ticket revision or review and integrate the intended base
+while preserving ticket changes. Recreating the clone alone keeps the branch.
+
+If an unrecorded folder blocks dispatch, check that no process still uses it.
+Preserve the whole folder outside the worktrees directory, including hidden
+files and uncommitted work. Do not run commands from an untrusted clone.
+Inspect and recover any missing commits before retrying.
 
 ## The process
 
@@ -81,9 +106,20 @@ drops the rows of dead previews. It never signals a run.
 | `-1` | ended and nothing says how |
 | `-256` | the wrapper killed it at the time limit |
 | `-257` | the board could not verify the Build's output |
+| `-258` | command preparation or process launch failed before the agent ran, counting toward the failed-run cap |
 
 The board shows one state per run: `running`, `finished`, `failed`, `stopped` or `limited`
 (`state_of` in `rules/records.py`). `limited` is a run that ended on a usage limit.
+
+If a launch fails, the Inbox links to **Review start options** on the ticket.
+Check the failure reason and choose the next run's settings there. No process
+started, so there may be no session or output log. The queue can still show
+the recorded startup reason after a restart.
+
+When the board sends an agent to repair a failed check, local and hosted
+diagnostics are separate untrusted excerpts. Each has a 4 KiB limit on the
+rows sent to the agent. The count above the excerpt shows how much was
+included. Consult the original check log for the complete output.
 
 ## Holding every agent
 

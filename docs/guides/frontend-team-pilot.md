@@ -148,6 +148,21 @@ the ticket in its repository.
 
 ## Verify the draft and promote it
 
+For a test draft before the default branch merges, run
+`sh scripts/promote-ticket.sh 123 test --before-merge` from a trusted checkout of the
+tracked repository. Use a reviewed copy of this helper. It accepts an open same-repository
+GitHub PR, applies its merge-base delta onto `test` and opens a draft from a separate
+branch pinned to the source head and merge base. A change to either creates a new
+preview. Close superseded drafts yourself. Skip the post-merge workflow for tickets
+already promoted through this path to avoid duplicates.
+
+Use a credential-free origin URL and authenticate through your Git credential helper.
+On a retry the helper can reuse a matching open draft or finish opening one after a
+successful push. It checks that the preview contains exactly one commit above the
+target with the expected files and that any existing draft points to that revision.
+If the branch changed, the target advanced or the draft was closed, inspect the prior
+preview before proceeding. Always check the diff and CI on GitHub before merging.
+
 The first draft targets the repository's detected default branch. Review it and mark it
 ready using the forge. For GitHub, after merge, run `sh scripts/promote-ticket.sh 123 test`
 from the tracked repository, substituting the merged PR number. Install the script from

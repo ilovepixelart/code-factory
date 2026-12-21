@@ -2,6 +2,8 @@
 
 import re
 
+from code_factory.platform.text.markdown import INLINE_LIMIT
+
 REDACTED = "[redacted]"
 
 # A key's quotes may be escaped to any depth, as in a JSON log line embedded in a JSON string.
@@ -47,3 +49,11 @@ def masked(text: str) -> str:
     for pattern in _PATTERNS:
         text = pattern.sub(_mask, text)
     return text
+
+
+def masked_summary(text: str, limit: int = 500) -> str:
+    """A bounded first line for startup diagnostics. Mask before clipping a credential."""
+    if len(text) > INLINE_LIMIT:
+        return "Diagnostic too long to display safely"
+    line = masked(text).splitlines()[:1]
+    return "".join(c for c in "".join(line)[:limit] if c.isprintable())

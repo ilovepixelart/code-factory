@@ -2,6 +2,7 @@
 head's checks read from the ledger, the task the agent is told. Sentences and caps are the previous
 implementation's (`[agents] fix_rounds` default 3)."""
 
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,8 +12,9 @@ from code_factory.platform.errors import BadRequestError, ConflictError, NotFoun
 from code_factory.platform.services import Services
 from code_factory.runs.models import Repair
 from code_factory.runs.service.flow import FlowAdapter
-from code_factory.stages.models import PullView
-from code_factory.stages.service import StageService
+from code_factory.stages import rules
+from code_factory.stages.models import LogReading, PullView
+from code_factory.stages.service import StageService, fixloop
 from code_factory.tickets.models import NewActivity, Ticket
 from code_factory.tickets.service import ActivityService
 from stage_fakes import FakeClock
@@ -384,3 +386,33 @@ async def test_hosted_strategy_requires_the_last_build_to_have_repaired_matching
     assert not await stages.hosted_strategy(started.id, "b", "other")
     await record(activity, started, "run.started", run="new", stage="build", head="b")
     assert not await stages.hosted_strategy(started.id, "c", "d")
+
+
+async def test_repair_parses_large_logs_and_masks_the_excerpt_off_the_event_loop(
+    stages: StageService,
+    activity: ActivityService,
+    started: Ticket,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main_thread = threading.get_ident()
+    read = rules.read_log
+    mask = fixloop.masked
+
+    def read_in_worker(text: str) -> LogReading:
+        assert threading.get_ident() != main_thread
+        return read(text)
+
+    def mask_in_worker(text: str) -> str:
+        assert threading.get_ident() != main_thread
+        return mask(text)
+
+    logs = Logs("error: token=private-value\n" * 8192)
+    stages.bind_log_reader(logs)
+    await record(activity, started, "checks", commit="a1", exit_code=1, log="log")
+    monkeypatch.setattr(rules, "read_log", read_in_worker)
+    monkeypatch.setattr(fixloop, "masked", mask_in_worker)
+    task = await stages.checks_task(started.id, "a1")
+    assert task is not None
+    assert "[additional diagnostics omitted]" in task
+    assert "private-value" not in task
+    assert len(task.encode()) < 26 * 1024

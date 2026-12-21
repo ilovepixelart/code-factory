@@ -70,7 +70,13 @@ def test_the_commands_start_the_launcher_by_absolute_path_with_isolated_python()
 
     for name in ("rewrite", "tell", "permission", "recall"):
         words = shlex.split(getattr(commands, name))
-        assert words == [sys.executable, "-I", "-S", str(Path(hook_module.__file__)), name]
+        assert words == [
+            sys.executable,
+            "-I",
+            "-S",
+            str(Path(hook_module.__file__).resolve()),
+            name,
+        ]
         assert Path(words[0]).is_absolute()
         assert Path(words[3]).is_absolute()
         assert Path(words[3]).is_file()

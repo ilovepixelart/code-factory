@@ -71,6 +71,15 @@ async def test_a_passing_command_finishes_the_row_records_the_check_and_posts_th
     assert {post[1] for post in forge.posts} == {tip}
 
 
+async def test_host_checks_receive_the_repository_node_heap_setting(
+    checks: CheckService, started: Ticket, root: Path
+) -> None:
+    write_config(root, plain('echo "$NODE_OPTIONS"', "node_heap_mib = 1536"))
+    row = await checks.run_now(await checks.start(started.id))
+    assert row.verdict == Verdict.PASSED
+    assert "--max-old-space-size=1536" in Path(row.log_path).read_text().split()
+
+
 async def test_a_failing_command_is_a_failed_row_and_a_failure_status(
     checks: CheckService,
     activity: ActivityService,
