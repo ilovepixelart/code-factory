@@ -274,16 +274,8 @@ class Ending(BuildCollection):
         until = limit_until(found.reset, now.timestamp(), settings.limit_wait_s)
         return datetime.fromtimestamp(until, UTC)
 
-    async def _settle(self, run: Run) -> None:
-        """The effects of an end, each safe to repeat: a crash between them runs them again."""
-        ports = self._ports
-        target = self._target(run)
-        if target is not None:
-            self._registry.end_leftovers(target)
-        await ports.tokens.revoke(run.id)
-        stopped = state_of(run) == "stopped"
-        data = ended_event(run, stopped=stopped)
-        tail = await files.read_tail(Path(run.log), LOG_WINDOW)
+    def _record_launch_failure(self, run: Run, tail: str | None) -> None:
+        """Report wrapper startup errors separately from failures inside an agent session."""
         if (
             run.ticket_key
             and run.exit_code in {126, 127}
@@ -300,6 +292,18 @@ class Ending(BuildCollection):
                     reason=masked(tail.splitlines()[0][:300]),
                 )
             )
+
+    async def _settle(self, run: Run) -> None:
+        """The effects of an end, each safe to repeat: a crash between them runs them again."""
+        ports = self._ports
+        target = self._target(run)
+        if target is not None:
+            self._registry.end_leftovers(target)
+        await ports.tokens.revoke(run.id)
+        stopped = state_of(run) == "stopped"
+        data = ended_event(run, stopped=stopped)
+        tail = await files.read_tail(Path(run.log), LOG_WINDOW)
+        self._record_launch_failure(run, tail)
         if requests := skill_requests(tail or ""):
             data["skill_requests"] = requests
         partial_build = (

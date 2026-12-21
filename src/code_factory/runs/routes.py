@@ -158,12 +158,12 @@ async def start_run(  # noqa: PLR0913 -- route parameters and injected services
 ) -> Changed:
     """A refusal (held, claimed, no agent, over budget) is a 409 with its sentence."""
     options = (body or StartBody()).options()
-    found = await _ticket(tickets, repository, ticket_id)
-    assessment = await stages.assess(found)
+    found = await tickets.locate(repository, ticket_id)
+    assessment = await stages.assess(found.id)
     try:
-        await runs.start(found, stage=assessment.stage, options=options)
+        await runs.start(found.id, stage=assessment.stage, options=options)
     except (CodeFactoryError, OSError) as error:
-        runs.manual_refusal(found, repository, assessment.stage, error)
+        runs.manual_refusal(found.id, found.repository, assessment.stage, error)
         raise
     return NOTHING
 

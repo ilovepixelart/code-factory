@@ -77,7 +77,7 @@ class ServiceBase:
             )
         )
         logger.warning(
-            "Manual start refused ticket=%s repository=%s stage=%s: %s",
+            "Manual start refused ticket=%r repository=%r stage=%r: %r",
             ticket,
             repository,
             stage,
