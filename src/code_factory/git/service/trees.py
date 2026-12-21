@@ -139,7 +139,11 @@ class TreesMixin(PlainMixin):
             async with self._uow() as session:
                 await GitStore(session, self._factory_id).remove_tree(repository, tree.name)
         if await threaded(lambda: os.path.lexists(tree)):
-            msg = f"{tree} exists with no record, so the board neither uses nor deletes it"
+            msg = (
+                f"{tree} exists with no record, so the board neither uses nor deletes it. "
+                "Confirm no run is using it, then preserve the entire folder outside the "
+                "worktrees directory and retry. Inspect any unmerged work separately."
+            )
             raise ConflictError(msg)
         base = await self._cut_from(repository, ticket_id, own, attempt, facts)
         record = TreeRecord(
@@ -189,7 +193,7 @@ class TreesMixin(PlainMixin):
                         )
                     await tree_io.make_clone(run, root, tree, record.branch, record.token)
             if clone:
-                await self._set_up(record, root)
+                await self._set_up(record, root, base if exists else None)
             await self._insert(record)
         except BaseException:
             if owned:
@@ -204,7 +208,7 @@ class TreesMixin(PlainMixin):
             msg = f"{record.name} is already recorded for {record.repository}"
             raise ConflictError(msg)
 
-    async def _set_up(self, record: TreeRecord, root: Path) -> None:
+    async def _set_up(self, record: TreeRecord, root: Path, reused_base: str | None) -> None:
         snapshot = await threaded(lambda: snapshot_tree(Path(record.path), root))
         checked = validate_tree(snapshot, record)
         if isinstance(checked, Redirected):
@@ -214,7 +218,11 @@ class TreesMixin(PlainMixin):
         )
         if outcome.code == 0:
             return
-        raise UnavailableError(outcome.failure_message())
+        message = outcome.failure_message()
+        if reused_base is not None:
+            hint = await tree_io.branch_setup_hint(self._runner, root, record.branch, reused_base)
+            message = f"{message}. {hint}"
+        raise UnavailableError(message)
 
     async def _remove_folder(self, repository: str, tree: Path) -> None:
         root = await self._root(repository)

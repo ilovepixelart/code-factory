@@ -43,6 +43,23 @@ the reason), the token, a tree this start created and the claim (`_abandon`). A 
 several parallel attempts under one claim, from the ticket's own `parallel` or `[agents]
 attempts`.
 
+## Recovering a reused branch or a blocked clone
+
+A new clone can reuse a ticket branch from an earlier attempt. If setup fails
+on that branch, the diagnostic compares the local branch and its selected base
+without fetching. Ahead counts commits unique to the ticket and behind counts
+commits unique to the base. This is a local observation at failure time. A
+difference alone does not explain a setup failure.
+
+Read the setup log first. If the package seed and lockfile disagree, use a
+seed matching the ticket revision or review and integrate the intended base
+while preserving ticket changes. Recreating the clone alone keeps the branch.
+
+If an unrecorded folder blocks dispatch, check that no process still uses it.
+Preserve the whole folder outside the worktrees directory, including hidden
+files and uncommitted work. Do not run commands from an untrusted clone.
+Inspect and recover any missing commits before retrying.
+
 ## The process
 
 The agent never runs bare. `runs/adapters/runner/wrapper.py` starts it in a process group of its
