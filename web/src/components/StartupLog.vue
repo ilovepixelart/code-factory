@@ -66,7 +66,7 @@ const entries = computed(() => {
       <Alert v-if="error" variant="destructive" class="mt-3"
         ><AlertDescription>Could not refresh startup logs.</AlertDescription></Alert
       >
-      <output v-else-if="!entries.length" class="block pt-3">
+      <output v-else-if="!entries.length" aria-label="Startup logs" class="block pt-3">
         {{ isFetching ? 'Loading…' : 'No startup issues recorded.' }}
       </output>
       <ol class="mt-2 max-h-80 divide-y overflow-auto overscroll-contain">
