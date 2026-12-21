@@ -3,8 +3,8 @@ import { useTicketLabel } from '@/lib/ticketLabel'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import TicketRepositories from './TicketRepositories.vue'
 import { useEventListener } from '@vueuse/core'
-import { useProjectGroup } from '@/lib/projectGroup'
-import ProjectGroup from './ProjectGroup.vue'
+import { useRepositoryGroup } from '@/lib/repositoryGroup'
+import RepositoryGroup from './RepositoryGroup.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { computed, inject, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -79,7 +79,7 @@ const blank = () => ({
   source: '',
 })
 const ticket = reactive(blank())
-const { resetGroup, groupPayload, extra, targets, coordination } = useProjectGroup(ticket)
+const { resetGroup, groupPayload, extra, targets, coordination } = useRepositoryGroup(ticket)
 let lastTemplate = ''
 // The preset the form was last opened for: a form dismissed and opened again for the same one
 // keeps its text, any other starts blank.
@@ -279,7 +279,7 @@ const ticketLabel = useTicketLabel()
             </template>
           </PropertyGroups>
         </section>
-        <ProjectGroup
+        <RepositoryGroup
           v-if="repositories.length > 1 && !ticket.parent"
           v-model="extra"
           v-model:coordination="coordination"
