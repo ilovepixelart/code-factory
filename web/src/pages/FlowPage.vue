@@ -177,8 +177,10 @@ const counted = (shown: number | null, all: number): number | string =>
             :points="points"
             :weekly="chart.bucket === 'week'"
           />
-          <div v-else-if="series.busy.value" role="status">
-            <span class="sr-only">Reading board-opened pull requests</span>
+          <div v-else-if="series.busy.value">
+            <output class="sr-only" aria-label="PR chart status"
+              >Reading board-opened pull requests</output
+            >
             <Skeleton class="h-80 w-full rounded-xl" />
           </div>
         </div>
