@@ -55,6 +55,8 @@ LEFT_EMPTY = {
     "agent_context_versions": "written when an agent's context is replaced",
     "agent_model_checks": "written when a connection is probed over the network",
     "board_settings": "the board's own settings; defaults hold",
+    "git_providers": "demo checkouts use local fixtures without cloud accounts",
+    "project_settings": "the demo reads legacy settings from each fixture checkout",
     "intake_key_grants": "intake keys reach outside services",
     "broker_tokens": "issued to a running agent",
     "check_claims": "remote check runners",
