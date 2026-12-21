@@ -39,6 +39,8 @@ class Resources:
     engine: AsyncEngine
     uow: UnitOfWork
     tasks: BackgroundTasks
+    # Process-local views have no database commit to send a notification.
+    live_sources: dict[str, Callable[[Callable[[], None]], None]] = field(default_factory=dict)
     live_watches: dict[str, LiveWatch] = field(default_factory=dict)
     on_stopping: list[Callable[[], None]] = field(default_factory=list)
     on_stop: list[Callable[[], Awaitable[None]]] = field(default_factory=list)

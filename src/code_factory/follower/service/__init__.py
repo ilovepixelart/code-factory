@@ -19,6 +19,8 @@ from code_factory.platform.errors import (
     DatabaseUnavailableError,
     StaleDispatchError,
 )
+from code_factory.platform.text import masked
+from code_factory.runs.models import StartupEvent
 
 logger = logging.getLogger(__name__)
 
@@ -96,10 +98,13 @@ class FollowerService:
         *,
         factory_id: str = "",
         readiness: Callable[[], Awaitable[dict[str, str]]] | None = None,
+        on_hold: Callable[[StartupEvent], None] | None = None,
         preflight: Callable[[str], Awaitable[str]] | None = None,
     ) -> None:
         self._failures: dict[str, tuple[str, ...]] = {}
         self._readiness = readiness
+        self._on_hold = on_hold
+        self._holds: dict[str, tuple[str, str, bool]] = {}
         self._preflight = preflight
         self._factory_id = factory_id
         self._uow = uow
@@ -155,6 +160,7 @@ class FollowerService:
         board = self._ports.board
         cards = await board.cards()
         if not cards:
+            self._holds.clear()
             await self._queue.write({}, self._clock())
             return "0 started of 0 planned"
         occupied: set[str] = set()
@@ -193,8 +199,43 @@ class FollowerService:
                 run.active and run.ticket_id == planned.id for run in await board.active()
             ):
                 occupied.add(planned.id)
+        self._log_holds(by_id, decisions)
         await self._queue.write_decisions(decisions, self._clock())
         return f"{started} started of {len(decisions)} planned"
+
+    def _log_holds(self, cards: dict[str, Card], decisions: dict[str, Planned]) -> None:
+        """Log transitions once, even when the scheduler polls the same queue repeatedly."""
+        current = {}
+        for ticket, decision in decisions.items():
+            if not decision.reason:
+                continue
+            card = cards[ticket]
+            stage = card.run_stage or card.stage
+            state = (stage, decision.reason, decision.requires_owner)
+            current[ticket] = state
+            if self._holds.get(ticket) != state:
+                reason = masked(decision.reason.splitlines()[0][:300])
+                if self._on_hold:
+                    self._on_hold(
+                        StartupEvent(
+                            at=self._clock(),
+                            ticket=ticket,
+                            repository=card.repository,
+                            stage=stage,
+                            source="Queue",
+                            reason=reason,
+                        )
+                    )
+                logger.log(
+                    logging.WARNING if decision.requires_owner else logging.INFO,
+                    "dispatch refused ticket=%s stage=%s next=%s repository=%s: %s",
+                    ticket,
+                    stage,
+                    "owner" if decision.requires_owner else "scheduler",
+                    card.repository,
+                    reason,
+                )
+        self._holds = current
 
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:
@@ -224,14 +265,8 @@ class FollowerService:
                 requires_owner=True,
             )
         except StaleDispatchError as stale:
-            logger.info(
-                "dispatch refused ticket=%s stage=%s next=scheduler: %s", planned.id, stage, stale
-            )
             return Planned(id=planned.id, reason=str(stale))
         except CodeFactoryError as refused:
-            logger.info(
-                "dispatch refused ticket=%s stage=%s next=owner: %s", planned.id, stage, refused
-            )
             return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
         return planned
 

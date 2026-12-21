@@ -22,11 +22,13 @@ from code_factory.broker.service import BrokerService
 from code_factory.git.service import GitService
 from code_factory.platform.config import Settings
 from code_factory.platform.errors import CodeFactoryError, NotFoundError, UnavailableError
+from code_factory.platform.programs import find_program
 from code_factory.platform.served import Served
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.adapters.plugins import PluginStore
 from code_factory.runs.adapters.runner.wrapper import RUNS_VARIABLE
+from code_factory.runs.adapters.runner.wrapper import find_program as on_path
 from code_factory.runs.ports import Given, HookCommandSource, Launch, LaunchPlan
 from code_factory.runs.service.codex import CODEX_CONNECTION, CodexLauncher
 from code_factory.runs.service.guidance import Guidance, ProjectGuidance
@@ -133,6 +135,14 @@ class RunLauncher:
                 local=given.local,
             ),
         )
+        if (
+            command[0] == "claude"
+            and await anyio.to_thread.run_sync(on_path, "claude", os.environ.get("PATH", ""))
+            is None
+        ):
+            binary = await find_program("claude", (Path(self._home), plan.tree.path))
+            if binary is not None:
+                command[0] = str(binary)
         argv = (
             sys.executable, *RUNNER, str(plan.exit_file),
             "--timeout-seconds", str(plan.timeout_s), "--", *command,

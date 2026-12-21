@@ -27,6 +27,7 @@ from code_factory.follower.service import FollowerService, QueueService
 from code_factory.follower.service.base_questions import resolve_base_questions
 from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter, WorkAdapter
 from code_factory.follower.service.repairs import current_repair
+from code_factory.follower.service.review_retry import require_checked_head
 from code_factory.git.service import GitService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
@@ -991,3 +992,23 @@ async def test_empty_build_pause_respects_branch_and_owner_input(
     assert (await _card(board, ticket)).build_stalled
     await TalkService(uow).add_comment(ticket.id, "Use the new fixture.", by=OWNER)
     assert not (await _card(board, ticket)).build_stalled
+
+
+async def test_enabling_shipping_invalidates_a_planned_local_review(
+    repair_board: Services, branch_facts: FakeFacts, checkout: Path, tickets: TicketService
+) -> None:
+    config = checkout / ".code-factory" / "config.toml"
+    config.write_text("[agents]\nship=false\nreview=true\n")
+    ticket = await tickets.create(NewTicket(repository="sample", title="Local"), by=OWNER)
+    ticket = await tickets.set_branch(ticket.id, "feat/local", by=OWNER)
+    stages = repair_board.get(StageService)
+    stages.bind_verdict(AsyncMock(return_value="passed"))
+    head = "a" * 40
+    branch_facts.give(ticket.id, head=head, local=True, has_commits=True)
+    await stages.observe([ticket.id])
+    assert (await stages.assess(ticket.id)).stage == "review"
+    await require_checked_head(repair_board, ticket.id, head)
+    config.write_text("[agents]\nship=true\nreview=true\n")
+    with pytest.raises(StaleDispatchError, match="publication"):
+        await require_checked_head(repair_board, ticket.id, head)
+    assert await repair_board.get(RunService).active_runs() == []
