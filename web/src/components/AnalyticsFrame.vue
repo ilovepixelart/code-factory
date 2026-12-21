@@ -10,12 +10,8 @@ import { Spinner } from '@/components/ui/spinner'
 import ReadState from './ReadState.vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-// What every Analytics page shares, in one place on each: the header's switch between the pages,
-// then a toolbar row with the range (or, on a page that reads no range, a line saying so, so
-// nothing below moves between tabs) and the page's note at its right, then the states of its read.
-// Until the first answer (`ready`) the page says it is reading or why it cannot; after it a later
-// read shows `Reading` beside the range, and a read that failed shows its reason in a row, with
-// Read again, above the figures it left.
+// Keep the range toolbar in place across tabs. Refresh progress fits in the gap below it
+// without wrapping the toolbar. Failed reads keep the last figures visible beside a retry.
 const {
   page,
   what,
@@ -54,7 +50,7 @@ const notice = computed(() =>
 <template>
   <AnalyticsTabs :page="page" :query="rangeQuery(range)" />
   <div class="page-wide grid grid-cols-1 gap-6">
-    <div data-analytics-toolbar class="flex min-h-8 flex-wrap items-center gap-3">
+    <div data-analytics-toolbar class="relative flex min-h-8 flex-wrap items-center gap-3">
       <nav v-if="ranged" aria-label="Range">
         <Tabs :model-value="range" activation-mode="manual">
           <TabsList>
@@ -75,7 +71,7 @@ const notice = computed(() =>
       <span
         v-if="ready && busy"
         :aria-hidden="!busy"
-        class="flex items-center gap-2 text-sm text-muted-foreground"
+        class="absolute top-full left-0 flex h-6 items-center gap-2 text-sm text-muted-foreground"
         :data-reading="busy ? true : undefined"
         ><Spinner />Reading</span
       >
