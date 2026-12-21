@@ -64,7 +64,7 @@ async def project_options(service: ProjectsDep) -> list[dict[str, str | bool]]:
 
 @router.get("/projects")
 async def project_names(service: ProjectsDep) -> list[str]:
-    """All registered projects, including team peers but excluding historical tickets."""
+    """All registered repositories, including team peers but excluding historical tickets."""
     return sorted(await service.repositories.registered_names())
 
 

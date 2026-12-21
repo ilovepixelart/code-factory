@@ -1,3 +1,4 @@
+import { answer, stubFetch } from '../../support/board'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test, vi } from 'vitest'
 import SwarmPage from '@/pages/SwarmPage.vue'
@@ -74,6 +75,64 @@ test('distinguishes offline work, blocked checkouts and shared connection limits
   expect(text).toContain('Combined pools')
   expect(text).toContain('CF-3')
   expect(text).toContain('frontend/CF-7')
+  page.unmount()
+  vi.unstubAllGlobals()
+})
+
+test.each(['', 'named'])(
+  'distinguishes standalone from a missing named heartbeat (%s)',
+  async (local) => {
+    stubFetch(() =>
+      answer({
+        local,
+        machines: [],
+        clients: 1,
+        connection_limit: 10,
+        unknown: 0,
+        reserved: 1,
+        headroom: 8,
+      }),
+    )
+    const page = mount(SwarmPage, {
+      global: { stubs: { RouterLink: { template: '<a><slot/></a>' } } },
+    })
+    await flushPromises()
+    expect(page.text()).toContain(local ? 'No report yet' : 'standalone mode')
+    expect(page.text()).not.toContain('0 / 0')
+    expect(page.text().includes('View local repository readiness')).toBe(!local)
+    page.unmount()
+    vi.unstubAllGlobals()
+  },
+)
+
+test('distinguishes a first read failure from a stale machine report', async () => {
+  let failed = true
+  stubFetch(() =>
+    failed
+      ? answer({}, 503)
+      : answer({
+          local: 'named',
+          machines: [],
+          clients: 1,
+          connection_limit: 10,
+          unknown: 0,
+          reserved: 1,
+          headroom: 8,
+        }),
+  )
+  const page = mount(SwarmPage)
+  await flushPromises()
+  expect(page.text()).toContain('Couldn’t load machine status')
+  expect(page.text()).not.toContain('standalone mode')
+  failed = false
+  await page.get('header button').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('No report yet')
+  failed = true
+  await page.get('header button').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('Previous results may be stale')
+  expect(page.text()).toContain('No report yet')
   page.unmount()
   vi.unstubAllGlobals()
 })

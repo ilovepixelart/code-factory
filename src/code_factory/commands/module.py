@@ -6,6 +6,7 @@ from code_factory.commands.models import HookEntry
 from code_factory.commands.routes import router
 from code_factory.commands.service import CommandService, RepositoryTracker, hook_entries
 from code_factory.commands.service.projects import ProjectService
+from code_factory.git.service import GitService
 from code_factory.hooks.service import HookService
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services
@@ -27,6 +28,7 @@ def _provide(services: Services, resources: Resources) -> None:
             services.get(SettingsService),
             services.get(AgentService),
             resources.settings.state_dir,
+            services.get(GitService),
         ),
     )
     services.add(CommandService, CommandService(entries))

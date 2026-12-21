@@ -12,6 +12,7 @@ import { hosts, gitProviders, type Provider, type Host } from '@/lib/gitProvider
 
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
+  Tick02Icon,
   GithubIcon,
   GitlabIcon,
   MicrosoftIcon,
@@ -86,12 +87,13 @@ async function save() {
   <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted-foreground">
-        Configure an account, then choose a repository in Projects.
+        Connect an account to browse and clone its repositories.
       </p>
       <RouterLink
         class="inline-flex items-center gap-1 text-sm font-medium hover:underline"
-        to="/projects"
-        >Go to Projects <HugeiconsIcon :icon="ArrowRight01Icon" class="size-4" aria-hidden="true"
+        to="/repositories"
+        >Go to Repositories
+        <HugeiconsIcon :icon="ArrowRight01Icon" class="size-4" aria-hidden="true"
       /></RouterLink>
     </header>
     <div class="grid items-start gap-6 lg:grid-cols-2">
@@ -104,14 +106,23 @@ async function save() {
             :id="'git-host-' + key"
             :key="key"
             type="button"
-            variant="outline"
-            class="h-auto min-h-24 flex-col whitespace-normal px-2 text-center"
+            :variant="key === host ? 'ghost' : 'outline'"
+            class="relative h-auto min-h-24 flex-col whitespace-normal px-2 text-center"
             :class="
-              key === host ? 'border-primary bg-primary/5 text-primary' : 'text-muted-foreground'
+              key === host
+                ? 'border-foreground/75 bg-primary/10 text-foreground'
+                : 'text-muted-foreground'
             "
             :aria-pressed="key === host"
             @click="choose(key)"
           >
+            <HugeiconsIcon
+              v-if="key === host"
+              :icon="Tick02Icon"
+              class="absolute right-1 top-1"
+              aria-hidden="true"
+              data-provider-selected
+            />
             <HugeiconsIcon :icon="icons[key]" aria-hidden="true" />{{ title }}
           </Button>
         </fieldset>
@@ -165,7 +176,7 @@ async function save() {
         <template #empty
           ><Empty
             ><EmptyDescription
-              >Save your first provider to browse repositories in Projects.</EmptyDescription
+              >Save your first provider to browse its repositories.</EmptyDescription
             ></Empty
           ></template
         >
@@ -200,7 +211,7 @@ async function save() {
         </div>
         <p v-if="saved" aria-live="polite" class="rounded-md bg-muted p-3 text-sm">
           {{ saved }} saved.
-          <RouterLink to="/projects" class="font-medium underline underline-offset-4"
+          <RouterLink to="/repositories" class="font-medium underline underline-offset-4"
             >Choose a repository</RouterLink
           >
         </p>

@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { test, expect, afterEach, vi } from 'vitest'
+import { testQueryClient } from '../../support/unstubbed-fetch'
 import { answer, stubFetch } from '../../support/board'
 import GitProviders from '@/pages/GitProvidersPage.vue'
-import ManagedProject from '@/components/ManagedProject.vue'
-import ProjectSettings from '@/components/ProjectSettings.vue'
-import { readFields, writeField } from '@/lib/projectFields'
+import ManagedRepository from '@/components/ManagedRepository.vue'
+import RepositorySettings from '@/components/RepositorySettings.vue'
+import { readFields, writeField } from '@/lib/repositoryFields'
 
 const providers = ['github', 'gitlab', 'azure'].map((host, index) => ({
   id: String(index + 1),
@@ -22,6 +23,11 @@ test('a pasted Azure token is write-only and cleared immediately', async () => {
   const page = mount(GitProviders, { global })
   await flushPromises()
   await page.get('#git-host-azure').trigger('click')
+  expect(page.findAll('[data-provider-selected]')).toHaveLength(1)
+  expect(page.get('#git-host-azure').attributes('aria-pressed')).toBe('true')
+  expect(page.get('#git-host-azure').find('[data-provider-selected]').exists()).toBe(true)
+  expect(page.get('#git-host-github').attributes('aria-pressed')).toBe('false')
+  expect(page.get('#git-host-azure').classes()).toContain('text-foreground')
   await page.get('#git-namespace').setValue('northwind')
   const input = page.get<HTMLInputElement>('#git-pat')
   expect(input.attributes('type')).toBe('password')
@@ -45,7 +51,7 @@ test('provider selection resets repository and submits only the selected link', 
     if (url === '/api/projects') return answer({ name: 'api' })
     return answer([url.endsWith('/1/repositories') ? github : azure])
   })
-  const page = mount(ManagedProject, { global })
+  const page = mount(ManagedRepository, { global })
   await flushPromises()
   async function choose(id: string, value: string) {
     await page.get(id).trigger('keydown', { key: 'Enter' })
@@ -59,6 +65,12 @@ test('provider selection resets repository and submits only the selected link', 
   await choose('#managed-provider', '1')
   await flushPromises()
   await choose('#managed-origin', github)
+  testQueryClient().setQueryData(['provider-repositories', '1'], [github + '-renamed'])
+  await flushPromises()
+  expect(page.get('#managed-origin').attributes('data-value')).toBe('')
+  expect(page.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  expect(page.text()).toContain('no longer available')
+  await choose('#managed-origin', github + '-renamed')
   await choose('#managed-provider', '3')
   await flushPromises()
   expect(page.get('#managed-origin').attributes('data-value')).toBe('')
@@ -96,9 +108,10 @@ test('settings keep comments and opt in to TOML overrides', async () => {
           },
     ),
   )
-  const page = mount(ProjectSettings, { props: { name: 'api' } })
+  const page = mount(RepositorySettings, { props: { name: 'api' } })
   await page.get('button').trigger('click')
   await flushPromises()
+  expect(page.get('[data-settings-fields]').classes()).not.toContain('overflow-auto')
   await page.get('input[type=text]').setValue('after')
   await page.get('[role=checkbox]').trigger('click')
   await page.get('form').trigger('submit')
@@ -157,7 +170,7 @@ test('clone errors keep the selection for retry and filtering resets it', async 
       ? answer({ detail: 'Clone failed' }, 503)
       : answer(url === '/api/git-providers' ? providers : urls),
   )
-  const page = mount(ManagedProject, { global })
+  const page = mount(ManagedRepository, { global })
   await flushPromises()
   for (const id of ['#managed-provider', '#managed-origin']) {
     await page.get(id).trigger('keydown', { key: 'Enter' })
@@ -196,7 +209,7 @@ test('edit flags and repeated settings, then recover from a stale revision', asy
               },
         ),
   )
-  const page = mount(ProjectSettings, { props: { name: 'api' } })
+  const page = mount(RepositorySettings, { props: { name: 'api' } })
   async function click(label: string) {
     const b = page.findAll('button').find((item) => item.text() === label)
     expect(b, label).toBeDefined()

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { FieldLabel, FieldError } from '@/components/ui/field'
-import ProjectEditor from './ProjectEditor.vue'
+import RepositoryEditor from './RepositoryEditor.vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { ask, post } from '@/lib/actions'
@@ -73,12 +73,12 @@ async function change(save = false) {
       variant="outline"
       size="sm"
       :aria-expanded="!!state"
-      :aria-label="'Project settings for ' + name"
+      :aria-label="'Repository settings for ' + name"
       :disabled="busy"
       @click="toggle()"
     >
       <HugeiconsIcon :icon="Settings02Icon" data-icon="inline-start" aria-hidden="true" />{{
-        state ? 'Close settings' : 'Project settings'
+        state ? 'Close settings' : 'Repository settings'
       }}</Button
     >
     <form
@@ -125,7 +125,7 @@ async function change(save = false) {
       </FieldLabel>
       <FieldError v-if="override && state.problem">{{ state.problem }}</FieldError>
       <fieldset :disabled="busy" class="min-w-0">
-        <ProjectEditor
+        <RepositoryEditor
           v-model="text"
           :overrides="override ? state.override_keys : []"
           @update:model-value="saved = false"

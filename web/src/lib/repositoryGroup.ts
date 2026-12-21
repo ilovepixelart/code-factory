@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 
-export function useProjectGroup(ticket: { repository: string; parent: string }) {
+export function useRepositoryGroup(ticket: { repository: string; parent: string }) {
   const extra = ref<string[]>([])
   const coordination = ref({ primary_first: false, scopes: {} })
   const targets = computed(() => [

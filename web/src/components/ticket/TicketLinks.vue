@@ -157,9 +157,9 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
 </script>
 
 <template>
-  <section v-if="grouped.length" class="mb-4 grid gap-2" aria-label="Project progress">
+  <section v-if="grouped.length" class="mb-4 grid gap-2" aria-label="Repository progress">
     <strong class="text-sm"
-      >Project progress · {{ grouped.filter((item) => item.stage === 'merged').length }} of
+      >Repository progress · {{ grouped.filter((item) => item.stage === 'merged').length }} of
       {{ grouped.length }} merged on this board</strong
     >
     <a

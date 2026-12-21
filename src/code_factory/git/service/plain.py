@@ -64,6 +64,15 @@ class PlainMixin(ReadsMixin):
                 return commit
         return None
 
+    async def matches_origin(self, repository: str, expected: str) -> bool:
+        """Require exactly the selected URL for both reads and writes on a managed checkout."""
+        root = await self._root(repository)
+        for flags in ([], ["--push"]):
+            url = await self._runner.ok(root, ["remote", "get-url", "--all", *flags, "origin"])
+            if url != expected:
+                return False
+        return True
+
     async def remote_url(self, repository: str) -> str | None:
         """The URL of `origin`."""
         root = await self._root(repository)

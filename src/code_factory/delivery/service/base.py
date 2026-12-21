@@ -23,6 +23,7 @@ from code_factory.platform.errors import (
     UnavailableError,
 )
 from code_factory.platform.text.git_host import GitHost, HostedRepository, hosted_repository
+from code_factory.repositories.service import UntrackedRepositoryError
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,15 @@ def delivery_attempt(operation: str, repository: str, ticket: str = "") -> Gener
         yield
     except DatabaseBusyError, DatabaseUnavailableError:
         raise
+    except UntrackedRepositoryError:
+        # Historical tickets and sample data can precede a local checkout.
+        # Keep retrying on each pass without repeating a warning on every poll.
+        logger.debug(
+            "delivery: %s waiting for a registered checkout of %r",
+            operation,
+            repository,
+            extra={"ticket_id": ticket, "repository": repository},
+        )
     except (UnavailableError, NotFoundError) as error:
         logger.warning(
             "delivery: %s deferred for %s: %s",
