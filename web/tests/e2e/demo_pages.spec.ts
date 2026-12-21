@@ -502,7 +502,7 @@ test('e2e_demo_forms_keep_labels_above_their_controls', async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto(`${url}/agents`)
     await page.getByRole('button', { name: 'New agent', exact: true }).click()
-    const agent = page.getByRole('form', { name: 'New agent' })
+    const agent = page.getByRole('dialog', { name: 'New agent' })
     await expect(agent).toBeVisible()
     await labelAbove(agent, 'Name')
     await labelAbove(agent, 'Harness')
@@ -510,7 +510,7 @@ test('e2e_demo_forms_keep_labels_above_their_controls', async ({ page }) => {
 
     await page.goto(`${url}/agents?tab=connections`)
     await page.getByRole('button', { name: 'New connection', exact: true }).click()
-    const connection = page.getByRole('form', { name: 'New connection' })
+    const connection = page.getByRole('dialog', { name: 'New connection' })
     await labelAbove(connection, 'Kind')
     await labelAbove(connection, 'Address')
     await captureDesign(page, `${mode}-connection-form`)

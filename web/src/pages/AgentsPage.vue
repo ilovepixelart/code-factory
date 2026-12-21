@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { modelsByHarness } from '../lib/harnessModels'
-import { BotIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, nextTick, useTemplateRef, shallowRef, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -28,13 +28,12 @@ import {
 import { ask } from '../lib/actions'
 import { latest } from '../lib/latest'
 import { linkTo, LIST_SIZE, usePaged } from '../lib/paging'
-import { refusalText, undone, useAction } from '../lib/notice'
+import { refusalText, undone } from '../lib/notice'
 import { readAgain, useApplied, usePageRead } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { FieldError } from '@/components/ui/field'
-import { bodyOf, rosterCards, changesOf, type AgentDraft, type AgentList } from '../lib/roster'
-import { Button } from '@/components/ui/button'
+import { rosterCards, changesOf, type AgentList } from '../lib/roster'
 import LocalHarnesses from '../components/LocalHarnesses.vue'
 import PluginSkills from '../components/PluginSkills.vue'
 import McpSection from '../components/McpSection.vue'
@@ -66,23 +65,23 @@ const claude = shallowRef<{ agents: ClaudeAgent[]; unread: Unread[] } | null>(nu
 const scorers = shallowRef<Scorer[]>([])
 const said = ref('')
 const now = ref(Date.now() / 1000)
-const adding = ref(false)
-const { busy: addBusy, error: addError, send } = useAction()
 const models = computed(() => (status.value ? modelsByConnection(status.value) : {}))
 const harnessModels = computed(() => modelsByHarness(list.value, connections.value, models.value))
-// CF-480: the order cards had when the pointer entered the grid or focus moved into it, kept
-// until both leave so no card moves under the owner's pointer; null while nothing holds it.
+// Keep the card order while someone is interacting with it. A dialog lives outside
+// the grid, so the pointer and focus can both leave while its draft is still open.
 const held = ref<string[] | null>(null)
-const pointing = ref(false)
-const focused = ref(false)
-function hold(by: 'pointer' | 'focus', on: boolean): void {
-  if (!held.value && on) held.value = cards.value.map((agent) => agent.name)
-  if (by === 'pointer') pointing.value = on
-  else focused.value = on
-  if (!pointing.value && !focused.value) held.value = null
+type Holder = 'pointer' | 'focus' | 'editor'
+const holders = new Set<Holder>()
+function hold(by: Holder): void {
+  held.value ??= cards.value.map((agent) => agent.name)
+  holders.add(by)
 }
-const focusLeft = (event: FocusEvent): void => {
-  hold('focus', (event.currentTarget as Element).contains(event.relatedTarget as Node))
+function release(by: Holder): void {
+  holders.delete(by)
+  if (!holders.size) held.value = null
+}
+function focusLeft(event: FocusEvent): void {
+  if (!(event.currentTarget as Element).contains(event.relatedTarget as Node)) release('focus')
 }
 const cards = computed(() => rosterCards(list.value, connections.value, status.value, held.value))
 
@@ -182,26 +181,11 @@ async function changed(): Promise<void> {
   await check()
 }
 watch(undone, () => void changed())
-
-function open(): void {
-  addError.value = ''
-  adding.value = true
-}
-
-async function add(draft: AgentDraft): Promise<void> {
-  await send('POST', '/api/agent-definitions', bodyOf(draft), async () => {
-    adding.value = false
-    await refresh()
-  })
-}
 </script>
 
 <template>
   <Teleport to="#header-controls">
     <AgentsTabs :skills="onSkills" :mcp="onMcp" :connections="onConnections" />
-    <Button v-if="!onSkills && !onMcp && !onConnections && list" type="button" @click="open()">
-      <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />New agent
-    </Button>
   </Teleport>
   <output aria-label="Agent activity" aria-live="polite" class="sr-only">{{ said }}</output>
   <PluginSkills v-if="onSkills" />
@@ -243,9 +227,9 @@ async function add(draft: AgentDraft): Promise<void> {
         <ItemGroup
           aria-label="Agents"
           class="grid gap-4 md:grid-cols-2"
-          @pointerenter="hold('pointer', true)"
-          @pointerleave="hold('pointer', false)"
-          @focusin="hold('focus', true)"
+          @pointerenter="hold('pointer')"
+          @pointerleave="release('pointer')"
+          @focusin="hold('focus')"
           @focusout="focusLeft($event)"
         >
           <AgentCard
@@ -266,6 +250,7 @@ async function add(draft: AgentDraft): Promise<void> {
             :harness-models="harnessModels"
             :reach="reachOf(agent, connections, status, checking)"
             :checking="checking"
+            @editing="$event ? hold('editor') : release('editor')"
             @changed="refresh()"
             @check="check()"
           />
@@ -284,16 +269,12 @@ async function add(draft: AgentDraft): Promise<void> {
     </SectionCard>
     <LocalHarnesses
       v-if="!onConnections && list"
-      v-model:adding="adding"
       :list="list"
       :connections="connections?.connections ?? []"
       :models="models"
       :harness-models="harnessModels"
-      :busy="addBusy"
-      :error="addError"
-      @prepare="open()"
       @edit="editConfigured($event)"
-      @save="add($event)"
+      @changed="refresh()"
     />
     <ScorersSection v-if="!onConnections && scorers.length" :scorers="scorers" />
     <RunOrderSection

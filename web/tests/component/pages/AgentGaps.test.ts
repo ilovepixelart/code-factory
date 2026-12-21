@@ -1,3 +1,4 @@
+import { INLINE } from '../../support/overlay'
 import '../../support/select-fields'
 // CF-918: each agent card and the agent form name the guarantees the chosen harness lacks.
 
@@ -63,7 +64,11 @@ async function shown(): Promise<VueWrapper> {
   await router.push('/agents')
   page = mount(AgentsPage, {
     attachTo: document.body,
-    global: { plugins: [router], provide: provideBoard(), stubs: { teleport: true } },
+    global: {
+      plugins: [router],
+      provide: provideBoard(),
+      stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+    },
   })
   await flushPromises()
   return page

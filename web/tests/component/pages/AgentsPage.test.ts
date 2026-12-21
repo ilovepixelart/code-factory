@@ -140,7 +140,11 @@ async function shown(address = '/agents'): Promise<VueWrapper> {
   await router.push(address)
   page = mount(AgentsPage, {
     attachTo: document.body,
-    global: { plugins: [router], provide: provideBoard(), stubs: INLINE },
+    global: {
+      plugins: [router],
+      provide: provideBoard(),
+      stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+    },
   })
   await flushPromises()
   return page
@@ -2658,4 +2662,105 @@ test('saving a Jira URL reloads the normalized site without entering credentials
     'https://example.atlassian.net',
   )
   expect(button(wrapper, 'Test connection').exists()).toBe(true)
+})
+
+test('the new agent and the card editor share a dialog and keep the roster in place', async () => {
+  const sent = stubFetch((url) => served(url, [writer]))
+  const wrapper = await shown()
+  const create = button(wrapper, 'New agent')
+  expect(create.attributes('aria-haspopup')).toBe('dialog')
+  await create.trigger('click')
+  const add = wrapper.get('[role="dialog"][aria-label="New agent"]')
+  await add.get('input[name="name"]').setValue('discard me')
+  await button(add, 'Cancel').trigger('click')
+  await flushPromises()
+  const edit = button(agent(wrapper, 'writer'), 'Edit writer')
+  await edit.trigger('click')
+  const dialog = wrapper.get('[role="dialog"][aria-label="Edit writer"]')
+  expect(dialog.get<HTMLInputElement>('input[name="name"]').element.value).toBe('writer')
+  expect(edit.element.isConnected).toBe(true)
+  expect(dialog.get('[data-slot="dialog-footer"]').text()).toContain('Save')
+  await button(dialog, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  expect(sent.every((call) => call.method === 'GET')).toBe(true)
+})
+
+test('cancelling a change of connection kind leaves the original and a refusal belongs to its row', async () => {
+  const sent = stubFetch((url, init) =>
+    init?.method === 'DELETE'
+      ? answer({ detail: 'agent writer uses connection local' }, 409)
+      : served(url, [], [local]),
+  )
+  const wrapper = await shown(CONNECTIONS)
+  const row = connection(wrapper, 'local')
+  await button(row, 'Edit local').trigger('click')
+  const dialog = wrapper.get('[role="dialog"][aria-label="Edit local"]')
+  await dialog.get('select[name="kind"]').setValue('openrouter')
+  expect(dialog.find('input[name="key_env"]').exists()).toBe(true)
+  await button(dialog, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  expect(sent.every((request) => request.method === 'GET')).toBe(true)
+  expect(row.text()).toContain('LM Studio')
+  await button(row, 'Remove local').trigger('click')
+  confirmAnswer(true)
+  await flushPromises()
+  expect(row.text()).toContain('agent writer uses connection local')
+})
+
+test('a rejected connection edit stays open and retries the same named record', async () => {
+  let patches = 0
+  const sent = stubFetch((url, init) => {
+    if (init?.method === 'PATCH')
+      return ++patches === 1
+        ? answer({ detail: 'Address unavailable' }, 409)
+        : answer({ notice: 'Saved local', undo: null })
+    return served(url, [], [local])
+  })
+  const wrapper = await shown(CONNECTIONS)
+  const edit = button(connection(wrapper, 'local'), 'Edit local')
+  await edit.trigger('click')
+  const dialog = wrapper.get('[role="dialog"][aria-label="Edit local"]')
+  const url = 'http://localhost:2234'
+  await dialog.get('input[name="base_url"]').setValue(url)
+  await dialog.trigger('submit')
+  await validated()
+  expect(dialog.get('[data-slot="dialog-footer"] [role="alert"]').text()).toBe(
+    'Address unavailable',
+  )
+  expect(dialog.get<HTMLInputElement>('input[name="base_url"]').element.value).toBe(url)
+  expect(edit.element.isConnected).toBe(true)
+  await dialog.trigger('submit')
+  await validated()
+  expect(sent.filter((call) => call.method === 'PATCH')).toMatchObject([
+    { url: '/api/connections/local', body: { base_url: url } },
+    { url: '/api/connections/local', body: { base_url: url } },
+  ])
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+})
+
+test('a live status change cannot move the edited agent off its page and discard the draft', async () => {
+  const roster = Array.from({ length: 11 }, (_, i) => ({
+    ...spare,
+    name: 'draft-' + String(i).padStart(2, '0'),
+  }))
+  let doing: AgentList['doing'] = {}
+  stubFetch((url) =>
+    url === '/api/agent-definitions' ? answer(list(roster, doing)) : served(url, []),
+  )
+  const screen = await shownWithHeader('/agents?agents_size=10')
+  await click(button(screen.get('[role="listitem"][aria-label="draft-09"]'), 'Edit draft-09'))
+  await flushPromises()
+  const input = 'form[aria-label="Edit draft-09"] input[name="name"]'
+  await screen.get(input).setValue('a draft')
+  doing = { 'draft-10': { state: 'over limit', repository: 'sample', id: 'CF-4' } }
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
+  await flushPromises()
+  expect(screen.get<HTMLInputElement>(input).element.value).toBe('a draft')
+  await button(screen, 'Cancel').trigger('click')
+  await flushPromises()
+  document.getElementById('header-controls')?.querySelector('button')?.focus()
+  await flushPromises()
+  expect(screen.find('[role="listitem"][aria-label="draft-10"]').exists()).toBe(true)
 })

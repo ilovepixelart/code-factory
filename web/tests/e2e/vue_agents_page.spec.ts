@@ -122,7 +122,7 @@ test('e2e_a_connection_is_edited_in_place', async ({ board: { served }, page }) 
   await page.goto(`${served.url}/agents?tab=connections`)
   const local = connection(page, 'local')
   await local.getByRole('button', { name: 'Edit' }).click()
-  const form = local.getByRole('form', { name: 'Edit local' })
+  const form = page.getByRole('dialog', { name: 'Edit local' })
   await form.getByRole('textbox', { name: 'Address' }).fill('http://127.0.0.1:9')
   await form.getByRole('button', { name: 'Save' }).click()
 
