@@ -310,3 +310,65 @@ test('new child owns shortcuts until the editor closes over the ticket panel', a
   await page.keyboard.press('s')
   await expect(start).toHaveAttribute('data-activated', 'true')
 })
+
+test('Enter on a repository group never submits the surrounding ticket', async ({ page, api }) => {
+  const writes: unknown[] = []
+  const groups: unknown[] = []
+  await page.route('**/api/projects', (route) => route.fulfill({ json: ['web', 'api'] }))
+  await page.route('**/api/repositories/*/templates/*', (route) =>
+    route.fulfill({ json: { text: 'Example' } }),
+  )
+  await page.route('**/api/project-groups', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: groups })
+    const group: unknown = route.request().postDataJSON()
+    groups.push(group)
+    writes.push(['group', group])
+    return route.fulfill({ json: { notice: 'Saved' } })
+  })
+  await page.route('**/api/ticket-groups', (route) => {
+    writes.push(['tickets', route.request().postDataJSON()])
+    return route.fulfill({ status: 409, json: { detail: 'Unexpected ticket creation.' } })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(api.url + '/agents')
+  await page.getByRole('button', { name: 'New ticket', exact: true }).click()
+  const form = dialog(page)
+  const title = form.getByRole('textbox', { name: 'Title', exact: true })
+  await title.fill('Keep this title')
+  await form.getByLabel('Repositories').click()
+  await page.getByRole('option', { name: 'api', exact: true }).click()
+  await page.keyboard.press('Escape')
+  const toggle = form.getByRole('button', { name: 'Saved repository groups' })
+  await toggle.click()
+  const group = form.getByRole('textbox', { name: 'Group name' })
+  await group.fill('Client and service')
+  await group.press('Enter')
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes).toStrictEqual([['group', { name: 'Client and service', repos: ['web', 'api'] }]])
+  await expect(group).toHaveValue('')
+  await expect(title).toHaveValue('Keep this title')
+  await page.setViewportSize({ width: 360, height: 600 })
+  await useTheme(page, 'dark')
+  const stored = form.getByRole('button', { name: /Client and service.*Workspace/ })
+  await expect(stored).toBeVisible()
+  await toggle.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' })
+  })
+  await captureDesign(page, 'ticket-saved-groups')
+  expect(
+    await form.evaluate((el) => {
+      const body = el.querySelector('[data-editor-body]')
+      return body && body.scrollWidth - body.clientWidth
+    }),
+  ).toBe(0)
+  await expect(
+    form.getByRole('button', { name: 'Forget group Client and service' }),
+  ).toBeInViewport()
+  await expect(form.getByRole('button', { name: 'Create 2 tickets' })).toBeInViewport()
+  await group.fill('Client and service')
+  await group.press('Enter')
+  await expect(form.getByRole('button', { name: 'Save group' })).toBeDisabled()
+  await expect(form.getByText('Choose a different group name.')).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Create 2 tickets' })).toBeEnabled()
+  expect(writes).toHaveLength(1)
+})
