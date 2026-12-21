@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { test, expect, afterEach, vi } from 'vitest'
+import { INLINE, isOpen, named } from '../../support/overlay'
 import { testQueryClient } from '../../support/unstubbed-fetch'
 import { answer, stubFetch } from '../../support/board'
 import ManagedRepository from '@/components/ManagedRepository.vue'
@@ -12,7 +13,19 @@ const providers = ['github', 'gitlab', 'azure'].map((host, index) => ({
   host,
   token_set: true,
 }))
-const global = { stubs: { RouterLink: true } }
+const global = {
+  stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+}
+
+async function openClone() {
+  const page = mount(ManagedRepository, { global, attachTo: document.body })
+  await flushPromises()
+  expect(page.find('form').exists()).toBe(false)
+  await named(page, 'Add repository').trigger('click')
+  await flushPromises()
+  expect(isOpen(page)).toBe(true)
+  return page
+}
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -25,7 +38,7 @@ test('provider selection resets repository and submits only the selected link', 
     if (url === '/api/projects') return answer({ name: 'api' })
     return answer([url.endsWith('/1/repositories') ? github : azure])
   })
-  const page = mount(ManagedRepository, { global })
+  const page = await openClone()
   await flushPromises()
   async function choose(id: string, value: string) {
     await page.get(id).trigger('keydown', { key: 'Enter' })
@@ -54,6 +67,7 @@ test('provider selection resets repository and submits only the selected link', 
   await flushPromises()
   expect(sent.find((r) => r.method === 'POST')?.body).toEqual({ provider: '3', origin: azure })
   expect(page.emitted('created')).toEqual([['api']])
+  expect(isOpen(page)).toBe(false)
   page.unmount()
 })
 
@@ -82,9 +96,13 @@ test('settings keep comments and opt in to TOML overrides', async () => {
           },
     ),
   )
-  const page = mount(RepositorySettings, { props: { name: 'api' } })
-  await page.get('button').trigger('click')
+  const page = mount(RepositorySettings, {
+    global,
+    attachTo: document.body,
+  })
+  page.vm.show(new MouseEvent('click'), 'api')
   await flushPromises()
+  expect(isOpen(page)).toBe(true)
   expect(page.get('[data-settings-fields]').classes()).not.toContain('overflow-auto')
   await page.get('input[type=text]').setValue('after')
   await page.get('[role=checkbox]').trigger('click')
@@ -114,12 +132,14 @@ test('clone errors keep the selection for retry and filtering resets it', async 
       ? answer({ detail: 'Clone failed' }, 503)
       : answer(url === '/api/git-providers' ? providers : urls),
   )
-  const page = mount(ManagedRepository, { global })
+  const page = await openClone()
   await flushPromises()
   for (const id of ['#managed-provider', '#managed-origin']) {
     await page.get(id).trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    const option = document.querySelector<HTMLElement>('[role=option]:not([data-disabled])')
+    const value = id === '#managed-provider' ? '1' : 'https://github.com/northwind/repo0'
+    const option = document.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)
+    expect(option).toBeTruthy()
     option?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
   }
@@ -153,14 +173,17 @@ test('edit flags and repeated settings, then recover from a stale revision', asy
               },
         ),
   )
-  const page = mount(RepositorySettings, { props: { name: 'api' } })
+  const page = mount(RepositorySettings, {
+    global,
+    attachTo: document.body,
+  })
   async function click(label: string) {
     const b = page.findAll('button').find((item) => item.text() === label)
     expect(b, label).toBeDefined()
     await b?.trigger('click')
     await flushPromises()
   }
-  await page.get('button').trigger('click')
+  page.vm.show(new MouseEvent('click'), 'api')
   await flushPromises()
   expect(page.text()).toContain('Bad override')
   await page.get('[id$="0enabled"]').trigger('keydown', { key: 'Enter' })
@@ -186,7 +209,9 @@ test('edit flags and repeated settings, then recover from a stale revision', asy
   expect(page.text()).toContain('Stale revision')
   await click('Reload saved settings')
   expect(page.text()).not.toContain('Stale revision')
-  await page.get('button').trigger('click')
+  await named(page, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(isOpen(page)).toBe(false)
   expect(page.find('form').exists()).toBe(false)
   page.unmount()
 })

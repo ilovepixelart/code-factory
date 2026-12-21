@@ -78,6 +78,11 @@ Every page is built in one order; `web/tests/unit/anatomy.test.ts` and
 | Errors | An `Alert` in the section that failed, with Read again |
 | Forms | The `Field` family. Labels sit above their controls. Related fields use a Tailwind container-query grid that stacks when the form gets narrow. Checkboxes and switches keep their labels inline. In a `Sheet`, the body scrolls and the footer puts Cancel before the primary submit. |
 
+Use `EditorDialog` for adding and editing records. Put the primary add action last in the
+page header and Edit on the record. Put the record name or task in the dialog header.
+Keep fields in the scrollable body, with errors, Cancel and the primary action in the
+footer. Keep short actions and inspections in context when they need the surrounding list.
+
 ## Theme
 
 The theme is shadcn-vue's preset, written by its CLI into `web/src/styles/app.css` and
