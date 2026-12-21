@@ -25,6 +25,7 @@ function dialog(page: Page): Locator {
 
 test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, info) => {
   trackTemplates(served, info.outputPath('sample'))
+  trackTemplates(served, info.outputPath('second'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   await form.waitFor({ timeout: TIMEOUT })
@@ -102,7 +103,8 @@ test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }, info) 
   expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
 })
 
-test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }) => {
+test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.getByRole('button', { name: 'New ticket', exact: true }).click()
   const form = dialog(writesBoard)
   await form.getByRole('textbox', { name: 'Title' }).fill('Too far')
@@ -136,7 +138,8 @@ test('e2e_no_id_is_used_twice_with_a_panel_open', async ({ writesBoard }) => {
   expect(repeated).toStrictEqual([])
 })
 
-test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }) => {
+test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   await form.waitFor({ timeout: TIMEOUT })
