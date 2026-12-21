@@ -31,6 +31,10 @@ const weekly = ref(false)
 const reads = useFactoryRead<Dashboard>(FACTORY_DASHBOARD_PATH)
 const dashboard = reads.data
 const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_SHOWN) ?? [])
+const hasCostCoverage = computed(() => {
+  const cost = dashboard.value?.cost
+  return cost && (cost.priced > 0 || cost.by_component.some((row) => row.applicable))
+})
 </script>
 
 <template>
@@ -79,7 +83,7 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
 
       <MergedCostSection :summary="dashboard.merged_cost" />
 
-      <SectionCard heading="cost-heading" title="Cost per PR" :empty="!dashboard.cost.priced">
+      <SectionCard heading="cost-heading" title="Cost per PR" :empty="!hasCostCoverage">
         <template #empty
           ><Empty>
             <EmptyHeader>
@@ -93,7 +97,7 @@ const expensive = computed(() => dashboard.value?.expensive.slice(0, EXPENSIVE_S
             </EmptyHeader>
           </Empty></template
         >
-        <CostTables v-if="dashboard.cost.priced" :costs="dashboard.cost" />
+        <CostTables v-if="hasCostCoverage" :costs="dashboard.cost" />
       </SectionCard>
 
       <SectionCard
