@@ -140,3 +140,49 @@ test('twenty_rows_show_on_a_page_and_the_rest_are_a_page_away', async () => {
   expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(20)
   expect(document.body.textContent).toContain('Load more pull requests')
 })
+
+test('linked evidence loads on demand, retries and links to its session', async () => {
+  const proposals = many(1)
+  let tries = 0
+  const { sent, wrapper } = await pageAt(
+    FactoryImprovementPage,
+    '/analytics/self-improvement',
+    (url) => {
+      if (!url.includes('improvement-failures')) return json(proposals)
+      tries++
+      if (tries === 1) return new Response('', { status: 403 })
+      return json([
+        {
+          scorer: 'Review',
+          repository: 'sample',
+          session_id: 's-17',
+          at: '2026-11-07T00:00:00Z',
+          evidence: 'Tests missing',
+        },
+      ])
+    },
+  )
+  expect(sent).toHaveLength(1)
+  await wrapper.get('[data-slot="collapsible-trigger"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Could not load the linked failures')
+  expect(
+    new URL(present(sent[1], 'failure request').url, 'http://localhost').searchParams.get(
+      'pull_url',
+    ),
+  ).toBe(proposals.items[0]?.url)
+  await wrapper.get('[role="alert"] button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Tests missing')
+  expect(wrapper.get('a[href="/sessions/s-17"]').text()).toBe('Open session')
+})
+
+test('a missing linked judgement leaves no session navigation', async () => {
+  const { wrapper } = await pageAt(FactoryImprovementPage, '/analytics/self-improvement', (url) =>
+    url.includes('improvement-failures') ? json([]) : json(many(1)),
+  )
+  await wrapper.get('[data-slot="collapsible-trigger"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('No linked evidence available.')
+  expect(wrapper.find('a[href^="/sessions/"]').exists()).toBe(false)
+})

@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from code_factory.evals.models import BenchmarkPage, Counts, EvalRecord
+from code_factory.evals.models import BenchmarkPage, Counts, EvalRecord, LinkedFailure
 from code_factory.evals.rules import pass_rate
 from code_factory.evals.service import EvalService, JudgeService
 from code_factory.evals.service.improvements import LinkedImprovements
@@ -81,6 +81,15 @@ async def link_improvement(
 ) -> None:
     """Record the operator's association. Repeating the same request is idempotent."""
     await service.link(entry.repository, entry.failure_id, entry.pull_url)
+
+
+@router.get("/evals/improvement-failures", summary="Read the newest 50 linked negative answers")
+async def improvement_failures(
+    service: Annotated[LinkedImprovements, Depends(service_of(LinkedImprovements))],
+    pull_url: Annotated[str, Query(min_length=1, max_length=4096)],
+) -> list[LinkedFailure]:
+    """Exact lookup of an existing association. No outbound request to the URL."""
+    return await service.failures(pull_url)
 
 
 @router.get("/evals/improvements", summary="Page through linked self-improvement PRs")

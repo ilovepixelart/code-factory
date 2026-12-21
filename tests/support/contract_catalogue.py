@@ -538,6 +538,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/team", "team"),
     Route("GET", "/api/evals/benchmarks/{record_id}", "evals"),
     Route("GET", "/api/evals/benchmarks", "evals"),
+    Route("GET", "/api/evals/improvement-failures", "evals"),
     Route("GET", "/api/evals/improvements", "evals"),
     Route("GET", "/api/scorers", "evals", _hand({"scorers": [_SCORER]}), "/api/scorers"),
     Route("GET", "/api/agent-definitions", "agents", _hand(_AGENT_LIST), "/api/agent-definitions"),
