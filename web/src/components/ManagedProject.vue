@@ -100,9 +100,10 @@ async function add() {
         @input="origin = ''"
       />
       <Field class="min-w-0 gap-1.5"
-        ><FieldLabel for="managed-provider">Git provider</FieldLabel>
+        ><FieldLabel id="managed-provider-label" for="managed-provider">Git provider</FieldLabel>
         <Select
           id="managed-provider"
+          aria-labelledby="managed-provider-label"
           :model-value="provider"
           class="w-full min-w-0"
           :disabled="busy"
@@ -116,9 +117,10 @@ async function add() {
         </Select>
       </Field>
       <Field class="min-w-0 gap-1.5"
-        ><FieldLabel for="managed-origin">Repository</FieldLabel>
+        ><FieldLabel id="managed-origin-label" for="managed-origin">Repository</FieldLabel>
         <Select
           id="managed-origin"
+          aria-labelledby="managed-origin-label"
           :model-value="origin"
           class="w-full min-w-0"
           :disabled="busy || !choices.data.value?.length"

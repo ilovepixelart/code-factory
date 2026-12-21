@@ -219,9 +219,12 @@ onScopeDispose(search.cancel)
     </Alert>
     <SectionCard v-if="adding" heading="memory-adding" title="Add an entry">
       <Field v-if="memory.repositories.length > 1" class="mb-2">
-        <FieldLabel for="memory-add-repository">Repository</FieldLabel>
+        <FieldLabel id="memory-add-repository-label" for="memory-add-repository"
+          >Repository</FieldLabel
+        >
         <Select
           id="memory-add-repository"
+          aria-labelledby="memory-add-repository-label"
           :model-value="repository"
           class="w-full"
           @update:model-value="repository = String($event)"

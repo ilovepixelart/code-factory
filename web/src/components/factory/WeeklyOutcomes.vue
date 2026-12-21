@@ -149,9 +149,12 @@ async function save() {
       />
       <div class="grid gap-3 mt-4">
         <Field
-          ><FieldLabel for="observed-pull">Record a merge outcome</FieldLabel>
+          ><FieldLabel id="observed-pull-label" for="observed-pull"
+            >Record a merge outcome</FieldLabel
+          >
           <Select
             id="observed-pull"
+            aria-labelledby="observed-pull-label"
             :model-value="selected"
             class="max-w-full"
             :disabled="saving"

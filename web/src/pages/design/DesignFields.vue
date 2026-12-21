@@ -61,9 +61,10 @@ const fieldLabels = ref('ui, auth')
         <FieldError>A limit is a whole number above 0</FieldError>
       </Field>
       <Field>
-        <FieldLabel for="design-kind">Native select</FieldLabel>
+        <FieldLabel id="design-kind-label" for="design-kind">Native select</FieldLabel>
         <Select
           id="design-kind"
+          aria-labelledby="design-kind-label"
           :model-value="fieldKind"
           class="w-full"
           @update:model-value="fieldKind = String($event)"
