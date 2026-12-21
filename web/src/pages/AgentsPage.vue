@@ -29,7 +29,7 @@ import { ask } from '../lib/actions'
 import { latest } from '../lib/latest'
 import { linkTo, LIST_SIZE, usePaged } from '../lib/paging'
 import { refusalText, undone } from '../lib/notice'
-import { readAgain, useApplied, usePageRead } from '../lib/queries'
+import { editBlock, readAgain, useApplied, usePageRead } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { FieldError } from '@/components/ui/field'
@@ -126,12 +126,6 @@ const connectionsRefusal = computed(() =>
   connectionsRead.error.value ? refusalText(connectionsRead.error.value) : '',
 )
 
-// A save closes its dialog as soon as the board accepts it. Only the list read,
-// not a slower check of the models or harnesses, supplies fresh editor values.
-function editBlock(refreshing: boolean, refusal: string): string {
-  if (refreshing) return 'Refreshing settings…'
-  return refusal ? 'Select Read again to refresh settings before editing.' : ''
-}
 const agentBlock = computed(() => editBlock(agents.query.isFetching.value, listRefusal.value))
 const connectionBlock = computed(() =>
   editBlock(connectionsRead.isFetching.value, connectionsRefusal.value),

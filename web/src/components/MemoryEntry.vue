@@ -12,6 +12,7 @@ import { BOARD } from '../lib/live'
 import { dateOf, loadsElsewhere, statementOf, type MemoryRecord } from '../lib/memory'
 import { announce, refusalText } from '../lib/notice'
 import MemoryForm, { type MemoryDraft } from './MemoryForm.vue'
+import EditDialogButton from './EditDialogButton.vue'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Item, ItemTitle } from '@/components/ui/item'
@@ -19,19 +20,21 @@ import { FieldError } from '@/components/ui/field'
 import MemoryReview from './MemoryReview.vue'
 
 // One active memory entry: what it says, why, where from, whether it still holds, and the
-// review actions, each opening its form in place of the entry's actions. As a `row` it is closed
+// review actions. Edit opens a dialog and the other forms stay inline. A `row` is closed
 // until opened (CF-1171-R4); as a `due` item of Review due it is open, with Still holds or Add a
 // source first (CF-1171-R5).
 const {
   record,
   others,
   variant = 'row',
+  editBlock = '',
   opened,
   overdue,
 } = defineProps<{
   record: MemoryRecord
   others: MemoryRecord[]
   variant?: 'row' | 'due'
+  editBlock?: string
   opened?: boolean
   /** A due item whose review date passed (CF-1171-R5). */
   overdue?: boolean
@@ -52,15 +55,10 @@ let opener: Mode = 'view'
 const base = computed(
   () => `/api/memory/${encodeURIComponent(record.repository)}/${encodeURIComponent(record.id)}`,
 )
-const start = computed<MemoryDraft>(() => ({
-  kind: record.kind,
-  statement: record.statement,
-  why: record.why,
-  source: record.source,
-  guard: record.guard,
-  scope: record.scope,
-  ...(record.expires ? { expires: record.expires } : {}),
-}))
+const start = computed<MemoryDraft>(() => {
+  const { kind, statement, why, source, guard, scope, expires } = record
+  return { kind, statement, why, source, guard, scope, ...(expires ? { expires } : {}) }
+})
 const live = inject(BOARD, undefined)
 const today = computed(() => live?.board.value?.today ?? dateOf(Date.now() / 1000))
 const when = (date: string): string => day(date, date, today.value)
@@ -201,14 +199,13 @@ async function send(method: 'PATCH' | 'POST', path: string, body: object): Promi
           variant === 'due' ? 'Still holds' : 'Mark reviewed'
         }}
       </Button>
-      <Button
-        type="button"
+      <EditDialogButton
         variant="secondary"
         :disabled="busy"
-        aria-haspopup="dialog"
+        :blocked="editBlock"
         data-opens="edit"
-        @click="open('edit')"
-        >Edit</Button
+        @edit="open('edit')"
+        >Edit</EditDialogButton
       >
       <Button
         v-if="variant === 'row'"

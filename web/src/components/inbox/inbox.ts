@@ -87,6 +87,7 @@ export function useKeyedActions(
     path: string,
     body?: object,
   ): Promise<boolean> {
+    if (busy.value.has(key)) return false
     const name = named(key)
     const spot = spotOf(document.activeElement)
     busy.value.add(key)
@@ -97,10 +98,13 @@ export function useKeyedActions(
       done = true
     } catch (error) {
       errors[key] = refusalText(error)
+    }
+    // The old row and its form can remain mounted until the next list arrives.
+    try {
+      await changed()
     } finally {
       busy.value.delete(key)
     }
-    await changed()
     if (done) await refocus(spot)
     const refusal = errors[key]
     if (refusal !== undefined && !listed(key)) failed(`${name}: ${refusal}`)

@@ -83,6 +83,11 @@ page header and Edit on the record. Put the record name or task in the dialog he
 Keep fields in the scrollable body, with errors, Cancel and the primary action in the
 footer. Keep short actions and inspections in context when they need the surrounding list.
 
+When Edit takes its initial values from a list, use `EditDialogButton` and `editBlock` to
+keep focus on the opener until the current read finishes. A failed refresh keeps the last
+list visible with a `StaleReadNotice`. Read again retries the read without repeating the
+save. An editor that loads the record on open can handle its own read and retry.
+
 Use `DisclosureButton` inside shadcn-vue's `Collapsible` for a label that opens inline
 details. Its chevron follows the expanded state, with only the motion removed for reduced
 motion. Keep row triggers for timelines and icon triggers for diff gutters. The label,

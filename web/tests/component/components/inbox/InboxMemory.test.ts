@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ATTENTION } from '@/lib/attention'
 import { clear } from '@/lib/notice'
 import { SECTIONS, type Inbox, type InboxItem } from '@/lib/metrics'
-import { memoryRouter } from '../../../support/board'
+import { deferred, memoryRouter } from '../../../support/board'
 import { validated } from '../../../support/form'
 import { present } from '../../../support/present'
 import InboxPage from '@/pages/InboxPage.vue'
@@ -158,6 +158,55 @@ describe('memory proposals in the inbox', () => {
       scope: 'build',
     })
   })
+})
+
+test('a delayed list refresh cannot send a saved proposal twice', async () => {
+  const { page, fetched } = await pageHolding('/never')
+  const { promise, resolve } = deferred<Response>()
+  const fresh = listing([proposal])
+  fetched.mockImplementation((url) =>
+    url === base ? Promise.resolve(json({ notice: 'Saved', undo: null })) : promise,
+  )
+  await button(page, 'Edit').trigger('click')
+  const form = page.get('form[aria-label="Edit the proposal"]')
+  await form.trigger('submit')
+  await validated()
+  const busy = form.attributes('aria-busy')
+  await form.trigger('submit')
+  await validated()
+  resolve(json(fresh))
+  await flushPromises()
+  expect(fetched.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1)
+  expect(busy).toBe('true')
+  expect(page.find('[role="dialog"]').exists()).toBe(false)
+})
+
+test('a refused Inbox refresh offers a read retry and protects the saved proposal', async () => {
+  const { page, fetched } = await pageHolding('/never')
+  fetched.mockImplementation((url) =>
+    Promise.resolve(
+      url === base
+        ? json({ notice: 'Saved', undo: null })
+        : json({ detail: 'Inbox read failed' }, 503),
+    ),
+  )
+  await button(page, 'Edit').trigger('click')
+  await page.get('form[aria-label="Edit the proposal"]').trigger('submit')
+  await validated()
+  expect(page.text()).toContain('Inbox read failed')
+  expect(button(page, 'Edit').attributes('aria-disabled')).toBe('true')
+  await button(page, 'Edit').trigger('click')
+  expect(page.find('[role="dialog"]').exists()).toBe(false)
+  fetched.mockImplementation(() => Promise.resolve(json(listing([proposal]))))
+  await present(
+    page.findAll('button').find((b) => b.text() === 'Read again'),
+    'read retry',
+  ).trigger('click')
+  await flushPromises()
+  expect(page.text()).not.toContain('Inbox read failed')
+  await button(page, 'Edit').trigger('click')
+  expect(page.find('[role="dialog"]').exists()).toBe(true)
+  expect(fetched.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1)
 })
 
 test('cancel leaves a proposal unmodified and dismiss remains a separate action', async () => {

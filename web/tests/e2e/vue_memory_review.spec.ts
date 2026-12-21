@@ -78,7 +78,24 @@ test('e2e_a_memory_entry_is_added_from_the_page', async ({ served, writesBoard }
   await form.getByRole('textbox', { name: 'Why' }).fill('Parallel tickets collided')
   await expect(form.getByText('Required: where the entry comes from')).toBeVisible()
   await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
-  await form.getByRole('textbox', { name: 'Source' }).fill('CF-271')
+  const source = form.getByRole('textbox', { name: 'Source' })
+  await source.fill('bad reference')
+  await writesBoard.route(
+    '**/api/memory',
+    (route) => route.fulfill({ status: 409, json: { detail: 'Source missing' } }),
+    { times: 1 },
+  )
+  const refreshed = writesBoard.waitForResponse(
+    (response) => response.url().includes('/api/memory?') && response.request().method() === 'GET',
+  )
+  await form.getByRole('button', { name: 'Add' }).click()
+  expect((await refreshed).ok()).toBe(true)
+  await expect(form.getByRole('alert')).toHaveText('Source missing')
+  await expect(form.getByRole('textbox', { name: 'Statement' })).toHaveValue(
+    'Ship one ticket at a time',
+  )
+  await expect(source).toHaveValue('bad reference')
+  await source.fill('CF-271')
   const stored = writesBoard.waitForResponse(
     (response) => response.url().endsWith('/api/memory') && response.request().method() === 'POST',
   )
