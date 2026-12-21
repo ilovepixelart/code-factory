@@ -124,7 +124,7 @@ test('e2e_the_memory_page_lists_reviews_and_retires_entries', async ({ served, w
 test('e2e_an_entry_added_on_the_memory_page_is_stored', async ({ served, writesBoard }) => {
   await writesBoard.goto(`${served.url}/memory`)
   await writesBoard.getByRole('button', { name: 'Add an entry' }).click()
-  const form = writesBoard.getByRole('form', { name: /entry/i })
+  const form = writesBoard.getByRole('dialog', { name: /entry/i })
   await form.getByRole('textbox', { name: 'Statement' }).fill('Read the log before guessing')
   await form.getByRole('textbox', { name: 'Why' }).fill('It names the cause')
   await form.getByRole('textbox', { name: 'Source' }).fill('CF-2')

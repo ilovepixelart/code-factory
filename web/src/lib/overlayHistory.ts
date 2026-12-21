@@ -3,7 +3,14 @@
 // spent on a stale entry. A dialog closed by Escape, its backdrop or a button pops its entry with
 // `history.back()`; a Back that finds an overlay open closes it instead of leaving the page.
 
-import { computed, getCurrentInstance, onBeforeUnmount, ref, type WritableComputedRef } from 'vue'
+import {
+  computed,
+  getCurrentInstance,
+  onBeforeUnmount,
+  ref,
+  watch,
+  type WritableComputedRef,
+} from 'vue'
 
 export interface Overlay {
   /** Close the overlay without touching history: its entry is already gone. */
@@ -107,4 +114,15 @@ export function useOverlay(): WritableComputedRef<boolean> {
         })
     },
   })
+}
+
+/** For an editor mounted only while a draft exists. Back, Escape and Cancel all
+ * release the parent draft. A successful save unmounts it without firing Cancel. */
+export function useMountedEditor(cancel: () => void) {
+  const open = useOverlay()
+  open.value = true
+  watch(open, (shown) => {
+    if (!shown) cancel()
+  })
+  return open
 }

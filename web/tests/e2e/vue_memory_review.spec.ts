@@ -1,7 +1,17 @@
 // Review the Memory page of the app with dated entries backed by PostgreSQL.
 
 import type { Page } from '@playwright/test'
-import { TIMEOUT, expect, present, seedMemory, test, toasts } from './fixtures'
+import {
+  TIMEOUT,
+  captureDesign,
+  contrast,
+  useTheme,
+  expect,
+  present,
+  seedMemory,
+  test,
+  toasts,
+} from './fixtures'
 
 const SMALL = {
   day: '2020-01-01',
@@ -62,7 +72,7 @@ test('e2e_a_memory_entry_is_added_from_the_page', async ({ served, writesBoard }
   await expect(core(writesBoard).getByRole('listitem', { name: SMALL.statement })).toBeVisible()
   const before = Number(await meter.getAttribute('value'))
   await writesBoard.getByRole('button', { name: 'Add an entry' }).click()
-  const form = writesBoard.getByRole('form', { name: 'Add an entry' })
+  const form = writesBoard.getByRole('dialog', { name: 'Add an entry' })
   await form.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Decision' }).click()
   await form.getByRole('textbox', { name: 'Statement' }).fill('Ship one ticket at a time')
   await form.getByRole('textbox', { name: 'Why' }).fill('Parallel tickets collided')
@@ -166,8 +176,79 @@ test('e2e_keyboard_focus_follows_a_memory_form_that_opens_and_closes', async ({
   const add = writesBoard.getByRole('button', { name: 'Add an entry' })
   await add.focus()
   await writesBoard.keyboard.press('Enter')
-  const form = writesBoard.getByRole('form', { name: 'Add an entry' })
+  const form = writesBoard.getByRole('dialog', { name: 'Add an entry' })
   await expect(form.getByRole('textbox', { name: 'Statement' })).toBeFocused()
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(add).toBeFocused()
+})
+
+test('the memory draft fits a short phone and closes with Back without saving', async ({
+  served,
+  writesBoard,
+}) => {
+  const page = writesBoard
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(`${served.url}/memory`)
+  const add = page.getByRole('button', { name: 'Add an entry' })
+  await useTheme(page, 'dark')
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: 'Add an entry' })
+  const statement = dialog.getByRole('textbox', { name: 'Statement' })
+  await expect(statement).toBeFocused()
+  const choice = dialog.getByRole('button', { name: 'Rule', exact: true })
+  await expect(choice).toHaveAttribute('aria-pressed', 'true')
+  expect(await contrast(choice)).toBeGreaterThanOrEqual(4.5)
+  await statement.fill('Keep this only in the draft')
+  await expect(dialog.getByRole('button', { name: 'Add' })).toBeInViewport()
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await captureDesign(page, 'memory-add-mobile')
+  await page.goBack()
+  await expect(dialog).toBeHidden()
+  await expect(add).toBeFocused()
+  await expect(page).toHaveURL(`${served.url}/memory`)
+  await add.click()
+  await expect(statement).toHaveValue('')
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await useTheme(page, 'light')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport()
+  expect(await contrast(choice)).toBeGreaterThanOrEqual(4.5)
+  await captureDesign(page, 'memory-add')
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})
+
+test('a pending memory save cannot be repeated and a late refusal stays visible after Back', async ({
+  served,
+  writesBoard,
+}) => {
+  const page = writesBoard
+  const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers()
+  let writes = 0
+  await page.route('**/api/memory', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    await promise
+    return route.fulfill({ status: 409, json: { detail: 'Memory changed during save' } })
+  })
+  await page.goto(`${served.url}/memory`)
+  const add = page.getByRole('button', { name: 'Add an entry' })
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: 'Add an entry' })
+  await dialog.getByLabel('Statement').fill('Unconfirmed statement')
+  await dialog.getByLabel('Source').fill('CF-2')
+  const save = dialog.getByRole('button', { name: 'Add', exact: true })
+  try {
+    await save.click()
+    await expect(save).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await page.goBack()
+    await expect(dialog).toBeHidden()
+    await expect(add).toBeDisabled()
+  } finally {
+    resolve()
+  }
+  await expect(toasts(page).getByText('Memory changed during save')).toBeVisible()
+  await expect(add).toBeEnabled()
+  expect(writes).toBe(1)
 })

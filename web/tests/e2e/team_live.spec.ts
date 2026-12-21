@@ -575,8 +575,11 @@ test('a remote memory proposal refreshes Memory while an entry is being drafted'
     ticket: 'CF-2',
     memoryProposal: { statement, why: 'Check the baseline', scope: '' },
   })
-  await expect(page.getByRole('article', { name: statement, exact: true })).toBeVisible()
+  // The open editor hides the list from screen readers. Check the live update behind it first.
+  await expect(page.getByText(statement, { exact: true })).not.toHaveCount(0)
   await expect(draft).toHaveValue('Unfinished local entry')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('article', { name: statement, exact: true })).toBeVisible()
   await expect(page).toHaveURL(served.url + '/memory?q=measure')
 })
 
@@ -604,10 +607,13 @@ test('a remote Memory proposal refreshes the aggregate and its repository only',
     memoryProposal: { statement, why: 'Check the baseline', scope: '' },
   })
   await expect(page.getByRole('article', { name: statement, exact: true })).toBeVisible()
-  await expect(sample.getByRole('article', { name: statement, exact: true })).toBeVisible()
+  // The open editor hides the list from screen readers. Check the live update behind it first.
+  await expect(sample.getByText(statement, { exact: true })).not.toHaveCount(0)
   await waitForHttpIdle(second)
   expect(reads).not.toContain('/api/memory')
   await expect(draft).toHaveValue('Unfinished local entry')
+  await sample.keyboard.press('Escape')
+  await expect(sample.getByRole('article', { name: statement, exact: true })).toBeVisible()
   await expect(sample).toHaveURL(served.url + '/memory?repository=sample')
 })
 

@@ -48,7 +48,7 @@ test('e2e_editing_a_scoped_inbox_proposal_can_make_it_load_in_every_session', as
 }) => {
   const { section, item, path } = await openProposal(writesBoard, served, 'build')
   await item.getByRole('button', { name: 'Edit' }).click()
-  const edit = section.getByRole('form', { name: 'Edit the proposal' })
+  const edit = writesBoard.getByRole('dialog', { name: 'Edit the proposal' })
   const scope = edit.getByRole('combobox', { name: 'Loads in' })
 
   await expect(scope).toHaveAttribute('data-value', 'build')
