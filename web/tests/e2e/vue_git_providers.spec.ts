@@ -1,0 +1,162 @@
+// Provider traffic stays in Chromium. No tokens, account access or local vaults are needed.
+import { captureDesign, contrast, expect, settle, test, useTheme } from './fixtures'
+
+const github = { id: '1', host: 'github', namespace: 'northwind', token_set: false }
+
+test('e2e_add_provider_from_the_header_and_return_to_the_list', async ({ api, page }) => {
+  const providers = [
+    github,
+    { id: '2', host: 'gitlab', namespace: 'northwind/platform', token_set: true },
+    { id: '3', host: 'azure', namespace: 'contoso', token_set: true },
+  ]
+  await page.route('**/api/git-providers', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: providers })
+    expect(route.request().postDataJSON()).toStrictEqual({
+      host: 'azure',
+      namespace: 'fabrikam',
+      token: 'fixture-only',
+    })
+    const created = { id: '4', host: 'azure', namespace: 'fabrikam', token_set: true }
+    providers.push(created)
+    return route.fulfill({ json: created })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(`${api.url}/git-providers`)
+  const add = page.getByRole('button', { name: 'Add provider' })
+  const list = page.getByRole('list', { name: 'Git providers' })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  expect(await add.evaluate((el) => el.closest('#header-controls') !== null)).toBe(true)
+  await expect(page.getByLabel('Personal access token')).toHaveCount(0)
+  await useTheme(page, 'dark')
+  await captureDesign(page, 'providers')
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: 'Add provider' })
+  await expect(dialog.getByLabel('Organization or username')).toBeFocused()
+  const token = dialog.getByLabel('Personal access token')
+  await token.fill('discard-me')
+  const azure = dialog.getByRole('button', { name: 'Azure DevOps (VSTS)' })
+  await azure.click()
+  await expect(azure).toHaveAttribute('aria-pressed', 'true')
+  await expect(token).toHaveValue('')
+  await page.mouse.move(0, 0)
+  await settle(page)
+  expect(await contrast(azure)).toBeGreaterThanOrEqual(4.5)
+  await captureDesign(page, 'add-provider')
+  await token.fill('discard-on-escape')
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+  await add.click()
+  await expect(token).toHaveValue('')
+  await azure.click()
+  await dialog.getByLabel('Organization', { exact: true }).fill('fabrikam')
+  await token.fill('fixture-only')
+  await dialog.getByRole('button', { name: 'Verify and save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(
+    list.getByRole('button', { name: 'Edit Azure DevOps (VSTS) fabrikam' }),
+  ).toBeVisible()
+  await expect(add).toBeFocused()
+})
+
+test('e2e_edit_provider_retries_without_reusing_a_secret_on_a_phone', async ({ api, page }) => {
+  const provider = { ...github }
+  let attempts = 0
+  await page.route('**/api/git-providers', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [provider] })
+    attempts += 1
+    expect(route.request().postDataJSON()).toStrictEqual({
+      host: provider.host,
+      namespace: provider.namespace,
+      replace_id: provider.id,
+      token: 'fixture-' + String(attempts),
+    })
+    if (attempts === 1) return route.fulfill({ status: 409, json: { detail: 'Access denied' } })
+    provider.token_set = true
+    return route.fulfill({ json: provider })
+  })
+  await page.setViewportSize({ width: 390, height: 660 })
+  await page.goto(`${api.url}/git-providers`)
+  const edit = page.getByRole('button', { name: 'Edit GitHub northwind' })
+  await expect(edit).toBeVisible()
+  await useTheme(page, 'light')
+  await page.getByRole('button', { name: 'Add provider' }).click()
+  const add = page.getByRole('dialog', { name: 'Add provider' })
+  await expect(add).toBeVisible()
+  await settle(page)
+  expect(await contrast(add.getByRole('button', { name: 'GitHub' }))).toBeGreaterThanOrEqual(4.5)
+  await captureDesign(page, 'add-provider-mobile')
+  await page.goBack()
+  await expect(add).toBeHidden()
+  await expect(page).toHaveURL(`${api.url}/git-providers`)
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: 'Edit provider' })
+  const token = dialog.getByLabel('Personal access token')
+  await expect(token).toBeFocused()
+  await expect(token).toHaveValue('')
+  await captureDesign(page, 'edit-provider-mobile')
+  await expect(dialog.getByText('northwind')).toBeVisible()
+  await token.fill('fixture-1')
+  await token.press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('Access denied')
+  await expect(token).toHaveValue('')
+  await expect(token).toBeFocused()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(dialog.getByRole('button', { name: 'Verify and save' })).toBeInViewport()
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await token.fill('fixture-2')
+  await token.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(edit).toBeFocused()
+  await expect(page.getByRole('list', { name: 'Git providers' })).toContainText(
+    'Personal access token',
+  )
+  expect(attempts).toBe(2)
+})
+
+test('e2e_provider_save_is_not_repeated_if_the_user_goes_back_while_checking', async ({
+  api,
+  page,
+}) => {
+  const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers()
+  let writes = 0
+  await page.route('**/api/git-providers', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] })
+    writes += 1
+    await promise
+    return route.fulfill({ status: 503, json: { detail: 'Credential store unavailable' } })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(`${api.url}/git-providers`)
+  const add = page.getByRole('button', { name: 'Add provider' })
+  await expect(page.getByText('No Git providers yet')).toBeVisible()
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: 'Add provider' })
+  const token = dialog.getByLabel('Personal access token')
+  await dialog.getByLabel('Organization or username').fill('northwind')
+  await token.fill('fake-secret')
+  await token.press('Enter')
+  try {
+    await expect(dialog.getByRole('button', { name: 'Checking access…' })).toBeDisabled()
+    await expect(token).toHaveValue('')
+    await page.keyboard.press('Escape')
+    await page.mouse.click(8, 8)
+    await expect(dialog).toHaveAttribute('data-state', 'open')
+    await page.goBack()
+    await expect(dialog).toBeHidden()
+    await expect(add).toBeDisabled()
+  } finally {
+    resolve()
+  }
+  await expect(page.getByText('Credential store unavailable')).toBeVisible()
+  expect(writes).toBe(1)
+  await add.click()
+  await expect(token).toHaveValue('')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await token.fill('discard-on-backdrop')
+  await page.mouse.click(8, 8)
+  await expect(add).toBeFocused()
+  await add.click()
+  await expect(token).toHaveValue('')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(add).toBeFocused()
+})
