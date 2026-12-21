@@ -27,6 +27,7 @@ function save() {
     <div class="flex flex-col gap-2 sm:flex-row">
       <Input
         id="jira-site"
+        aria-label="Jira site URL"
         :model-value="draft"
         inputmode="url"
         autocomplete="off"

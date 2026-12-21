@@ -62,7 +62,7 @@ const held = (value: number | undefined): number | '' =>
             <NumberFieldIncrement />
           </NumberFieldContent>
         </NumberField>
-        <div role="group" :aria-label="limit.label + ' presets'" class="flex flex-wrap gap-1">
+        <fieldset :aria-label="limit.label + ' presets'" class="flex flex-wrap gap-1">
           <Button
             v-for="amount in limit.presets"
             :key="amount"
@@ -81,7 +81,7 @@ const held = (value: number | undefined): number | '' =>
             @click="handleChange('')"
             >No limit</Button
           >
-        </div>
+        </fieldset>
         <FieldDescription :id="`${uid}-${limit.name}-hint`">{{ limit.hint }}</FieldDescription>
         <FieldError v-if="errors.length" :errors="errors" />
       </Field>

@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -95,7 +95,14 @@ class Atlassian:
         """Resolve the approved OAuth site without expanding repository permissions."""
         grant = await self.login.load() if self.login else None
         if not grant:
-            return replace(self, site=await self.configured_site())
+            return Atlassian(
+                await self.configured_site(),
+                self.repository,
+                self.email,
+                self.login,
+                oauth=self.oauth,
+                preference=self.preference,
+            )
         if not grant.selected or (self.site and self.site != grant.selected):
             raise BadRequestError("Select a permitted site in Agents → MCP.")
         return Atlassian(grant.selected, self.repository, "", self.login, oauth=True)

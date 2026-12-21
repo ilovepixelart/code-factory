@@ -106,7 +106,7 @@ for (const remote of [false, true]) {
         repository: 'sample',
       })
       await expect(questions).toBeHidden()
-      await expect(detail.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
+      await expect(detail.getByRole('button', { name: 'Change answer', exact: true })).toBeVisible()
       await expect(detail.getByRole('paragraph').filter({ hasText: 'Blue' })).toContainText('Blue')
       await expect(badge).toHaveAccessibleName(expectedBadge)
       await boardChanged

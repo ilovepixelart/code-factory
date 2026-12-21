@@ -66,9 +66,9 @@ const entries = computed(() => {
       <Alert v-if="error" variant="destructive" class="mt-3"
         ><AlertDescription>Could not refresh startup logs.</AlertDescription></Alert
       >
-      <p v-else-if="!entries.length" role="status" class="pt-3">
+      <output v-else-if="!entries.length" class="block pt-3">
         {{ isFetching ? 'Loading…' : 'No startup issues recorded.' }}
-      </p>
+      </output>
       <ol class="mt-2 max-h-80 divide-y overflow-auto overscroll-contain">
         <li v-for="(entry, index) in entries" :key="index" class="py-3">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
