@@ -166,6 +166,19 @@ describe('the ticket properties', () => {
     expect(tagsOf(wrapper.get('#CF-1-labels'))).toEqual(['ui'])
   })
 
+  test('the blocked reason wraps in an editable field', async () => {
+    const reason = 'Waiting for upstream approval. '.repeat(12)
+    const { wrapper, model } = properties({ blocked: reason })
+    const shown = wrapper.get('#CF-1-blocked-shown')
+    expect(shown.get('span').classes()).toContain('wrap-anywhere')
+    expect(shown.text()).toContain('Waiting for upstream approval.')
+    const control = wrapper.get<HTMLTextAreaElement>('textarea[name="blocked"]')
+    expect(control.element.value).toBe(reason)
+    expect(control.classes()).toContain('field-sizing-content')
+    await control.setValue('Waiting for QA')
+    expect(model.blocked).toBe('Waiting for QA')
+  })
+
   test('an_empty_property_says_what_empty_means', () => {
     const { wrapper } = properties()
 
@@ -285,7 +298,9 @@ describe('the ticket properties', () => {
   // The read-only Source never saves.
   test('every_property_saves_itself_when_changed', async () => {
     const { wrapper, save } = properties()
-    const controls = wrapper.findAll('input, select').filter((c) => c.element.id !== 'CF-1-labels')
+    const controls = wrapper
+      .findAll('input, select, textarea')
+      .filter((c) => c.element.id !== 'CF-1-labels')
 
     for (const control of controls) await control.trigger('change')
     await flushPromises()

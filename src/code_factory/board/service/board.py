@@ -24,6 +24,7 @@ from code_factory.board.service.world import World, read_placed, read_tickets, r
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.platform.text.paging import Paging
+from code_factory.platform.text.words import plain_title
 from code_factory.tickets.models import ActivityMarks, Ticket
 
 NO_TICKET = "no such ticket"
@@ -177,7 +178,7 @@ class BoardService:
         return OffBoardRow(
             repository=ticket.repository,
             id=ticket.id,
-            title=ticket.title,
+            title=plain_title(ticket.title).strip() or ticket.id,
             type=ticket.type,
             stage=stage,
             archived=ticket.archived,
