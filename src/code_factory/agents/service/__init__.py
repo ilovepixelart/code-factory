@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from code_factory.agents.adapters.credentials import CredentialStore
 from code_factory.agents.models.answers import AgentFacts, UndoStep
 from code_factory.agents.models.claude_agents import ClaudeAgentList
 from code_factory.agents.service.broker import BrokerSource
@@ -14,6 +15,7 @@ from code_factory.agents.service.checks import ChecksService
 from code_factory.agents.service.connections import ConnectionsService
 from code_factory.agents.service.kit import CommandParts, KitService, StartKit
 from code_factory.agents.service.roster import RosterService
+from code_factory.platform.errors import UnavailableError
 
 __all__ = ["AgentService", "CommandParts", "StartKit"]
 
@@ -56,6 +58,12 @@ class AgentService(RosterService, ConnectionsService, ChecksService, KitService,
     async def store_key(self, name: str) -> int:
         """Store a key by name: the store prompts on the terminal; the exit code."""
         return await self._store.store(name)
+
+    async def save_provider_token(self, name: str, secret: SecretStr) -> None:
+        """Write only a new service-generated Git provider key."""
+        if not name.startswith("CF_GIT_PROVIDER_") or not isinstance(self._store, CredentialStore):
+            raise UnavailableError("Secure provider storage is unavailable.")
+        await self._store.store_pasted(name, secret)
 
     async def forget_key(self, name: str) -> bool:
         """Remove the key from the credential store."""

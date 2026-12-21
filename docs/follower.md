@@ -66,8 +66,8 @@ until `wake()` is called.
 
 ## Multi-repository tickets
 
-In **New ticket**, choose the primary repository and use **Add repositories**
-to include the others. Save a group to reuse that selection in other browsers on this
+In **New ticket**, open **Projects**, search by name and check one or more projects.
+The first selection is primary. Use **Make primary** to change it. Save a group to reuse that selection in other browsers on this
 Factory. Groups created in older browsers stay browser-local. Shared groups
 store only the name and repository list. Per-project instructions stay on the
 tickets. Removing a group leaves existing tickets intact. **Verify repository setup** shows each project's checks, tool

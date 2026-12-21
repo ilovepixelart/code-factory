@@ -1,1 +1,1 @@
-"""Everyday commands: install the hooks, track repositories."""
+"""Manages Git providers, project onboarding, legacy checkout tracking and hooks."""

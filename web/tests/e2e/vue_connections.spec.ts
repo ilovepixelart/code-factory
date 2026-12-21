@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-359 acceptance flow: a connection to a model server is added on the Agents page and chosen
 // for an agent, served by the server over the writes sample state with a stand-in agent. The
 // model server is a fake on a free port of 127.0.0.1.
@@ -52,7 +53,7 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
   await writesBoard.getByRole('button', { name: 'New connection' }).click()
   const form = writesBoard.getByRole('form', { name: 'New connection' })
   await form.getByRole('textbox', { name: 'Name' }).fill('local')
-  await form.getByRole('combobox', { name: 'Kind' }).selectOption({ label: 'LM Studio' })
+  await choose(form.getByRole('combobox', { name: 'Kind' }), { label: 'LM Studio' })
   await form.getByRole('textbox', { name: 'Address' }).fill(address)
   await form.getByRole('button', { name: 'Add' }).click()
   const local = connections.getByRole('listitem', { name: 'local' })
@@ -72,7 +73,7 @@ test('e2e_a_connection_is_added_and_chosen_for_an_agent', async ({ served, write
   const agent = writesBoard.getByRole('form', { name: 'New agent' })
   await agent.getByRole('textbox', { name: 'Name' }).fill('writer')
   await agent.getByRole('checkbox', { name: 'Spec' }).check()
-  await agent.getByRole('combobox', { name: 'Connection' }).selectOption('local')
+  await choose(agent.getByRole('combobox', { name: 'Connection' }), 'local')
   await agent.getByRole('button', { name: 'Models of local' }).click()
   await writesBoard.getByRole('menuitemradio', { name: 'qwen3-coder' }).click()
   await expect(agent.getByRole('textbox', { name: 'Model' })).toHaveValue('qwen3-coder')

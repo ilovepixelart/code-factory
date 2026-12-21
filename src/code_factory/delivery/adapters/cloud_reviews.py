@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from code_factory.delivery.adapters.review_provider import HostedReview, ReviewProvider
 from code_factory.delivery.models import Ci, PullReading, PullState
 from code_factory.platform.errors import ConflictError, UnavailableError
+from code_factory.platform.text.git_auth import provider_headers
 from code_factory.platform.text.git_host import GitHost, HostedRepository
 
 PAGE_SIZE = 100
@@ -350,13 +351,13 @@ async def cloud_reviews(repo: HostedRepository) -> AsyncGenerator[ReviewProvider
     auth = None
     if repo.host == GitHost.GITLAB:
         if token := os.environ.get("GITLAB_TOKEN", ""):
-            headers["PRIVATE-TOKEN"] = token
+            headers.update(provider_headers(repo.host, token))
         adapter = GitLabReviews
     elif repo.host == GitHost.AZURE:
         if bearer := os.environ.get("AZURE_DEVOPS_ACCESS_TOKEN", ""):
             headers["Authorization"] = f"Bearer {bearer}"
         elif pat := os.environ.get("AZURE_DEVOPS_EXT_PAT", ""):
-            auth = httpx.BasicAuth("", pat)
+            headers.update(provider_headers(repo.host, pat))
         adapter = AzureReviews
     else:
         raise ValueError("Expected a GitLab or Azure Repos repository")

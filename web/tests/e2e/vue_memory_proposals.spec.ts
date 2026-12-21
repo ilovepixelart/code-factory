@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // An agent's proposal waits in the Inbox until the owner approves it.
 
 import type { Page } from '@playwright/test'
@@ -50,8 +51,8 @@ test('e2e_editing_a_scoped_inbox_proposal_can_make_it_load_in_every_session', as
   const edit = section.getByRole('form', { name: 'Edit the proposal' })
   const scope = edit.getByRole('combobox', { name: 'Loads in' })
 
-  await expect(scope).toHaveValue('build')
-  await scope.selectOption({ label: 'Every session' })
+  await expect(scope).toHaveAttribute('data-value', 'build')
+  await choose(scope, { label: 'Every session' })
   await edit.getByRole('button', { name: 'Save' }).click()
 
   await expect(edit).toHaveCount(0)

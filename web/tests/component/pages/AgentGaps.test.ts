@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // CF-918: each agent card and the agent form name the guarantees the chosen harness lacks.
 
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'

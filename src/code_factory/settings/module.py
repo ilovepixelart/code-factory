@@ -8,7 +8,9 @@ from code_factory.settings.service import SettingsService
 
 
 def _provide(services: Services, resources: Resources) -> None:
-    services.add(SettingsService, SettingsService(resources.uow))
+    services.add(
+        SettingsService, SettingsService(resources.uow, factory_id=resources.settings.factory_id)
+    )
 
 
 module = Module(

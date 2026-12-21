@@ -56,6 +56,7 @@ async function shellAt(address: string): Promise<{ app: VueWrapper; router: Rout
     { path: '/board', component: following, meta: { title: 'Tickets' } },
     { path: '/memory', component: reading, meta: { title: 'Memory' } },
     { path: '/archive', component: blank, meta: { title: 'Archive' } },
+    { path: '/git-providers', component: blank, meta: { title: 'Git providers' } },
     { path: '/projects', component: blank, meta: { title: 'Projects' } },
     { path: '/agents', component: blank, meta: { title: 'Agents' } },
     { path: '/team', component: blank, meta: { title: 'Team' } },
@@ -497,6 +498,7 @@ describe('the navigation on a phone', () => {
     ).toEqual([
       'Tickets',
       'Projects',
+      'Git providers',
       'Inbox',
       'Sessions',
       'Agents',

@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-224 acceptance flows: the new ticket dialog of the Vue board, served by the server over
 // the writes sample state.
 
@@ -24,14 +25,20 @@ function dialog(page: Page): Locator {
 
 test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, info) => {
   trackTemplates(served, info.outputPath('sample'))
+  trackTemplates(served, info.outputPath('second'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   await form.waitFor({ timeout: TIMEOUT })
   const description = form.getByRole('textbox', { name: 'Description' })
   await expect.poll(() => description.inputValue()).toBe(FEATURE)
   await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused()
-  await expect(form.getByLabel('Repository').getByRole('option')).toHaveText(['sample', 'second'])
-  await form.getByLabel('Type').selectOption('bug')
+  await form.getByLabel('Projects').click()
+  await expect(form.page().getByRole('listbox').getByRole('option')).toHaveText([
+    'sample',
+    'second',
+  ])
+  await form.page().keyboard.press('Escape')
+  await choose(form.getByLabel('Type'), 'bug')
   await expect.poll(() => description.inputValue()).toBe(BUG)
   await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Crash on save')
   await addLabels(form, 'ui', 'data')
@@ -88,7 +95,7 @@ test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }, info) 
   const template = writesBoard.waitForResponse((r) => r.url().endsWith('/templates/bug'), {
     timeout: TIMEOUT,
   })
-  await form.getByLabel('Type').selectOption('bug')
+  await choose(form.getByLabel('Type'), 'bug')
   // The bug template arrives and is passed over: the description is no longer a template.
   await (await template).finished()
 
@@ -96,11 +103,12 @@ test('e2e_an_edited_description_is_kept', async ({ served, writesBoard }, info) 
   expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
 })
 
-test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }) => {
+test('e2e_a_refused_ticket_keeps_the_dialog', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.getByRole('button', { name: 'New ticket', exact: true }).click()
   const form = dialog(writesBoard)
   await form.getByRole('textbox', { name: 'Title' }).fill('Too far')
-  await form.getByLabel('Type').selectOption('bug')
+  await choose(form.getByLabel('Type'), 'bug')
   await form.getByRole('button', { name: 'More properties' }).click()
   await form.getByLabel('Caused by').fill('CF-9999')
   await form.getByRole('button', { name: 'Create ticket' }).click()
@@ -130,7 +138,8 @@ test('e2e_no_id_is_used_twice_with_a_panel_open', async ({ writesBoard }) => {
   expect(repeated).toStrictEqual([])
 })
 
-test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }) => {
+test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }, info) => {
+  trackTemplates(served, info.outputPath('sample'))
   await writesBoard.keyboard.press('n')
   const form = dialog(writesBoard)
   await form.waitFor({ timeout: TIMEOUT })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useTicketLabel } from '@/lib/ticketLabel'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import TrackRepository from './TrackRepository.vue'
+import TicketProjects from './TicketProjects.vue'
+import { useEventListener } from '@vueuse/core'
 import { useProjectGroup } from '@/lib/projectGroup'
 import ProjectGroup from './ProjectGroup.vue'
 import RepositorySetupCheck from './RepositorySetupCheck.vue'
@@ -14,7 +15,7 @@ import { ticketHref } from '../lib/ticket'
 import { BOARD } from '../lib/live'
 import { announce, useAction } from '../lib/notice'
 import { useOverlay } from '../lib/overlayHistory'
-import { readJson } from '../lib/actions'
+import { projectNames } from '../lib/gitProviders'
 import { followTemplate, templateFor } from '../lib/templates'
 import PropertyGroups from './ticket/PropertyGroups.vue'
 import { Button } from '@/components/ui/button'
@@ -47,12 +48,6 @@ const open = useOverlay()
 const title = useTemplateRef<InstanceType<typeof Input>>('title')
 const focusField = (): void => (title.value?.$el as HTMLInputElement | undefined)?.focus()
 const repositories = ref<string[]>([])
-const tracking = ref(false)
-function tracked(name: string): void {
-  if (!repositories.value.includes(name)) repositories.value.push(name)
-  ticket.repository = name
-  tracking.value = false
-}
 const { busy, error, send } = useAction()
 const { handleSubmit, resetForm, setFieldError, values } = useForm<{ title: string }>({
   validationSchema: {
@@ -91,6 +86,18 @@ let lastTemplate = ''
 let openedFor: string | null = null
 const opens = latest()
 const templates = latest()
+// Onboarding opens in another tab. A failed refresh must leave a draft intact.
+useEventListener(window, 'focus', () => {
+  if (open.value && !busy.value) void refreshProjects()
+})
+async function refreshProjects() {
+  const before = repositories.value
+  const listed = await projectNames()
+  if (!open.value || before !== repositories.value || !listed.length) return
+  if (targets.value.some((name) => name && !listed.includes(name))) return
+  repositories.value = listed
+  if (!ticket.repository && !before.length) ticket.repository = listed[0] ?? ''
+}
 
 async function loadTemplate(): Promise<void> {
   if (!ticket.repository) return
@@ -119,14 +126,14 @@ async function show(preset: { repository?: string; parent?: string } = {}): Prom
   if (!kept) discard(preset.parent)
   error.value = ''
   setFieldError('title', undefined)
-  tracking.value = false
   open.value = true
   // A read the board does not answer, or answers with anything but a list, leaves the list empty
   // and the form open.
   repositories.value = []
-  const listed = await readJson<string[]>('/api/repositories').catch(() => null)
+  const listed = await projectNames()
   if (!current()) return
-  repositories.value = Array.isArray(listed) ? listed : []
+  repositories.value = listed
+  extra.value = extra.value.filter((name) => repositories.value.includes(name))
   // The preset's repository, else the one the last ticket went to, else the first listed.
   const asked = preset.repository ?? loadText(LAST_REPOSITORY) ?? ''
   if (!repositories.value.includes(ticket.repository)) {
@@ -141,10 +148,6 @@ function discard(parent = ''): void {
   lastTemplate = ''
 }
 
-function close(): void {
-  open.value = false
-}
-
 // The title field takes the focus as the dialog opens.
 function focusTitle(event: Event): void {
   event.preventDefault()
@@ -153,7 +156,7 @@ function focusTitle(event: Event): void {
 
 function cancel(): void {
   discard()
-  close()
+  open.value = false
 }
 
 /** Caused by is a bug's property: what was typed for one is not sent once the type is another. */
@@ -203,7 +206,7 @@ const submit = (action?: 'replace' | 'restore') =>
         )
       }
       await live?.refresh()
-      close()
+      open.value = false
       discard()
       // The new card is brought into view, as it lands at the bottom of its column.
       await nextTick()
@@ -258,14 +261,6 @@ const ticketLabel = useTicketLabel()
             @update:model-value="ticket.description = String($event)"
           />
         </Field>
-        <Collapsible v-model:open="tracking">
-          <CollapsibleTrigger as-child>
-            <Button type="button" variant="outline">Track repository</Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <TrackRepository inline @tracked="tracked($event)" />
-          </CollapsibleContent>
-        </Collapsible>
         <section aria-label="Properties">
           <PropertyGroups
             :model-value="ticket"
@@ -273,7 +268,16 @@ const ticketLabel = useTicketLabel()
             mode="create"
             :repositories="repositories"
             folded
-          />
+          >
+            <template v-if="!ticket.parent" #projects>
+              <TicketProjects
+                :id="`${prefix}-repository`"
+                v-model="ticket.repository"
+                v-model:extra="extra"
+                :projects="repositories"
+              />
+            </template>
+          </PropertyGroups>
         </section>
         <ProjectGroup
           v-if="repositories.length > 1 && !ticket.parent"
@@ -281,6 +285,7 @@ const ticketLabel = useTicketLabel()
           v-model:coordination="coordination"
           :primary="ticket.repository"
           :repositories="repositories"
+          @primary="ticket.repository = $event"
         />
         <Collapsible v-if="repositories.includes(ticket.repository)">
           <CollapsibleTrigger as-child

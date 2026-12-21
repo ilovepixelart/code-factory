@@ -1,3 +1,4 @@
+import { choose } from './choose'
 // CF-358 acceptance flow: agents are added, changed and removed on the Agents page, served by
 // the server over the writes sample state with a stand-in agent.
 
@@ -13,14 +14,14 @@ test('e2e_an_agent_is_added_changed_and_removed', async ({ served, writesBoard }
   const form = writesBoard.getByRole('form', { name: 'New agent' })
   await form.getByRole('textbox', { name: 'Name' }).fill('writer')
   const harness = form.getByRole('combobox', { name: 'Harness' })
-  await harness.selectOption('claude')
+  await choose(harness, 'claude')
   const models = form.getByRole('button', { name: 'Models of claude' })
   await models.click()
   await writesBoard.getByRole('menuitemradio', { name: 'sonnet' }).click()
   await expect(form.getByRole('textbox', { name: 'Model' })).toHaveValue('sonnet')
-  await harness.selectOption('codex')
+  await choose(harness, 'codex')
   await expect(models).toHaveCount(0)
-  await harness.selectOption('claude')
+  await choose(harness, 'claude')
   await expect(form.getByRole('checkbox', { name: 'Spec' })).toBeChecked()
   const build = form.getByRole('checkbox', { name: 'Build' })
   await expect(build).toBeChecked()
@@ -111,9 +112,9 @@ test('a_codex_model_is_offered_when_the_agent_is_reopened', async ({ served, wri
   await writesBoard.getByRole('button', { name: 'New agent' }).click()
   const form = writesBoard.getByRole('form', { name: 'New agent' })
   await form.getByRole('textbox', { name: 'Name' }).fill('codex-test')
-  await form.getByRole('combobox', { name: 'Harness' }).selectOption('codex')
+  await choose(form.getByRole('combobox', { name: 'Harness' }), 'codex')
   await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
-  await form.getByRole('combobox', { name: 'Connection' }).selectOption('login')
+  await choose(form.getByRole('combobox', { name: 'Connection' }), 'login')
   await form.getByRole('button', { name: 'Models of login' }).click()
   await writesBoard.getByRole('menuitemradio', { name: 'gpt-6.3-astra' }).click()
   await form.getByRole('button', { name: 'Add' }).click()

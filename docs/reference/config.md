@@ -1,6 +1,9 @@
 # Repository configuration
 
-Commit `.code-factory/config.toml` to your repository's default branch.
+Open Projects and choose Project settings to edit the database configuration.
+Legacy checkouts continue reading `.code-factory/config.toml` until you save.
+Enable Allow TOML overrides to give file keys precedence. Lists replace entire lists.
+Only enable overrides for trusted repositories, since they can change executable commands.
 Run `code-factory config check .` from the repository root to validate the file.
 
 ## Python starter

@@ -104,6 +104,7 @@ describe('the fuzzy command menu', () => {
       ...TITLES.slice(0, 8).map((title, i) => `CF-${String(i + 1)} ${title}sample`),
       'New ticketactionn',
       'Go to Sessionspagegs',
+      'Go to Git providerspage',
       'Go to Projectspage',
       'Go to Ticketspagegt',
       'Go to Inboxpagegi',

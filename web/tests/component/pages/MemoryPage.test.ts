@@ -1,3 +1,4 @@
+import '../../support/select-fields'
 // CF-346: Undo on the Memory page puts the entry back on the page, not only on disk.
 // CF-368: a search result opens what it found, and a capped list says how many matched.
 

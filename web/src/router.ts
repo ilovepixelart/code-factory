@@ -6,6 +6,7 @@ import {
   CheckListIcon,
   InboxIcon,
   Folder01Icon,
+  GitBranchIcon,
   KanbanIcon,
   UserGroupIcon,
 } from '@hugeicons/core-free-icons'
@@ -35,6 +36,7 @@ const TicketsPage = () => import('./pages/TicketsPage.vue')
 
 export const PAGES = [
   { path: '/', name: 'Sessions', icon: Activity01Icon },
+  { path: '/git-providers', name: 'Git providers', icon: GitBranchIcon },
   { path: '/projects', name: 'Projects', icon: Folder01Icon },
   { path: '/tickets', name: 'Tickets', icon: KanbanIcon },
   { path: '/inbox', name: 'Inbox', icon: InboxIcon },
@@ -48,6 +50,11 @@ export const PAGES = [
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      path: '/git-providers',
+      component: () => import('./pages/GitProvidersPage.vue'),
+      meta: { title: 'Git providers' },
+    },
     {
       path: '/projects',
       component: () => import('./pages/ProjectsPage.vue'),

@@ -20,7 +20,10 @@ _SKIPPED = (
 )
 _HEADER = """# Repository configuration
 
-Commit `.code-factory/config.toml` to your repository's default branch.
+Open Projects and choose Project settings to edit the database configuration.
+Legacy checkouts continue reading `.code-factory/config.toml` until you save.
+Enable Allow TOML overrides to give file keys precedence. Lists replace entire lists.
+Only enable overrides for trusted repositories, since they can change executable commands.
 Run `code-factory config check .` from the repository root to validate the file.
 
 ## Python starter
@@ -313,3 +316,30 @@ def render_tables_page(tables: list[TableFacts]) -> str:
         lines += ["| Column | Type | Null | Default | Key |", "|---|---|---|---|---|"]
         lines += [_column_row(column) for column in table.columns]
     return "\n".join(lines) + "\n"
+
+
+def project_options(model: type[BaseModel]) -> list[dict[str, str | bool]]:
+    """Return the same option descriptions, examples and constraints as the CLI reference."""
+    result: list[dict[str, str | bool]] = []
+    for name, field in model.model_fields.items():
+        found = _table_of(field.annotation)
+        if found is None:
+            continue
+        table, repeated = found
+        group = ""
+        for key, setting in table.model_fields.items():
+            path = f"{name}.{key}"
+            group = _GROUPS.get(path, group)
+            purpose, example = CONFIG_HELP[path]
+            result.append(
+                {
+                    "section": name,
+                    "group": group,
+                    "key": key,
+                    "repeated": repeated,
+                    "description": purpose.replace("`", ""),
+                    "example": example,
+                    "kind": _words(setting.annotation),
+                }
+            )
+    return result
