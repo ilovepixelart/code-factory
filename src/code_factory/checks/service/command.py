@@ -155,7 +155,7 @@ class CommandMixin(CheckBase):
         """
         row, config = place.row, place.config
         limit = limit_seconds(config.timeout)
-        command = config.command(row.scope)
+        command = config.launch_command(row.scope)
         if config.containment() is Containment.CONTAINER:
             ctx = ContainerRun(
                 repository=row.repository,

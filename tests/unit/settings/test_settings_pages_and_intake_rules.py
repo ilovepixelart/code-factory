@@ -17,6 +17,7 @@ from code_factory.settings.rules import (
     ticket_prefix,
 )
 from code_factory.settings.rules.config_help import CONFIG_HELP
+from code_factory.settings.rules.pages import project_options
 
 CONFIG = (
     '[intake]\njira_url = "https://acme.atlassian.net"\njira_jql = "project = ENG"\n'
@@ -162,3 +163,14 @@ def test_a_hidden_command_help_and_version_are_left_out() -> None:
     page = render_commands_page(parser())
     for absent in ("secret", "--help", "-h", "--version"):
         assert absent not in page
+
+
+def test_repository_options_describe_the_node_heap_limit() -> None:
+    field = next(
+        field
+        for field in project_options(RepositoryConfig)
+        if field["section"] == "checks" and field["key"] == "node_heap_mib"
+    )
+    assert field["kind"] == "a whole number from 128 to 65536"
+    assert field["example"] == "1536"
+    assert "per Node process" in str(field["description"])
