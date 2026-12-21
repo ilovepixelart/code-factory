@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
+import { computed } from 'vue'
+import { Select, SelectItem } from '@/components/ui/select'
+import { Field, FieldLabel, FieldDescription } from '@/components/ui/field'
+
+const props = defineProps<{ url: string; busy: boolean }>()
 const emit = defineEmits<{ pick: [provider: { name: string; url: string }] }>()
 const providers = [
   ['Microsoft Learn', 'https://learn.microsoft.com/api/mcp', 'Public documentation'],
@@ -8,18 +12,28 @@ const providers = [
   ['Slack', 'https://mcp.slack.com/mcp', 'Requires a registered Slack app'],
   ['Figma', 'https://mcp.figma.com/mcp', 'Figma must approve the client'],
 ] as const
+const selected = computed(() => providers.find(([, url]) => url === props.url))
+function pick(value: string | number) {
+  const [name, url] = providers.find(([name]) => name === value) ?? ['', '']
+  emit('pick', { name, url })
+}
 </script>
 <template>
-  <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-    <div
-      v-for="[name, url, note] in providers"
-      :key="url"
-      class="grid content-start gap-2 rounded-md border p-3"
+  <Field>
+    <FieldLabel for="mcp-preset">Server preset</FieldLabel>
+    <Select
+      id="mcp-preset"
+      :disabled="busy"
+      class="w-full"
+      :model-value="selected?.[0] ?? ''"
+      aria-describedby="mcp-preset-help"
+      @update:model-value="pick($event)"
     >
-      <Button type="button" variant="outline" @click="emit('pick', { name, url })">{{
-        name
-      }}</Button>
-      <p class="text-muted-foreground">{{ note }}</p>
-    </div>
-  </div>
+      <SelectItem value="">Custom server</SelectItem>
+      <SelectItem v-for="[name] in providers" :key="name" :value="name">{{ name }}</SelectItem>
+    </Select>
+    <FieldDescription id="mcp-preset-help">{{
+      selected?.[2] ?? 'Choose a preset to fill in the name and URL, or enter your own.'
+    }}</FieldDescription>
+  </Field>
 </template>

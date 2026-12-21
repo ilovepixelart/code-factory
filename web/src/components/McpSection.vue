@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import McpCheckHistory from './McpCheckHistory.vue'
 import JiraSite from './JiraSite.vue'
 import AtlassianManual from './AtlassianManual.vue'
 import { FieldError, FieldLabel } from '@/components/ui/field'
@@ -74,6 +75,18 @@ function clearPreview() {
   preview.value = undefined
   url.value = ''
 }
+// This read follows an accepted change. A failure must offer a read, never a second write.
+async function readSavedSettings() {
+  clearPreview()
+  available.value = undefined
+  history.value = []
+  try {
+    settings.value = await ask<Settings>(endpoint)
+  } catch (reason) {
+    settings.value = undefined
+    error.value = 'Saved changes, but could not reload Atlassian settings. ' + refusalText(reason)
+  }
+}
 const router = useRouter()
 const route = useRoute()
 const loginError = ref('')
@@ -104,11 +117,9 @@ async function login(
       return
     }
     await post(endpoint + '/' + action, data)
-    clearPreview()
-    available.value = undefined
-    history.value = []
-    settings.value = await ask<Settings>(endpoint)
+    await readSavedSettings()
   } catch (reason) {
+    if (action === 'site') throw reason
     loginError.value = refusalText(reason)
   } finally {
     busy.value = ''
@@ -124,7 +135,7 @@ onMounted(async () => {
       loginError.value = 'Atlassian sign-in was cancelled or expired. Connect again.'
     } else {
       await login('complete', { code, state: expected })
-      if (settings.value) return
+      if (settings.value || error.value) return
     }
   }
   await run('load')
@@ -135,15 +146,12 @@ onMounted(async () => {
   <div
     class="page-wide **:data-[section-content]:grid **:data-[section-content]:gap-3 **:data-[section-content]:grid-cols-1 grid min-w-0 grid-cols-1 gap-6 text-sm"
   >
-    <SectionCard
-      class="rounded-xl border bg-card p-4 shadow-xs sm:p-5"
-      heading="mcp-heading"
-      title="Atlassian MCP"
-    >
+    <SectionCard heading="mcp-heading" title="Atlassian MCP">
       <template #action>
         <Button
           v-if="settings && ready"
           key="test"
+          variant="secondary"
           type="button"
           :disabled="!ready || !!busy"
           @click="run('check')"
@@ -152,12 +160,15 @@ onMounted(async () => {
         <Button
           v-else-if="settings && !settings.oauth"
           key="connect"
+          variant="secondary"
           type="button"
           :disabled="!!busy"
           @click="login('connect')"
           >{{ busy === 'connect' ? 'Connecting…' : 'Connect Jira' }}</Button
         >
-        <Button v-else-if="error" key="retry" type="button" @click="run('load')">Retry</Button>
+        <Button v-else-if="error" key="retry" variant="secondary" type="button" @click="run('load')"
+          >Retry</Button
+        >
       </template>
       <FieldError v-if="loginError">{{ loginError }}</FieldError>
       <output v-if="busy === 'complete'" aria-label="Atlassian sign-in"
@@ -180,11 +191,10 @@ onMounted(async () => {
         </div>
         <JiraSite
           v-if="!settings.oauth"
-          :key="settings.site"
           :site="settings.site"
           :busy="busy"
           :locked="!!settings.site_locked"
-          @save="login('site', { site: $event })"
+          :save-site="(site) => login('site', { site })"
         />
         <p v-if="!settings.oauth">
           Sign in with Atlassian to read Jira and Confluence. Approve access in your browser on the
@@ -263,7 +273,7 @@ onMounted(async () => {
             :placeholder="'https://' + settings?.site + '/browse/ENG-42'"
             @input="preview = undefined"
           />
-          <Button type="submit" :disabled="!url.trim() || !!busy">{{
+          <Button type="submit" variant="secondary" :disabled="!url.trim() || !!busy">{{
             busy === 'preview' ? 'Reading…' : 'Preview'
           }}</Button>
         </div>
@@ -280,22 +290,7 @@ onMounted(async () => {
         <p v-if="preview.truncated">Only the first 12,000 characters are shown.</p>
       </div>
     </SectionCard>
-    <SectionCard
-      v-if="history.length"
-      key="history"
-      heading="mcp-history"
-      title="Recent checks in this tab"
-    >
-      <ol class="divide-y">
-        <li v-for="(item, index) in history" :key="index" class="flex items-center gap-3 py-2">
-          <span class="grow">{{ item.label }}</span
-          ><span class="text-muted-foreground tabular-nums">{{ item.elapsed }} ms</span>
-          <Badge :variant="item.ok ? 'success' : 'warning'">{{
-            item.ok ? 'Completed' : 'Failed'
-          }}</Badge>
-        </li>
-      </ol>
-    </SectionCard>
+    <McpCheckHistory v-if="history.length" :history="history" />
     <CustomMcp />
   </div>
 </template>

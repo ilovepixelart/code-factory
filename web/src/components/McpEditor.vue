@@ -1,26 +1,46 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
+import { useMountedEditor } from '@/lib/overlayHistory'
+import { useReturnFocus } from '@/lib/returnFocus'
+import EditorDialog from './EditorDialog.vue'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { FieldLabel, FieldError } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel, FieldDescription } from '@/components/ui/field'
 import { parseConfig, type Draft } from './mcpConfig'
 import McpCatalog from './McpCatalog.vue'
-const props = defineProps<{ busy: boolean }>()
-const emit = defineEmits<{ save: [draft: Draft] }>()
+const props = defineProps<{ busy: boolean; error?: string }>()
+const emit = defineEmits<{ save: [draft: Draft]; cancel: [] }>()
+const open = useMountedEditor(() => {
+  emit('cancel')
+})
+useReturnFocus()
+const nameField = useTemplateRef<InstanceType<typeof Input>>('nameField')
+function focusName() {
+  const input = nameField.value?.$el as HTMLInputElement | undefined
+  input?.focus()
+}
 const name = ref('')
 const url = ref('')
 const seconds = ref('25')
 const enabled = ref(true)
-const mode = ref<'HTTPS' | 'Docker stdio' | 'JSON'>('HTTPS')
 const modes = ['HTTPS', 'Docker stdio', 'JSON'] as const
+type Mode = (typeof modes)[number]
+const mode = ref<Mode>('HTTPS')
+const action = computed(() => {
+  if (mode.value === 'JSON') return 'Save configuration'
+  return enabled.value ? 'Add and inspect' : 'Save disabled'
+})
 const raw = ref('')
-const error = ref('')
+const invalid = ref('')
 function pick(provider: { name: string; url: string }) {
   mode.value = 'HTTPS'
   name.value = provider.name
   url.value = provider.url
-  error.value = ''
+  invalid.value = ''
 }
 function fields() {
   return JSON.stringify(
@@ -34,7 +54,7 @@ function fields() {
     2,
   )
 }
-function change(next: typeof mode.value) {
+function change(next: Mode) {
   if (next === mode.value) return
   if (next === 'JSON') raw.value = fields()
   else if (mode.value === 'JSON') {
@@ -52,115 +72,144 @@ function change(next: typeof mode.value) {
     }
   } else url.value = ''
   mode.value = next
-  error.value = ''
+  invalid.value = ''
 }
 function save() {
-  error.value = ''
+  if (!open.value || props.busy) return
+  invalid.value = ''
   try {
     const config = parseConfig(mode.value === 'JSON' ? raw.value : fields())
     if (mode.value === 'HTTPS' && !config.url.startsWith('https://'))
       throw new Error('Choose Docker stdio for a local image.')
     emit('save', config)
   } catch (reason) {
-    if (reason instanceof SyntaxError) error.value = 'Enter valid JSON.'
-    else error.value = reason instanceof Error ? reason.message : 'Invalid configuration.'
+    if (reason instanceof SyntaxError) invalid.value = 'Enter valid JSON.'
+    else invalid.value = reason instanceof Error ? reason.message : 'Invalid configuration.'
   }
 }
 </script>
 <template>
-  <div class="grid min-w-0 gap-5 rounded-xl border bg-card p-4 sm:p-5">
-    <div class="grid gap-2">
-      <h3 class="font-medium">Start from a preset</h3>
-      <McpCatalog @pick="pick($event)" />
-    </div>
-    <form class="grid min-w-0 gap-3 border-t pt-4" @submit.prevent="save()">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-medium">Custom MCP configuration</h3>
-        <div class="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
-          <Button
+  <EditorDialog
+    v-model:open="open"
+    title="Add MCP server"
+    description="New tools require confirmation by default."
+    :focus-field="focusName"
+    :busy="busy"
+    :error="invalid || props.error || ''"
+    error-id="mcp-config-error"
+    @submit="save()"
+  >
+    <fieldset :disabled="busy" class="min-w-0">
+      <FieldGroup class="gap-4">
+        <ToggleGroup
+          type="single"
+          orientation="horizontal"
+          aria-label="Configuration format"
+          variant="outline"
+          size="sm"
+          class="w-full"
+          :disabled="busy"
+          :model-value="mode"
+          @update:model-value="$event && change($event as Mode)"
+        >
+          <ToggleGroupItem
             v-for="item in modes"
             :key="item"
-            type="button"
-            :variant="mode === item ? 'secondary' : 'ghost'"
-            :aria-pressed="mode === item"
-            @click="change(item)"
-            >{{ item }}</Button
+            :value="item"
+            class="min-w-0 flex-1 px-1"
+            :class="
+              mode === item
+                ? 'z-10 ring-1 ring-foreground/80 bg-primary/10'
+                : 'text-muted-foreground'
+            "
+            >{{ item }}</ToggleGroupItem
           >
-        </div>
-      </div>
-      <template v-if="mode === 'JSON'">
-        <FieldLabel for="mcp-json">Server configuration (JSON)</FieldLabel>
-        <Textarea
-          id="mcp-json"
-          aria-label="Server configuration (JSON)"
-          class="font-mono"
-          :model-value="raw"
-          rows="8"
-          maxlength="4000"
-          @update:model-value="raw = String($event)"
-        />
-        <p class="text-muted-foreground">
-          One Factory server per object. Store tokens separately on the Factory host.
-        </p>
-      </template>
-      <template v-else>
-        <FieldLabel for="mcp-name">Name</FieldLabel>
-        <Input
-          id="mcp-name"
-          aria-label="Name"
-          required
-          maxlength="64"
-          placeholder="Team documentation"
-          :model-value="name"
-          @update:model-value="name = String($event)"
-        />
-        <FieldLabel for="server-url">{{
-          mode === 'HTTPS' ? 'MCP server URL' : 'Installed Docker image ID'
-        }}</FieldLabel>
-        <Input
-          id="server-url"
-          :aria-label="mode === 'HTTPS' ? 'MCP server URL' : 'Installed Docker image ID'"
-          required
-          maxlength="512"
-          :placeholder="mode === 'HTTPS' ? 'https://example.com/mcp' : 'sha256:…'"
-          :model-value="url"
-          @update:model-value="url = String($event)"
-        />
-        <p class="text-muted-foreground">
-          {{
-            mode === 'HTTPS'
-              ? 'Streamable HTTP over public HTTPS. Add an optional bearer token on the host after saving.'
-              : 'Use the full ID of a trusted image. Inspection runs its default command without network access or host mounts.'
-          }}
-        </p>
-        <FieldLabel for="mcp-timeout">Request timeout in seconds</FieldLabel>
-        <Input
-          id="mcp-timeout"
-          aria-label="Request timeout in seconds"
-          class="w-28"
-          type="number"
-          required
-          min="1"
-          max="120"
-          :model-value="seconds"
-          @update:model-value="seconds = String($event)"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          class="justify-self-start"
-          :aria-pressed="enabled"
-          @click="enabled = !enabled"
-          >{{ enabled ? 'Enabled on save' : 'Disabled on save' }}</Button
-        >
-      </template>
-      <Button type="submit" class="justify-self-start" :disabled="props.busy">{{
-        mode === 'JSON' ? 'Save configuration' : enabled ? 'Add and inspect' : 'Save disabled'
-      }}</Button>
-      <p v-if="mode === 'JSON'" class="text-muted-foreground">
-        Saving an enabled server starts tool discovery.
-      </p>
-      <FieldError v-if="error">{{ error }}</FieldError>
-    </form>
-  </div>
+        </ToggleGroup>
+        <template v-if="mode === 'JSON'">
+          <Field :data-invalid="invalid ? true : undefined">
+            <FieldLabel for="mcp-json">Server configuration (JSON)</FieldLabel>
+            <Textarea
+              id="mcp-json"
+              :model-value="raw"
+              class="font-mono"
+              rows="8"
+              maxlength="4000"
+              :aria-describedby="invalid ? 'mcp-json-help mcp-config-error' : 'mcp-json-help'"
+              :aria-invalid="!!invalid"
+              @update:model-value="raw = String($event)"
+            />
+            <FieldDescription id="mcp-json-help"
+              >Enter one server per object. Keep tokens on the Factory host. Saving an enabled
+              server starts tool discovery.</FieldDescription
+            >
+          </Field>
+        </template>
+        <template v-else>
+          <McpCatalog v-if="mode === 'HTTPS'" :url="url" :busy="busy" @pick="pick($event)" />
+          <Field>
+            <FieldLabel for="mcp-name">Name</FieldLabel>
+            <Input
+              id="mcp-name"
+              ref="nameField"
+              :model-value="name"
+              required
+              maxlength="64"
+              placeholder="Team documentation"
+              autocomplete="off"
+              @update:model-value="name = String($event)"
+            />
+          </Field>
+          <Field>
+            <FieldLabel for="server-url">{{
+              mode === 'HTTPS' ? 'MCP server URL' : 'Installed Docker image ID'
+            }}</FieldLabel>
+            <Input
+              id="server-url"
+              :model-value="url"
+              aria-describedby="server-url-help"
+              required
+              maxlength="512"
+              :placeholder="mode === 'HTTPS' ? 'https://example.com/mcp' : 'sha256:…'"
+              autocomplete="off"
+              autocapitalize="none"
+              :spellcheck="false"
+              @update:model-value="url = String($event)"
+            />
+            <FieldDescription id="server-url-help">
+              <template v-if="mode === 'HTTPS'"
+                >Use public HTTPS. Set bearer tokens separately on the host.</template
+              >
+              <template v-else
+                >Use the full ID of a trusted image. Inspection runs its default command without
+                network access or host mounts.</template
+              >
+            </FieldDescription>
+          </Field>
+          <FieldGroup class="grid grid-cols-1 items-end gap-3 @sm/field-group:grid-cols-2">
+            <Field>
+              <FieldLabel for="mcp-timeout">Request timeout in seconds</FieldLabel>
+              <Input
+                id="mcp-timeout"
+                type="number"
+                required
+                min="1"
+                max="120"
+                :model-value="seconds"
+                @update:model-value="seconds = String($event)"
+              />
+            </Field>
+            <Field orientation="horizontal" class="min-h-9 justify-end max-sm:justify-start">
+              <Switch id="mcp-enabled" v-model="enabled" :disabled="busy" />
+              <FieldLabel for="mcp-enabled">Enable on save</FieldLabel>
+            </Field>
+          </FieldGroup>
+        </template>
+      </FieldGroup>
+    </fieldset>
+    <template #submit>
+      <Button type="submit" :disabled="busy" :aria-busy="busy"
+        ><Spinner v-if="busy" data-icon="inline-start" aria-hidden="true" />{{ action }}</Button
+      >
+    </template>
+  </EditorDialog>
 </template>
