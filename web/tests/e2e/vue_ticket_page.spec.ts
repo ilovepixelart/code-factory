@@ -1,6 +1,6 @@
 // The ticket page over the PostgreSQL board sample. Changes and split also use a tracked Git repo.
 
-import { card, expect, TIMEOUT } from './fixtures'
+import { captureDesign, card, expect, TIMEOUT, useTheme } from './fixtures'
 import { test } from './tracked_board_fixture'
 
 const TITLE = 'A bug in flight'
@@ -154,13 +154,16 @@ test('e2e_a_split_is_started_from_the_ticket_page', async ({ tracked, page }) =>
   const path = `/tickets/sample/${id}`
   await page.goto(tracked.url + path)
   await page.getByRole('button', { name: 'Split', exact: true }).click({ timeout: TIMEOUT })
-  await page.getByLabel('What to split this ticket into').fill('Two tickets, please.')
+  const split = page.getByRole('dialog', { name: 'Split ticket' })
+  await expect(split.getByLabel('What to split this ticket into')).toBeFocused()
+  await split.getByLabel('What to split this ticket into').fill('Two tickets, please.')
 
   const started = page.waitForResponse((response) => response.url().endsWith(`/api${path}/split`))
   await page.getByRole('button', { name: 'Start split' }).click()
 
   const response = await started
   expect(response.status(), await response.text()).toBe(201)
+  await expect(split).toHaveCount(0)
   await expect(
     page.getByText(`Started a split of ${id}; its tickets appear under it as the run files them`),
   ).toBeVisible({ timeout: TIMEOUT })
@@ -172,20 +175,58 @@ test('e2e_a_split_is_started_from_the_ticket_page', async ({ tracked, page }) =>
   await expect(running.getByRole('button', { name: 'Stop agent' })).toHaveCount(0)
 })
 
-// CF-996-R5 (CF-996-A2): a refusal shows under the field, and the brief stays typed.
+// CF-996-R5 (CF-996-A2): a refusal stays with the editor and preserves the brief.
 test('e2e_a_refused_split_shows_its_reason', async ({ served, writesBoard }) => {
   expect((await served.api('POST', '/api/agents/stop')).status).toBe(200)
   await writesBoard.goto(served.url + TICKET)
   await writesBoard.getByRole('button', { name: 'Split', exact: true }).click({ timeout: TIMEOUT })
-  const field = writesBoard.getByLabel('What to split this ticket into')
+  const split = writesBoard.getByRole('dialog', { name: 'Split ticket' })
+  const field = split.getByLabel('What to split this ticket into')
   await field.fill('Two tickets, please.')
 
   const refused = writesBoard.waitForResponse((response) => response.url().endsWith(API + '/split'))
   await writesBoard.getByRole('button', { name: 'Start split' }).click()
 
   expect((await refused).status()).toBe(409)
-  await expect(
-    writesBoard.getByRole('alert').filter({ hasText: 'agents are stopped' }),
-  ).toBeVisible()
+  await expect(split.getByRole('alert').filter({ hasText: 'agents are stopped' })).toBeVisible()
   await expect(field).toHaveValue('Two tickets, please.')
+})
+
+test('split is a separate editor on a phone and Back returns to the parent ticket', async ({
+  api,
+  page,
+}) => {
+  const writes: string[] = []
+  await page.route('**/api/tickets/*/*/split', (route) => {
+    writes.push(route.request().method())
+    return route.abort()
+  })
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(api.url + '/tickets')
+  await useTheme(page, 'dark')
+  await card(page, 'CF-2').click()
+  const sheet = page.getByRole('dialog', { name: /CF-2$/ })
+  const trigger = sheet.getByRole('button', { name: 'Split', exact: true })
+  await trigger.click()
+  const form = page.getByRole('dialog', { name: 'Split ticket' })
+  const brief = form.getByLabel('What to split this ticket into')
+  await expect(brief).toBeFocused()
+  expect(await form.evaluate((el) => !!el.parentElement?.closest('form'))).toBe(false)
+  const start = form.getByRole('button', { name: 'Start split' })
+  await expect(start).toBeDisabled()
+  await brief.fill('Separate the page update from the API change.')
+  await expect(start).toBeInViewport()
+  await captureDesign(page, 'ticket-split-mobile')
+  await page.goBack()
+  await expect(form).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(brief).toHaveValue('Separate the page update from the API change.')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(brief).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(writes).toStrictEqual([])
 })

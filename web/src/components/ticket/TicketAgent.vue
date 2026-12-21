@@ -5,13 +5,13 @@ import SectionHeading from './SectionHeading.vue'
 import { PlayIcon, StopIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref, useId } from 'vue'
-import { act, Refused } from '../../lib/actions'
+import { computed, ref } from 'vue'
+import { act } from '../../lib/actions'
 import { STAGE_LABELS } from '../../lib/board'
 import { keys } from '../../lib/queryKeys'
 import { failedStep } from '../../lib/standing'
 import { cost, count, day, haltWords, money, spendLevel, spendTitle } from '../../lib/format'
-import { announce, perform } from '../../lib/notice'
+import { perform } from '../../lib/notice'
 import { AGENT_STAGES, type TicketView } from '../../lib/ticket'
 import Subagent from '../ai/Subagent/Subagent.vue'
 import { Spinner } from '@/components/ui/spinner'
@@ -21,13 +21,11 @@ import TicketAgentRun from './TicketAgentRun.vue'
 import TicketStartOptions from './TicketStartOptions.vue'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
+import TicketSplit from './TicketSplit.vue'
 
 // The agent working the ticket: its spend, its runs, the session subagents at work on it (CF-1184),
 // and the controls that start, stop or review.
 const { view, now } = defineProps<{ view: TicketView; now: number }>()
-const uid = useId()
 
 const { base, busy, refresh, task, send, press, spins } = useTicketForm()
 
@@ -110,25 +108,6 @@ const doneWords = computed(() => {
 
 async function startAgent(): Promise<void> {
   await send('runs', { permissions: agentMode.value, loop: agentLoop.value })
-}
-
-const splitOpen = ref(false)
-const brief = ref('')
-const splitRefusal = ref('')
-
-// A refusal stays under the field with the brief still typed, unlike the panel's other actions.
-async function startSplit(): Promise<void> {
-  await task(async () => {
-    splitRefusal.value = ''
-    try {
-      announce(await act('POST', `${base.value}/split`, { brief: brief.value }))
-      brief.value = ''
-      splitOpen.value = false
-      await refresh()
-    } catch (error) {
-      splitRefusal.value = error instanceof Refused ? error.message : 'The board did not answer.'
-    }
-  })
 }
 
 async function reviewAgent(): Promise<void> {
@@ -221,7 +200,7 @@ async function stopRun(run: string): Promise<void> {
           <HugeiconsIcon v-else :icon="PlayIcon" data-icon="inline-start" aria-hidden="true" />Start
           agent
         </Button>
-        <Button type="button" variant="ghost" @click="splitOpen = !splitOpen"> Split </Button>
+        <TicketSplit :key="base" />
         <p
           id="agent-next"
           class="text-muted-foreground text-sm"
@@ -233,23 +212,6 @@ async function stopRun(run: string): Promise<void> {
           >
         </p>
       </div>
-      <form v-if="splitOpen" class="mt-3 grid gap-2" @submit.prevent="press('split', startSplit)">
-        <Field :data-invalid="splitRefusal ? true : undefined">
-          <FieldLabel :for="`${uid}-brief`">What to split this ticket into</FieldLabel>
-          <Textarea
-            :id="`${uid}-brief`"
-            :model-value="brief"
-            name="brief"
-            rows="4"
-            :aria-invalid="splitRefusal ? true : undefined"
-            @update:model-value="brief = String($event)"
-          />
-          <FieldError v-if="splitRefusal">{{ splitRefusal }}</FieldError>
-        </Field>
-        <Button type="submit" class="justify-self-end" :disabled="busy || !brief.trim()">
-          <Spinner v-if="spins('split', busy)" data-icon="inline-start" />Start split
-        </Button>
-      </form>
     </template>
     <div
       v-else-if="view.work_done && view.current_stage === 'build'"
