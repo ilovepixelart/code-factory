@@ -1,6 +1,6 @@
 """Self-improvement evidence linking and the Factory summary provider."""
 
-from code_factory.evals.models import LinkedFailure
+from code_factory.evals.models.improvements import LinkedFailure
 from code_factory.evals.repository.improvements import ImprovementRepository
 from code_factory.factory.models import ImprovementPage, Improvements
 from code_factory.platform.db import UnitOfWork
