@@ -221,7 +221,7 @@ async function add(draft: AgentDraft): Promise<void> {
       :description="
         list.starting
           ? ''
-          : 'Agents start only by hand: no repository sets [agents] slots in .code-factory/config.toml.'
+          : 'Agents start only by hand: set [agents] slots in repository settings to enable automatic starts.'
       "
       :empty="!list.agents.length"
     >

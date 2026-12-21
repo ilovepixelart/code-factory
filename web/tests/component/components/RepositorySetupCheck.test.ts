@@ -79,7 +79,7 @@ test('scanning gives guidance without launching checks and picks up configuratio
   const page = mount(RepositorySetupCheck, { props: { repository: 'sample' } })
   await flushPromises()
   expect(page.text()).toContain('pnpm run test')
-  expect(page.text()).toContain('Project settings')
+  expect(page.text()).toContain('Repository settings')
   expect(page.get('button').attributes('disabled')).toBeDefined()
   configured = true
   await page.get('button + button').trigger('click')

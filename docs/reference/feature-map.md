@@ -25,7 +25,7 @@ code-factory
 │       ├── GET /api/health
 │       ├── GET /api/ready
 │       └── GET /api/health/workers
-├── settings: Validates database project settings, legacy checkout files and optional TOML overrides.
+├── settings: Validates database repository settings, legacy checkout files and optional TOML overrides.
 │   ├── commands
 │   │   ├── config: check or show a repository's .code-factory/config.toml
 │   │   ├── docs: write the reference pages of the commands, settings, modules and tables
@@ -365,7 +365,7 @@ code-factory
 │   └── routes
 │       ├── GET /api/reply/{token}
 │       └── POST /api/reply/{token}
-├── commands: Manages Git providers, project onboarding, legacy checkout tracking and hooks.
+├── commands: Manages Git providers, repository onboarding, legacy checkout tracking and hooks.
 │   ├── commands
 │   │   ├── install: install the board's hooks into Claude Code settings
 │   │   ├── uninstall: remove the board's hooks from Claude Code settings

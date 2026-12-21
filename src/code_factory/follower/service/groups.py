@@ -39,7 +39,7 @@ class ProjectGroups:
                 key=lambda g: g.name.casefold(),
             )
         except OSError, ValidationError:
-            raise UnavailableError("Could not read project groups") from None
+            raise UnavailableError("Could not read repository groups") from None
 
     async def all(self) -> list[ProjectGroup]:
         """Return all workspace selections, including groups with untracked members."""
@@ -55,7 +55,7 @@ class ProjectGroups:
         except FileExistsError:
             raise ConflictError("Choose a different group name") from None
         except OSError:
-            raise UnavailableError("Could not save project group") from None
+            raise UnavailableError("Could not save repository group") from None
 
     async def add(self, group: ProjectGroup) -> None:
         """Publish only repositories registered in this workspace."""

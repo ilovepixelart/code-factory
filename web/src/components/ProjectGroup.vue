@@ -92,12 +92,12 @@ async function update(group: string, remove = false) {
   <Collapsible v-if="primary" class="grid gap-2" @update:open="refresh($event)">
     <CollapsibleTrigger as-child
       ><Button type="button" variant="outline" class="justify-between"
-        >Saved project groups</Button
+        >Saved repository groups</Button
       ></CollapsibleTrigger
     >
     <CollapsibleContent class="grid gap-3 py-3 text-sm">
       <p v-if="!available.length && !error">
-        Choose multiple projects and save the group to reuse it here.
+        Choose multiple repositories and save the group to reuse it here.
       </p>
       <FieldError v-if="error">{{ error }}</FieldError>
       <div v-for="group in available" :key="group.name" class="flex items-center justify-between">
@@ -116,8 +116,8 @@ async function update(group: string, remove = false) {
   </Collapsible>
   <template v-if="extra.length">
     <p class="text-sm text-muted-foreground">
-      Each project gets a linked ticket with its own budget and delivery settings. Projects run in
-      parallel by default.
+      Each repository gets a linked ticket with its own budget and delivery settings. Repositories
+      run in parallel by default.
     </p>
     <div class="flex items-start gap-2">
       <Checkbox

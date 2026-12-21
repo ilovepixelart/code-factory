@@ -105,7 +105,7 @@ describe('the fuzzy command menu', () => {
       'New ticketactionn',
       'Go to Sessionspagegs',
       'Go to Git providerspage',
-      'Go to Projectspage',
+      'Go to Repositoriespage',
       'Go to Ticketspagegt',
       'Go to Inboxpagegi',
       'Go to Analyticspagega',

@@ -760,7 +760,7 @@ test('the_page_announces_only_changes', async () => {
 })
 
 const BY_HAND =
-  'Agents start only by hand: no repository sets [agents] slots in .code-factory/config.toml.'
+  'Agents start only by hand: set [agents] slots in repository settings to enable automatic starts.'
 
 test('the_page_says_when_agents_start_only_by_hand', async () => {
   stubFetch((url) =>
@@ -845,7 +845,9 @@ test('the_page_shows_claude_code_agents_read_only', async () => {
   ])
   expect(section.findAll('button')).toHaveLength(0)
   expect(empty).toContain('No Claude Code agents')
-  expect(empty).toContain("They are defined in ~/.claude/agents and this project's .claude/agents.")
+  expect(empty).toContain(
+    "They are defined in ~/.claude/agents and this repository's .claude/agents.",
+  )
 })
 
 // CF-378: each card says whether its connection answers, from the page's one check.

@@ -1,5 +1,6 @@
 """Real Git and PostgreSQL, with no network provider or real credential lookup."""
 
+import asyncio
 import tomllib
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -104,6 +105,38 @@ async def test_three_providers_are_independent_and_secrets_are_write_only(
     assert FAKE not in caplog.text
 
 
+async def _verify_checkout(
+    projects: ProjectService, root: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert git(root, "remote", "get-url", "origin") == URL
+    assert (root / "README").read_text() == "safe"
+    assert FAKE not in (root / ".git/config").read_text()
+    assert FAKE not in caplog.text
+    assert (await projects.settings.load(root)).checks is None
+    assert (await projects.edit("web")).origin == URL
+    remote = await projects.managed_origin(root)
+    assert remote
+    assert remote.remote.web == URL
+    assert await projects.managed_origin(tmp_path) is None
+
+
+async def _verify_origin_recovery(
+    client: httpx.AsyncClient, root: Path, body: dict[str, str]
+) -> None:
+    other = "https://other.invalid/repo"
+    git(root, "remote", "set-url", "origin", other)
+    changed = await client.post("/api/projects", json=body)
+    assert changed.status_code == 409
+    assert other not in changed.text
+    assert git(root, "remote", "get-url", "origin") == other
+    git(root, "remote", "set-url", "origin", URL)
+    for key in ("url", "pushurl"):
+        git(root, "config", "--add", f"remote.origin.{key}", other)
+        assert (await client.post("/api/projects", json=body)).status_code == 409
+        git(root, "config", "--unset", f"remote.origin.{key}", other)
+    assert (await client.post("/api/projects", json=body)).json() == {"name": "web"}
+
+
 async def test_clone_failure_retry_and_existing_checkout(
     client: httpx.AsyncClient,
     projects: ProjectService,
@@ -149,23 +182,15 @@ async def test_clone_failure_retry_and_existing_checkout(
     failed = await client.post("/api/projects", json=body)
     assert failed.is_error
     assert FAKE not in failed.text
-    assert attempts
+    assert len(attempts) == 1
     assert not attempts[0].exists()
     assert (await client.get("/api/projects")).json() == []
-    for _ in range(2):
-        assert (await client.post("/api/projects", json=body)).json() == {"name": "web"}
+    retries = await asyncio.gather(*(client.post("/api/projects", json=body) for _ in range(2)))
+    assert [response.json() for response in retries] == [{"name": "web"}] * 2
     assert len(attempts) == 2
     root = await projects.repositories.get("web")
-    assert git(root, "remote", "get-url", "origin") == URL
-    assert (root / "README").read_text() == "safe"
-    assert FAKE not in (root / ".git/config").read_text()
-    assert FAKE not in caplog.text
-    assert (await projects.settings.load(root)).checks is None
-    assert (await projects.edit("web")).origin == URL
-    remote = await projects.managed_origin(root)
-    assert remote
-    assert remote.remote.web == URL
-    assert await projects.managed_origin(tmp_path) is None
+    await _verify_checkout(projects, root, tmp_path, caplog)
+    await _verify_origin_recovery(client, root, body)
     monkeypatch.setattr(projects, "_owned", lambda _: False)
     with pytest.raises(ConflictError, match="missing"):
         await projects.managed_origin(root)
@@ -305,6 +330,47 @@ async def test_token_rotation_preserves_provider_and_rejects_wrong_namespace(
     assert (await projects.store.provider(identity)).credential != first.credential
     assert await projects.options(identity) == [URL]
     assert len(await projects.store.providers()) == 1
+
+
+async def test_rotation_reports_unconfirmed_cleanup_without_disclosing_credentials(
+    client: httpx.AsyncClient,
+    projects: ProjectService,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    identity = await configure(client, "azure")
+    old = await projects.store.provider(identity)
+    monkeypatch.setattr(projects.agents, "forget_key", AsyncMock(return_value=False))
+    body = {"host": "azure", "namespace": "team", "token": FAKE, "replace_id": identity}
+    assert (await client.post("/api/git-providers", json=body)).status_code == 201
+    assert (await projects.store.provider(identity)).credential != old.credential
+    assert "revoke any unused token" in caplog.text
+    assert old.credential not in caplog.text
+    assert FAKE not in caplog.text
+
+
+async def test_private_remote_tip_returns_only_the_requested_validated_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = hosted_repository(URL)
+    assert remote is not None
+    origin = AsyncMock(return_value=ManagedRemote(remote, SecretStr(FAKE)))
+    runner = GitRunner(origin=origin, program=Path("/usr/bin/git"))
+    tip = "a" * 40 + "\trefs/heads/main\n"
+    output = FAKE + "\trefs/heads/main\n" + "b" * 40 + "\trefs/heads/other\n" + tip
+    mock = AsyncMock(
+        side_effect=[
+            ProcessResult(0, URL.encode(), b""),
+            ProcessResult(0, output.encode(), FAKE.encode()),
+        ]
+    )
+    monkeypatch.setattr("code_factory.git.adapters.runner.run_process", mock)
+    result = await runner.run(tmp_path, ["ls-remote", "origin", "refs/heads/main"])
+    assert result.stdout == tip
+    assert result.stderr == ""
+    assert mock.await_args is not None
+    assert "GIT_CONFIG_VALUE_0" in mock.await_args.kwargs["env"]
+    assert FAKE not in str(mock.await_args.args)
 
 
 async def test_origin_change_blocks_credential_forwarding(

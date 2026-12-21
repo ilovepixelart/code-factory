@@ -32,7 +32,7 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, 
   const description = form.getByRole('textbox', { name: 'Description' })
   await expect.poll(() => description.inputValue()).toBe(FEATURE)
   await expect(form.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused()
-  await form.getByLabel('Projects').click()
+  await form.getByLabel('Repositories').click()
   await expect(form.page().getByRole('listbox').getByRole('option')).toHaveText([
     'sample',
     'second',
@@ -151,4 +151,12 @@ test('e2e_an_empty_title_is_refused_in_the_page', async ({ served, writesBoard }
   await expect(title).toBeFocused()
   await expect(form).toBeVisible()
   expect((await served.api('GET', '/api/tickets/sample/CF-8')).status).toBe(404)
+})
+
+test('e2e_repository_navigation_has_no_projects_redirect', async ({ served, writesBoard }) => {
+  await writesBoard.goto(served.url + '/repositories')
+  await expect(writesBoard.getByRole('heading', { name: 'Repository readiness' })).toBeVisible()
+  await writesBoard.goto(served.url + '/projects')
+  await expect(writesBoard.getByText('Nothing at this address')).toBeVisible()
+  await expect(writesBoard).toHaveURL(served.url + '/projects')
 })

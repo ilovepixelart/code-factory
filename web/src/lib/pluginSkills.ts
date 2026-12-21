@@ -271,7 +271,7 @@ export function usePluginSkills() {
       const item = markets.value.find((m) => m.name === name.value && m.source === source.value)
       name.value = source.value = revision.value = ''
       if (item) await open(item)
-      message.value = 'Marketplace connected. Choose skills to enable for a project.'
+      message.value = 'Marketplace connected. Choose skills to enable for a repository.'
     })
   }
   function copyFrom(repo: string) {

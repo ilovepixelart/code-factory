@@ -71,8 +71,8 @@ const shown = computed(
         >Checks not run yet. Build is done when they pass on the branch head.</span
       >
       <span v-else-if="!view.checking" class="text-muted-foreground"
-        >No checks command. Add <span class="font-mono text-sm">[checks] command = "..."</span> to
-        <span class="font-mono text-sm">.code-factory/config.toml</span> so Build is verified.</span
+        >No checks command. Set the checks command in
+        <a href="/repositories" class="underline">repository settings</a> to verify Build.</span
       >
       <Button
         v-if="view.checks_configured && !view.checking"
@@ -85,8 +85,8 @@ const shown = computed(
         @click="press('checks', runChecks)"
       >
         <Spinner v-if="spins('checks', busy)" data-icon="inline-start" />
-        <HugeiconsIcon v-else :icon="PlayIcon" data-icon="inline-start" aria-hidden="true" />Run
-        checks
+        <HugeiconsIcon v-else :icon="PlayIcon" data-icon="inline-start" aria-hidden="true" />
+        {{ view.check && view.check.exit_code !== 0 ? 'Re-run checks only' : 'Run checks' }}
       </Button>
     </div>
     <section v-if="view.delivery_check" aria-label="Delivered revision check">
