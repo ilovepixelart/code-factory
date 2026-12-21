@@ -529,7 +529,7 @@ test('e2e_demo_forms_keep_labels_above_their_controls', async ({ page }) => {
 
     await page.goto(`${url}/memory`)
     await page.getByRole('button', { name: 'Add an entry', exact: true }).click()
-    const memory = page.getByRole('form', { name: 'Add an entry' })
+    const memory = page.getByRole('dialog', { name: 'Add an entry' })
     await labelAbove(memory, 'Statement')
     await labelAbove(memory, 'Why')
     await captureDesign(page, `${mode}-memory-form`)

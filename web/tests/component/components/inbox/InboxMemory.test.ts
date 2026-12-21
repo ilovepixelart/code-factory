@@ -1,9 +1,10 @@
+import { INLINE } from '../../../support/overlay'
 import '../../../support/select-fields'
 // CF-1168: an agent's memory proposal waits in the Inbox with where it came from, and the owner
 // approves, edits or dismisses it there; a running action disables its buttons and a refusal
 // shows under its item (docs/ui.md).
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ATTENTION } from '@/lib/attention'
 import { clear } from '@/lib/notice'
@@ -13,6 +14,7 @@ import { validated } from '../../../support/form'
 import { present } from '../../../support/present'
 import InboxPage from '@/pages/InboxPage.vue'
 
+enableAutoUnmount(afterEach)
 const proposal: InboxItem = {
   since: 1_790_000_000,
   kind: 'memory',
@@ -60,10 +62,11 @@ async function pageHolding(path: string) {
   )
   vi.stubGlobal('fetch', fetched)
   const page = mount(InboxPage, {
+    attachTo: document.body,
     global: {
       provide: { [ATTENTION as symbol]: { refresh: () => Promise.resolve() } },
       plugins: [memoryRouter()],
-      stubs: { RouterLink: true, teleport: true },
+      stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
     },
   })
   await flushPromises()
@@ -136,6 +139,8 @@ describe('memory proposals in the inbox', () => {
 
     await button(page, 'Edit').trigger('click')
     const form = page.get('section[aria-labelledby="inbox-memory"] form')
+    expect(form.attributes('role')).toBe('dialog')
+    expect(form.text()).toContain('approval')
     expect(form.get('select').element.value).toBe('build')
     await form.get('textarea').setValue('Measure before tuning anything')
     await form.trigger('submit')
@@ -153,4 +158,23 @@ describe('memory proposals in the inbox', () => {
       scope: 'build',
     })
   })
+})
+
+test('cancel leaves a proposal unmodified and dismiss remains a separate action', async () => {
+  const { page, answer, fetched } = await pageHolding(`${base}/dismiss`)
+  await button(page, 'Edit').trigger('click')
+  await page.get('textarea').setValue('Unsaved draft')
+  await button(page, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(page.find('[role="dialog"]').exists()).toBe(false)
+  expect(page.text()).toContain('Measure before tuning')
+  await button(page, 'Dismiss').trigger('click')
+  expect(button(page, 'Edit').element.hasAttribute('disabled')).toBe(true)
+  answer(json({ notice: 'Dismissed', undo: null }))
+  await flushPromises()
+  expect(
+    fetched.mock.calls
+      .filter(([, init]) => init?.method !== undefined)
+      .map(([url, init]) => [url, init?.method]),
+  ).toEqual([[`${base}/dismiss`, 'POST']])
 })
