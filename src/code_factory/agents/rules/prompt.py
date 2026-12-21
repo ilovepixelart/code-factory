@@ -22,8 +22,8 @@ _ASK = (
     "If answered, reuse the answer. "
     "If the same decision is pending, stop without asking again. Never guess access rights. "
     "Before dependent work, explain what you checked and what would change with the answer. "
-    "For one owner decision, ask it with `ask_question` using a short topic and 2 to 4 labeled, "
-    "described choices. Recommend one, then stop."
+    "For one decision, ask it with `ask_question` (topic ≤12 chars, question ≤1000, "
+    "unresolved ≤400) and 2 to 4 labeled, described choices. Recommend one, then stop."
 )
 
 
