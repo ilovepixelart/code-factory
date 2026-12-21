@@ -1,11 +1,19 @@
 import '../../support/select-fields'
 import { answer as confirmAnswer } from '@/lib/confirm'
-import { flushPromises, mount } from '@vue/test-utils'
-import { expect, test } from 'vitest'
+import { INLINE, named } from '../../support/overlay'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, test } from 'vitest'
 import { answer, stubFetch } from '../../support/board'
 import PluginSkills from '@/components/PluginSkills.vue'
 import TicketSkills from '@/components/ticket/TicketSkills.vue'
 
+enableAutoUnmount(afterEach)
+function skillsPage() {
+  return mount(PluginSkills, {
+    attachTo: document.body,
+    global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
+}
 const revision = 'a'.repeat(40)
 const path = 'plugins/ui/skills/contrast/SKILL.md'
 const source = '/local/plugins'
@@ -47,8 +55,9 @@ test('review a skill, save the exact revision and switch projects', async () => 
     if (init?.method === 'POST') return answer({ notice: 'Saved' })
     return answer({})
   })
-  const page = mount(PluginSkills)
+  const page = skillsPage()
   await flushPromises()
+  await named(page, 'Add marketplace').trigger('click')
   await page.get('#plugin-name').setValue('team')
   await page.get('#plugin-source').setValue(source)
   await page.get('form').trigger('submit')
@@ -123,7 +132,7 @@ async function browseInstalled() {
       { name: 'team', source, revision, projects: { web: { revision, paths: [path] } } },
     ])
   })
-  const page = mount(PluginSkills)
+  const page = skillsPage()
   await flushPromises()
   const click = async (label: string) => {
     const button = page.findAll('button').find((b) => b.text() === label)
@@ -176,13 +185,15 @@ test('review changes before replacing or removing a pinned source', async () => 
 test('retry restores the marketplace form after a read failure', async () => {
   let offline = true
   stubFetch(() => (offline ? answer({ detail: 'Marketplace offline' }, 503) : answer([])))
-  const page = mount(PluginSkills)
+  const page = skillsPage()
   await flushPromises()
   expect(page.get('[role=alert]').text()).toContain('Marketplace offline')
   offline = false
   await page.get('[role=alert] button').trigger('click')
   await flushPromises()
   expect(page.find('[role=alert]').exists()).toBe(false)
-  expect(page.find('#plugin-name').exists()).toBe(true)
+  expect(page.find('#plugin-name').exists()).toBe(false)
+  await named(page, 'Add marketplace').trigger('click')
+  expect(page.get('[role=dialog]').find('#plugin-name').exists()).toBe(true)
   page.unmount()
 })
