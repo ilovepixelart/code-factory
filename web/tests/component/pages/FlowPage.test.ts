@@ -585,6 +585,27 @@ describe('the flow page', () => {
   })
 })
 
+test('a late pull chart reserves its space without blocking the merge figures', async () => {
+  let release!: (response: Response) => void
+  const pending = new Promise<Response>((done) => {
+    release = done
+  })
+  const { page } = await pageAt('/analytics', undefined, (url) =>
+    url.startsWith('/api/factory/prs/series') ? pending : undefined,
+  )
+  expect(tile('Shipped')).toBe('1')
+  expect(page.find('[aria-label="Whether it held"]').exists()).toBe(true)
+  expect(page.get('output[aria-label="PR chart status"]').text()).toBe(
+    'Reading board-opened pull requests',
+  )
+  expect(page.find('#shipped-heading').exists()).toBe(false)
+
+  release(answer(dashboard().series))
+  await flushPromises()
+  expect(page.text()).not.toContain('Reading board-opened pull requests')
+  expect(page.find('#shipped-heading').exists()).toBe(true)
+})
+
 test('the pull chart reports its own failed range and hides the stale series', async () => {
   let refused = false
   const { page, router } = await pageAt('/analytics', undefined, (url) => {
