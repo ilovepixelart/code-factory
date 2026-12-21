@@ -258,6 +258,10 @@ async def test_a_planted_alternates_file_is_refused(service: GitService, clone: 
 async def test_a_planted_commondir_is_refused(service: GitService, clone: Path) -> None:
     (clone / ".git/commondir").write_text("../elsewhere\n")
     await refused(service)
+    (invalid,) = await service.list_trees("sample")
+    assert not invalid.valid
+    assert "no longer points" in invalid.orphan
+    assert invalid.ticket_id == "CF-1"
 
 
 async def test_a_swapped_token_is_refused(service: GitService, clone: Path) -> None:
@@ -387,6 +391,10 @@ async def test_reconcile_drops_rows_of_gone_folders_and_names_unrecorded_ones(
     import shutil  # noqa: PLC0415
 
     shutil.rmtree(clone)
+    listed = {tree.name: tree for tree in await service.list_trees("sample")}
+    assert listed["CF-1"].orphan == "the folder is gone"
+    assert not listed["CF-1"].valid
+    assert "never trusted" in listed["stray"].orphan
     assert await service.reconcile_trees("sample") == ["stray"]
     assert [t.name for t in await service.list_trees("sample")] == ["stray"]
 
