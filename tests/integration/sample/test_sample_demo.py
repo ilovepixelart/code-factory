@@ -65,6 +65,7 @@ LEFT_EMPTY = {
     "check_health": "only installations with unresolved check environment failures",
     "check_main_records": "main checks run on the default branch by the follower",
     "delivery_intake": "delivery reads GitHub, which the demo repositories are not on",
+    "delivery_atlassian_sites": "the demo uses no external Jira site",
     "delivery_issue_status": "delivery reads GitHub, which the demo repositories are not on",
     "delivery_polls": "delivery reads GitHub, which the demo repositories are not on",
     "eval_judge_days": "the scheduled judge claims a day when it runs",

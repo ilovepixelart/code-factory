@@ -76,7 +76,7 @@ test('e2e_a_session_page_shows_its_turns', async ({ sessionsUrl, page }) => {
   const turns = timeline.getByRole('listitem').filter({ has: page.getByText(/^Turn \d+$/) })
   await expect(turns).not.toHaveCount(0)
   const labels = await turns.getByText(/^Turn \d+$/).allTextContents()
-  const latest = turns.filter({ has: page.getByText(labels.at(-1) ?? '', { exact: true }) })
+  const latest = turns.filter({ has: page.getByText(labels[0] ?? '', { exact: true }) })
 
   expect(page.url().endsWith('/sessions/s-idle')).toBe(true)
   expect(facts).toContain('s-idle')

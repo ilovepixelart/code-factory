@@ -4,7 +4,7 @@ import { ArrowDown02Icon, ArrowUp02Icon, ArrowUpDownIcon } from '@hugeicons/core
 // for the few plain Tables that are too short to need it.
 
 /** The shared surface for a table, including its header. */
-export const FRAME = 'overflow-hidden rounded-xl bg-card'
+export const FRAME = 'overflow-hidden rounded-xl bg-card md:ring-1 md:ring-border/60'
 
 /** The shared table uses spacing between rows, including inside the generated header. */
 export const TEXT = 'text-sm [&_tr[data-slot=table-row]]:border-0'
@@ -13,7 +13,7 @@ export const TEXT = 'text-sm [&_tr[data-slot=table-row]]:border-0'
 export const HEAD = 'bg-muted text-sm'
 
 /** A body row's height: the example's 48 px rows. */
-export const ROW = 'h-12'
+export const ROW = 'h-12 md:focus-within:bg-muted/60'
 
 /** An amount (a count, a cost, a share): right-aligned, figures of one width, medium weight. */
 export const AMOUNT = { head: 'text-right', cell: 'text-right font-medium tabular-nums' }

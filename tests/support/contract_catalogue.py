@@ -557,12 +557,14 @@ ROUTES: tuple[Route, ...] = (
                 "token_set": bool,
                 "oauth": bool,
                 "sites": [str],
+                "site_locked": bool,
             }
         ),
         "/api/integrations/atlassian",
     ),
     Route("POST", "/api/integrations/atlassian/connect", "delivery", _hand({"url": str})),
     Route("POST", "/api/integrations/atlassian/complete", "delivery", _hand(CHANGED)),
+    Route("POST", "/api/integrations/atlassian/site", "delivery", _hand(CHANGED)),
     Route("POST", "/api/integrations/atlassian/select", "delivery", _hand(CHANGED)),
     Route("POST", "/api/integrations/atlassian/disconnect", "delivery", _hand(CHANGED)),
     Route(

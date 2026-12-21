@@ -4,7 +4,8 @@ import asyncio
 import base64
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Protocol
 from urllib.parse import urlsplit
 
 from fastmcp import Client
@@ -15,6 +16,7 @@ from code_factory.platform.errors import BadRequestError, UnavailableError
 from code_factory.platform.mcp.jira_login import ENDPOINT, JiraLogin
 
 MAX_TEXT = 12000
+_MAX_LABEL = 63
 _SITE = re.compile(r"[a-z0-9][a-z0-9-]*\.atlassian\.net")
 _ISSUE = re.compile(r"/browse/([A-Z][A-Z0-9_]*-[1-9]\d*)/?", re.ASCII)
 _PAGE = re.compile(r"/wiki/(?:spaces/[^/]+/)?pages/([1-9]\d*)(?:/.*)?", re.ASCII)
@@ -40,21 +42,60 @@ class Document:
         }
 
 
+class SiteStore(Protocol):
+    """The non-secret host preference for the current credential profile."""
+
+    async def read(self) -> str:
+        """Read the configured hostname."""
+        ...
+
+    async def save(self, hostname: str) -> None:
+        """Save a validated hostname."""
+        ...
+
+
+def site_hostname(value: str) -> str:
+    """Accept only an origin, never an arbitrary transport URL or an issue link."""
+    host = value.strip().lower().removeprefix("https://").removesuffix("/")
+    if (
+        not _SITE.fullmatch(host)
+        or len(host.split(".")[0]) > _MAX_LABEL
+        or host.endswith("-.atlassian.net")
+    ):
+        raise BadRequestError("Enter a Jira site URL such as https://acme.atlassian.net.")
+    return host
+
+
 @dataclass(frozen=True)
 class Atlassian:
-    """Only installation settings may select a site and a trusted repository."""
+    """An installation pin takes precedence over the owner preference."""
 
     site: str
     repository: str
     email: str
     login: JiraLogin | None = None
     oauth: bool = False
+    preference: SiteStore | None = None
+
+    async def configured_site(self) -> str:
+        """Read through to the database so changes apply without a restart."""
+        if self.site or not self.preference:
+            return self.site
+        return await self.preference.read()
+
+    async def save_site(self, value: str) -> None:
+        """An owner may change the manual site, never a pin or an OAuth grant."""
+        if self.site or not self.preference:
+            raise BadRequestError("This site's hostname is managed by the installation.")
+        if self.login and await self.login.load():
+            raise BadRequestError("Choose one of your authorized Atlassian sites.")
+        await self.preference.save(site_hostname(value))
 
     async def connected(self) -> Atlassian:
         """Resolve the approved OAuth site without expanding repository permissions."""
         grant = await self.login.load() if self.login else None
         if not grant:
-            return self
+            return replace(self, site=await self.configured_site())
         if not grant.selected or (self.site and self.site != grant.selected):
             raise BadRequestError("Select a permitted site in Agents → MCP.")
         return Atlassian(grant.selected, self.repository, "", self.login, oauth=True)
@@ -62,9 +103,7 @@ class Atlassian:
     def validate_site(self) -> None:
         """Require a valid Atlassian Cloud hostname."""
         if not self.site:
-            raise UnavailableError(
-                "Set CODE_FACTORY_ATLASSIAN_SITE to the Jira and Confluence hostname."
-            )
+            raise UnavailableError("Set the Jira site URL in Agents → MCP.")
         if not _SITE.fullmatch(self.site):
             raise BadRequestError("Use a hostname such as acme.atlassian.net.")
 

@@ -190,6 +190,12 @@ class TicketMockFileRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# The payload is arbitrary JSON. Bound index keys even for oversized imported run IDs.
+RUN_PREFIX_LENGTH = 64
+RUN_PREFIX = f"left(data ->> 'run', {RUN_PREFIX_LENGTH})"
+STRING_RUN = "jsonb_typeof(data -> 'run') = 'string'"
+
+
 class TicketActivityRow(Base):
     """One record of a ticket's history. Append-only: a trigger refuses UPDATE and DELETE.
 
@@ -203,6 +209,12 @@ class TicketActivityRow(Base):
     __table_args__ = (
         Index("ix_ticket_activity_ticket_number", "ticket_number", "id"),
         Index("ix_ticket_activity_by", "by", "kind"),
+        Index(
+            "ix_ticket_activity_run",
+            "ticket_number",
+            text(RUN_PREFIX),
+            postgresql_where=text(STRING_RUN),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

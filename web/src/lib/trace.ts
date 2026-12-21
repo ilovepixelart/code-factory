@@ -121,7 +121,8 @@ function withGaps(items: Item[]): Row[] {
     rows.push(item.row)
     ended = Math.max(ended, item.end)
   }
-  return rows
+  // Compute intervals chronologically before displaying the latest activity first.
+  return rows.reverse()
 }
 
 function entryItem(e: Entry, session: Session, axis: { start: number; length: number }): Item {
@@ -169,7 +170,7 @@ function agentItem(
   }
 }
 
-/** A turn's rows: its own entries in order, each subagent's entries gathered under one row where
+/** A turn's rows: its own entries newest first, each subagent's entries gathered under one row where
  * its first entry stands, and a gap row before anything that starts after an idle stretch. Bars
  * are relative to the turn's axis, from its first entry to the end of its last call. */
 export function traceRows(turn: Turn, session: Session): Row[] {

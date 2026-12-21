@@ -104,7 +104,7 @@ class FollowerService:
         self._failures: dict[str, tuple[str, ...]] = {}
         self._readiness = readiness
         self._on_hold = on_hold
-        self._holds: dict[str, tuple[str, str, bool]] = {}
+        self._holds: dict[str, tuple[str, str, bool, str]] = {}
         self._preflight = preflight
         self._factory_id = factory_id
         self._uow = uow
@@ -211,7 +211,9 @@ class FollowerService:
                 continue
             card = cards[ticket]
             stage = card.run_stage or card.stage
-            state = (stage, decision.reason, decision.requires_owner)
+            failed = card.failed_run
+            run_id = failed.id if failed else ""
+            state = (stage, decision.reason, decision.requires_owner, run_id)
             current[ticket] = state
             if self._holds.get(ticket) != state:
                 reason = masked(decision.reason.splitlines()[0][:300])
@@ -223,6 +225,8 @@ class FollowerService:
                             repository=card.repository,
                             stage=stage,
                             source="Queue",
+                            run_id=run_id,
+                            agent=failed.agent if failed else "",
                             reason=reason,
                         )
                     )

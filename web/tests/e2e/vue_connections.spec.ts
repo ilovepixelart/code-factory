@@ -138,3 +138,18 @@ test('e2e_new_agent_takes_focus_and_gives_it_back', async ({ served, writesBoard
   await expect(form).toHaveCount(0, { timeout: TIMEOUT })
   await expect(opener).toBeFocused()
 })
+
+test('the_owner_can_save_and_reload_a_Jira_site_without_credentials', async ({ served, page }) => {
+  await page.goto(served.url + '/agents?tab=mcp')
+  const field = page.getByLabel('Jira site URL', { exact: true })
+  await field.fill('https://sample.atlassian.net/')
+  await page.getByRole('button', { name: 'Save site' }).click()
+  await expect(field).toHaveValue('https://sample.atlassian.net')
+  await page.reload()
+  await expect(field).toHaveValue('https://sample.atlassian.net')
+  await field.fill('https://sample.atlassian.net/browse/ABC-1')
+  await page.getByRole('button', { name: 'Save site' }).click()
+  await expect(page.getByText(/Enter a Jira site URL such as/)).toBeVisible()
+  await page.reload()
+  await expect(field).toHaveValue('https://sample.atlassian.net')
+})

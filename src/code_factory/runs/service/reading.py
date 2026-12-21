@@ -14,11 +14,13 @@ from code_factory.runs.models import (
     Run,
     RunCost,
     RunView,
+    StartupEvent,
 )
 from code_factory.runs.ports import Given, Settings, TicketFacts
 from code_factory.runs.repository import HaltRepository, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent, period
+from code_factory.runs.rules.endings import failure_context
 from code_factory.runs.rules.records import state_of
 from code_factory.runs.rules.recovery import stalled_build_head
 from code_factory.runs.rules.usage import usage_csv, usage_rows
@@ -195,6 +197,24 @@ class Reading(ServiceBase):
     async def usage_csv(self, since: datetime | None = None) -> str:
         """`usage` as CSV."""
         return usage_csv(await self.usage(since))
+
+    async def startup_details(self) -> list[StartupEvent]:
+        """Join holds to their original failures, including runs collected by another factory."""
+        events = self.startup_log
+        details = {e.run_id: e.reason for e in events if e.run_id and e.source != "Queue"}
+        missing = {e.run_id for e in events if e.run_id} - details.keys()
+        if missing:
+            async with self._uow() as session:
+                outputs = await RunRepository(session).failed_outputs(sorted(missing))
+            details.update(
+                {key: failure_context(tail, code) for key, (code, tail) in outputs.items()}
+            )
+        return [
+            e.model_copy(update={"diagnostic": details.get(e.run_id, "")})
+            if e.source == "Queue"
+            else e
+            for e in events
+        ]
 
     async def log(self, run_id: str) -> str:
         """The last mebibyte of the run's log from a line's start; empty before it is written.

@@ -100,7 +100,7 @@ test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ pa
     'Coupons expire at the end of their day',
     'Agents are stopped',
   ])
-  const blocker = page.getByRole('note').filter({ hasText: 'Blocked by CF-12' })
+  const blocker = page.getByRole('note').filter({ hasText: 'Blocked by SA-12' })
   await expect(blocker).toBeVisible()
   expect(await blocker.evaluate((node) => node.getBoundingClientRect().height)).toBeLessThanOrEqual(
     18,
@@ -118,7 +118,7 @@ test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ pa
   await expect(page.getByText('High priority', { exact: true })).toBeVisible()
   await expect(page.getByText('Storefront', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await blocker.getByRole('link', { name: 'CF-12', exact: true }).click()
+  await blocker.getByRole('link', { name: 'SA-12', exact: true }).click()
   await expect(page).toHaveURL(/\/tickets\/shop-api\/CF-12$/)
   expect(errors).toStrictEqual([])
 })
@@ -322,9 +322,34 @@ test('e2e_demo_factory_tables_fit_and_sort_on_a_phone', async ({ page }) => {
   }
 })
 
+test('e2e_demo_mobile_session_title_and_filters_fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(url)
+  const row = workingSearchSession(page)
+  await expect(row).toBeVisible({ timeout: TIMEOUT })
+  const separate = await row.evaluate((node) => {
+    const title = node.querySelector('[data-slot="item-content"]')
+    const usage = node.querySelector('[data-slot="item-actions"]')
+    return (
+      !!title &&
+      !!usage &&
+      title.getBoundingClientRect().top >= usage.getBoundingClientRect().bottom
+    )
+  })
+  expect(separate).toBe(true)
+  const filters = page.getByRole('navigation', { name: 'Filter by state' })
+  expect(await filters.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+})
+
 const SCREENS = [
   ['sessions', '/', 'Search ranks in-stock products first'],
   ['session', '/sessions/demo-search-rank', 'Rank in-stock products above the rest'],
+  ['projects', '/projects', 'Project readiness'],
+  ['benchmarks', '/analytics/benchmarks', 'Results'],
+  ['improvement', '/analytics/self-improvement', 'Pull requests'],
+  ['mcp', '/agents?tab=mcp', 'Atlassian MCP'],
+  ['skills', '/agents?tab=skills', 'Skill marketplaces'],
+  ['swarm', '/swarm', 'Machines online'],
   ['tickets', '/tickets', 'Gift cards'],
   ['ticket-list', '/tickets/list', 'Gift cards'],
   ['ticket', '/tickets/shop-api/CF-11', 'Customers buy a gift card and pay with it'],
@@ -342,7 +367,7 @@ const SCREENS = [
 ] as const
 
 test('e2e_demo_each_screen_fits_on_desktop_and_mobile_in_both_themes', async ({ page }) => {
-  test.setTimeout(LOAD_MS)
+  test.setTimeout(LOAD_MS * 2)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   for (const [mode, width, height, colorScheme] of DESIGN_VIEWPORTS) {

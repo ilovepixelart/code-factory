@@ -274,24 +274,26 @@ class Ending(BuildCollection):
         until = limit_until(found.reset, now.timestamp(), settings.limit_wait_s)
         return datetime.fromtimestamp(until, UTC)
 
-    def _record_launch_failure(self, run: Run, tail: str | None) -> None:
-        """Report wrapper startup errors separately from failures inside an agent session."""
-        if (
-            run.ticket_key
-            and run.exit_code in {126, 127}
-            and tail is not None
-            and tail.startswith(("agent launch failed (", "claude: not found", "codex: not found"))
-        ):
-            self.record_startup(
-                StartupEvent(
-                    at=self._clock(),
-                    ticket=run.ticket_key,
-                    repository=run.repository,
-                    stage=run.stage,
-                    source="Launch",
-                    reason=masked(tail.splitlines()[0][:300]),
-                )
+    def _record_run_failure(self, run: Run, tail: str | None, reason: str) -> None:
+        """Keep failure evidence even if the agent never registered a session."""
+        if not run.ticket_key or run.exit_code is None or state_of(run) != "failed":
+            return
+        log = tail or ""
+        launch = run.exit_code in {126, 127} and log.startswith(
+            ("agent launch failed (", "claude: not found", "codex: not found")
+        )
+        self.record_startup(
+            StartupEvent(
+                at=self._clock(),
+                ticket=run.ticket_key,
+                repository=run.repository,
+                stage=run.stage,
+                source="Launch" if launch else "Run",
+                run_id=run.id,
+                agent=run.agent,
+                reason=masked(log.splitlines()[0][:300]) if launch else reason,
             )
+        )
 
     async def _settle(self, run: Run) -> None:
         """The effects of an end, each safe to repeat: a crash between them runs them again."""
@@ -303,7 +305,6 @@ class Ending(BuildCollection):
         stopped = state_of(run) == "stopped"
         data = ended_event(run, stopped=stopped)
         tail = await files.read_tail(Path(run.log), LOG_WINDOW)
-        self._record_launch_failure(run, tail)
         if requests := skill_requests(tail or ""):
             data["skill_requests"] = requests
         partial_build = (
@@ -319,6 +320,7 @@ class Ending(BuildCollection):
             data["reason"] = run.halted
         elif run.exit_code is not None and run.exit_code != 0 and not stopped:
             data["reason"] = failure_context(tail or "", run.exit_code)
+        self._record_run_failure(run, tail, str(data.get("reason", "")))
         await ports.tickets.record_event(run.ticket_key, "run.ended", run.id, data, self._clock())
         refused = await self._fetched_back(run)
         if refused:

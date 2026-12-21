@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { modelsByHarness } from '../lib/harnessModels'
 import { BotIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed, nextTick, useTemplateRef, shallowRef, ref, watch } from 'vue'
@@ -68,6 +69,7 @@ const now = ref(Date.now() / 1000)
 const adding = ref(false)
 const { busy: addBusy, error: addError, send } = useAction()
 const models = computed(() => (status.value ? modelsByConnection(status.value) : {}))
+const harnessModels = computed(() => modelsByHarness(list.value, connections.value, models.value))
 // CF-480: the order cards had when the pointer entered the grid or focus moved into it, kept
 // until both leave so no card moves under the owner's pointer; null while nothing holds it.
 const held = ref<string[] | null>(null)
@@ -261,6 +263,7 @@ async function add(draft: AgentDraft): Promise<void> {
             :roles="list.roles"
             :connections="connections?.connections.map((c) => c.name) ?? []"
             :models="models"
+            :harness-models="harnessModels"
             :reach="reachOf(agent, connections, status, checking)"
             :checking="checking"
             @changed="refresh()"
@@ -285,6 +288,7 @@ async function add(draft: AgentDraft): Promise<void> {
       :list="list"
       :connections="connections?.connections ?? []"
       :models="models"
+      :harness-models="harnessModels"
       :busy="addBusy"
       :error="addError"
       @prepare="open()"

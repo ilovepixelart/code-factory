@@ -175,10 +175,10 @@ link does not create a ticket, post a comment or change the external document.
 
 1. Enable API token access for Atlassian MCP in your organization. Use an account
    with read access only to the projects and spaces you want to share.
-2. In the board's `.env.local`, set `CODE_FACTORY_ATLASSIAN_SITE=acme.atlassian.net`
-   with your hostname. For a personal API token, also set
-   `CODE_FACTORY_ATLASSIAN_EMAIL=you@example.org`. Leave the email unset for a
-   service account bearer token.
+2. In **Agents → MCP**, enter your **Jira site URL** and choose **Save site**.
+   Factory stores the hostname in PostgreSQL for this profile. For a personal
+   API token, set `CODE_FACTORY_ATLASSIAN_EMAIL=you@example.org` in the board's
+   `.env.local` using your email. Leave it unset for a service account bearer token.
 3. Run `uv run code-factory secret set ATLASSIAN_MCP_TOKEN` on the Factory host.
    Enter the token at the prompt. Restart the board or stdio server.
 4. As an owner, call `get_atlassian_document` with one of these example inputs

@@ -17,6 +17,7 @@ from code_factory.delivery.models import DeliveryEvent, PassReport
 from code_factory.delivery.ports import DeliveryPorts
 from code_factory.delivery.routes import router
 from code_factory.delivery.service import DeliveryForge, DeliveryService
+from code_factory.delivery.service.atlassian import SitePreference
 from code_factory.delivery.service.neighbours import (
     ChecksAdapter,
     GitAdapter,
@@ -190,7 +191,11 @@ def _provide(services: Services, resources: Resources) -> None:
     services.add(
         Atlassian,
         Atlassian(
-            settings.atlassian_site, settings.atlassian_repository, settings.atlassian_email, login
+            settings.atlassian_site,
+            settings.atlassian_repository,
+            settings.atlassian_email,
+            login,
+            preference=SitePreference(resources.uow, profile),
         ),
     )
     ports = DeliveryPorts(

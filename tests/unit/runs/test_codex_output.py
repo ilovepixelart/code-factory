@@ -37,3 +37,13 @@ def test_unknown_log_records_do_not_supply_failure_evidence() -> None:
     assert failure_context(
         '{"item":false}\n{"item":{"type":"mcp_tool_call","tool":"bad/name"}}', 1
     ) == ("Agent exited with code 1.")
+
+
+def test_harness_errors_are_reported_without_normal_output() -> None:
+    for line in (
+        '{"type":"turn.failed","error":{"message":"Login expired"}}',
+        '{"type":"error","message":"Login expired"}',
+        '{"type":"result","is_error":true,"result":"Login expired"}',
+    ):
+        assert failure_context(line, 1) == "Agent exited with code 1. Login expired"
+    assert failure_context('{"type":"result","result":"private"}', 1) == "Agent exited with code 1."

@@ -96,6 +96,7 @@ class McpStatus(BaseModel):
     """Local installation information, without the secret or account address."""
 
     site: str
+    site_locked: bool
     repository: str
     personal: bool
     token_set: bool
@@ -115,7 +116,8 @@ async def mcp_status(site: SiteDep, agents: AgentsDep) -> McpStatus:
     """Opening the panel never contacts the provider."""
     grant = await site.login.load() if site.login else None
     return McpStatus(
-        site=grant.selected if grant else site.site,
+        site=grant.selected if grant else await site.configured_site(),
+        site_locked=bool(site.site),
         repository=site.repository,
         personal=not grant and bool(site.email),
         token_set=bool(grant) or await agents.key_set(CREDENTIAL_NAME),
@@ -170,10 +172,17 @@ async def connect_atlassian(
 
 
 @router.post("/integrations/atlassian/complete")
-async def complete_atlassian(body: Authorization, login: LoginDep) -> Changed:
+async def complete_atlassian(body: Authorization, login: LoginDep, site: SiteDep) -> Changed:
     """Exchange the single-use browser callback for an OS-stored grant."""
-    await login.finish(body.state, body.code)
+    await login.finish(body.state, body.code, preferred=await site.configured_site())
     return Changed(notice="Atlassian connected", undo=None)
+
+
+@router.post("/integrations/atlassian/site")
+async def save_atlassian_site(body: SiteSelection, site: SiteDep) -> Changed:
+    """Save the manual site for the local Factory profile."""
+    await site.save_site(body.site)
+    return Changed(notice="Jira site saved", undo=None)
 
 
 @router.post("/integrations/atlassian/select")

@@ -180,6 +180,7 @@ class BoardAdapter(_Neighbour):
             kind=str(ticket.type),
             labels=",".join(ticket.labels),
             failures=max(failures, int(bool(retry_head))),
+            failed_run=next((v for v in views if v.state == "failed"), None) if failures else None,
             last_end=last_end,
             limited_until=limited_until,
             review_due=review_due,
