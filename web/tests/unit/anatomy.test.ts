@@ -33,6 +33,8 @@ const INLINE_EMPTIES: Record<string, string> = {
   'components/TicketChanges.vue': 'the line of a branch with no changes, under its section title',
   'components/ticket/TicketAgent.vue': "the agent block's line in the ticket form",
   'components/ticket/TicketLinks.vue': "the links block's line in the ticket form",
+  'components/ticket/TicketSkills.vue':
+    'the available choices inside a ticket disclosure with editable defaults',
   'components/ticket/TicketScreens.vue': "the screens block's state in the ticket form",
   'pages/TicketsPage.vue': "the board's loading state, which Skeletons replace",
   'pages/TicketPage.vue': 'a ticket that does not exist, the whole page',

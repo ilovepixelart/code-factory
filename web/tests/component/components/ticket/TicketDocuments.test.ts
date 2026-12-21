@@ -60,14 +60,18 @@ describe('the documents', () => {
     expect(page.text()).not.toContain('missing')
   })
 
-  // CF-1206: a document not written is offered under Add a document, with the file it lives in.
+  // CF-1206: keep guidance separate from the tabs for documents that have content.
   test('a_missing_document_is_offered_to_add', async () => {
     const { page } = await form(documented)
 
-    const add = page.find('[aria-label="Add a document"]')
+    const add = page.find('[aria-label="How to add documents"]')
 
     expect(add.text()).toContain('UAT')
-    expect(add.text()).toContain('.code-factory/tickets/CF-1/uat.md')
+    expect(add.text()).toContain('write_document')
+    expect(add.text()).toContain('CF-1')
+    expect(add.text()).toContain('uat')
+    expect(add.text()).not.toContain('.code-factory/tickets/')
+    expect(add.get('button').attributes('type')).toBe('button')
     expect(add.text()).not.toContain('Spec')
   })
 
@@ -79,6 +83,6 @@ describe('the documents', () => {
     }
     const { page } = await form(all)
 
-    expect(page.find('[aria-label="Add a document"]').exists()).toBe(false)
+    expect(page.find('[aria-label="How to add documents"]').exists()).toBe(false)
   })
 })
