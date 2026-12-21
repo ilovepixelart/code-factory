@@ -48,7 +48,7 @@ function remove(start: number, end: number) {
 }
 </script>
 <template>
-  <div class="grid min-w-0 gap-4">
+  <div class="@container grid min-w-0 gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 class="font-semibold">Repository options</h4>
       <Button
@@ -76,7 +76,7 @@ function remove(start: number, end: number) {
       </p>
     </Field>
     <template v-else>
-      <div class="grid gap-2 sm:grid-cols-[1fr_2fr]">
+      <div class="grid gap-2 @xl:grid-cols-[1fr_2fr]">
         <Select
           :model-value="section"
           aria-label="Settings section"
@@ -97,10 +97,7 @@ function remove(start: number, end: number) {
           @update:model-value="search = String($event)"
         />
       </div>
-      <div
-        :key="section"
-        class="grid max-h-[48vh] min-w-0 gap-5 overflow-auto overscroll-contain p-1"
-      >
+      <div :key="section" class="grid min-w-0 gap-5 p-1" data-settings-fields>
         <FieldDescription v-if="!visible.length"
           >Try another option name or clear the search.</FieldDescription
         >
@@ -109,11 +106,11 @@ function remove(start: number, end: number) {
           <fieldset
             v-for="(block, i) in part.entries"
             :key="i"
-            class="grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2"
+            class="grid min-w-0 gap-x-5 gap-y-4 @xl:grid-cols-2"
           >
             <div
               v-if="block && part.repeated"
-              class="flex items-center justify-between sm:col-span-2"
+              class="flex items-center justify-between @xl:col-span-2"
             >
               <span>Entry {{ i + 1 }}</span
               ><Button
@@ -127,7 +124,7 @@ function remove(start: number, end: number) {
             <template v-for="(field, j) in part.fields" :key="field.key">
               <p
                 v-if="field.group && field.group !== part.fields[j - 1]?.group"
-                class="border-b pb-2 font-medium sm:col-span-2"
+                class="border-b pb-2 font-medium @xl:col-span-2"
               >
                 {{ field.group }}
               </p>

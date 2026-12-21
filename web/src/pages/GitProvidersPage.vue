@@ -12,6 +12,7 @@ import { hosts, gitProviders, type Provider, type Host } from '@/lib/gitProvider
 
 import { HugeiconsIcon } from '@hugeicons/vue'
 import {
+  Tick02Icon,
   GithubIcon,
   GitlabIcon,
   MicrosoftIcon,
@@ -105,14 +106,23 @@ async function save() {
             :id="'git-host-' + key"
             :key="key"
             type="button"
-            variant="outline"
-            class="h-auto min-h-24 flex-col whitespace-normal px-2 text-center"
+            :variant="key === host ? 'ghost' : 'outline'"
+            class="relative h-auto min-h-24 flex-col whitespace-normal px-2 text-center"
             :class="
-              key === host ? 'border-primary bg-primary/5 text-foreground' : 'text-muted-foreground'
+              key === host
+                ? 'border-foreground/75 bg-primary/10 text-foreground'
+                : 'text-muted-foreground'
             "
             :aria-pressed="key === host"
             @click="choose(key)"
           >
+            <HugeiconsIcon
+              v-if="key === host"
+              :icon="Tick02Icon"
+              class="absolute right-1 top-1"
+              aria-hidden="true"
+              data-provider-selected
+            />
             <HugeiconsIcon :icon="icons[key]" aria-hidden="true" />{{ title }}
           </Button>
         </fieldset>
