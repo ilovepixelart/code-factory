@@ -393,6 +393,17 @@ test('a_model_loaded_with_too_little_context_is_marked', async () => {
   expect(marked).toStrictEqual(['big', 'tiny', 'short'])
 })
 
+test('a refused connection offers a next step and shows when results arrived', async () => {
+  stubFetch((url) =>
+    served(url, [], [local], {
+      ...NOTHING,
+      connections: [{ name: 'local', answers: false, models: [], problem: 'connection refused' }],
+    }),
+  )
+  const wrapper = await shown(CONNECTIONS)
+  expect(wrapper.text()).toContain('Last check received')
+  expect(connection(wrapper, 'local').text()).toContain('configured host and port')
+})
 test('the_agents_page_lists_each_connection_and_its_status', async () => {
   const sent = stubFetch((url) => served(url, [], [local, cloud], checked))
 

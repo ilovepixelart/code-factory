@@ -80,14 +80,14 @@ function leadNote(): string {
     </Card>
     <Card class="@container/card" size="sm" role="group" aria-label="In flight">
       <CardHeader>
-        <CardDescription>In flight</CardDescription>
+        <CardDescription>In flight now</CardDescription>
         <TileFigure :value="String(flow.in_flight)" />
       </CardHeader>
       <CardFooter :class="cn(flow.stuck.length ? 'text-destructive' : 'text-muted-foreground')">
-        <p>
-          {{ flow.stuck.length ? flow.stuck.length : 'none' }} on a branch over
-          {{ span(flow.stuck_after) }}
-        </p>
+        <a v-if="flow.stuck.length" href="#stuck-heading" class="underline underline-offset-4">
+          {{ flow.stuck.length }} stuck · on a branch over {{ span(flow.stuck_after) }}
+        </a>
+        <p v-else>none on a branch over {{ span(flow.stuck_after) }}</p>
       </CardFooter>
     </Card>
   </section>
