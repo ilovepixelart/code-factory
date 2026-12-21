@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, Text, column, func, select, table, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from code_factory.evals.models import LinkedFailure
+from code_factory.evals.models.improvements import LinkedFailure
 from code_factory.evals.tables import ImprovementLinkRow, JudgementRow
 from code_factory.factory.models import ImprovementPage, ImprovementPR, PullState
 from code_factory.platform.errors import BadRequestError

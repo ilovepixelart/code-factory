@@ -18,16 +18,6 @@ class Frozen(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-class LinkedFailure(Frozen):
-    """An operator-linked negative scorer answer, without the session payload."""
-
-    repository: str
-    scorer: str
-    session_id: str
-    at: AwareDatetime
-    evidence: str
-
-
 class Kind(StrEnum):
     """What a suite run measures."""
 
