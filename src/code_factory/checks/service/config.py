@@ -35,10 +35,12 @@ class RunConfig:
 
     formatter: str | None = None
     quality: str = ""
+    node_heap_mib: int | None = None
 
     def main_revision(self) -> str:
         """Hash only settings affecting main. Never store the commands or mounts."""
-        inputs = (self.commands[Scope.FULL], self.setup, self.timeout, self.spec, self.sandboxed)
+        main = self.launch_command(Scope.FULL) if self.commands[Scope.FULL] is not None else None
+        inputs = (main, self.setup, self.timeout, self.spec, self.sandboxed)
         return hashlib.sha256(repr(inputs).encode()).hexdigest()
 
     def command(self, scope: Scope) -> str:
@@ -47,6 +49,14 @@ class RunConfig:
         if found is None:
             raise BadRequestError(_MISSING[scope])
         return found
+
+    def launch_command(self, scope: Scope) -> str:
+        """Apply process settings after sealed blueprint commands have been compared."""
+        command = self.command(scope)
+        if self.node_heap_mib is None:
+            return command
+        option = f"--max-old-space-size={self.node_heap_mib}"
+        return 'export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }' + option + '"\n' + command
 
     def containment(self) -> Containment:
         """How a checks run is kept from the machine."""
@@ -112,6 +122,7 @@ def run_config(config: RepositoryConfig) -> RunConfig:
             Scope.FULL: checks.main if checks else None,
         },
         timeout=checks.timeout if checks else None,
+        node_heap_mib=checks.node_heap_mib if checks else None,
         spec=spec,
         containerised=spec.image is not None or spec.file is not None,
         slots=checks.container_slots if checks and checks.container_slots is not None else 1,

@@ -90,6 +90,11 @@ main_tickets = "uv run --no-sync pytest tests/tickets"
 # Accepts a positive integer.
 timeout = 600
 
+# Limit V8 old space per Node process in check commands (MiB). This does not cap
+# total memory or worker count.
+# Accepts a whole number from 128 to 65536.
+node_heap_mib = 1536
+
 # Select the image used to run checks in a container.
 container = "ghcr.io/astral-sh/uv:python3.13-bookworm-slim"
 
