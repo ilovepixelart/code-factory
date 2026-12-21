@@ -2,8 +2,20 @@ import { choose } from './choose'
 // The core flow of the board in a real browser, signed in as the owner, over the `board` sample:
 // the board read from Postgres, a ticket page, create, edit, move, archive and the Memory page.
 
+import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { TIMEOUT, addLabels, card, cards, expect, menu, submenu, test, toasts } from './fixtures'
+import {
+  TIMEOUT,
+  git,
+  addLabels,
+  card,
+  cards,
+  expect,
+  menu,
+  submenu,
+  test,
+  toasts,
+} from './fixtures'
 
 function column(page: Page, label: string) {
   return page.getByRole('region', { name: label, exact: true })
@@ -46,7 +58,11 @@ test('e2e_the_ticket_page_shows_its_documents_and_fields', async ({ served, writ
   await expect(writesBoard.getByText('No ticket CF-99')).toBeVisible()
 })
 
-test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }) => {
+test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, info) => {
+  const root = info.outputPath('sample')
+  mkdirSync(root, { recursive: true })
+  git(root, 'init', '-b', 'main')
+  served.command(['track', root])
   await writesBoard.keyboard.press('n')
   const form = writesBoard.getByRole('dialog', { name: 'New ticket' })
   await form.waitFor({ timeout: TIMEOUT })
@@ -57,7 +73,7 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }) 
   await form.waitFor({ state: 'hidden', timeout: TIMEOUT })
   await card(writesBoard, 'CF-8').waitFor({ timeout: TIMEOUT })
 
-  await expect(toasts(writesBoard)).toContainText('Created CF-8')
+  await expect(toasts(writesBoard)).toContainText('Created SAM-8')
   const ticket = await served.fields('CF-8')
   expect([ticket.title, ticket.type, ticket.labels]).toStrictEqual([
     'Crash on save',
