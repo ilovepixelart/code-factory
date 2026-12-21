@@ -1036,7 +1036,7 @@ describe('a pull request that waits on the owner', () => {
 
 // CF-441: what the Inbox sends to restart an agent, and where a waiting session leads.
 describe('restarting and opening', () => {
-  test('a_stopped_agent_restart_keeps_the_existing_permissions_and_loop', async () => {
+  test('a_restart_asks_for_accept_edits_and_a_loop', async () => {
     const stopped = { ...request, kind: 'stopped', reason: 'exited 1', request: null }
     const sent: { url: string; body: unknown }[] = []
     vi.stubGlobal(
