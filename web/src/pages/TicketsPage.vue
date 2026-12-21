@@ -109,6 +109,22 @@ watch(
   },
   { immediate: true },
 )
+function collapsed(stage: Column): boolean {
+  return !dragging.value && folded(stage, columns.value?.[stage].length ?? 0, choices.value)
+}
+
+// Each grouped stage inherits the header track and a pair of shared tracks per
+// lane. The tallest card stack sets the row height, even across horizontal scroll.
+const laneGrid = computed(() => {
+  if (!laneRows.value) return undefined
+  return {
+    gridTemplateColumns: STAGES.map((stage) =>
+      collapsed(stage) ? '2.75rem' : 'minmax(16rem, 1fr)',
+    ).join(' '),
+    gridTemplateRows: `auto repeat(${String(Math.max(1, laneRows.value.length))}, auto auto)`,
+  }
+})
+
 function fold(stage: Column): void {
   choices.value = toggle(stage, columns.value?.[stage].length ?? 0)
 }
@@ -255,7 +271,9 @@ const { panStart } = useBoardGestures({
         <template v-else>
           <div
             data-board-columns
-            class="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto"
+            class="min-h-0 flex-1 items-stretch gap-3 overflow-x-auto"
+            :class="laneRows ? 'grid content-start' : 'flex'"
+            :style="laneGrid"
             data-js-pan
             @pointerdown="panStart($event)"
           >
@@ -266,7 +284,7 @@ const { panStart } = useBoardGestures({
               :cards="columns[stage]"
               :total="board.totals[stage]"
               :limit="board.limits[stage]"
-              :collapsed="!dragging && folded(stage, columns[stage].length, choices)"
+              :collapsed="collapsed(stage)"
               :lanes="laneRows"
               :today="board.today"
               @toggle="fold(stage)"

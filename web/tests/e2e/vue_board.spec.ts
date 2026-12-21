@@ -330,3 +330,17 @@ test('e2e_a_board_with_no_ticket_says_so', async ({ page }) => {
     await stop()
   }
 })
+
+test('e2e_repository_lanes_share_row_heights_across_stages', async ({ api: served, page }) => {
+  await page.goto(`${served.url}/tickets?lanes=repository`)
+  await card(page, 'CF-2').waitFor({ timeout: TIMEOUT })
+  const second = (stage: string) =>
+    column(page, stage).getByRole('heading', { level: 3, name: /^second/ })
+  await expect(second('Build')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 660 })
+    const [spec, build] = await Promise.all([box(second('Spec')), box(second('Build'))])
+    expect(Math.abs(spec.y - build.y)).toBeLessThan(1)
+  }
+})
