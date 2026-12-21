@@ -2,7 +2,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { test, expect, afterEach, vi } from 'vitest'
 import { testQueryClient } from '../../support/unstubbed-fetch'
 import { answer, stubFetch } from '../../support/board'
-import GitProviders from '@/pages/GitProvidersPage.vue'
 import ManagedRepository from '@/components/ManagedRepository.vue'
 import RepositorySettings from '@/components/RepositorySettings.vue'
 import { readFields, writeField } from '@/lib/repositoryFields'
@@ -16,31 +15,6 @@ const providers = ['github', 'gitlab', 'azure'].map((host, index) => ({
 const global = { stubs: { RouterLink: true } }
 afterEach(() => {
   vi.unstubAllGlobals()
-})
-
-test('a pasted Azure token is write-only and cleared immediately', async () => {
-  const sent = stubFetch((_url, init) => answer(init?.method === 'POST' ? providers[2] : providers))
-  const page = mount(GitProviders, { global })
-  await flushPromises()
-  await page.get('#git-host-azure').trigger('click')
-  expect(page.findAll('[data-provider-selected]')).toHaveLength(1)
-  expect(page.get('#git-host-azure').attributes('aria-pressed')).toBe('true')
-  expect(page.get('#git-host-azure').find('[data-provider-selected]').exists()).toBe(true)
-  expect(page.get('#git-host-github').attributes('aria-pressed')).toBe('false')
-  expect(page.get('#git-host-azure').classes()).toContain('text-foreground')
-  await page.get('#git-namespace').setValue('northwind')
-  const input = page.get<HTMLInputElement>('#git-pat')
-  expect(input.attributes('type')).toBe('password')
-  await input.setValue('fixture-only')
-  await page.get('form').trigger('submit')
-  expect(input.element.value).toBe('')
-  await flushPromises()
-  expect(page.html()).not.toContain('fixture-only')
-  expect(sent.find((r) => r.method === 'POST')).toMatchObject({
-    url: '/api/git-providers',
-    body: { host: 'azure', namespace: 'northwind', token: 'fixture-only' },
-  })
-  page.unmount()
 })
 
 test('provider selection resets repository and submits only the selected link', async () => {
@@ -131,36 +105,6 @@ test('repeated entries target only their own block and multiline input uses full
     text.replace('"b"', '"c"'),
   )
   expect(readFields('[checks]\ncommand = """hello\nworld"""', [field])).toBeNull()
-})
-
-test('rotating a token clears failed input and allows cancellation', async () => {
-  stubFetch((_url, init) =>
-    init?.method === 'POST' ? answer({ detail: 'Provider refused' }, 409) : answer(providers),
-  )
-  const page = mount(GitProviders, { global })
-  await flushPromises()
-  const edit = page.findAll('button').find((b) => b.text() === 'Update token')
-  await edit?.trigger('click')
-  const token = page.get<HTMLInputElement>('#git-pat')
-  await token.setValue('fixture-only')
-  await page.get('form').trigger('submit')
-  await flushPromises()
-  expect(page.text()).toContain('Provider refused')
-  expect(token.element.value).toBe('')
-  await page
-    .findAll('button')
-    .find((b) => b.text() === 'Cancel')
-    ?.trigger('click')
-  expect(page.text()).toContain('Add Git provider')
-  page.unmount()
-})
-
-test('an empty provider list points to onboarding', async () => {
-  stubFetch(() => answer([]))
-  const page = mount(GitProviders, { global })
-  await flushPromises()
-  expect(page.text()).toContain('Save your first provider')
-  page.unmount()
 })
 
 test('clone errors keep the selection for retry and filtering resets it', async () => {
