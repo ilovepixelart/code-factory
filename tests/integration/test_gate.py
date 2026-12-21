@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -22,16 +23,23 @@ GATE = Path(__file__).resolve().parents[2] / "scripts" / "gate.sh"
         "code_factory/x_test",
     ],
 )
-def test_the_gate_refuses_a_test_database_name_that_is_not_plain(name: str) -> None:
+def test_the_gate_refuses_a_test_database_name_that_is_not_plain(tmp_path: Path, name: str) -> None:
+    _fake(tmp_path, "uv", 'touch "$HOME/uv-called"; exit 92')
     result = subprocess.run(  # noqa: S603  # the gate is this repository's own script
         ["/bin/sh", str(GATE)],
-        env={**os.environ, "CODE_FACTORY_TEST_DATABASE": name},
+        env={
+            "HOME": str(tmp_path),
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "TMPDIR": str(tmp_path),
+            "CODE_FACTORY_TEST_DATABASE": name,
+        },
         capture_output=True,
         text=True,
         timeout=20,
         check=False,
     )
     assert result.returncode == 1
+    assert not (tmp_path / "uv-called").exists()
     assert result.stderr.strip() == (
         "gate: CODE_FACTORY_TEST_DATABASE must match [a-z0-9_]+_test (lowercase letters, "
         "digits and underscores, ending in _test)"
@@ -488,3 +496,213 @@ def test_gate_requires_a_private_directory_before_uv(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     assert not marker.exists()
+
+
+@pytest.mark.parametrize(
+    "target", ["UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "CONDA_PREFIX", "local", "cfg", "physical"]
+)
+def test_gate_rejects_scratch_inside_an_environment(tmp_path: Path, target: str) -> None:
+    root = tmp_path / "checkout"
+    gate = root / "scripts" / "gate.sh"
+    gate.parent.mkdir(parents=True)
+    gate.write_bytes(GATE.read_bytes())
+    shared = tmp_path / "shared"
+    scratch = shared / "nested" / "scratch"
+    scratch.mkdir(parents=True)
+    alias = tmp_path / "alias"
+    alias.symlink_to(scratch, target_is_directory=True)
+    env = {"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin", "TMPDIR": str(alias)}
+    if target == "physical":
+        # link/.. must mean the physical parent for the gate and all its tools.
+        (tmp_path / "link").symlink_to(shared / "nested", target_is_directory=True)
+        (tmp_path / "other").mkdir()
+        (shared / "other").mkdir()
+        env["TMPDIR"] = str(tmp_path / "link" / ".." / "other")
+        (shared / "conda-meta").mkdir()
+    elif target == "local":
+        (root / ".venv").symlink_to(shared, target_is_directory=True)
+    elif target == "cfg":
+        (shared / "pyvenv.cfg").touch()
+    else:
+        env[target] = "../shared"
+    _fake(tmp_path, "uv", 'touch "$HOME/uv-called"; exit 1')
+    _fake(tmp_path, "mktemp", 'touch "$HOME/mktemp-called"; exit 1')
+    result = subprocess.run(  # noqa: S603  # fixture gate and fakes
+        ["/bin/sh", str(gate), "--fast", "--force"],
+        env=env,
+        capture_output=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not (tmp_path / "mktemp-called").exists()
+    assert not (tmp_path / "uv-called").exists()
+
+
+def test_concurrent_gate_lock_failures_clean_only_their_own_scratch(tmp_path: Path) -> None:
+    gate = tmp_path / "scripts" / "gate.sh"
+    gate.parent.mkdir()
+    gate.write_bytes(GATE.read_bytes())
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    sentinel = shared / "log"
+    sentinel.write_bytes(b"preserved")
+    before = sentinel.stat().st_mtime_ns
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(scratch, target_is_directory=True)
+    _fake(
+        tmp_path,
+        "uv",
+        """
+set -eu
+[ "$1" = lock ] || exit 99
+mkdir "$UV_PROJECT_ENVIRONMENT"
+touch "$UV_PROJECT_ENVIRONMENT/partial"
+ln -s "$HOME/shared" "$UV_PROJECT_ENVIRONMENT/outside"
+echo "$UV_PROJECT_ENVIRONMENT" > "$HOME/$SELF"
+i=0
+while [ ! -s "$HOME/$OTHER" ]; do
+  i=$((i+1))
+  [ "$i" -lt 100 ] || exit 98
+  sleep 0.05
+done
+exit 42
+""",
+    )
+    children = [
+        subprocess.Popen(  # noqa: S603  # local fixture, fake lock only
+            ["/bin/sh", str(gate), "--fast", "--force"],
+            env={
+                "HOME": str(tmp_path),
+                "PATH": f"{tmp_path}:/usr/bin:/bin",
+                "TMPDIR": str(alias),
+                "SELF": name,
+                "OTHER": peer,
+            },
+        )
+        for name, peer in (("first", "second"), ("second", "first"))
+    ]
+    try:
+        assert [child.wait(timeout=10) for child in children] == [42, 42]
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+    paths = {Path((tmp_path / name).read_text().strip()) for name in ("first", "second")}
+    assert len(paths) == 2
+    assert all(path.parent.parent == scratch.resolve() for path in paths)
+    assert list(scratch.iterdir()) == []
+    assert sentinel.read_bytes() == b"preserved"
+    assert sentinel.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("phase", ["lock", "sync"])
+def test_interrupted_preparation_reaps_the_child_before_cleanup(
+    tmp_path: Path, phase: str, capfd: pytest.CaptureFixture[str]
+) -> None:
+    gate = tmp_path / "scripts" / "gate.sh"
+    gate.parent.mkdir()
+    gate.write_bytes(GATE.read_bytes())
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _fake(
+        tmp_path,
+        "uv",
+        """
+[ "$1" = "$PHASE" ] || exit 0
+mkdir "$UV_PROJECT_ENVIRONMENT"
+trap 'test -d "$UV_PROJECT_ENVIRONMENT" && touch "$HOME/alive"; wait "$worker"; exit 1' TERM
+(
+  trap 'test -d "$UV_PROJECT_ENVIRONMENT" && touch "$HOME/worker-stopped"; exit 0' TERM
+  echo "$$" > "$HOME/ready"
+  sleep 8
+) &
+worker=$!
+wait "$worker"
+""",
+    )
+    ready = tmp_path / "ready"
+    with subprocess.Popen(  # noqa: S603  # isolated fake tool
+        ["/bin/sh", str(gate), "--fast", "--force"],
+        env={
+            "HOME": str(tmp_path),
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "TMPDIR": str(scratch),
+            "PHASE": phase,
+        },
+        start_new_session=True,
+    ) as child:
+        try:
+            deadline = time.monotonic() + 5
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert ready.exists()
+            child.terminate()
+            assert child.wait(timeout=6) == 130
+        finally:
+            if child.poll() is None:
+                os.killpg(child.pid, 9)
+    assert (tmp_path / "alive").exists()
+    assert (tmp_path / "worker-stopped").exists()
+    retained = list(scratch.iterdir())
+    if retained:
+        assert len(retained) == 1
+        assert f"retained {retained[0]}" in capfd.readouterr().err
+        assert (retained[0] / "venv").is_dir()
+
+
+def test_full_gate_shutdown_is_bounded_without_a_terminal(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    gate = tmp_path / "scripts" / "gate.sh"
+    gate.parent.mkdir()
+    # Keep the real signal escalation but shorten its two grace periods.
+    gate.write_text(
+        GATE.read_text()
+        .replace("GRACE_SECONDS=30", "GRACE_SECONDS=1")
+        .replace("allow_shutdown 5", "allow_shutdown 1")
+    )
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _fake(tmp_path, "security", "echo fixture")
+    _fake(tmp_path, "git", "exit 1")
+    _fake(tmp_path, "pnpm", "exit 0")
+    _fake(
+        tmp_path,
+        "uv",
+        """
+case "$*" in
+  *"pytest -n"*)
+    trap '' INT TERM
+    echo "$$" > "$HOME/running"
+    for n in 1 2 3 4 5 6 7 8; do sleep 1; done
+    touch "$HOME/survived"
+    ;;
+esac
+exit 0
+""",
+    )
+    with subprocess.Popen(  # noqa: S603  # fixture only, no actual database or package manager
+        ["/bin/sh", str(gate), "--force"],
+        env={"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin", "TMPDIR": str(scratch)},
+        start_new_session=True,
+    ) as child:
+        try:
+            deadline = time.monotonic() + 5
+            while not (tmp_path / "running").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert (tmp_path / "running").exists()
+            child.terminate()
+            assert child.wait(timeout=6) == 130
+            if list(scratch.iterdir()):
+                assert "retained" in capfd.readouterr().err
+            assert not (tmp_path / "survived").exists()
+            worker = int((tmp_path / "running").read_text())
+            with pytest.raises(ProcessLookupError):
+                os.kill(worker, 0)
+        finally:
+            if child.poll() is None:
+                os.killpg(child.pid, 9)
