@@ -577,6 +577,22 @@ describe('a lighter new ticket', () => {
   })
 })
 
+test('track another checkout and keep the in-progress ticket', async () => {
+  const projects = ['sample']
+  const sent = stubFetch((url) =>
+    url === '/api/projects' ? answer(projects) : answer({ text: '' }),
+  )
+  const { wrapper } = await opened()
+  await wrapper.get('#new-title').setValue('Keep my draft')
+  projects.push('frontend')
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  await chooseProjects(wrapper, 'frontend', 'sample')
+  expect(valueOf(wrapper, '#new-title')).toBe('Keep my draft')
+  expect(valueOf(wrapper, '#new-repository')).toBe('frontend')
+  expect(sent.filter((r) => r.method === 'POST')).toHaveLength(0)
+})
+
 test('returning from Projects refreshes choices without losing the draft', async () => {
   const projects: string[] = []
   stubFetch((url) => (url === '/api/projects' ? answer(projects) : answer({ text: '' })))
