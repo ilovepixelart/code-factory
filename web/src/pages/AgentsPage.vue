@@ -55,7 +55,7 @@ const onConnections = computed(() => route.query.tab === 'connections')
 const list = shallowRef<AgentList | null>(null)
 const connections = shallowRef<ConnectionList | null>(null)
 const read = computed(() => (onConnections.value ? connections.value : list.value))
-const status = shallowRef<ConnectionStatus | null>(null)
+const status = shallowRef<(ConnectionStatus & { receivedAt: string }) | null>(null)
 const checking = ref(false)
 const checkRefusal = ref('')
 const checkFailed = computed(() => `The connection check failed: ${checkRefusal.value}`)
@@ -169,7 +169,7 @@ async function check(): Promise<void> {
   checkRefusal.value = ''
   try {
     const read = await ask<ConnectionStatus>('/api/connection-status')
-    if (current()) status.value = read
+    if (current()) status.value = { ...read, receivedAt: new Date().toLocaleString() }
   } catch (error_) {
     if (current()) checkRefusal.value = refusalText(error_)
   } finally {

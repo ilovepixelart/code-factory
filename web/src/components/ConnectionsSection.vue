@@ -31,7 +31,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/comp
 // answers; `checking` while the board checks them.
 const props = defineProps<{
   list: ConnectionList
-  status: ConnectionStatus | null
+  status: (ConnectionStatus & { receivedAt?: string }) | null
   checking: boolean
 }>()
 const emit = defineEmits<{ changed: []; check: [] }>()
@@ -92,6 +92,9 @@ async function add(draft: ConnectionDraft): Promise<void> {
         connection
       </Button>
     </Teleport>
+    <p v-if="status?.receivedAt" class="text-sm text-muted-foreground">
+      Last check received {{ status.receivedAt }}
+    </p>
     <FieldError v-if="list.problem" class="mb-2">{{ list.problem }}</FieldError>
     <ConnectionForm
       v-if="adding"

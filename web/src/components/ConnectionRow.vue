@@ -105,6 +105,10 @@ function save(draft: ConnectionDraft): void {
             >
             <span v-else>no key</span>
           </ItemDescription>
+          <ItemDescription v-if="!keyMissing && status?.problem === 'connection refused'">
+            Check that the server is running and listening on the configured host and port. Then
+            select Check.
+          </ItemDescription>
           <ModelList v-if="status" :models="status.models" />
         </ItemContent>
         <ItemActions class="flex-wrap">

@@ -145,7 +145,9 @@ test('e2e_flow_window_is_kept_in_the_address', async ({ served, writesBoard }) =
 
   await writesBoard.waitForURL('**/analytics?range=30d', { timeout: TIMEOUT })
   await expect(window.getByRole('tab', { name: '30 days' })).toHaveAttribute('aria-current', 'page')
-  await expect(writesBoard.getByRole('region', { name: 'Shipped' })).toContainText('per day')
+  await expect(writesBoard.getByRole('region', { name: 'Board-opened PRs' })).toContainText(
+    'per day',
+  )
 })
 
 test.describe('the runs of a fixed sample', () => {
@@ -269,7 +271,7 @@ for (const width of [390, 639, 640, 768, 1024, 1280, 1536]) {
       await page.getByRole('heading', { name: 'Recently merged' }).waitFor({ timeout: TIMEOUT })
 
       const found = await page
-        .getByRole('region', { name: 'Shipped' })
+        .getByRole('region', { name: 'Board-opened PRs' })
         .getByRole('img')
         .evaluate((chart) => {
           const ticks = [
