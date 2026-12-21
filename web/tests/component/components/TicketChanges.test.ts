@@ -222,7 +222,7 @@ describe('commenting on a line', () => {
     await details.get('[data-slot="collapsible-trigger"]').trigger('click')
 
     await details.get('textarea').setValue('Name this better')
-    await details.get('form').trigger('submit')
+    await details.get('button[aria-label^="Send comment on"]').trigger('click')
     await flushPromises()
 
     expect(sent.filter((s) => s.method === 'POST')).toEqual([
@@ -232,8 +232,10 @@ describe('commenting on a line', () => {
         body: { text: 'Name this better', path: 'src/app.ts', line: 2 },
       },
     ])
-    expect((details.get('textarea').element as HTMLTextAreaElement).value).toBe('')
     expect(details.attributes('data-state')).toBe('closed')
+    await details.get('[data-slot="collapsible-trigger"]').trigger('click')
+    await flushPromises()
+    expect((details.get('textarea').element as HTMLTextAreaElement).value).toBe('')
     expect(wrapper.emitted('commented')).toHaveLength(1)
   })
 
@@ -244,7 +246,7 @@ describe('commenting on a line', () => {
     await details.get('[data-slot="collapsible-trigger"]').trigger('click')
 
     await details.get('textarea').setValue('Keep me')
-    await details.get('form').trigger('submit')
+    await details.get('button[aria-label^="Send comment on"]').trigger('click')
     await flushPromises()
 
     expect((details.get('textarea').element as HTMLTextAreaElement).value).toBe('Keep me')
@@ -257,15 +259,80 @@ describe('commenting on a line', () => {
     changesOf(undefined, () => new Promise<Response>((resolve) => (reply = resolve)))
     const wrapper = await shown(SAMPLE)
 
-    await form(wrapper, 2).get('textarea').setValue('Busy')
-    await form(wrapper, 2).get('form').trigger('submit')
+    for (const line of [1, 2]) {
+      const row = form(wrapper, line)
+      await row.get('[data-slot="collapsible-trigger"]').trigger('click')
+      await flushPromises()
+      await row.get('textarea').setValue('Draft')
+    }
+    await form(wrapper, 2).get('button[aria-label^="Send comment on"]').trigger('click')
     const during = [1, 2].map((line) =>
-      form(wrapper, line).get('button[type="submit"]').attributes('disabled'),
+      form(wrapper, line).get('button[aria-label^="Send comment on"]').attributes('disabled'),
     )
     reply(answer({ notice: '' }))
     await flushPromises()
 
     expect(during).toEqual([undefined, ''])
-    expect(form(wrapper, 2).get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    expect(form(wrapper, 2).attributes('data-state')).toBe('closed')
+    expect(
+      form(wrapper, 1).get('button[aria-label^="Send comment on"]').attributes('disabled'),
+    ).toBeUndefined()
   })
+})
+
+test('simultaneous line comments have independent pending states and keep newer edits', async () => {
+  const replies: ((reply: Response) => void)[] = []
+  const sent = changesOf(undefined, () => new Promise<Response>((resolve) => replies.push(resolve)))
+  const wrapper = await shown(SAMPLE)
+  const first = form(wrapper, 1)
+  const second = form(wrapper, 2)
+  const submit = (row: DOMWrapper<Element>) => row.get('button[aria-label^="Send comment on"]')
+  for (const [row, text] of [
+    [first, 'One'],
+    [second, 'Two'],
+  ] as const) {
+    await row.get('[data-slot="collapsible-trigger"]').trigger('click')
+    await flushPromises()
+    await row.get('textarea').setValue(text)
+    await submit(row).trigger('click')
+    await flushPromises()
+  }
+  expect(submit(first).attributes('disabled')).toBeDefined()
+  expect(submit(second).attributes('disabled')).toBeDefined()
+  await first.get('textarea').setValue('Follow up')
+  replies[1]?.(answer({ notice: 'Added' }))
+  await flushPromises()
+  expect(submit(first).attributes('disabled')).toBeDefined()
+  expect(second.attributes('data-state')).toBe('closed')
+  replies[0]?.(answer({ notice: 'Added' }))
+  await flushPromises()
+  expect(first.attributes('data-state')).toBe('open')
+  expect(first.get<HTMLTextAreaElement>('textarea').element.value).toBe('Follow up')
+  expect(submit(first).attributes('disabled')).toBeUndefined()
+  expect(sent.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { text: 'One', path: 'src/app.ts', line: 1 },
+    { text: 'Two', path: 'src/app.ts', line: 2 },
+  ])
+})
+
+test('a closed diff does not mount comment editors and reopening keeps the draft', async () => {
+  const sent = changesOf()
+  const wrapper = await shown(SAMPLE)
+  expect(wrapper.findAll('textarea')).toHaveLength(0)
+  const row = form(wrapper, 1)
+  const toggle = () => row.get('[data-slot="collapsible-trigger"]').trigger('click')
+  await toggle()
+  await flushPromises()
+  expect(wrapper.findAll('textarea')).toHaveLength(1)
+  expect(wrapper.find('form').exists()).toBe(false)
+  const input = row.get<HTMLTextAreaElement>('textarea')
+  expect(input.element).toBe(document.activeElement)
+  await input.setValue('    ')
+  expect(row.get('button[aria-label^="Send comment on"]').attributes('disabled')).toBeDefined()
+  await input.setValue('Keep this')
+  await toggle()
+  await toggle()
+  await flushPromises()
+  expect(row.get<HTMLTextAreaElement>('textarea').element.value).toBe('Keep this')
+  expect(sent.some((c) => c.method === 'POST')).toBe(false)
 })

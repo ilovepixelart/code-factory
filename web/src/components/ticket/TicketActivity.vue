@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SectionHeading from './SectionHeading.vue'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import { textParts } from '../../lib/addresses'
 import { span } from '../../lib/format'
 import type { ActivityEntry, TicketView } from '../../lib/ticket'
@@ -31,9 +31,15 @@ const PEOPLE = new Set(['answer', 'message'])
 const comment = ref('')
 const message = ref('')
 
-async function sendComment(): Promise<void> {
-  if (await send('comments', { text: comment.value })) comment.value = ''
+function sender(path: 'comments' | 'messages', draft: Ref<string>) {
+  return async () => {
+    const text = draft.value
+    if (busy.value || !text.trim()) return
+    if ((await send(path, { text })) && draft.value === text) draft.value = ''
+  }
 }
+const sendComment = sender('comments', comment)
+const sendMessage = sender('messages', message)
 
 // Undo is offered on the latest coordinator edit of a field while the card still holds the value
 // the coordinator set; the board decides again and refuses a field that changed since.
@@ -46,10 +52,6 @@ function undoable(entry: ActivityEntry): boolean {
 
 async function undo(entry: ActivityEntry): Promise<void> {
   await send('coordinator-undo', { name: entry.edit?.name })
-}
-
-async function sendMessage(): Promise<void> {
-  if (await send('messages', { text: message.value })) message.value = ''
 }
 </script>
 
