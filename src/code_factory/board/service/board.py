@@ -16,6 +16,7 @@ from code_factory.board.rules.columns import board_answer, group_columns
 from code_factory.board.rules.etag import body_of, etag_of
 from code_factory.board.rules.filters import TicketsFilter, ticket_list_card
 from code_factory.board.rules.marks import left_board
+from code_factory.board.rules.words import display_title
 from code_factory.board.service.cards import build_cards
 from code_factory.board.service.page import PageReader
 from code_factory.board.service.sources import BoardSources
@@ -177,7 +178,7 @@ class BoardService:
         return OffBoardRow(
             repository=ticket.repository,
             id=ticket.id,
-            title=ticket.title,
+            title=display_title(ticket),
             type=ticket.type,
             stage=stage,
             archived=ticket.archived,

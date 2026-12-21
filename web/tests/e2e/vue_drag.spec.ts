@@ -196,6 +196,18 @@ test('e2e_the_board_holds_still_during_a_drag', async ({ served, page }) => {
   await expect(added).toBeVisible()
 })
 
+test('grouped_board_moves_a_ticket_within_its_repository', async ({ served, writesBoard }) => {
+  await writesBoard.goto(`${served.url}/tickets?lanes=repository`)
+  const lane = column(writesBoard, 'Spec').getByRole('list', { name: 'sample, Spec tickets' })
+  const origin = card(column(writesBoard, 'Build'), 'CF-2')
+  await origin.waitFor({ timeout: TIMEOUT })
+  await drag(writesBoard, origin, card(lane, 'CF-1'))
+  await expect(card(lane, 'CF-2')).toBeVisible()
+  await expect
+    .poll(async () => (await served.api('GET', '/api/tickets/sample/CF-2')).json)
+    .toMatchObject({ current_stage: 'spec' })
+})
+
 test('e2e_a_lane_takes_only_its_own_cards', async ({ served, writesBoard }) => {
   await writesBoard.goto(`${served.url}/tickets?lanes=repository`)
   const otherLane = column(writesBoard, 'Spec').getByRole('list', {

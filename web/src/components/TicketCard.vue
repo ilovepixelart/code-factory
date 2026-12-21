@@ -151,11 +151,12 @@ const ticketLabel = useTicketLabel()
             <TicketCardBadges :card="card" />
           </CardContent>
           <CardFooter v-if="footer" data-card-footer class="gap-2.5 pt-1 text-muted-foreground">
-            <span v-if="severalRepositories" class="flex shrink-0 items-center gap-1"
-              ><HugeiconsIcon :icon="Folder01Icon" class="size-3.5 shrink-0" aria-hidden="true" />{{
-                card.repository
-              }}</span
-            >
+            <span v-if="severalRepositories" class="flex min-w-0 items-center gap-1"
+              ><HugeiconsIcon
+                :icon="Folder01Icon"
+                class="size-3.5 shrink-0"
+                aria-hidden="true" /><CutText :text="card.repository"
+            /></span>
             <span v-if="card.branch" class="font-mono text-sm flex min-w-0 items-center gap-1"
               ><HugeiconsIcon
                 :icon="GitBranchIcon"

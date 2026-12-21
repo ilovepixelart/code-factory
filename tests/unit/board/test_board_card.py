@@ -15,6 +15,7 @@ from code_factory.board.models import (
     TicketRuns,
 )
 from code_factory.board.rules.card import build_card, card_pull
+from code_factory.board.rules.fields import ticket_fields
 from code_factory.board.rules.parts import session_chips
 from code_factory.tickets.models import Ticket
 
@@ -148,6 +149,16 @@ def test_the_repository_budget_stands_in_for_an_empty_ticket_budget() -> None:
         repository_budget=5.0,
     )
     assert build_card(facts, TODAY)["budget"] == 5.0
+
+
+def test_legacy_title_displays_the_same_on_the_card_and_in_the_ticket_without_a_write() -> None:
+    raw = "[UI] Fix [2mfailed[22m layout"
+    legacy = ticket(title=raw)
+    facts = in_flight().model_copy(update={"ticket": legacy})
+    assert build_card(facts, TODAY)["title"] == "[UI] Fix failed layout"
+    assert ticket_fields(legacy, TODAY, "build")["title"] == "[UI] Fix failed layout"
+    assert legacy.title == raw
+    assert ticket_fields(ticket(title="\x1b[0m"), TODAY, "build")["title"] == legacy.id
 
 
 def test_an_unset_optional_key_is_absent_from_the_card() -> None:
