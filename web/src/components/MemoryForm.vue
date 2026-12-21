@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { HugeiconsIcon } from '@hugeicons/vue'
+import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, onMounted, useId, useTemplateRef } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
 import { MEMORY_KINDS, type MemoryKind } from '../lib/memory'
+import { useMountedEditor } from '@/lib/overlayHistory'
+import EditorDialog from './EditorDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -25,6 +29,7 @@ export interface MemoryDraft {
 
 const props = defineProps<{
   name: string
+  description: string
   start: MemoryDraft
   submit: string
   error: string
@@ -34,9 +39,16 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [draft: MemoryDraft]; cancel: [] }>()
 
+defineSlots<{ default?: () => unknown }>()
+const open = useMountedEditor(() => {
+  emit('cancel')
+})
 const statement = useTemplateRef<InstanceType<typeof Textarea>>('statement')
 // A form that opens takes the keyboard to its first field, so no one loses their place.
-onMounted(() => (statement.value?.$el as HTMLTextAreaElement | undefined)?.focus())
+function focusStatement() {
+  const field = statement.value?.$el as HTMLTextAreaElement | undefined
+  field?.focus()
+}
 const uid = useId()
 const PLACES = [
   ['', 'Every session'],
@@ -69,6 +81,7 @@ const ready = computed(
 )
 
 const save = handleSubmit(() => {
+  if (props.busy || !ready.value || !open.value) return
   const { place, paths, ...draft } = { ...values } as Values
   const scope = place === 'paths' ? paths.trim() : place
   const kept = props.start.scope === undefined && scope === ''
@@ -77,141 +90,164 @@ const save = handleSubmit(() => {
 </script>
 
 <template>
-  <form :aria-label="name" @submit="save($event)">
-    <FieldGroup class="gap-4">
-      <VeeField v-slot="{ value, handleChange }" name="kind">
-        <ToggleGroup
-          type="single"
-          orientation="horizontal"
-          variant="outline"
-          aria-label="Kind"
-          :model-value="value"
-          @update:model-value="$event && handleChange($event)"
-        >
-          <ToggleGroupItem v-for="[kind, label] in MEMORY_KINDS" :key="kind" :value="kind">{{
-            label
-          }}</ToggleGroupItem>
-        </ToggleGroup>
-      </VeeField>
-      <VeeField v-slot="{ value, handleChange, errors }" name="statement">
-        <Field :data-invalid="errors.length ? true : undefined">
-          <FieldLabel :for="`${uid}-statement`">Statement</FieldLabel>
-          <Textarea
-            :id="`${uid}-statement`"
-            ref="statement"
-            name="statement"
-            :model-value="value"
-            rows="2"
-            :aria-invalid="errors.length ? true : undefined"
-            @update:model-value="handleChange($event)"
-          />
-          <FieldError v-if="errors.length" :errors="errors" />
-        </Field>
-      </VeeField>
-      <VeeField v-slot="{ value, handleChange }" name="why">
-        <Field>
-          <FieldLabel :for="`${uid}-why`">Why</FieldLabel>
-          <Input
-            :id="`${uid}-why`"
-            name="why"
-            :model-value="value"
-            @update:model-value="handleChange($event)"
-          />
-        </Field>
-      </VeeField>
-      <VeeField v-slot="{ value, handleChange, errors }" name="source">
-        <Field :data-invalid="errors.length ? true : undefined">
-          <FieldLabel :for="`${uid}-source`">Source</FieldLabel>
-          <Input
-            :id="`${uid}-source`"
-            name="source"
-            :model-value="value"
-            :aria-invalid="errors.length ? true : undefined"
-            :aria-describedby="requireSource ? `${uid}-source-hint` : undefined"
-            @update:model-value="handleChange($event)"
-          />
-          <FieldDescription v-if="requireSource" :id="`${uid}-source-hint`"
-            >Required: where the entry comes from, such as a ticket or a file</FieldDescription
-          >
-          <FieldError v-if="errors.length" :errors="errors" />
-        </Field>
-      </VeeField>
-      <VeeField v-slot="{ value, handleChange }" name="place">
-        <Field>
-          <FieldLabel :for="`${uid}-place`">Loads in</FieldLabel>
-          <Select
-            :id="`${uid}-place`"
-            name="place"
-            :model-value="value"
+  <EditorDialog
+    v-model:open="open"
+    :title="name"
+    :description="description"
+    :busy="busy"
+    :error="error"
+    :focus-field="focusStatement"
+    @submit="save($event)"
+  >
+    <fieldset :disabled="busy" class="min-w-0">
+      <FieldGroup class="gap-4">
+        <slot />
+        <VeeField v-slot="{ value, handleChange }" name="kind">
+          <ToggleGroup
+            type="single"
+            orientation="horizontal"
+            variant="outline"
             class="w-full"
-            @update:model-value="handleChange($event)"
+            aria-label="Kind"
+            :model-value="value"
+            @update:model-value="$event && handleChange($event)"
           >
-            <SelectItem v-for="[where, label] in PLACES" :key="where" :value="where">{{
-              label
-            }}</SelectItem>
-          </Select>
-        </Field>
-      </VeeField>
-      <VeeField
-        v-if="values.place === 'paths'"
-        v-slot="{ value, handleChange, errors }"
-        keep-value
-        name="paths"
-      >
-        <Field :data-invalid="errors.length ? true : undefined">
-          <FieldLabel :for="`${uid}-paths`">Paths, comma separated</FieldLabel>
-          <Input
-            :id="`${uid}-paths`"
-            name="paths"
-            :model-value="value"
-            class="font-mono"
-            :aria-invalid="errors.length ? true : undefined"
-            @update:model-value="handleChange($event)"
-          />
-          <FieldError v-if="errors.length" :errors="errors" />
-        </Field>
-      </VeeField>
-      <VeeField
-        v-if="values.kind === 'lesson'"
-        key="vee-field-2"
-        v-slot="{ value, handleChange }"
-        keep-value
-        name="guard"
-      >
-        <Field>
-          <FieldLabel :for="`${uid}-guard`">Guard</FieldLabel>
-          <Input
-            :id="`${uid}-guard`"
-            name="guard"
-            :model-value="value"
-            class="font-mono"
-            @update:model-value="handleChange($event)"
-          />
-        </Field>
-      </VeeField>
-      <VeeField v-slot="{ value, handleChange }" name="expires">
-        <Field>
-          <FieldLabel :for="`${uid}-expires`">Last active day (UTC)</FieldLabel>
-          <Input
-            :id="`${uid}-expires`"
-            type="date"
-            name="expires"
-            :model-value="value"
-            @update:model-value="handleChange($event)"
-          />
-          <FieldDescription
-            >Leave blank to keep this entry. After this date it moves to History and stops loading
-            in sessions.</FieldDescription
-          >
-        </Field>
-      </VeeField>
-      <FieldError v-if="error">{{ error }}</FieldError>
-      <Field orientation="horizontal" class="justify-end">
-        <Button type="button" variant="ghost" @click="emit('cancel')">Cancel</Button>
-        <Button type="submit" :disabled="!ready || busy"
-          ><Spinner v-if="busy" data-icon="inline-start" />{{ submit }}</Button
+            <ToggleGroupItem
+              v-for="[kind, label] in MEMORY_KINDS"
+              :key="kind"
+              :value="kind"
+              class="flex-1"
+            >
+              <HugeiconsIcon
+                v-if="value === kind"
+                :icon="Tick02Icon"
+                data-icon="inline-start"
+                aria-hidden="true"
+              />
+              {{ label }}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </VeeField>
+        <VeeField v-slot="{ value, handleChange, errors }" name="statement">
+          <Field :data-invalid="errors.length ? true : undefined">
+            <FieldLabel :for="`${uid}-statement`">Statement</FieldLabel>
+            <Textarea
+              :id="`${uid}-statement`"
+              ref="statement"
+              name="statement"
+              :model-value="value"
+              rows="2"
+              :aria-invalid="errors.length ? true : undefined"
+              @update:model-value="handleChange($event)"
+            />
+            <FieldError v-if="errors.length" :errors="errors" />
+          </Field>
+        </VeeField>
+        <div class="grid min-w-0 gap-4 @md/field-group:grid-cols-2">
+          <VeeField v-slot="{ value, handleChange }" name="why">
+            <Field>
+              <FieldLabel :for="`${uid}-why`">Why</FieldLabel>
+              <Input
+                :id="`${uid}-why`"
+                name="why"
+                :model-value="value"
+                @update:model-value="handleChange($event)"
+              />
+            </Field>
+          </VeeField>
+          <VeeField v-slot="{ value, handleChange, errors }" name="source">
+            <Field :data-invalid="errors.length ? true : undefined">
+              <FieldLabel :for="`${uid}-source`">Source</FieldLabel>
+              <Input
+                :id="`${uid}-source`"
+                name="source"
+                :model-value="value"
+                :aria-invalid="errors.length ? true : undefined"
+                :aria-describedby="requireSource ? `${uid}-source-hint` : undefined"
+                @update:model-value="handleChange($event)"
+              />
+              <FieldDescription v-if="requireSource" :id="`${uid}-source-hint`"
+                >Required: where the entry comes from, such as a ticket or a file</FieldDescription
+              >
+              <FieldError v-if="errors.length" :errors="errors" />
+            </Field>
+          </VeeField>
+        </div>
+        <VeeField v-slot="{ value, handleChange }" name="place">
+          <Field>
+            <FieldLabel :for="`${uid}-place`">Loads in</FieldLabel>
+            <Select
+              :id="`${uid}-place`"
+              name="place"
+              :model-value="value"
+              class="w-full"
+              @update:model-value="handleChange($event)"
+            >
+              <SelectItem v-for="[where, label] in PLACES" :key="where" :value="where">{{
+                label
+              }}</SelectItem>
+            </Select>
+          </Field>
+        </VeeField>
+        <VeeField
+          v-if="values.place === 'paths'"
+          v-slot="{ value, handleChange, errors }"
+          keep-value
+          name="paths"
         >
-      </Field>
-    </FieldGroup>
-  </form>
+          <Field :data-invalid="errors.length ? true : undefined">
+            <FieldLabel :for="`${uid}-paths`">Paths, comma separated</FieldLabel>
+            <Input
+              :id="`${uid}-paths`"
+              name="paths"
+              :model-value="value"
+              class="font-mono"
+              :aria-invalid="errors.length ? true : undefined"
+              @update:model-value="handleChange($event)"
+            />
+            <FieldError v-if="errors.length" :errors="errors" />
+          </Field>
+        </VeeField>
+        <VeeField
+          v-if="values.kind === 'lesson'"
+          key="vee-field-2"
+          v-slot="{ value, handleChange }"
+          keep-value
+          name="guard"
+        >
+          <Field>
+            <FieldLabel :for="`${uid}-guard`">Guard</FieldLabel>
+            <Input
+              :id="`${uid}-guard`"
+              name="guard"
+              :model-value="value"
+              class="font-mono"
+              @update:model-value="handleChange($event)"
+            />
+          </Field>
+        </VeeField>
+        <VeeField v-slot="{ value, handleChange }" name="expires">
+          <Field>
+            <FieldLabel :for="`${uid}-expires`">Last active day (UTC)</FieldLabel>
+            <Input
+              :id="`${uid}-expires`"
+              type="date"
+              name="expires"
+              :model-value="value"
+              @update:model-value="handleChange($event)"
+            />
+            <FieldDescription
+              >Leave blank to keep this entry. After this date it moves to History and stops loading
+              in sessions.</FieldDescription
+            >
+          </Field>
+        </VeeField>
+      </FieldGroup>
+    </fieldset>
+    <template #submit>
+      <Button type="submit" :disabled="!ready || busy" :aria-busy="busy">
+        <Spinner v-if="busy" aria-hidden="true" data-icon="inline-start" />{{ submit }}
+      </Button>
+    </template>
+  </EditorDialog>
 </template>

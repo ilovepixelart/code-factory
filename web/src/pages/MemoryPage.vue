@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import SectionCard from '../components/SectionCard.vue'
-import { PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { useDebounceFn } from '@vueuse/core'
-import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -13,24 +13,22 @@ import MemoryEntry from '../components/MemoryEntry.vue'
 import MemoryGroup from '../components/MemoryGroup.vue'
 import MemoryFlags from '../components/MemoryFlags.vue'
 import MemoryHistory from '../components/MemoryHistory.vue'
-import MemoryForm, { type MemoryDraft } from '../components/MemoryForm.vue'
+import AddMemory from '../components/AddMemory.vue'
 import MemoryMeter from '../components/MemoryMeter.vue'
 import MemoryProposals from '../components/MemoryProposals.vue'
 import MemoryQueue from '../components/MemoryQueue.vue'
 import MemoryResults from '../components/MemoryResults.vue'
 import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
-import { act, ask } from '../lib/actions'
+import { ask } from '../lib/actions'
 import { clock, thousands } from '../lib/format'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { LIST_SIZE, fromAddress } from '../lib/paging'
 import { type LoadGroup, type Memory, dateOf, loadGroups, reviewDue, sizeOf } from '../lib/memory'
-import { announce, refusalText, undone } from '../lib/notice'
+import { refusalText, undone } from '../lib/notice'
 import { Button } from '@/components/ui/button'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Select, SelectItem } from '@/components/ui/select'
 
 // What the factory remembers, reviewed in place, and a search of what the repository knows: what
 // loads against its budget and the entries without a why, which `?why=none` lists alone, then what
@@ -99,39 +97,6 @@ const filterTo = computed(() => {
 })
 const hashed = computed(() => decodeURIComponent(route.hash.slice(1)))
 const keyOf = (r: { repository: string; id: string }): string => `${r.repository}/${r.id}`
-const repository = ref('')
-
-const adding = ref(false)
-const addButton = useTemplateRef('addButton')
-const addBusy = ref(false)
-const addError = ref('')
-const blank: MemoryDraft = { kind: 'rule', statement: '', why: '', source: '', guard: '' }
-
-async function add(draft: MemoryDraft): Promise<void> {
-  addBusy.value = true
-  addError.value = ''
-  try {
-    const into = repository.value === '' ? (memory.value?.repositories[0] ?? '') : repository.value
-    announce(await act('POST', '/api/memory', { repository: into, ...draft }))
-    closeAdd()
-  } catch (error_) {
-    addError.value = refusalText(error_)
-  }
-  addBusy.value = false
-  await refresh()
-}
-
-// The form's fields leave with it: the keyboard goes back to the button that opened it.
-function closeAdd(): void {
-  adding.value = false
-  void nextTick(() => addButton.value?.$el.focus())
-}
-
-function openAdd(): void {
-  addError.value = ''
-  repository.value = selectedRepository.value || (memory.value?.repositories[0] ?? '')
-  adding.value = true
-}
 
 // The search is read under its address, so a new text or page reads by itself. A read that fails
 // takes the earlier answer away: its results are not this query's.
@@ -187,11 +152,19 @@ onScopeDispose(search.cancel)
         placeholder="Search docs, tickets, memory"
       />
     </form>
-    <Button ref="addButton" type="button" @click="openAdd()">
-      <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />Add an entry
-    </Button>
+    <AddMemory
+      :repositories="memory?.repositories ?? []"
+      :selected="selectedRepository"
+      @changed="void refresh()"
+    />
   </Teleport>
   <div v-if="memory" class="page-wide grid grid-cols-1 gap-6 wrap-anywhere">
+    <p v-if="!memory.repositories.length" class="text-muted-foreground">
+      <RouterLink class="underline underline-offset-4" to="/repositories"
+        >Add a repository</RouterLink
+      >
+      to start saving memory.
+    </p>
     <StaleReadNotice :reason="failed" @retry="void refresh()" />
     <MemoryMeter
       :active="active"
@@ -217,34 +190,6 @@ onScopeDispose(search.cancel)
         <code>code-factory land {{ memory.filing.worktree }}</code> lands them by hand.
       </AlertDescription>
     </Alert>
-    <SectionCard v-if="adding" heading="memory-adding" title="Add an entry">
-      <Field v-if="memory.repositories.length > 1" class="mb-2">
-        <FieldLabel id="memory-add-repository-label" for="memory-add-repository"
-          >Repository</FieldLabel
-        >
-        <Select
-          id="memory-add-repository"
-          aria-labelledby="memory-add-repository-label"
-          :model-value="repository"
-          class="w-full"
-          @update:model-value="repository = String($event)"
-        >
-          <SelectItem v-for="name in memory.repositories" :key="name" :value="name">
-            {{ name }}
-          </SelectItem>
-        </Select>
-      </Field>
-      <MemoryForm
-        name="Add an entry"
-        :start="blank"
-        submit="Add"
-        require-source
-        :error="addError"
-        :busy="addBusy"
-        @save="add($event)"
-        @cancel="closeAdd()"
-      />
-    </SectionCard>
     <MemoryAgentProposals v-if="proposed.length" :proposed="proposed" @changed="refresh()" />
     <MemoryFlags
       v-if="memory.pairs.length"
