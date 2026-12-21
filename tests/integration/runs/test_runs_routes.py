@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
+import pytest
 from fastapi import FastAPI
 
 from code_factory.platform.errors import ConflictError
@@ -154,3 +155,16 @@ async def test_manual_refusal_visible_without_a_session(
     assert entry["ticket"] == ticket.id
     assert entry["source"] == "Manual"
     assert entry["reason"] == "No agent available"
+
+
+async def test_manual_refusal_logs_one_line_without_terminal_controls(
+    app: FastAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    runs = app.state.services.get(RunService)
+    runs.manual_refusal("CF-1", "repo\r\nforged", "spec", ConflictError("Denied\x1b[31m\nprivate"))
+    (message,) = [m for m in caplog.messages if m.startswith("Manual start refused")]
+    assert message.splitlines() == [message]
+    assert "\x1b" not in message
+    assert "private" not in message
+    assert "CF-1" in message
+    assert "Denied" in message
