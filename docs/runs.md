@@ -38,8 +38,8 @@ the sentence the board shows. `start_refusal` answers the same question without 
 7. **Row, token, process.** The row is inserted, a run-scoped token issued and the process
    spawned through the wrapper.
 
-A failure after the claim undoes what the start made: the process, the row (ended with -1 and
-the reason), the token, a tree this start created and the claim (`_abandon`). A Build may start
+A failure after the claim undoes what the start made: the process, the row (ended with a code and
+a bounded, masked reason), the token, a tree this start created and the claim (`_abandon`). A Build may start
 several parallel attempts under one claim, from the ticket's own `parallel` or `[agents]
 attempts`.
 
@@ -106,6 +106,7 @@ drops the rows of dead previews. It never signals a run.
 | `-1` | ended and nothing says how |
 | `-256` | the wrapper killed it at the time limit |
 | `-257` | the board could not verify the Build's output |
+| `-258` | the agent process failed to start after attachment, counting toward the failed-run cap |
 
 The board shows one state per run: `running`, `finished`, `failed`, `stopped` or `limited`
 (`state_of` in `rules/records.py`). `limited` is a run that ended on a usage limit.

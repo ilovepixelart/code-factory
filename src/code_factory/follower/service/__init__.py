@@ -21,7 +21,7 @@ from code_factory.platform.errors import (
     DatabaseUnavailableError,
     StaleDispatchError,
 )
-from code_factory.platform.text import masked
+from code_factory.platform.text import masked_summary
 from code_factory.runs.models import StartupEvent
 
 logger = logging.getLogger(__name__)
@@ -227,7 +227,7 @@ class FollowerService:
         self, ticket: str, card: Card, decision: Planned, stage: str, run_id: str
     ) -> None:
         failed = card.failed_run
-        reason = masked(decision.reason.splitlines()[0][:300])
+        reason = masked_summary(decision.reason, 300)
         if self._on_hold:
             self._on_hold(
                 StartupEvent(
@@ -277,7 +277,6 @@ class FollowerService:
         except TimeoutError:
             raise
         except OSError as error:
-            logger.exception("dispatch failed ticket=%s stage=%s", planned.id, stage)
             return Planned(
                 id=planned.id,
                 reason=f"{NOT_STARTED}check checkout and runtime ({type(error).__name__})",
@@ -288,7 +287,11 @@ class FollowerService:
         except StaleDispatchError as stale:
             return Planned(id=planned.id, reason=str(stale))
         except CodeFactoryError as refused:
-            return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
+            return Planned(
+                id=planned.id,
+                reason=f"{NOT_STARTED}{masked_summary(str(refused))}",
+                requires_owner=True,
+            )
         self._checkouts.started(card.id)
         return planned
 

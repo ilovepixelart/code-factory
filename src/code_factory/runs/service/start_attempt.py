@@ -6,6 +6,7 @@ from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import CodeFactoryError, ConflictError, UnavailableError
+from code_factory.platform.text import masked_summary
 from code_factory.runs.adapters.processes import Spawned
 from code_factory.runs.models import SPAWN_FAILED_CODE, UNKNOWN_CODE, Run, StartOptions
 from code_factory.runs.ports import Given, RunPorts, Settings, TicketFacts, Tree
@@ -44,7 +45,7 @@ class StartAttempt:
         during_spawn = self.attached and self.spawned is None
         if during_spawn and isinstance(failure, (OSError, UnavailableError)):
             code = SPAWN_FAILED_CODE
-        reason = str(failure) or type(failure).__name__
+        reason = masked_summary(str(failure)) or type(failure).__name__
         return RunEnd(exit_code=code, ended_at=at, halted=reason)
 
     async def prepare_history(self, uow: UnitOfWork, count: int) -> None:
