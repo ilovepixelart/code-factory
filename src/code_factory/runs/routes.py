@@ -1,8 +1,6 @@
 """Agent runs from the board: starts, stops, holds, logs, usage, previews and permission answers."""
 
 import json
-import logging
-from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -11,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from code_factory.git.service import PluginTree
 from code_factory.platform.errors import BadRequestError, CodeFactoryError
-from code_factory.platform.text import masked
 from code_factory.platform.web.dependencies import service_of
 from code_factory.platform.web.errors import problem_doc
 from code_factory.runs.models import (
@@ -36,7 +33,6 @@ from code_factory.stages.service import StageService
 from code_factory.tickets.service import TicketService
 from code_factory.undo.models import Changed
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["runs"])
 
 RunsDep = Annotated[RunService, Depends(service_of(RunService))]
@@ -167,25 +163,7 @@ async def start_run(  # noqa: PLR0913 -- route parameters and injected services
     try:
         await runs.start(found, stage=assessment.stage, options=options)
     except (CodeFactoryError, OSError) as error:
-        reason = str(error) if isinstance(error, CodeFactoryError) else error.strerror
-        reason = masked((reason or type(error).__name__).splitlines()[0][:300])
-        runs.record_startup(
-            StartupEvent(
-                at=datetime.now(UTC),
-                ticket=found,
-                repository=repository,
-                stage=assessment.stage,
-                source="Manual",
-                reason=reason,
-            )
-        )
-        logger.warning(
-            "Manual start refused ticket=%s repository=%s stage=%s: %s",
-            found,
-            repository,
-            assessment.stage,
-            reason,
-        )
+        runs.manual_refusal(found, repository, assessment.stage, error)
         raise
     return NOTHING
 

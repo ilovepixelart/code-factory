@@ -241,6 +241,7 @@ code-factory
 │   │   ├── run_previews
 │   │   └── runs
 │   └── routes
+│       ├── GET /api/agents/startup-log
 │       ├── GET /api/agents
 │       ├── POST /api/agents/stop
 │       ├── POST /api/agents/resume

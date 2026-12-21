@@ -143,6 +143,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 
 ## runs
 
+- `GET /api/agents/startup-log`
 - `GET /api/agents`
 - `POST /api/agents/stop`
 - `POST /api/agents/resume`
