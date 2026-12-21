@@ -127,9 +127,10 @@ function save() {
         </ToggleGroup>
         <template v-if="mode === 'JSON'">
           <Field :data-invalid="invalid ? true : undefined">
-            <FieldLabel for="mcp-json">Server configuration (JSON)</FieldLabel>
+            <FieldLabel id="mcp-json-label" for="mcp-json">Server configuration (JSON)</FieldLabel>
             <Textarea
               id="mcp-json"
+              aria-labelledby="mcp-json-label"
               :model-value="raw"
               class="font-mono"
               rows="8"
@@ -147,10 +148,11 @@ function save() {
         <template v-else>
           <McpCatalog v-if="mode === 'HTTPS'" :url="url" :busy="busy" @pick="pick($event)" />
           <Field>
-            <FieldLabel for="mcp-name">Name</FieldLabel>
+            <FieldLabel id="mcp-name-label" for="mcp-name">Name</FieldLabel>
             <Input
               id="mcp-name"
               ref="nameField"
+              aria-labelledby="mcp-name-label"
               :model-value="name"
               required
               maxlength="64"
@@ -160,11 +162,12 @@ function save() {
             />
           </Field>
           <Field>
-            <FieldLabel for="server-url">{{
+            <FieldLabel id="server-url-label" for="server-url">{{
               mode === 'HTTPS' ? 'MCP server URL' : 'Installed Docker image ID'
             }}</FieldLabel>
             <Input
               id="server-url"
+              aria-labelledby="server-url-label"
               :model-value="url"
               aria-describedby="server-url-help"
               required
@@ -187,9 +190,12 @@ function save() {
           </Field>
           <FieldGroup class="grid grid-cols-1 items-end gap-3 @sm/field-group:grid-cols-2">
             <Field>
-              <FieldLabel for="mcp-timeout">Request timeout in seconds</FieldLabel>
+              <FieldLabel id="mcp-timeout-label" for="mcp-timeout"
+                >Request timeout in seconds</FieldLabel
+              >
               <Input
                 id="mcp-timeout"
+                aria-labelledby="mcp-timeout-label"
                 type="number"
                 required
                 min="1"
