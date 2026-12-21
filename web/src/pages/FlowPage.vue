@@ -8,6 +8,7 @@ import { computed, onBeforeMount, nextTick, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import DataTable from '../components/data-table/DataTable.vue'
 import type { DataTableColumn } from '../components/data-table/features'
@@ -74,6 +75,10 @@ onBeforeMount(() => {
   void client.query(flowReport('question-wait', range.value)).catch(() => undefined)
 })
 const chart = computed(() => (series.shown.value === flow.value?.range ? series.data.value : null))
+// Reserve the chart column while its independent request is pending.
+const showChart = computed(
+  () => chart.value !== null || series.failed.value !== '' || series.busy.value,
+)
 const points = computed(() => (chart.value ? chartPoints(chart.value) : []))
 function retry(): void {
   void refresh()
@@ -154,8 +159,8 @@ const counted = (shown: number | null, all: number): number | string =>
     <template v-if="flow">
       <OutcomeTiles :flow="flow" />
 
-      <div class="grid min-w-0 gap-4" :class="{ 'xl:grid-cols-3': chart || series.failed.value }">
-        <div v-if="chart || series.failed.value" class="grid min-w-0 gap-3 xl:col-span-2">
+      <div class="grid min-w-0 gap-4" :class="{ 'xl:grid-cols-3': showChart }">
+        <div v-if="showChart" class="grid min-w-0 gap-3 xl:col-span-2">
           <Alert v-if="series.failed.value" role="alert">
             <AlertTitle
               >Could not read the pull request chart. {{ series.failed.value }}</AlertTitle
@@ -172,6 +177,10 @@ const counted = (shown: number | null, all: number): number | string =>
             :points="points"
             :weekly="chart.bucket === 'week'"
           />
+          <div v-else-if="series.busy.value" role="status">
+            <span class="sr-only">Reading board-opened pull requests</span>
+            <Skeleton class="h-80 w-full rounded-xl" />
+          </div>
         </div>
         <HeldTiles :merged="merged" />
       </div>
