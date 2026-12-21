@@ -272,7 +272,7 @@ const { panStart } = useBoardGestures({
           <div
             data-board-columns
             class="min-h-0 flex-1 items-stretch gap-3 overflow-x-auto"
-            :class="laneRows ? 'grid content-start' : 'flex'"
+            :class="laneRows ? 'grid scroll-pt-14 content-start' : 'flex'"
             :style="laneGrid"
             data-js-pan
             @pointerdown="panStart($event)"
