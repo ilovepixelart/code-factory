@@ -1003,26 +1003,32 @@ describe('turn context evidence', () => {
   )
 })
 
-test.each([401, 403, 404])(
+async function expectRevoked(status: number) {
+  const fixture = { entries: turn('private prompt', 'done'), timelineStatus: 0 }
+  const view = await page(fixture)
+  expect(view.find('[data-turn-context]').exists()).toBe(true)
+  fixture.timelineStatus = status
+  await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+  await flushPromises()
+  expect(view.find('[data-turn-context]').exists()).toBe(false)
+  expect(view.find('[data-context-scope]').exists()).toBe(false)
+  expect(view.find('#timeline-region').exists()).toBe(false)
+  expect(view.text()).not.toContain('private prompt')
+  expect(view.get('h1').text()).not.toContain('sample')
+  fixture.timelineStatus = 500
+  await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
+  await flushPromises()
+  expect(view.text()).not.toContain('private prompt')
+  view.unmount()
+}
+
+test('removes context when the next session read is refused', async () => {
+  await expectRevoked(403)
+})
+
+test.each([401, 404])(
   'removes the trace and context after access to the session returns %s',
-  async (status) => {
-    const fixture = { entries: turn('private prompt', 'done'), timelineStatus: 0 }
-    const view = await page(fixture)
-    expect(view.find('[data-turn-context]').exists()).toBe(true)
-    fixture.timelineStatus = status
-    await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
-    await flushPromises()
-    expect(view.find('[data-turn-context]').exists()).toBe(false)
-    expect(view.find('[data-context-scope]').exists()).toBe(false)
-    expect(view.find('#timeline-region').exists()).toBe(false)
-    expect(view.text()).not.toContain('private prompt')
-    expect(view.get('h1').text()).not.toContain('sample')
-    fixture.timelineStatus = 500
-    await testQueryClient().refetchQueries({ queryKey: ['sessions', 'timeline', 's-1'] })
-    await flushPromises()
-    expect(view.text()).not.toContain('private prompt')
-    view.unmount()
-  },
+  expectRevoked,
 )
 
 test('a timeline for a different session leaves its contents hidden and offers a retry', async () => {
