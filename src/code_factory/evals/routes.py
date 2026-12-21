@@ -5,7 +5,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from code_factory.evals.models import BenchmarkPage, Counts, EvalRecord, LinkedFailure
+from code_factory.evals.models import BenchmarkPage, Counts, EvalRecord
+from code_factory.evals.models.improvements import LinkedFailure
 from code_factory.evals.rules import pass_rate
 from code_factory.evals.service import EvalService, JudgeService
 from code_factory.evals.service.improvements import LinkedImprovements
