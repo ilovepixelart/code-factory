@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { FieldLabel, FieldError } from '@/components/ui/field'
+import { useOverlay } from '@/lib/overlayHistory'
+import { announce, failed } from '@/lib/notice'
+import EditorDialog from './EditorDialog.vue'
 import RepositoryEditor from './RepositoryEditor.vue'
-import { HugeiconsIcon } from '@hugeicons/vue'
-import { Settings02Icon } from '@hugeicons/core-free-icons'
 import { ask, post } from '@/lib/actions'
 import { keys } from '@/lib/queryKeys'
-const props = defineProps<{ name: string }>()
+const emit = defineEmits<{ saved: [name: string] }>()
+const name = ref('')
+let opener: HTMLElement | null = null
 interface Settings {
   origin: string | null
   revision: number
@@ -18,74 +21,94 @@ interface Settings {
   override_keys: string[]
   problem: string
 }
+const open = useOverlay()
 const state = ref<Settings>()
 const text = ref('')
-const saved = ref(false)
 const override = ref(false)
 const error = ref('')
-const busy = ref(false)
+const saving = ref(false)
+const loading = ref(false)
 const client = useQueryClient()
-function setOverride(value: boolean) {
-  override.value = value
-  saved.value = false
-}
-function toggle() {
-  if (!state.value) {
-    void change()
-    return
-  }
-  state.value = undefined
+const url = computed(() => `/api/projects/${encodeURIComponent(name.value)}/settings`)
+const canSave = computed(
+  () =>
+    !!state.value &&
+    !loading.value &&
+    !saving.value &&
+    (!state.value.revision ||
+      state.value.config !== text.value ||
+      state.value.allow_override !== override.value),
+)
+let pending: AbortController | undefined
+
+// A late settings read from a previous open must never replace the current draft.
+async function load() {
+  const request = new AbortController()
+  pending = request
+  loading.value = true
   error.value = ''
-}
-async function change(save = false) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  saved.value = false
-  const url = `/api/projects/${encodeURIComponent(props.name)}/settings`
   try {
-    const result = save
-      ? await post<Settings>(url, {
-          revision: state.value?.revision,
-          config: text.value,
-          allow_override: override.value,
-        })
-      : await ask<Settings>(url)
+    const result = await ask<Settings>(url.value, request.signal)
+    if (request.signal.aborted) return
     state.value = result
     text.value = result.config
     override.value = result.allow_override
-    saved.value = save
-    if (save)
-      await Promise.all(
-        [keys.board, ['project-health']].map((queryKey) => client.invalidateQueries({ queryKey })),
-      )
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Unable to load settings.'
+    if (!request.signal.aborted)
+      error.value = e instanceof Error ? e.message : 'Unable to load settings.'
   } finally {
-    busy.value = false
+    if (pending === request) loading.value = false
+  }
+}
+function show(event: MouseEvent, repository: string) {
+  if (saving.value || open.value) return
+  opener = event.currentTarget as HTMLElement
+  name.value = repository
+  state.value = undefined
+  open.value = true
+  void load()
+}
+defineExpose({ show, saving })
+watch(open, (shown) => {
+  if (!shown) pending?.abort()
+})
+onBeforeUnmount(() => pending?.abort())
+
+async function save() {
+  if (!canSave.value || !state.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await post<Settings>(url.value, {
+      revision: state.value.revision,
+      config: text.value,
+      allow_override: override.value,
+    })
+    open.value = false
+    announce({ notice: `Settings saved for ${name.value}.`, undo: null })
+    void client.invalidateQueries({ queryKey: keys.board })
+    emit('saved', name.value)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Unable to save settings.'
+    if (!open.value) failed(error.value)
+  } finally {
+    saving.value = false
   }
 }
 </script>
 <template>
-  <div class="mt-3 grid justify-items-start gap-3">
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      :aria-expanded="!!state"
-      :aria-label="'Repository settings for ' + name"
-      :disabled="busy"
-      @click="toggle()"
-    >
-      <HugeiconsIcon :icon="Settings02Icon" data-icon="inline-start" aria-hidden="true" />{{
-        state ? 'Close settings' : 'Repository settings'
-      }}</Button
-    >
-    <form
-      v-if="state"
-      class="grid w-full min-w-0 gap-4 rounded-lg border bg-muted/20 p-4"
-      @submit.prevent="change(true)"
-    >
+  <EditorDialog
+    v-model:open="open"
+    title="Repository settings"
+    :description="name"
+    :opener="opener"
+    wide
+    :error="error"
+    :busy="saving"
+    @submit="save()"
+  >
+    <output v-if="loading" aria-label="Settings">Loading settings…</output>
+    <template v-if="state">
       <a
         v-if="state.origin"
         :href="state.origin"
@@ -101,16 +124,13 @@ async function change(save = false) {
             : 'Review the local settings before importing. Saving switches this checkout to database settings and leaves the file untouched.'
         }}
       </p>
-      <FieldLabel
-        :for="'override-' + name"
-        class="flex items-start gap-2 rounded-md border bg-background p-3"
-      >
+      <FieldLabel :for="'override-' + name" class="flex items-start gap-2">
         <Checkbox
           :id="'override-' + name"
           :model-value="override"
-          :disabled="busy"
+          :disabled="saving || loading"
           class="mt-1"
-          @update:model-value="setOverride($event === true)"
+          @update:model-value="override = $event === true"
         />
         <span class="grid gap-1"
           ><strong>Allow TOML overrides</strong>
@@ -124,32 +144,33 @@ async function change(save = false) {
         </span>
       </FieldLabel>
       <FieldError v-if="override && state.problem">{{ state.problem }}</FieldError>
-      <fieldset :disabled="busy" class="min-w-0">
-        <RepositoryEditor
-          v-model="text"
-          :overrides="override ? state.override_keys : []"
-          @update:model-value="saved = false"
-        />
+      <fieldset :disabled="saving || loading" class="min-w-0">
+        <RepositoryEditor v-model="text" :overrides="override ? state.override_keys : []" />
       </fieldset>
       <p class="text-muted-foreground">
         Only save trusted commands. Keep tokens in the credential store. Changes apply on the next
         settings read.
       </p>
-      <div class="flex flex-wrap items-center gap-3">
-        <Button
-          type="submit"
-          :disabled="
-            busy ||
-            (state.revision > 0 && state.config === text && override === state.allow_override)
-          "
-          >{{ state.revision ? 'Save settings' : 'Save to database' }}</Button
-        >
-        <Button type="button" variant="outline" :disabled="busy" @click="change()"
-          >Reload saved settings</Button
-        >
-        <span v-if="saved" aria-live="polite">Saved</span>
-      </div>
-    </form>
-    <FieldError v-if="error">{{ error }}</FieldError>
-  </div>
+    </template>
+
+    <template #secondary>
+      <Button
+        v-if="error || state"
+        type="button"
+        class="mr-auto"
+        variant="ghost"
+        :disabled="saving || loading"
+        @click="load()"
+      >
+        <span v-if="state">Reload<span class="max-sm:sr-only"> saved settings</span></span>
+        <span v-else>Try again</span>
+      </Button>
+    </template>
+    <template #submit>
+      <Button v-if="state" type="submit" :disabled="!canSave">
+        <template v-if="saving">Saving…</template>
+        <template v-else>{{ state.revision ? 'Save settings' : 'Save to database' }}</template>
+      </Button>
+    </template>
+  </EditorDialog>
 </template>
