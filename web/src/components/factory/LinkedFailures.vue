@@ -7,6 +7,7 @@ import { HugeiconsIcon } from '@hugeicons/vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { ask } from '../../lib/actions'
+import { keys } from '../../lib/queryKeys'
 
 interface Failure {
   repository: string
@@ -19,7 +20,7 @@ interface Failure {
 const { url, count } = defineProps<{ url: string; count: number }>()
 const open = ref(false)
 const { data, isFetching, isError, refetch } = useQuery({
-  queryKey: computed(() => ['linked-failures', url]),
+  queryKey: computed(() => keys.linkedFailures(url)),
   enabled: open,
   gcTime: 0,
   staleTime: 0,
