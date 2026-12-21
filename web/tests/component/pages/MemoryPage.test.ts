@@ -1,3 +1,4 @@
+import { INLINE } from '../../support/overlay'
 import '../../support/select-fields'
 // CF-346: Undo on the Memory page puts the entry back on the page, not only on disk.
 // CF-368: a search result opens what it found, and a capped list says how many matched.
@@ -8,7 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { announce } from '@/lib/notice'
 import { reviewDue } from '@/lib/memory'
 import type { Found, Memory, MemoryRecord, RetiredRecord } from '@/lib/memory'
-import { memoryRouter, provideBoard } from '../../support/board'
+import { answer, stubFetch, memoryRouter, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
 import { Toasts } from '../../support/toasts'
 import MemoryPage from '@/pages/MemoryPage.vue'
@@ -244,7 +245,11 @@ test('the_memory_page_main_actions_are_primary_buttons', async () => {
   )
   const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
   await router.push('/memory')
-  const global = { plugins: [router], provide: provideBoard(), stubs: { teleport: true } }
+  const global = {
+    plugins: [router],
+    provide: provideBoard(),
+    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+  }
   const page = mount(MemoryPage, { attachTo: document.body, global })
   await flushPromises()
   const named = (scope: { findAll: typeof page.findAll }, text: string) => {
@@ -256,6 +261,7 @@ test('the_memory_page_main_actions_are_primary_buttons', async () => {
   const add = named(page, 'Add an entry')
   await add.trigger('click')
   const addSubmit = page.get('form[aria-label="Add an entry"] button[type="submit"]')
+  await named(page, 'Cancel').trigger('click')
   await named(page.get('[role="listitem"][aria-label="Port it"]'), 'Merge').trigger('click')
   const mergeSubmit = page.get('form[aria-label="Merge the entry"] button[type="submit"]')
   await named(page.get('[role="listitem"][aria-label="Gate it"]'), 'Retire').trigger('click')
@@ -291,7 +297,11 @@ async function opened(held: Memory) {
   )
   const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
   await router.push('/memory')
-  const global = { plugins: [router], provide: provideBoard(), stubs: { teleport: true } }
+  const global = {
+    plugins: [router],
+    provide: provideBoard(),
+    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+  }
   const page = mount(MemoryPage, { attachTo: document.body, global })
   await flushPromises()
   return page
@@ -929,7 +939,11 @@ test('add_an_entry_opens_on_its_statement_and_cancel_returns_to_the_button', asy
   )
   const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
   await router.push('/memory')
-  const global = { plugins: [router], provide: provideBoard(), stubs: { teleport: true } }
+  const global = {
+    plugins: [router],
+    provide: provideBoard(),
+    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+  }
   const page = mount(MemoryPage, { attachTo: document.body, global })
   await flushPromises()
   const named = (text: string) => {
@@ -968,7 +982,11 @@ test('add_an_entry_shows_the_first_repository_as_the_one_it_adds_to', async () =
   )
   const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
   await router.push('/memory')
-  const global = { plugins: [router], provide: provideBoard(), stubs: { teleport: true } }
+  const global = {
+    plugins: [router],
+    provide: provideBoard(),
+    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+  }
   const page = mount(MemoryPage, { attachTo: document.body, global })
   await flushPromises()
 
@@ -1008,4 +1026,50 @@ test('reviewing an idle entry defers only its inactivity reminder', () => {
   const broken = { ...held, id: 'missing', stale_cites: ['gone'] }
   const rows = [held, stale, broken]
   expect(reviewDue(rows, rows)).toEqual([broken, stale])
+})
+
+test('a failed add stays in its dialog with the chosen repository and draft, and retries once', async () => {
+  let writes = 0
+  const sent = stubFetch((_url, init) => {
+    if (init?.method !== 'POST')
+      return answer({ ...memory([restored], []), repositories: ['sample', 'second'] })
+    if (++writes === 1) return answer({ detail: 'Source missing' }, 409)
+    return answer({ notice: 'Saved', undo: null })
+  })
+  const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
+  await router.push('/memory?repository=second')
+  const global = {
+    plugins: [router],
+    provide: provideBoard(),
+    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
+  }
+  const page = mount(MemoryPage, { attachTo: document.body, global })
+  await flushPromises()
+  await page.get('button[aria-haspopup="dialog"]').trigger('click')
+  await flushPromises()
+  const dialog = page.get('[role="dialog"][aria-label="Add an entry"]')
+  expect(dialog.get<HTMLSelectElement>('select#memory-add-repository').element.value).toBe('second')
+  await dialog.get('select#memory-add-repository').setValue('sample')
+  await dialog.get('textarea').setValue('Keep this')
+  await labelled(page, 'Source').setValue('CF-2')
+  await dialog.trigger('submit')
+  await validated()
+  expect(dialog.get('[data-slot="dialog-footer"] [role="alert"]').text()).toBe('Source missing')
+  expect(dialog.get('textarea').element.value).toBe('Keep this')
+  await labelled(page, 'Source').setValue('CF-3')
+  await dialog.trigger('submit')
+  await validated()
+  expect(page.find('[role="dialog"]').exists()).toBe(false)
+  expect(sent.filter((call) => call.method === 'POST').map((call) => call.body)).toMatchObject([
+    { repository: 'sample', statement: 'Keep this', source: 'CF-2' },
+    { repository: 'sample', statement: 'Keep this', source: 'CF-3' },
+  ])
+  page.unmount()
+})
+
+test('memory points to repository setup and disables Add while there is nowhere to save', async () => {
+  const page = await searched({ ...memory([], []), repositories: [] })
+  expect(page.get('a[href="/repositories"]').text()).toBe('Add a repository')
+  expect(page.get('button[aria-haspopup="dialog"]').attributes('disabled')).toBeDefined()
+  page.unmount()
 })

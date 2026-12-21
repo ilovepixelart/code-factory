@@ -1,13 +1,15 @@
+import { INLINE, named } from '../../support/overlay'
 // The server refuses a new entry without a source (`memory::check_new`) whatever its kind, and
 // an edit of an existing entry never asks for one (`memory::edited`): the form says so before the
 // click, only for the first.
 
-import { mount } from '@vue/test-utils'
-import { expect, test, vi } from 'vitest'
-import { labelled } from '../../support/form'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, expect, test, vi } from 'vitest'
+import { labelled, validated } from '../../support/form'
 import { MEMORY_KINDS, type MemoryKind } from '@/lib/memory'
 import MemoryForm from '@/components/MemoryForm.vue'
 
+enableAutoUnmount(afterEach)
 type MemoryDraft = InstanceType<typeof MemoryForm>['$props']['start']
 
 const start = (kind: MemoryKind, source = ''): MemoryDraft => ({
@@ -20,7 +22,17 @@ const start = (kind: MemoryKind, source = ''): MemoryDraft => ({
 
 function form(draft: MemoryDraft, requireSource: boolean) {
   return mount(MemoryForm, {
-    props: { name: 'Entry', start: draft, submit: 'Add', error: '', busy: false, requireSource },
+    attachTo: document.body,
+    global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+    props: {
+      description: 'sample',
+      name: 'Entry',
+      start: draft,
+      submit: 'Add',
+      error: '',
+      busy: false,
+      requireSource,
+    },
   })
 }
 
@@ -59,4 +71,24 @@ test('an owner can clear the last active day when keeping a lesson', async () =>
   await vi.waitFor(() => {
     expect(view.emitted('save')?.[0]?.[0]).toMatchObject({ expires: '' })
   })
+})
+
+test('switching to a lesson saves its guard and why and blocks submission while saving', async () => {
+  const view = form(start('rule', 'CF-3'), true)
+  await named(view, 'Lesson').trigger('click')
+  await labelled(view, 'Guard').setValue('pnpm check')
+  await labelled(view, 'Why').setValue('Catch missing imports')
+  await view.setProps({ busy: true })
+  expect(named(view, 'Cancel').element.disabled).toBe(true)
+  expect(submit(view).attributes('aria-busy')).toBe('true')
+  expect(submit(view).get('[role="status"]').attributes('aria-hidden')).toBe('true')
+  await view.get('form').trigger('submit')
+  await validated()
+  expect(view.emitted('save')).toBeUndefined()
+  await view.setProps({ busy: false })
+  await view.get('form').trigger('submit')
+  await validated()
+  expect(view.emitted('save')).toEqual([
+    [{ ...start('lesson', 'CF-3'), guard: 'pnpm check', why: 'Catch missing imports' }],
+  ])
 })

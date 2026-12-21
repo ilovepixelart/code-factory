@@ -1,9 +1,10 @@
+import { INLINE } from '../../support/overlay'
 import '../../support/select-fields'
 // CF-364: docs/ui.md (The kanban, the Memory page), each entry shows its statement, why, source
 // and dates, its guard state, and marks an incomplete or stale entry; Mark reviewed, Edit, Merge
 // and Retire change it in place, and a refusal shows under the entry.
 
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MemoryRecord } from '@/lib/memory'
 import { clear, notice } from '@/lib/notice'
@@ -12,6 +13,8 @@ import { present } from '../../support/present'
 import MemoryEntry from '@/components/MemoryEntry.vue'
 import { validated } from '../../support/form'
 
+enableAutoUnmount(afterEach)
+const global = { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } }
 const RECORD: MemoryRecord = {
   repository: 'sample',
   id: 'port-it',
@@ -46,11 +49,17 @@ const other = (repository: string, id: string, statement: string): MemoryRecord 
 })
 
 function entry(record: Partial<MemoryRecord> = {}, others: MemoryRecord[] = []) {
-  return mount(MemoryEntry, { props: { record: { ...RECORD, ...record }, others } })
+  return mount(MemoryEntry, {
+    attachTo: document.body,
+    global,
+    props: { record: { ...RECORD, ...record }, others },
+  })
 }
 
 function due(record: Partial<MemoryRecord> = {}, overdue = true) {
   return mount(MemoryEntry, {
+    attachTo: document.body,
+    global,
     props: { record: { ...RECORD, ...record }, others: [], variant: 'due' as const, overdue },
   })
 }
@@ -220,6 +229,7 @@ describe('reviewing an entry', () => {
     await validated()
 
     expect(wrapper.find('form[aria-label="Edit the entry"]').exists()).toBe(true)
+    expect(wrapper.get('[role="dialog"]').text()).toContain('sample')
     expect(wrapper.get('[data-slot="field-error"]').text()).toBe('a statement is required')
   })
 
@@ -331,6 +341,8 @@ test('an_entry_row_is_closed_and_opens_to_its_why_and_actions', async () => {
   const summary = details.get('summary')
   const closed = details.attributes('open')
   const shut = mount(MemoryEntry, {
+    attachTo: document.body,
+    global,
     props: { record: RECORD, others: [], opened: true },
   })
 
@@ -543,6 +555,7 @@ test('a_refused_queue_action_shows_why_under_its_item', async () => {
 describe('keyboard focus follows a form that opens and closes', () => {
   function attached(record: Partial<MemoryRecord> = {}, variant: 'row' | 'due' = 'row') {
     return mount(MemoryEntry, {
+      global,
       attachTo: document.body,
       props: {
         record: { ...RECORD, ...record },
@@ -699,6 +712,7 @@ describe('the footer of a form', () => {
   test('retire_merge_and_add_a_source_put_cancel_before_the_primary', async () => {
     const wrapper = due({ source: '' }, true)
     const peer = mount(MemoryEntry, {
+      global,
       props: { record: RECORD, others: [other('sample', 'second', 'Second')] },
     })
     await button(wrapper, 'Add a source').trigger('click')

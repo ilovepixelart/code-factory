@@ -1,3 +1,4 @@
+import { INLINE } from '../../support/overlay'
 // CF-1210: every overlay has a title, Close, and the same footer order (docs/ui.md, Overlays).
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
@@ -157,7 +158,9 @@ describe('the form footers', () => {
   const common = { submit: 'Save it', error: '', busy: false }
   const footer = (wrapper: ReturnType<typeof mount>) =>
     wrapper
-      .findAll('form > [data-slot="field-group"] > [data-slot="field"]:last-child button')
+      .findAll(
+        'form > [data-slot="field-group"] > [data-slot="field"]:last-child button, form [data-slot="dialog-footer"] button',
+      )
       .map((b) => [b.text(), b.attributes('type')])
 
   test('every form puts Cancel on the left and the primary button on the right', () => {
@@ -185,7 +188,10 @@ describe('the form footers', () => {
         },
       }),
       mount(MemoryForm, {
+        attachTo: document.body,
+        global: { stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
         props: {
+          description: 'sample',
           ...common,
           name: 'Add',
           start: { kind: 'lesson', statement: '', why: '', source: '', guard: '' },

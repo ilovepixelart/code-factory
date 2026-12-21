@@ -86,16 +86,10 @@ function open(next: Mode): void {
   error.value = ''
   mode.value = next
   opener = next
-  void focusForm()
-}
-
-// Opening a form unmounts the button that opened it: focus goes to the form's first field (the
-// edit form focuses its own statement), and back to that button, or to the row, when it closes.
-async function focusForm(): Promise<void> {
-  await nextTick()
-  if (mode.value !== 'edit') {
-    card.value?.querySelector<HTMLElement>('form input, form select, form textarea')?.focus()
-  }
+  if (next !== 'edit')
+    void nextTick(() => {
+      card.value?.querySelector<HTMLElement>('form input, form select, form textarea')?.focus()
+    })
 }
 
 async function close(): Promise<void> {
@@ -111,6 +105,7 @@ async function close(): Promise<void> {
 }
 
 async function send(method: 'PATCH' | 'POST', path: string, body: object): Promise<void> {
+  if (busy.value) return
   busy.value = true
   error.value = ''
   try {
@@ -121,10 +116,6 @@ async function send(method: 'PATCH' | 'POST', path: string, body: object): Promi
     error.value = refusalText(error_)
   }
   busy.value = false
-}
-
-function save(draft: MemoryDraft): void {
-  void send('PATCH', base.value, draft)
 }
 </script>
 
@@ -178,14 +169,15 @@ function save(draft: MemoryDraft): void {
     <MemoryForm
       v-if="mode === 'edit'"
       name="Edit the entry"
+      :description="record.repository"
       :start="start"
       submit="Save and mark reviewed"
       :error="error"
       :busy="busy"
-      @save="save($event)"
+      @save="send('PATCH', base, $event)"
       @cancel="close()"
     />
-    <div v-else-if="mode === 'view'" class="mt-1 flex flex-wrap gap-2">
+    <div v-if="mode === 'view' || mode === 'edit'" class="mt-1 flex flex-wrap gap-2">
       <Button
         v-if="variant === 'due' && sourceless"
         key="source"
@@ -209,7 +201,13 @@ function save(draft: MemoryDraft): void {
           variant === 'due' ? 'Still holds' : 'Mark reviewed'
         }}
       </Button>
-      <Button type="button" variant="secondary" data-opens="edit" @click="open('edit')"
+      <Button
+        type="button"
+        variant="secondary"
+        :disabled="busy"
+        aria-haspopup="dialog"
+        data-opens="edit"
+        @click="open('edit')"
         >Edit</Button
       >
       <Button
@@ -217,13 +215,18 @@ function save(draft: MemoryDraft): void {
         key="merge"
         type="button"
         variant="secondary"
-        :disabled="!targets.length"
+        :disabled="busy || !targets.length"
         data-opens="merge"
         @click="open('merge')"
       >
         Merge
       </Button>
-      <Button type="button" variant="secondary" data-opens="retire" @click="open('retire')"
+      <Button
+        type="button"
+        variant="secondary"
+        :disabled="busy"
+        data-opens="retire"
+        @click="open('retire')"
         >Retire</Button
       >
     </div>

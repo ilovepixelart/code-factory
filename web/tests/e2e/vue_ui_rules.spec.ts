@@ -461,7 +461,7 @@ test('e2e_a_memory_entry_is_edited_in_place', async ({ served, writesBoard }) =>
   // An entry is a closed row; opening it shows its actions (CF-1171).
   await small.getByText('Keep every rule small').click()
   await small.getByRole('button', { name: 'Edit' }).click()
-  const form = writesBoard.getByRole('form', { name: 'Edit the entry' })
+  const form = writesBoard.getByRole('dialog', { name: 'Edit the entry' })
   await form.getByRole('textbox', { name: 'Statement' }).fill('Keep every rule short')
 
   await form.getByRole('button', { name: 'Save and mark reviewed' }).click()
