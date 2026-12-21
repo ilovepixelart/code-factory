@@ -15,6 +15,7 @@ PERMISSION_MODES = ("acceptEdits", "bypassPermissions")
 COORDINATOR = "coordinator"
 STOPPED_CODE = -15  # SIGTERM as asyncio reports it
 UNKNOWN_CODE = -1  # the run ended and nothing says how
+SPAWN_FAILED_CODE = -258  # no process started, count toward the queue failure cap
 TIMEOUT_CODE = -256  # the wrapper killed its group at the deadline
 BUILD_UNVERIFIED_CODE = -257  # the board could not verify the build's output
 BUILD_UNVERIFIED_REASON = "Build produced no verifiable committed changes"

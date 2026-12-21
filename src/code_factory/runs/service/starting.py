@@ -25,7 +25,7 @@ from code_factory.runs.models import (
     StartOptions,
 )
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
-from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
+from code_factory.runs.repository import HaltRepository, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
@@ -42,7 +42,6 @@ SETTINGS_CHANGED = (
 STAGES_WITH_NO_AGENT = ("merged",)
 TOKEN_GRACE_S = 300
 START_BEAT_S = 10.0
-UNKNOWN = -1
 
 
 class Starting(Reading):
@@ -379,10 +378,7 @@ class Starting(Reading):
             if begin.attached:
                 await begin.remove_made(self._ports)
             async with self._uow() as session:
-                await RunRepository(session).end(
-                    run.id,
-                    RunEnd(exit_code=UNKNOWN, ended_at=self._clock(), halted=_reason(failure)),
-                )
+                await RunRepository(session).end(run.id, begin.abandoned(failure, self._clock()))
             try:
                 await self._ports.tokens.revoke(run.id)
             except CodeFactoryError, OSError:
@@ -392,7 +388,3 @@ class Starting(Reading):
         if release_claim:
             under = run.id if run is not None and begin.attached else None
             await self._ports.teams.end_claim(begin.facts.id, under, lease_id=begin.lease_id)
-
-
-def _reason(failure: BaseException) -> str:
-    return str(failure) or type(failure).__name__

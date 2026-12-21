@@ -2,13 +2,14 @@
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import CodeFactoryError, ConflictError
+from code_factory.platform.errors import CodeFactoryError, ConflictError, UnavailableError
 from code_factory.runs.adapters.processes import Spawned
-from code_factory.runs.models import Run, StartOptions
+from code_factory.runs.models import SPAWN_FAILED_CODE, UNKNOWN_CODE, Run, StartOptions
 from code_factory.runs.ports import Given, RunPorts, Settings, TicketFacts, Tree
-from code_factory.runs.repository import RunRepository
+from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.rules.budget import ticket_allowance
 from code_factory.runs.rules.recovery import EMPTY_BUILD_LIMIT, empty_build_head
 
@@ -36,6 +37,15 @@ class StartAttempt:
     reserving_repair: bool = False
     lease_id: int | None = None
     count: int = 1
+
+    def abandoned(self, failure: BaseException, at: datetime) -> RunEnd:
+        """Attachment immediately precedes spawn. A cancellation or a lost claim is no failure."""
+        code = UNKNOWN_CODE
+        during_spawn = self.attached and self.spawned is None
+        if during_spawn and isinstance(failure, (OSError, UnavailableError)):
+            code = SPAWN_FAILED_CODE
+        reason = str(failure) or type(failure).__name__
+        return RunEnd(exit_code=code, ended_at=at, halted=reason)
 
     async def prepare_history(self, uow: UnitOfWork, count: int) -> None:
         """Read shared history once after claiming, before any attempt makes a tree."""
