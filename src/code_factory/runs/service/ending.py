@@ -13,6 +13,7 @@ from code_factory.runs.adapters import files
 from code_factory.runs.models import (
     BUILD_UNVERIFIED_CODE,
     BUILD_UNVERIFIED_REASON,
+    SPAWN_FAILED_CODE,
     STOPPED_CODE,
     TIMEOUT_CODE,
     UNKNOWN_CODE,
@@ -279,7 +280,7 @@ class Ending(BuildCollection):
         if not run.ticket_key or run.exit_code is None or state_of(run) != "failed":
             return
         log = tail or ""
-        launch = run.exit_code in {126, 127} and log.startswith(
+        wrapper_error = run.exit_code in {126, 127} and log.startswith(
             ("agent launch failed (", "claude: not found", "codex: not found")
         )
         self.record_startup(
@@ -288,10 +289,10 @@ class Ending(BuildCollection):
                 ticket=run.ticket_key,
                 repository=run.repository,
                 stage=run.stage,
-                source="Launch" if launch else "Run",
+                source="Launch" if wrapper_error or run.exit_code == SPAWN_FAILED_CODE else "Run",
                 run_id=run.id,
                 agent=run.agent,
-                reason=masked(log.splitlines()[0][:300]) if launch else reason,
+                reason=masked(log.splitlines()[0][:300]) if wrapper_error else reason,
             )
         )
 
@@ -322,6 +323,16 @@ class Ending(BuildCollection):
             data["reason"] = failure_context(tail or "", run.exit_code)
         self._record_run_failure(run, tail, str(data.get("reason", "")))
         await ports.tickets.record_event(run.ticket_key, "run.ended", run.id, data, self._clock())
+        # Abandonment already released the tree. A retry can own the same path by now.
+        if run.exit_code != SPAWN_FAILED_CODE:
+            await self._settle_workspace(run, stopped=stopped, partial_build=partial_build)
+        await files.remove(self.patterns_path(run.id))
+        await ports.teams.end_claim(run.ticket_key, run.id)
+        async with self._uow() as session:
+            await RunRepository(session).settle(run.id, self._clock())
+
+    async def _settle_workspace(self, run: Run, *, stopped: bool, partial_build: bool) -> None:
+        ports = self._ports
         refused = await self._fetched_back(run)
         if refused:
             await ports.tickets.record_event(
@@ -340,10 +351,6 @@ class Ending(BuildCollection):
             await self._snapshot(run)
         elif not partial_build:
             await self._next_step(run, fetched=not refused)
-        await files.remove(self.patterns_path(run.id))
-        await ports.teams.end_claim(run.ticket_key, run.id)
-        async with self._uow() as session:
-            await RunRepository(session).settle(run.id, self._clock())
 
     async def _next_step(self, run: Run, *, fetched: bool) -> None:
         """Hand Spec to Build, fetched Build commits to checks, and Review to its verdict.

@@ -3,8 +3,8 @@
 import json
 import re
 
-from code_factory.platform.text import masked
-from code_factory.runs.models import STOPPED_CODE, Run
+from code_factory.platform.text import masked, masked_summary
+from code_factory.runs.models import SPAWN_FAILED_CODE, STOPPED_CODE, Run
 
 _CAP = "stopped at its cap:"
 _READ_ENOUGH = "read enough: stopped at "
@@ -57,7 +57,9 @@ def _tool_name(event: dict[str, object]) -> str:
 
 
 def failure_context(log: str, exit_code: int) -> str:
-    """Summarize observed tool names and diagnostics from the redacted log tail."""
+    """Summarize the launch refusal or observations from the redacted log tail."""
+    if exit_code == SPAWN_FAILED_CODE:
+        return masked_summary(log) or "The agent could not start."
     tool = error = ""
     for line in log.split("\n"):
         if line.startswith(

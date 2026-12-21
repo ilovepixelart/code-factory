@@ -376,7 +376,7 @@ async def test_a_command_that_cannot_be_built_ends_the_run_unknown_and_gives_eve
         await runs.start(facts.id)
     assert await run_repo.active() == []
     (ended,) = await run_repo.for_ticket(facts.number)
-    assert ended.exit_code == -1
+    assert ended.exit_code == SPAWN_FAILED_CODE
     assert "interpreter's path" in ended.halted
     assert fakes.calls.log[-2:] == ["revoke", "end_claim"]
 
@@ -447,6 +447,35 @@ async def test_a_program_that_does_not_start_ends_the_run_unknown_with_its_token
     assert "revoke" in fakes.calls.log
     assert fakes.calls.log[-1] == "end_claim"
     assert "event:run.started" not in fakes.calls.log
+
+
+async def test_a_failed_review_start_settles_without_touching_a_reused_workspace(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    fakes.agents.argv = ("/no/such/program",)
+    with pytest.raises(UnavailableError, match="cannot start"):
+        await runs.start(facts.id, stage="review")
+    (ended,) = await run_repo.for_ticket(facts.number)
+    fakes.trees.refusal = "different run owns this checkout"
+    await runs.collect()
+    assert (await runs.get(ended.id)).settled_at is not None
+    assert "event:run.ended" in fakes.calls.log
+    assert not {"fetch_back", "save", "event:branch_refused"}.intersection(fakes.calls.log)
+    assert not fakes.flow.calls
+    (failure,) = await runs.startup_details()
+    assert failure.source == "Launch"
+    assert "cannot start /no/such/program" in failure.reason
+
+
+async def test_invalid_command_arguments_count_as_a_launch_failure(
+    runs: RunService, fakes: Fakes, facts: TicketFacts, run_repo: RunRepository
+) -> None:
+    fakes.agents.argv = ("/bin/echo", "invalid\x00argument")
+    with pytest.raises(UnavailableError, match="cannot start"):
+        await runs.start(facts.id)
+    (ended,) = await run_repo.for_ticket(facts.number)
+    assert ended.exit_code == SPAWN_FAILED_CODE
+    assert "invalid" not in ended.halted
 
 
 async def _fail_after_spawn(*_: object, **__: object) -> None:
