@@ -200,10 +200,12 @@ def test_the_summary_is_estimated_when_a_priced_pull_request_is() -> None:
     assert cost_summary([costed(P1, costs), costed(P2)], 0).estimated is True
 
 
-def test_an_empty_cohort_has_no_median_and_no_totals() -> None:
+def test_an_empty_cohort_has_no_median_and_zero_totals() -> None:
+    """All coverage counts are zero. There is no measured monetary total."""
     got = cost_summary([], 0.0)
     assert (got.median, got.priced, got.of, got.estimated) == (None, 0, 0, False)
     assert [(c.median, c.total) for c in got.by_component] == [(None, None)] * 4
+    assert [(c.applicable, c.priced, c.complete) for c in got.by_component] == [(0, 0, 0)] * 4
     assert [(s.median, s.priced, s.of) for s in got.by_size] == [(None, 0, 0)] * 4
 
 
