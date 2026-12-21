@@ -16,6 +16,8 @@ from code_factory.stages.rules.logs import no_verdict
 CONFLICT = "conflict"
 SHORT = 12
 LINE = 500
+LOG_BYTES = 24 * 1024
+STEP_BYTES = 1024
 
 
 def feedback_reason(pull: PullView, own: int | None) -> str:
@@ -116,6 +118,19 @@ def decide_round(count: int, cap: int, *, can_start: bool, given: bool) -> Round
     return "started" if can_start else "waiting"
 
 
+def _excerpt(values: Sequence[str], mask: Callable[[str], str], separator: str, budget: int) -> str:
+    """Bound the UTF-8 contribution to a launch argument even with many short failures."""
+    parts = []
+    for value in values:
+        clean = mask(value).replace("\x00", "?")[:LINE]
+        budget -= len(clean.encode()) + len(separator)
+        if budget < 0:
+            parts.append("[additional diagnostics omitted]")
+            break
+        parts.append(clean)
+    return separator.join(parts)
+
+
 def checks_task(
     head: str, code: int, steps: Sequence[str], lines: Sequence[str], mask: Callable[[str], str]
 ) -> str:
@@ -124,9 +139,10 @@ def checks_task(
     A log is outside text and the task goes into a prompt that leaves the machine: each line is
     masked, then cut.
     """
-    at = f" at {', '.join(steps)}" if steps else ""
-    quoted = [mask(line)[:LINE] for line in lines]
-    said = f"Their log says:\n{chr(10).join(quoted)}\n" if quoted else ""
+    names = _excerpt(steps, mask, ", ", STEP_BYTES)
+    at = f" at {names}" if names else ""
+    quoted = _excerpt(lines, mask, "\n", LOG_BYTES)
+    said = f"Their log says:\n{quoted}\n" if quoted else ""
     return (
         f"The board's checks failed on {head[:SHORT]}{at} (exit {code}). {said}"
         "Fix the cause on this branch, and keep every test green."

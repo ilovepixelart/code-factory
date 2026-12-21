@@ -1,6 +1,7 @@
 // CF-324: "Show ended" is remembered in the board's own storage, like every other setting.
 // CF-1194: the page reads the server's page of sessions and draws it with the page control.
 
+import { testQueryClient } from '../../support/unstubbed-fetch'
 import { variantOf } from '../../support/button'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -447,6 +448,23 @@ test('startup failures are visible even without a session', async () => {
   expect(details.text()).toContain('No available agent')
   expect(details.text()).toContain('Login expired')
   expect(details.get('a[target="_blank"]').attributes('href')).toBe('/api/runs/abc123/log')
-  expect(details.get('a').attributes('href')).toContain('/tickets/sample/CF-14')
+  const link = details.get<HTMLAnchorElement>('a').element
+  expect(link.getAttribute('href')).toContain('/tickets/sample/CF-14')
+  link.focus()
+  testQueryClient().setQueryData<unknown[]>(['startup-log'], (old) => [
+    {
+      ticket: 'CF-15',
+      repository: 'sample',
+      stage: 'spec',
+      source: 'Manual',
+      reason: 'New hold',
+      at: '2026-12-21T10:01:00Z',
+    },
+    ...(old ?? []),
+  ])
+  await flushPromises()
+  expect(details.get('a').attributes('href')).toContain('/tickets/sample/CF-15')
+  expect(document.activeElement).toBe(link)
+  expect(link.getAttribute('href')).toContain('/tickets/sample/CF-14')
   view.unmount()
 })

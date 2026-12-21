@@ -10,6 +10,8 @@ from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader, QueueRepository
 from code_factory.follower.rules import NOT_STARTED, recurring_due
 from code_factory.follower.rules.queue import iter_queue
+from code_factory.follower.service.checkouts import CheckoutRetries
+from code_factory.git.models import CheckoutBlockedError, SetupFailedError
 from code_factory.platform.background import PassObserver
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.deadlines import dispatch_timeout
@@ -19,7 +21,7 @@ from code_factory.platform.errors import (
     DatabaseUnavailableError,
     StaleDispatchError,
 )
-from code_factory.platform.text import masked
+from code_factory.platform.text import masked_summary
 from code_factory.runs.models import StartupEvent
 
 logger = logging.getLogger(__name__)
@@ -104,6 +106,7 @@ class FollowerService:
         self._failures: dict[str, tuple[str, ...]] = {}
         self._readiness = readiness
         self._on_hold = on_hold
+        self._checkouts = CheckoutRetries()
         self._holds: dict[str, tuple[str, str, bool, str]] = {}
         self._preflight = preflight
         self._factory_id = factory_id
@@ -159,6 +162,7 @@ class FollowerService:
     async def _start_queued(self) -> str:
         board = self._ports.board
         cards = await board.cards()
+        self._checkouts.reconcile(cards)
         if not cards:
             self._holds.clear()
             await self._queue.write({}, self._clock())
@@ -223,7 +227,7 @@ class FollowerService:
         self, ticket: str, card: Card, decision: Planned, stage: str, run_id: str
     ) -> None:
         failed = card.failed_run
-        reason = masked(decision.reason.splitlines()[0][:300])
+        reason = masked_summary(decision.reason, 300)
         if self._on_hold:
             self._on_hold(
                 StartupEvent(
@@ -250,6 +254,11 @@ class FollowerService:
     async def _start(self, planned: Planned, card: Card) -> Planned:
         if planned.reason:
             return planned
+        if wait := self._checkouts.wait(card.id, self._clock()):
+            return wait
+        return await self._try_start(planned, card)
+
+    async def _try_start(self, planned: Planned, card: Card) -> Planned:
         stage = card.run_stage or card.stage
         try:
             if self._preflight is not None:
@@ -268,16 +277,22 @@ class FollowerService:
         except TimeoutError:
             raise
         except OSError as error:
-            logger.exception("dispatch failed ticket=%s stage=%s", planned.id, stage)
             return Planned(
                 id=planned.id,
                 reason=f"{NOT_STARTED}check checkout and runtime ({type(error).__name__})",
                 requires_owner=True,
             )
+        except (CheckoutBlockedError, SetupFailedError) as error:
+            return self._checkouts.failed(card, self._clock(), str(error))
         except StaleDispatchError as stale:
             return Planned(id=planned.id, reason=str(stale))
         except CodeFactoryError as refused:
-            return Planned(id=planned.id, reason=f"{NOT_STARTED}{refused}", requires_owner=True)
+            return Planned(
+                id=planned.id,
+                reason=f"{NOT_STARTED}{masked_summary(str(refused))}",
+                requires_owner=True,
+            )
+        self._checkouts.started(card.id)
         return planned
 
     async def _file_recurring(self) -> str:

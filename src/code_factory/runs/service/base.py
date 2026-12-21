@@ -9,7 +9,7 @@ from pathlib import Path
 
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import CodeFactoryError
-from code_factory.platform.text import masked
+from code_factory.platform.text import masked_summary
 from code_factory.runs.adapters.processes import ProcessRegistry, Target
 from code_factory.runs.models import Run, StartupEvent
 from code_factory.runs.ports import RunPorts
@@ -65,7 +65,7 @@ class ServiceBase:
     ) -> None:
         """Record an owner start that failed before the board could show a session."""
         reason = str(error) if isinstance(error, CodeFactoryError) else error.strerror
-        reason = masked((reason or type(error).__name__).splitlines()[0][:300])
+        reason = masked_summary(reason or type(error).__name__, 300)
         self.record_startup(
             StartupEvent(
                 at=self._clock(),

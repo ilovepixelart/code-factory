@@ -1,6 +1,6 @@
 """What a recorded run is: active, unfinished, reported, and which state the board shows."""
 
-from code_factory.runs.models import STOPPED_CODE, Run, RunState
+from code_factory.runs.models import SPAWN_FAILED_CODE, STOPPED_CODE, Run, RunState
 
 RUNNER_PREFIX = "runner:"
 
@@ -31,6 +31,8 @@ def state_of(run: Run) -> RunState:
         return "running"
     if run.limited_until is not None:
         return "limited"
+    if run.exit_code == SPAWN_FAILED_CODE:
+        return "failed"
     if run.halted or run.exit_code == STOPPED_CODE:
         return "stopped"
     return "finished" if run.exit_code == 0 else "failed"

@@ -2,13 +2,21 @@
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.platform.errors import CodeFactoryError, ConflictError
+from code_factory.platform.errors import (
+    CodeFactoryError,
+    ConflictError,
+    DatabaseBusyError,
+    DatabaseUnavailableError,
+    UnavailableError,
+)
+from code_factory.platform.text import masked_summary
 from code_factory.runs.adapters.processes import Spawned
-from code_factory.runs.models import Run, StartOptions
+from code_factory.runs.models import SPAWN_FAILED_CODE, UNKNOWN_CODE, Run, StartOptions
 from code_factory.runs.ports import Given, RunPorts, Settings, TicketFacts, Tree
-from code_factory.runs.repository import RunRepository
+from code_factory.runs.repository import RunEnd, RunRepository
 from code_factory.runs.rules.budget import ticket_allowance
 from code_factory.runs.rules.recovery import EMPTY_BUILD_LIMIT, empty_build_head
 
@@ -31,11 +39,25 @@ class StartAttempt:
     empty_build_head: str = ""
     diagnostic_retry: bool = False
     run: Run | None = None
+    building_command: bool = False
     spawned: Spawned | None = None
     attached: bool = False
     reserving_repair: bool = False
     lease_id: int | None = None
     count: int = 1
+
+    def abandoned(self, failure: BaseException, at: datetime) -> RunEnd:
+        """Count command and spawn errors separately from cancellation or a lost claim."""
+        code = UNKNOWN_CODE
+        during_spawn = self.attached and self.spawned is None
+        if (
+            (self.building_command or during_spawn)
+            and isinstance(failure, (OSError, UnavailableError))
+            and not isinstance(failure, (DatabaseBusyError, DatabaseUnavailableError))
+        ):
+            code = SPAWN_FAILED_CODE
+        reason = masked_summary(str(failure)) or type(failure).__name__
+        return RunEnd(exit_code=code, ended_at=at, halted=reason)
 
     async def prepare_history(self, uow: UnitOfWork, count: int) -> None:
         """Read shared history once after claiming, before any attempt makes a tree."""

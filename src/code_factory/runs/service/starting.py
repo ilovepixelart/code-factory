@@ -25,7 +25,7 @@ from code_factory.runs.models import (
     StartOptions,
 )
 from code_factory.runs.ports import Given, LaunchPlan, TicketFacts, Tree
-from code_factory.runs.repository import HaltRepository, RunEnd, RunRepository
+from code_factory.runs.repository import HaltRepository, RunRepository
 from code_factory.runs.rules import budget as budget_rules
 from code_factory.runs.rules.budget import Spent
 from code_factory.runs.service.reading import Reading
@@ -42,7 +42,6 @@ SETTINGS_CHANGED = (
 STAGES_WITH_NO_AGENT = ("merged",)
 TOKEN_GRACE_S = 300
 START_BEAT_S = 10.0
-UNKNOWN = -1
 
 
 class Starting(Reading):
@@ -133,7 +132,8 @@ class Starting(Reading):
         """Start a run of the ticket; the refusal is a sentence (`ConflictError`).
 
         A claim is taken first and given back on any failure after it. A failure after the row
-        exists ends the row (-1) with the reason, revokes its token and leaves no process.
+        exists ends the row with the reason, revokes its token and leaves no process.
+        Command preparation and spawn errors count toward the automatic retry limit.
         """
         facts = await self._ports.tickets.facts(ticket_id)
         begin = StartAttempt(facts, stage or facts.column, options or StartOptions())
@@ -307,7 +307,9 @@ class Starting(Reading):
             lifetime_s=limit + TOKEN_GRACE_S,
             token=token,
         )
+        begin.building_command = True
         launch = await self._ports.agents.launch(plan)
+        begin.building_command = False
         async with self._start_slots:
             if (repair := begin.options.repair) is not None:
                 begin.reserving_repair = True
@@ -379,10 +381,7 @@ class Starting(Reading):
             if begin.attached:
                 await begin.remove_made(self._ports)
             async with self._uow() as session:
-                await RunRepository(session).end(
-                    run.id,
-                    RunEnd(exit_code=UNKNOWN, ended_at=self._clock(), halted=_reason(failure)),
-                )
+                await RunRepository(session).end(run.id, begin.abandoned(failure, self._clock()))
             try:
                 await self._ports.tokens.revoke(run.id)
             except CodeFactoryError, OSError:
@@ -392,7 +391,3 @@ class Starting(Reading):
         if release_claim:
             under = run.id if run is not None and begin.attached else None
             await self._ports.teams.end_claim(begin.facts.id, under, lease_id=begin.lease_id)
-
-
-def _reason(failure: BaseException) -> str:
-    return str(failure) or type(failure).__name__

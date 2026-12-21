@@ -21,6 +21,7 @@ from code_factory.platform.errors import DatabaseUnavailableError
 from code_factory.platform.module import Resources
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.runs.models import SPAWN_FAILED_CODE
 from code_factory.runs.repository import RunRepository
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import Ticket
@@ -311,6 +312,7 @@ async def test_recovery_ignores_unlinked_starts_and_foreign_actors(
     [
         ("exit", "Run exited with code 1"),
         ("halt", "Run halted"),
+        ("start", "Agent failed to start"),
         ("limit", "Agent usage limit reached"),
         ("missing", "No exit recorded"),
     ],
@@ -331,8 +333,8 @@ async def test_linked_pending_and_failed_attempts_do_not_inflate_recovery(
             started_at=now,
             ended_at=now,
             settled_at=now,
-            exit_code=None if failure == "missing" else 1,
-            halted="private reason" if failure == "halt" else "",
+            exit_code={"missing": None, "start": SPAWN_FAILED_CODE}.get(failure, 1),
+            halted="private reason" if failure in {"halt", "start"} else "",
             limited_until=now if failure == "limit" else None,
             commits=[COMMIT],
         )

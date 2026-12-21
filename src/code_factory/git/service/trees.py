@@ -11,9 +11,11 @@ from code_factory.git.adapters import trees as tree_io
 from code_factory.git.adapters.folders import exists, snapshot_tree, threaded
 from code_factory.git.adapters.transport import fetch_origin
 from code_factory.git.models import (
+    CheckoutBlockedError,
     GitFacts,
     Redirected,
     Removed,
+    SetupFailedError,
     TreeFolders,
     TreeInfo,
     TreeKind,
@@ -29,7 +31,7 @@ from code_factory.git.rules.branches import (
     is_commit_id,
     ticket_branch,
 )
-from code_factory.git.rules.folders import TREES, kept_paths, validate_tree
+from code_factory.git.rules.folders import TREES, kept_paths, tree_info, validate_tree
 from code_factory.git.rules.landing import lost_words
 from code_factory.git.service.plain import PlainMixin
 from code_factory.platform.errors import (
@@ -45,29 +47,6 @@ LINKED = (
     "of its own: once its work is committed, remove it with `code-factory worktrees remove "
     "{ticket}` (its branch stays) and start again"
 )
-
-
-def _info(  # noqa: PLR0913  # the optional columns of a listing row
-    record: TreeRecord,
-    *,
-    ahead: int | None = None,
-    uncommitted: int = 0,
-    merged: bool = False,
-    valid: bool = True,
-    orphan: str = "",
-) -> TreeInfo:
-    return TreeInfo(
-        name=record.name,
-        kind=record.kind,
-        ticket_id=record.ticket_id,
-        branch=record.branch,
-        path=record.path,
-        ahead=ahead,
-        uncommitted=uncommitted,
-        merged=merged,
-        valid=valid,
-        orphan=orphan,
-    )
 
 
 class TreesMixin(PlainMixin):
@@ -130,17 +109,21 @@ class TreesMixin(PlainMixin):
             raise BadRequestError(msg)
         existing = await self._record(repository, tree.name)
         if existing is not None and existing.kind is TreeKind.WORKTREE and not by_hand:
-            raise ConflictError(LINKED.format(path=existing.path, ticket=ticket_id))
+            raise CheckoutBlockedError(LINKED.format(path=existing.path, ticket=ticket_id))
         branch = attempt_branch(own, attempt)
         if existing is not None and await threaded(tree.is_dir):
             await self._restore_review_head(repository, tree, review_head)
-            return _info(existing)
+            return tree_info(existing)
         if existing is not None:  # the row outlived its folder
             async with self._uow() as session:
                 await GitStore(session, self._factory_id).remove_tree(repository, tree.name)
         if await threaded(lambda: os.path.lexists(tree)):
-            msg = f"{tree} exists with no record, so the board neither uses nor deletes it"
-            raise ConflictError(msg)
+            msg = (
+                f"{tree} exists with no record, so the board neither uses nor deletes it. "
+                "Confirm no run is using it, then preserve the entire folder outside the "
+                "worktrees directory and retry. Inspect any unmerged work separately."
+            )
+            raise CheckoutBlockedError(msg)
         base = await self._cut_from(repository, ticket_id, own, attempt, facts)
         record = TreeRecord(
             repository=repository, name=tree.name,
@@ -152,7 +135,7 @@ class TreesMixin(PlainMixin):
         if declare_branch and ticket.branch != branch and attempt == 0:
             await self._ports.tickets.record_branch(repository, ticket_id, branch)
         self.invalidate(repository)
-        return _info(record).model_copy(update={"made": True})
+        return tree_info(record).model_copy(update={"made": True})
 
     async def _cut_from(
         self, repository: str, ticket_id: str, own: str, attempt: int, facts: GitFacts
@@ -189,7 +172,7 @@ class TreesMixin(PlainMixin):
                         )
                     await tree_io.make_clone(run, root, tree, record.branch, record.token)
             if clone:
-                await self._set_up(record, root)
+                await self._set_up(record, root, base if exists else None)
             await self._insert(record)
         except BaseException:
             if owned:
@@ -204,7 +187,7 @@ class TreesMixin(PlainMixin):
             msg = f"{record.name} is already recorded for {record.repository}"
             raise ConflictError(msg)
 
-    async def _set_up(self, record: TreeRecord, root: Path) -> None:
+    async def _set_up(self, record: TreeRecord, root: Path, reused_base: str | None) -> None:
         snapshot = await threaded(lambda: snapshot_tree(Path(record.path), root))
         checked = validate_tree(snapshot, record)
         if isinstance(checked, Redirected):
@@ -214,7 +197,11 @@ class TreesMixin(PlainMixin):
         )
         if outcome.code == 0:
             return
-        raise UnavailableError(outcome.failure_message())
+        message = outcome.failure_message()
+        if reused_base is not None:
+            hint = await tree_io.branch_setup_hint(self._runner, root, record.branch, reused_base)
+            message = f"{message}. {hint}"
+        raise SetupFailedError(message)
 
     async def _remove_folder(self, repository: str, tree: Path) -> None:
         root = await self._root(repository)
@@ -286,11 +273,11 @@ class TreesMixin(PlainMixin):
 
     async def _described(self, repository: str, record: TreeRecord) -> TreeInfo:
         if not await exists(Path(record.path)):
-            return _info(record, valid=False, orphan="the folder is gone")
+            return tree_info(record, valid=False, orphan="the folder is gone")
         try:
             folders = await self._folders(repository, record.name)
         except Exception as error:  # noqa: BLE001  # a redirected tree is listed, not raised
-            return _info(record, valid=False, orphan=str(error))
+            return tree_info(record, valid=False, orphan=str(error))
         facts = await self.facts(repository)
         base = fact_rules.base_branch(facts)
         run = self._runner
@@ -302,7 +289,7 @@ class TreesMixin(PlainMixin):
                 path, ["merge-base", "--is-ancestor", "HEAD", base], clone=folders.is_clone
             )
         ).ok
-        return _info(
+        return tree_info(
             record, ahead=int(count) if count is not None and count.isdigit() else None,
             uncommitted=len([line for line in (status or "").splitlines() if line]), merged=merged,
         )  # fmt: skip

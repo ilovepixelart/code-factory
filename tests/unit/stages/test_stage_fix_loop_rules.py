@@ -338,3 +338,16 @@ def test_the_checks_task_masks_then_cuts_each_line_to_500_characters() -> None:
     quoted = task.splitlines()[1:3]
     assert quoted[0] == 'error: {"token": "[redacted]"}'
     assert quoted[1] == "error " + "x" * 494
+
+
+def test_large_check_logs_cannot_fill_the_launch_argument() -> None:
+    line = "error abc123\x00 " + "界" * 490
+    lines = [line] * 11000
+    assert len(line.encode()) * len(lines) > 15 * 1024 * 1024
+    task = checks_task("deadbeef", 1, ["lint abc123"] * 1000, lines, mask)
+    assert len(task.encode()) < 26 * 1024
+    assert "error [redacted]?" in task
+    assert "abc123" not in task
+    assert "\x00" not in task
+    assert task.count("[additional diagnostics omitted]") == 2
+    assert task.endswith("keep every test green.")

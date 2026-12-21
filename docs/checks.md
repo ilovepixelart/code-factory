@@ -167,6 +167,27 @@ A run is contained unless the repository sets `[agents] sandbox = false`: in a c
 the log. `show`, `list`, `main`, `verify`, `flaky`, `forget-cache` and `reconcile` are the other
 actions (`checks/cli.py`).
 
+### Node heap limits on WSL and other hosts
+
+In repository settings under Checks, set Node heap mib or add this key to the
+existing repository configuration. Leave it unset to preserve Node defaults.
+
+```toml
+[checks]
+node_heap_mib = 1536
+```
+
+Choose 128 to 65536 MiB. The check shell appends `--max-old-space-size` to
+`NODE_OPTIONS` for the required, fast and default-branch commands and their
+children, including quality steps and sealed regressions. This works in a
+container, the sandbox and direct execution. Setup, the separate formatting
+pass, release verification, agents and the board keep their own environment.
+A check that clears the variable or passes its own Node flags may override it.
+
+The limit covers V8 old space per Node process. Total usage also includes
+native memory, buffers, other processes and concurrent workers. If WSL still
+runs out of memory, lower the test runner's worker count in the check command.
+
 ## How a run goes
 
 1. **Queued.** A row in `check_runs` is the queue, the container turn and the heartbeat in one.

@@ -8,6 +8,7 @@ import { FieldError } from '@/components/ui/field'
 import { Button } from '@/components/ui/button'
 import { SECTIONS, type Inbox, type Section } from '../../lib/metrics'
 import { clock, cost, span } from '../../lib/format'
+import { agentHeading } from './inbox'
 
 const { inbox, now } = defineProps<{ inbox: Inbox; now: number }>()
 interface DailyBrief {
@@ -40,7 +41,9 @@ const labels: Record<Section, string> = {
   rules: 'Rules',
   memory: 'Memory proposals',
   sessions: 'Waiting sessions',
-  stopped: 'Stopped agents',
+  get stopped() {
+    return agentHeading(inbox.stopped)
+  },
   screens: 'Screens',
   mergeable: 'Ready to merge',
   failing: 'Failing PRs',

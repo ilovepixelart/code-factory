@@ -70,7 +70,21 @@ const entries = computed(() => {
         {{ isFetching ? 'Loading…' : 'No startup issues recorded.' }}
       </output>
       <ol class="mt-2 max-h-80 divide-y overflow-auto overscroll-contain">
-        <li v-for="(entry, index) in entries" :key="index" class="py-3">
+        <li
+          v-for="entry in entries"
+          :key="
+            entry.run_id ||
+            JSON.stringify([
+              entry.at,
+              entry.repository,
+              entry.ticket,
+              entry.stage,
+              entry.source,
+              entry.reason,
+            ])
+          "
+          class="py-3"
+        >
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <RouterLink
               class="font-medium text-foreground underline underline-offset-4"
