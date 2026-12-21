@@ -38,7 +38,7 @@ export function useTicketReceipt() {
       announce({ notice: notice.text + '. Board refresh failed.', undo: null }, follow)
     }
     await nextTick()
-    if (id && /^CF-[0-9]+$/.test(id) && notice.follow === follow)
+    if (id && /^CF-\d+$/.test(id) && notice.follow === follow)
       document.querySelector(`[data-ticket="${id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
