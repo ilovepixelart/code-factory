@@ -3,9 +3,9 @@
 from code_factory.agents.service import AgentService
 from code_factory.commands.cli import commands
 from code_factory.commands.models import HookEntry
-from code_factory.commands.projects import ProjectService
 from code_factory.commands.routes import router
 from code_factory.commands.service import CommandService, RepositoryTracker, hook_entries
+from code_factory.commands.service.projects import ProjectService
 from code_factory.hooks.service import HookService
 from code_factory.platform.module import Module, Resources
 from code_factory.platform.services import Services

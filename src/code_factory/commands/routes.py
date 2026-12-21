@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from code_factory.commands.models import TrackBody
-from code_factory.commands.projects import (
+from code_factory.commands.service import RepositoryTracker
+from code_factory.commands.service.projects import (
     Connection,
     Editor,
     ProjectService,
@@ -15,7 +16,6 @@ from code_factory.commands.projects import (
     Update,
     connection,
 )
-from code_factory.commands.service import RepositoryTracker
 from code_factory.platform.web.dependencies import service_of
 
 router = APIRouter(prefix="/api", tags=["repositories"])

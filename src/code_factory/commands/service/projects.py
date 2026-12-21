@@ -12,8 +12,8 @@ import anyio
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from code_factory.agents.service import AgentService
-from code_factory.commands.catalog import catalog, namespace_for
-from code_factory.commands.managed import clone
+from code_factory.commands.service.catalog import catalog, namespace_for
+from code_factory.commands.service.managed import clone
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,

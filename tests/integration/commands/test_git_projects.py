@@ -9,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
 
-from code_factory.commands import managed
-from code_factory.commands.projects import ProjectService
+from code_factory.commands.service import managed
+from code_factory.commands.service.projects import ProjectService
 from code_factory.git.adapters.runner import GitRunner
 from code_factory.git.service import GitService
 from code_factory.platform.errors import ConflictError, UnavailableError
