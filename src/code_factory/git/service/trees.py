@@ -11,9 +11,11 @@ from code_factory.git.adapters import trees as tree_io
 from code_factory.git.adapters.folders import exists, snapshot_tree, threaded
 from code_factory.git.adapters.transport import fetch_origin
 from code_factory.git.models import (
+    CheckoutBlockedError,
     GitFacts,
     Redirected,
     Removed,
+    SetupFailedError,
     TreeFolders,
     TreeInfo,
     TreeKind,
@@ -130,7 +132,7 @@ class TreesMixin(PlainMixin):
             raise BadRequestError(msg)
         existing = await self._record(repository, tree.name)
         if existing is not None and existing.kind is TreeKind.WORKTREE and not by_hand:
-            raise ConflictError(LINKED.format(path=existing.path, ticket=ticket_id))
+            raise CheckoutBlockedError(LINKED.format(path=existing.path, ticket=ticket_id))
         branch = attempt_branch(own, attempt)
         if existing is not None and await threaded(tree.is_dir):
             await self._restore_review_head(repository, tree, review_head)
@@ -144,7 +146,7 @@ class TreesMixin(PlainMixin):
                 "Confirm no run is using it, then preserve the entire folder outside the "
                 "worktrees directory and retry. Inspect any unmerged work separately."
             )
-            raise ConflictError(msg)
+            raise CheckoutBlockedError(msg)
         base = await self._cut_from(repository, ticket_id, own, attempt, facts)
         record = TreeRecord(
             repository=repository, name=tree.name,
@@ -222,7 +224,7 @@ class TreesMixin(PlainMixin):
         if reused_base is not None:
             hint = await tree_io.branch_setup_hint(self._runner, root, record.branch, reused_base)
             message = f"{message}. {hint}"
-        raise UnavailableError(message)
+        raise SetupFailedError(message)
 
     async def _remove_folder(self, repository: str, tree: Path) -> None:
         root = await self._root(repository)
