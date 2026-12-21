@@ -58,6 +58,29 @@ for (const [name, size] of [
   }
 }
 
+test('a slow PR chart keeps merge quality in place on a phone', async ({ api, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await watchShifts(page)
+  let release!: () => void
+  const held = new Promise<void>((done) => {
+    release = done
+  })
+  await page.route('**/api/factory/prs/series?*', async (route) => {
+    await held
+    await route.continue()
+  })
+  try {
+    await page.goto(api.url + '/analytics')
+    await expect(page.getByRole('region', { name: 'Whether it held' })).toBeVisible()
+    await expect(page.getByText('Reading board-opened pull requests')).toBeAttached()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('region', { name: 'Board-opened PRs' })).toBeVisible()
+  await lateShifts(page)
+  expect(await shifted(page)).toBeLessThan(LIMIT)
+})
+
 test('e2e_on_a_phone_moving_between_pages_does_not_jump', async ({ api, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await watchShifts(page)
