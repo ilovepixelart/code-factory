@@ -20,9 +20,10 @@ function pick(value: string | number) {
 </script>
 <template>
   <Field>
-    <FieldLabel for="mcp-preset">Server preset</FieldLabel>
+    <FieldLabel id="mcp-preset-label" for="mcp-preset">Server preset</FieldLabel>
     <Select
       id="mcp-preset"
+      aria-labelledby="mcp-preset-label"
       :disabled="busy"
       class="w-full"
       :model-value="selected?.[0] ?? ''"

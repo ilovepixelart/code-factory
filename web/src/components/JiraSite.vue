@@ -67,9 +67,10 @@ async function save() {
     @submit="save()"
   >
     <Field :data-invalid="error ? true : undefined">
-      <FieldLabel for="jira-site">Jira site URL</FieldLabel>
+      <FieldLabel id="jira-site-label" for="jira-site">Jira site URL</FieldLabel>
       <Input
         id="jira-site"
+        aria-labelledby="jira-site-label"
         :model-value="draft"
         inputmode="url"
         autocomplete="off"

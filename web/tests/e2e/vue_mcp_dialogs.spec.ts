@@ -61,6 +61,9 @@ test('MCP add is the header action and preserves its disabled preset across a re
   const dialog = page.getByRole('dialog', { name: 'Add MCP server' })
   const name = dialog.getByRole('textbox', { name: 'Name' })
   await expect(name).toBeFocused()
+  await expect(dialog.getByRole('spinbutton', { name: 'Request timeout in seconds' })).toHaveValue(
+    '25',
+  )
   await choose(dialog.getByRole('combobox', { name: 'Server preset' }), {
     label: 'Microsoft Learn',
   })
@@ -143,10 +146,10 @@ test('MCP JSON and Docker modes stay in the editor and do not send malformed set
   await page.getByRole('button', { name: 'Add server' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add MCP server' })
   await dialog.getByText('Docker stdio', { exact: true }).click()
-  await expect(dialog.getByLabel('Installed Docker image ID')).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: 'Installed Docker image ID' })).toBeVisible()
   await fits(dialog)
   await dialog.getByText('JSON', { exact: true }).click()
-  await dialog.getByLabel('Server configuration (JSON)').fill('{')
+  await dialog.getByRole('textbox', { name: 'Server configuration (JSON)' }).fill('{')
   await dialog.getByRole('button', { name: 'Save configuration' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('Enter valid JSON.')
   await expect(dialog.getByRole('alert')).toBeInViewport()
@@ -173,7 +176,7 @@ test('a pending Jira save stays single through Escape and Back and shows a late 
   await open.click()
   const dialog = page.getByRole('dialog', { name: 'Set Jira site' })
   try {
-    await dialog.getByLabel('Jira site URL').fill('https://test.atlassian.net')
+    await dialog.getByRole('textbox', { name: 'Jira site URL' }).fill('https://test.atlassian.net')
     const save = dialog.getByRole('button', { name: 'Save site' })
     await save.click()
     await expect(save).toBeDisabled()
@@ -188,6 +191,6 @@ test('a pending Jira save stays single through Escape and Back and shows a late 
   await expect(page.getByText('Site changed on the host')).toBeVisible()
   expect(writes).toBe(1)
   await open.click()
-  await expect(dialog.getByLabel('Jira site URL')).toHaveValue('')
+  await expect(dialog.getByRole('textbox', { name: 'Jira site URL' })).toHaveValue('')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
