@@ -12,4 +12,4 @@ export interface TicketRef {
 export const panelTicket = ref<TicketRef | null>(null)
 
 /** Opens the new ticket form, which the shell holds so every page and the command menu reach it. */
-export const NEW_TICKET: InjectionKey<() => void> = Symbol('new ticket')
+export const NEW_TICKET: InjectionKey<(repository?: string) => void> = Symbol('new ticket')

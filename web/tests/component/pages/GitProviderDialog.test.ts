@@ -84,10 +84,12 @@ test('editing a provider keeps its identity, clears stale choices and closes on 
   expect(isOpen(page)).toBe(false)
   expect(page.text()).toContain('northwind saved.')
   const links = page.findAllComponents(RouterLinkStub)
-  expect(links.map((link) => [link.text(), link.props('to')])).toEqual([
-    ['Repositories', '/repositories'],
-    ['Choose a repository', '/repositories'],
+  expect(links.map((link) => link.props('to'))).toEqual([
+    '/repositories',
+    { path: '/repositories', state: { addFromProvider: '1' } },
+    { path: '/repositories', state: { addFromProvider: '1' } },
   ])
+  expect(links.at(-1)?.text()).toBe('Choose a repository')
   page.unmount()
 })
 

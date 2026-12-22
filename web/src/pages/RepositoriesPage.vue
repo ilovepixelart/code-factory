@@ -6,13 +6,14 @@ import { FieldError } from '@/components/ui/field'
 import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
 import { computed, ref, inject, useTemplateRef } from 'vue'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { Settings02Icon } from '@hugeicons/core-free-icons'
+import { Settings02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '@/lib/queries'
 import { ask } from '@/lib/actions'
 import { BOARD } from '@/lib/live'
 import { STAGES, STAGE_LABELS } from '@/lib/board'
 import { ticketHref } from '@/lib/ticket'
+import { NEW_TICKET } from '@/lib/openTicket'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
@@ -37,6 +38,7 @@ interface Host {
   repositories: Checkout[]
 }
 const board = inject(BOARD, null)
+const openTicket = inject(NEW_TICKET, () => undefined)
 const client = useQueryClient()
 const queryKey = ['project-health']
 const scan = useQuery({
@@ -56,12 +58,21 @@ function needsHelp(repo: Checkout) {
 }
 const attention = computed(() => repositories.value.filter(needsHelp))
 const onlyIssues = ref(false)
-const visible = computed(() => (onlyIssues.value ? attention.value : repositories.value))
+const added = ref('')
+const visible = computed(() => {
+  const rows = onlyIssues.value ? attention.value : repositories.value
+  const first = rows.find((row) => row.name === added.value)
+  return first ? [first, ...rows.filter((row) => row !== first)] : rows
+})
 // A new scan can remove a filtered row while its draft is open. Keep one editor on the page.
 const editor = useTemplateRef<InstanceType<typeof RepositorySettings>>('editor')
 const expanded = ref('')
 function saved(name: string, created = false) {
-  if (created) onlyIssues.value = false
+  if (created) {
+    onlyIssues.value = false
+    added.value = name
+    expanded.value = ''
+  }
   void readAgain(client, queryKey, scan)
   void client.invalidateQueries({ queryKey: ['setup-report', name] })
 }
@@ -158,12 +169,16 @@ const groups = computed(() => {
           :key="repo.name"
           role="listitem"
           class="@container p-4"
+          :class="{ 'ring-2 ring-primary/50': repo.name === added }"
         >
           <div
-            class="grid items-center gap-3 @2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+            class="grid items-center gap-3 @xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <div class="min-w-0">
-              <h3 class="break-all font-semibold">{{ repo.name }}</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="wrap-anywhere font-semibold">{{ repo.name }}</h3>
+                <Badge v-if="repo.name === added" variant="secondary">Just added</Badge>
+              </div>
               <div class="mt-1 flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{{
                   repo.publishes === null || repo.publishes === undefined
@@ -191,7 +206,9 @@ const groups = computed(() => {
                   : repo.dependencies
               }}
             </div>
-            <div class="flex flex-wrap items-center gap-2 @2xl:justify-end">
+            <div
+              class="flex flex-wrap items-center gap-2 @xl:col-span-full @4xl:col-span-1 @4xl:justify-end"
+            >
               <Button
                 type="button"
                 size="sm"
@@ -215,6 +232,17 @@ const groups = computed(() => {
                   data-icon="inline-start"
                   aria-hidden="true"
                 />Settings
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                :variant="repo.name === added ? 'default' : 'outline'"
+                aria-haspopup="dialog"
+                :aria-label="'New ticket for ' + repo.name"
+                @click="openTicket(repo.name)"
+              >
+                <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />
+                New ticket
               </Button>
             </div>
           </div>
