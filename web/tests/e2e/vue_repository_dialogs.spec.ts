@@ -41,6 +41,69 @@ async function readiness(page: Page) {
   )
 }
 
+test('inspect recovers a failed check across reloads and retry is explicit', async ({
+  api,
+  page,
+}) => {
+  let writes = 0
+  await readiness(page)
+  await page.route('**/api/repositories/checkout/setup-report', (route) =>
+    route.fulfill({
+      json: {
+        commit: row.commit,
+        main_check: true,
+        ticket_check: true,
+        latest_check_id: 23,
+        projects: [],
+        ci: [],
+        skills: 0,
+        setup: false,
+        containment: 'srt',
+        ships: true,
+      },
+    }),
+  )
+  await page.route('**/api/repositories/checkout/setup-checks/23', (route) =>
+    route.fulfill({
+      json: {
+        id: 23,
+        commit: row.commit,
+        state: 'finished',
+        verdict: 'failed',
+        diagnostic: 'Missing dependency · ' + 'x'.repeat(140),
+      },
+    }),
+  )
+  await page.route('**/api/repositories/checkout/setup-checks', (route) => {
+    expect(route.request().method()).toBe('POST')
+    writes++
+    return route.fulfill({ json: { id: 24, commit: row.commit, state: 'queued', verdict: null } })
+  })
+  await page.route('**/api/repositories/checkout/setup-checks/24', (route) =>
+    route.fulfill({ json: { id: 24, commit: row.commit, state: 'finished', verdict: 'passed' } }),
+  )
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(api.url + '/repositories')
+  await useTheme(page, 'dark')
+  await expect(page.getByText('Environment failed', { exact: true })).toBeVisible()
+  const inspect = page.getByRole('button', { name: 'Inspect checkout' })
+  await inspect.click()
+  const log = page.getByLabel('Check log excerpt')
+  await expect(log).toContainText('Missing dependency')
+  await log.scrollIntoViewIfNeeded()
+  await captureDesign(page, 'readiness-failed')
+  await page.setViewportSize({ width: 390, height: 710 })
+  await page.reload()
+  await inspect.click()
+  await expect(log).toBeVisible()
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  expect(writes).toBe(0)
+  await page.getByRole('button', { name: 'Retry checkout checks' }).click()
+  await expect(page.getByLabel('Repository setup result')).toContainText('passed')
+  await expect(log).toHaveCount(0)
+  expect(writes).toBe(1)
+})
+
 test('checking access is opt-in and a provider link opens only its tracked clones', async ({
   api,
   page,

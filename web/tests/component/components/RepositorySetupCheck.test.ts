@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
 import { answer, stubFetch } from '../../support/board'
+import { named } from '../../support/overlay'
 
 const report = {
   commit: '123456789abc',
@@ -23,7 +24,111 @@ const report = {
   containment: 'srt',
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const previous = {
+  id: 8,
+  commit: report.commit,
+  state: 'finished',
+  verdict: 'failed',
+  diagnostic: 'Fixture failed',
+  finished_at: '2026-02-22T12:00:00Z',
+}
+
+test('inspection recovers diagnostics only for the matching run and drops them on a new scan', async () => {
+  let latest: number | null = 8
+  const requests = stubFetch((url) =>
+    url.endsWith('/setup-report')
+      ? answer({ ...report, latest_check_id: latest })
+      : answer(previous),
+  )
+  const page = mount(RepositorySetupCheck, { props: { repository: 'app' } })
+  await flushPromises()
+  expect(page.get('pre').text()).toBe('Fixture failed')
+  expect(page.get('time').attributes('datetime')).toBe(previous.finished_at)
+  expect(named(page, 'Retry app checks').attributes('disabled')).toBeUndefined()
+  latest = null
+  await named(page, 'Scan again').trigger('click')
+  await flushPromises()
+  expect(page.find('pre').exists()).toBe(false)
+  expect(named(page, 'Verify app checks').exists()).toBe(true)
+  expect(requests.every((r) => r.method === 'GET')).toBe(true)
+  page.unmount()
+})
+
+test('failed, forbidden and mismatched status reads never start another verification or show foreign logs', async () => {
+  let attempt = 0
+  const requests = stubFetch((url) => {
+    if (url.endsWith('/setup-report')) return answer({ ...report, latest_check_id: 8 })
+    attempt++
+    if (attempt === 1) return answer({ detail: 'hidden' }, 403)
+    if (attempt === 2) return answer({ ...previous, commit: 'old' })
+    if (attempt === 3) return answer({ ...previous, id: 9 })
+    return answer({ ...previous, state: 'lost', verdict: null, diagnostic: '' })
+  })
+  const page = mount(RepositorySetupCheck, { props: { repository: 'app' } })
+  await flushPromises()
+  for (let i = 0; i < 3; i++) {
+    expect(page.text()).not.toContain('Fixture failed')
+    expect(page.text()).toContain('Could not read the check status')
+    expect(page.get('button').attributes('disabled')).toBeDefined()
+    await named(page, 'Read status again').trigger('click')
+    await flushPromises()
+  }
+  expect(page.text()).toContain('interrupted')
+  expect(requests.every((r) => r.method === 'GET')).toBe(true)
+  page.unmount()
+})
+
+test('an active check recovers after a missed socket event and stops polling at a terminal state', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  let reads = 0
+  const calls = stubFetch((url) => {
+    if (url.endsWith('/setup-report')) return answer({ ...report, latest_check_id: 8 })
+    if (++reads === 1)
+      return answer({ ...previous, state: 'running', verdict: null, diagnostic: '' })
+    return answer({ ...previous, verdict: 'no_verdict', diagnostic: '' })
+  })
+  const page = mount(RepositorySetupCheck, { props: { repository: 'app' } })
+  await flushPromises()
+  expect(page.text()).toContain('running')
+  expect(page.get('button').attributes('disabled')).toBeDefined()
+  await vi.advanceTimersByTimeAsync(5100)
+  await flushPromises()
+  expect(page.text()).toContain('no verdict')
+  expect(page.text()).toContain('no diagnostic')
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(reads).toBe(2)
+  expect(calls.every((r) => r.method === 'GET')).toBe(true)
+  page.unmount()
+})
+
+test('an ambiguous start requires a scan before another submission', async () => {
+  let started = false
+  const calls = stubFetch((url, init) => {
+    if (url.endsWith('/setup-report'))
+      return answer({ ...report, latest_check_id: started ? 8 : null })
+    if (init?.method === 'POST') {
+      started = true
+      return answer({}, 503)
+    }
+    return answer(previous)
+  })
+  const page = mount(RepositorySetupCheck, { props: { repository: 'app' } })
+  await flushPromises()
+  await page.get('button').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('start was not confirmed')
+  expect(page.get('button').attributes('disabled')).toBeDefined()
+  await named(page, 'Scan again').trigger('click')
+  await flushPromises()
+  expect(page.get('pre').text()).toBe('Fixture failed')
+  expect(calls.filter((r) => r.method === 'POST')).toHaveLength(1)
+  page.unmount()
+})
 
 test('verification follows the returned run to its exact commit and allows a retry', async () => {
   let attempt = 0

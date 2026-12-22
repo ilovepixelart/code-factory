@@ -138,8 +138,15 @@ async function save() {
             >Trust .code-factory/config.toml in this checkout to override saved keys, including
             commands and permissions. Lists replace saved lists.</span
           >
-          <span v-if="override && state.override_keys.length" class="break-all"
-            >Overridden keys · {{ state.override_keys.join(', ') }}</span
+          <span v-if="override && !state.allow_override">
+            Saving validates the file. Reopen Settings to see which keys it overrides.
+          </span>
+          <span v-else-if="override && state.override_keys.length" class="wrap-anywhere">
+            File takes priority for {{ state.override_keys.join(', ') }}. Your edits are saved in
+            the database and take effect when the override is removed or disabled.
+          </span>
+          <span v-else-if="override && !state.problem"
+            >No file overrides were found on this checkout.</span
           >
         </span>
       </FieldLabel>
