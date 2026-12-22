@@ -194,18 +194,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Group complete files by measured runtime (roughly 520 worker-seconds each).
+        # Keep complete specs together and balance the groups by measured worker time.
         include:
           - shard: 1
-            specs: team_live.spec.ts vue_agent_team.spec.ts vue_plugin_skills.spec.ts
+            specs: >-
+              team_live.spec.ts vue_agent_team.spec.ts vue_plugin_skills.spec.ts
+              vue_agent_context.spec.ts vue_overlay_history.spec.ts
           - shard: 2
             specs: >-
               vue_drag.spec.ts vue_new_ticket.spec.ts vue_ticket_page.spec.ts
               delivery_journey.spec.ts vue_reply.spec.ts vue_onboarding_playground.spec.ts
+              vue_git_providers.spec.ts vue_repository_dialogs.spec.ts vue_mcp_dialogs.spec.ts
           - shard: 3
             specs: >-
               vue_memory_review.spec.ts vue_onboarding_stacks.spec.ts vue_actions.spec.ts
               vue_pagination.spec.ts vue_memory_proposals.spec.ts vue_onboarding.spec.ts
+              vue_connections.spec.ts vue_changes.spec.ts
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
