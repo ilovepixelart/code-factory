@@ -117,7 +117,7 @@ test('the provider list can retry without showing false onboarding', async () =>
   await flushPromises()
   expect(page.text()).toContain('Unable to load providers.')
   expect(page.text()).not.toContain('No Git providers yet')
-  await named(page, 'Try again').trigger('click')
+  await named(page, 'Read again').trigger('click')
   await flushPromises()
   expect(page.findAll('[role="listitem"]')).toHaveLength(3)
   page.unmount()
@@ -184,6 +184,68 @@ function heldResponse() {
   return { promise, resolve }
 }
 
+test('the last provider list survives a delayed and then failed read after a save', async () => {
+  const waiting = heldResponse()
+  const prior = { ...providers[0], token_set: false }
+  let reads = 0
+  const sent = stubFetch((_url, init) => {
+    if (init?.method === 'POST') return answer({ ...providers[0], token: 'fixture-only' })
+    reads++
+    if (reads === 1) return answer([prior, providers[1]])
+    return reads === 2 ? waiting.promise : answer(providers)
+  })
+  const page = mount(GitProviders, { attachTo: document.body, global: providerGlobal })
+  await flushPromises()
+  const first = () => page.get('[role="listitem"]')
+  const edit = () => first().get('button')
+  await edit().trigger('click')
+  await flushPromises()
+  await page.get('#git-pat').setValue('fixture-only')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(first().text()).toContain('Personal access token')
+  expect(edit().attributes('aria-disabled')).toBe('true')
+  expect(edit().attributes('aria-description')).toContain('Refreshing')
+  await edit().trigger('click')
+  await flushPromises()
+  expect(isOpen(page)).toBe(false)
+  waiting.resolve(answer({ detail: 'fixture-only' }, 503))
+  await flushPromises()
+  expect(page.get('[role="alert"]').text()).toContain('Showing the last successful read')
+  expect(page.findAll('[role="listitem"]')).toHaveLength(2)
+  expect(edit().attributes('aria-description')).toContain('Read again')
+  expect(page.html()).not.toContain('fixture-only')
+  expect(testQueryClient().getQueryData(['git-providers'])).toEqual(providers.slice(0, 2))
+  await named(page, 'Read again').trigger('click')
+  await flushPromises()
+  expect(page.findAll('[role="listitem"]')).toHaveLength(3)
+  expect(edit().attributes('aria-disabled')).toBeUndefined()
+  expect(sent.map((r) => r.method)).toEqual(['GET', 'POST', 'GET', 'GET'])
+  page.unmount()
+})
+
+test('saving the first provider keeps the confirmed row when refreshing an empty list fails', async () => {
+  let saved = false
+  stubFetch((_url, init) => {
+    if (init?.method === 'POST') {
+      saved = true
+      return answer({ ...providers[0], token_set: false })
+    }
+    return saved ? answer({}, 503) : answer([])
+  })
+  const page = mount(GitProviders, { attachTo: document.body, global: providerGlobal })
+  await flushPromises()
+  await named(page, 'Add provider').trigger('click')
+  await flushPromises()
+  await page.get('#git-namespace').setValue('northwind')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(page.text()).not.toContain('No Git providers yet')
+  expect(page.get('[role="listitem"]').text()).toContain('Public access')
+  expect(page.get('[role="alert"]').text()).toContain('Read again')
+  page.unmount()
+})
+
 test('a pending verification clears the token immediately and ignores duplicate submissions', async () => {
   const pending = heldResponse()
   const sent = stubFetch((_url, init) =>
@@ -225,7 +287,7 @@ test('saving the first provider wins over an earlier list request', async () => 
   })
   const page = mount(GitProviders, { attachTo: document.body, global: providerGlobal })
   await flushPromises()
-  expect(page.text()).toContain('Loading providers')
+  expect(page.text()).toContain('Reading Git providers')
   await named(page, 'Add provider').trigger('click')
   await flushPromises()
   await page.get('#git-namespace').setValue('northwind')

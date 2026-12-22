@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 // Keep a dialog's opener focusable while its last successful read is stale.
 // Opening a fresh form from that read would let it overwrite the saved change.
 defineProps<{ blocked?: string | undefined }>()
-const emit = defineEmits<{ edit: [] }>()
+const emit = defineEmits<{ edit: [event: MouseEvent] }>()
 defineSlots<{ default(): unknown }>()
 </script>
 
@@ -16,7 +16,7 @@ defineSlots<{ default(): unknown }>()
     :aria-description="blocked || undefined"
     :title="blocked || undefined"
     class="aria-disabled:opacity-50"
-    @click="!blocked && emit('edit')"
+    @click="!blocked && emit('edit', $event)"
     ><slot
   /></Button>
 </template>

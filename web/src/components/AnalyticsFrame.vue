@@ -5,7 +5,8 @@ import { useRoute } from 'vue-router'
 import { RANGES, rangeOf, rangeQuery, type RangeKey } from '../lib/analytics'
 import AnalyticsTabs from './AnalyticsTabs.vue'
 import { Button } from '@/components/ui/button'
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { AlertTitle } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import ReadState from './ReadState.vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -78,9 +79,9 @@ const notice = computed(() =>
       <p v-if="note" class="wrap-anywhere text-muted-foreground ml-auto text-sm">{{ note }}</p>
     </div>
     <template v-if="ready">
-      <Alert v-if="failed" variant="destructive" data-factory-notice>
+      <ActionAlert v-if="failed" variant="destructive" data-factory-notice>
         <AlertTitle>{{ notice }}</AlertTitle>
-        <AlertAction>
+        <template #action>
           <Button
             type="button"
             variant="secondary"
@@ -90,8 +91,8 @@ const notice = computed(() =>
           >
             Read again
           </Button>
-        </AlertAction>
-      </Alert>
+        </template>
+      </ActionAlert>
       <slot />
     </template>
     <!-- p-0: the frame already holds the page margin. -->

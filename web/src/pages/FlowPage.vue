@@ -6,7 +6,8 @@ import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import { FLOW, rangeOf } from '../lib/analytics'
 import { computed, onBeforeMount, nextTick, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -161,16 +162,16 @@ const counted = (shown: number | null, all: number): number | string =>
 
       <div class="grid min-w-0 gap-4" :class="{ 'xl:grid-cols-3': showChart }">
         <div v-if="showChart" class="grid min-w-0 gap-3 xl:col-span-2">
-          <Alert v-if="series.failed.value" role="alert">
+          <ActionAlert v-if="series.failed.value" role="alert">
             <AlertTitle
               >Could not read the pull request chart. {{ series.failed.value }}</AlertTitle
             >
-            <AlertAction>
+            <template #action>
               <Button type="button" variant="outline" size="sm" @click="void series.refresh()"
                 >Read chart again</Button
               >
-            </AlertAction>
-          </Alert>
+            </template>
+          </ActionAlert>
           <PullsChart
             v-if="chart"
             class="min-w-0"
