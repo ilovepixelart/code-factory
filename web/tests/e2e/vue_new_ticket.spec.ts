@@ -8,6 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 import {
   TIMEOUT,
   card,
+  contrast,
   expect,
   test,
   toasts,
@@ -49,6 +50,27 @@ test('e2e_a_ticket_is_created_from_the_dialog', async ({ served, writesBoard }, 
     'second',
   ])
   await form.page().keyboard.press('Escape')
+  const repositories = form.getByLabel('Repositories')
+  await expect(repositories).toBeFocused()
+  await repositories.press('ArrowDown')
+  const search = form.page().getByRole('combobox', { name: 'Search repositories' })
+  await expect(search).toBeFocused()
+  const chosen = writesBoard.getByRole('option', { name: 'sample', selected: true })
+  await chosen.hover()
+  await expect(chosen).toHaveAttribute('data-highlighted', '')
+  const box = chosen.getByTestId('repository-box')
+  for (const theme of ['light', 'dark']) {
+    await useTheme(writesBoard, theme)
+    expect(
+      await contrast(box.getByTestId('repository-check')),
+      theme + ' check mark',
+    ).toBeGreaterThanOrEqual(3)
+    expect(await contrast(box, true), theme + ' selected box').toBeGreaterThanOrEqual(3)
+  }
+  await search.fill('sec')
+  await expect(form.page().getByRole('listbox').getByRole('option')).toHaveText(['second'])
+  await search.press('Escape')
+  await expect(repositories).toBeFocused()
   await choose(form.getByLabel('Type'), 'bug')
   await expect.poll(() => description.inputValue()).toBe(BUG)
   await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Crash on save')
