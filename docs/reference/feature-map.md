@@ -394,7 +394,8 @@ code-factory
 │       ├── GET /api/archive
 │       ├── GET /api/views
 │       ├── POST /api/views
-│       └── DELETE /api/views/{name}
+│       ├── DELETE /api/views/{name}
+│       └── DELETE /api/views
 ├── factory: The `factory` module: what a cohort of work cost and how it went, from other modules' facts.
 │   ├── tables
 │   │   └── factory_owner_time

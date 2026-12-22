@@ -98,8 +98,9 @@ async def save_view(body: ViewBody, service: BoardDep) -> dict[str, Any]:
     return {}
 
 
+@router.delete("/views", summary="Delete a saved view by name")
 @router.delete("/views/{name}", summary="Delete a saved view")
 async def delete_view(name: str, service: BoardDep) -> dict[str, Any]:
-    """The view named in the path: a DELETE carries no body."""
+    """Use the name query parameter for arbitrary names. The original path still works."""
     await service.delete_view(name)
     return {}

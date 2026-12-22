@@ -29,7 +29,7 @@ const INLINE_EMPTIES: Record<string, string> = {
     'the evidence disclosure inside one session turn, independent of the surrounding trace',
   'components/AgentContextField.vue': "the preview tab's line before anything is written",
   'components/TicketForm.vue': "the description preview's line before anything is written",
-  'components/CommandMenu.vue': "the command list's line when nothing matches",
+  'components/MenuEmpty.vue': 'the status line for an empty menu, alongside the list or save form',
   'components/TicketChanges.vue': 'the line of a branch with no changes, under its section title',
   'components/ticket/TicketAgent.vue': "the agent block's line in the ticket form",
   'components/ticket/TicketLinks.vue': "the links block's line in the ticket form",
