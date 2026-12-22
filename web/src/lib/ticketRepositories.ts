@@ -40,7 +40,7 @@ export function useTicketRepositories(
     return 'Unavailable repositories • ' + unavailable.value.join(', ')
   })
   const ready = computed(() => !reading.value && !problem.value && !!ticket.repository)
-  let preferred = ''
+  let requested: string | undefined
 
   async function refresh() {
     const current = reads.take()
@@ -50,7 +50,10 @@ export function useTicketRepositories(
       const listed = await names()
       if (!current() || !open.value) return
       if (!ticket.repository && !repositories.value.length) {
-        ticket.repository = listed.includes(preferred) ? preferred : (listed[0] ?? '')
+        // An explicit target can disappear between a readiness scan and this read.
+        // Keep it visible and block submission until the user chooses a replacement.
+        const lastUsed = loadText(last) ?? ''
+        ticket.repository = requested ?? (listed.includes(lastUsed) ? lastUsed : (listed[0] ?? ''))
       }
       repositories.value = listed
     } catch {
@@ -61,11 +64,12 @@ export function useTicketRepositories(
   }
 
   function begin(repository?: string) {
-    preferred = repository ?? loadText(last) ?? ''
+    requested = repository
     repositories.value = []
     return refresh()
   }
   function removeMissing() {
+    requested = undefined
     const valid = targets.value.filter((name) => repositories.value.includes(name))
     ticket.repository = valid[0] ?? ''
     extra.value = valid.slice(1)

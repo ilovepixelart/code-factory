@@ -5,6 +5,7 @@ import { INLINE, isOpen, named } from '../../support/overlay'
 import { testQueryClient } from '../../support/unstubbed-fetch'
 import { answer, stubFetch } from '../../support/board'
 import RepositoriesPage from '@/pages/RepositoriesPage.vue'
+import { NEW_TICKET } from '@/lib/openTicket'
 
 const checkout = { name: 'inventory', commit: 'abc', environment_failed: false, blockers: [] }
 const report = { repositories: [checkout], unavailable_agents: [] }
@@ -19,10 +20,12 @@ const original = {
 const provider = { id: '1', namespace: 'northwind', host: 'github', token_set: true }
 const remote = 'https://github.com/northwind/inventory'
 let page: VueWrapper
+const newTicket = vi.fn()
 async function start(action: string) {
   page = mount(RepositoriesPage, {
     attachTo: document.body,
     global: {
+      provide: { [NEW_TICKET]: newTicket },
       stubs: {
         SchedulerPass: true,
         RouterLink: RouterLinkStub,
@@ -126,7 +129,10 @@ test('adding a healthy repository exits the attention filter and refreshes readi
   let added = false
   stubFetch((url) => {
     if (url.endsWith('/project-health'))
-      return answer(added ? report : { ...report, repositories: [] })
+      return answer({
+        ...report,
+        repositories: added ? [{ ...checkout, name: 'api' }, checkout] : [],
+      })
     if (url.endsWith('/git-providers')) return answer([provider])
     if (url.endsWith('/repositories')) return answer([remote])
     added = true
@@ -141,6 +147,10 @@ test('adding a healthy repository exits the attention filter and refreshes readi
   await page.get('form').trigger('submit')
   await flushPromises()
   expect(isOpen(page)).toBe(false)
-  expect(page.get('[aria-label="Repositories"]').text()).toContain('inventory')
+  const first = page.get('[aria-label="Repositories"] [role="listitem"]')
+  expect(first.text()).toContain('inventory')
+  expect(first.text()).toContain('Just added')
+  await click('New ticket for inventory')
+  expect(newTicket).toHaveBeenCalledWith('inventory')
   expect(named(page, 'Needs attention (0)').attributes('aria-pressed')).toBe('false')
 })

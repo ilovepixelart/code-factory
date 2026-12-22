@@ -41,6 +41,83 @@ async function readiness(page: Page) {
   )
 }
 
+test('provider shortcut opens once and the new checkout starts a multi-repository draft', async ({
+  api,
+  page,
+}) => {
+  let clones = 0
+  await readiness(page)
+  await page.route('**/api/git-providers', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'other', host: 'gitlab', namespace: 'ops', token_set: true, repository_count: 0 },
+        {
+          id: 'north',
+          host: 'github',
+          namespace: 'northwind',
+          token_set: false,
+          repository_count: 0,
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/git-providers/north/repositories', (route) =>
+    route.fulfill({ json: [source] }),
+  )
+  await page.route('**/api/projects', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: ['orders-service', 'inventory'] })
+    clones++
+    expect(route.request().postDataJSON()).toStrictEqual({ provider: 'north', origin: source })
+    return route.fulfill({ json: { name: 'inventory' } })
+  })
+  await page.route('**/api/project-groups', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/repositories/*/templates/*', (route) =>
+    route.fulfill({ json: { text: '' } }),
+  )
+  await page.setViewportSize({ width: 390, height: 710 })
+  await page.goto(api.url + '/git-providers')
+  const shortcut = page.getByRole('link', { name: 'Add repository from GitHub northwind' })
+  await expect(shortcut).toBeVisible()
+  await captureDesign(page, 'handoff-providers-mobile')
+  await shortcut.click()
+  const dialog = page.getByRole('dialog', { name: 'Add repository' })
+  const picker = dialog.getByRole('button', { name: 'Repository', exact: true })
+  await expect(picker).toBeEnabled()
+  await expect(dialog.getByRole('combobox', { name: 'Git provider' })).toContainText('northwind')
+  await page.goBack()
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(api.url + '/repositories')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Inspect inventory' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.goBack()
+  await shortcut.click()
+  await choose(picker, source)
+  expect(clones).toBe(0)
+  await dialog.getByRole('button', { name: 'Clone and add' }).click()
+  await expect(dialog).toBeHidden()
+  const added = page
+    .getByRole('list', { name: 'Repositories' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Just added' })
+  await expect(added).toContainText('Just added')
+  await expect(
+    added.getByRole('button', { name: 'Repository settings for inventory' }),
+  ).toBeVisible()
+  await captureDesign(page, 'handoff-added-mobile')
+  await added.getByRole('button', { name: 'New ticket for inventory' }).click()
+  const ticket = page.getByRole('dialog', { name: 'New ticket' })
+  const repositories = ticket.getByLabel('Repositories', { exact: true })
+  await expect(repositories).toContainText('inventory')
+  await repositories.click()
+  await page.getByRole('option', { name: 'orders-service', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(repositories).toContainText('inventory, orders-service')
+  await expect(ticket.getByRole('button', { name: 'Create 2 tickets' })).toBeVisible()
+  expect(clones).toBe(1)
+})
+
 test('e2e_add_repository_opens_from_header_and_preserves_a_failed_clone_for_retry', async ({
   api,
   page,

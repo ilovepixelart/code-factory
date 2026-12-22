@@ -208,8 +208,10 @@ unset any corresponding environment credential.
 
 ## Track a repository
 
-Open **Git providers** to add an account. In **Repositories**, choose the provider
-and a repository, then select **Clone and add**. No local path is required.
+Open **Git providers** to add an account. Choose **Add repository** beside the
+account to open its repository picker. You can also start in **Repositories**
+and select the provider there. Select a repository, then choose **Clone and add**.
+Factory manages the local clone and highlights the repository in the readiness list.
 
 For an existing checkout, choose **Use an existing local checkout** during first-run setup.
 For Server mode, see the
@@ -219,7 +221,8 @@ For Server mode, see the
 uv run code-factory track ~/code/my-repo
 ```
 
-Select one or more registered repositories when creating a ticket. Save settings under
+Choose **New ticket** on a repository to start with it selected. You can add
+more repositories in the same form. Save settings under
 **Repositories**. Existing local checkouts keep using their file until the first save.
 See [database settings and optional TOML overrides](settings.md#repositories-and-git-providers),
 the [configuration reference](reference/config.md) and

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Select, SelectItem } from '@/components/ui/select'
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onMounted } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import RepositoryCatalog from './RepositoryCatalog.vue'
 import { Button } from '@/components/ui/button'
@@ -26,28 +26,41 @@ const providers = useQuery({
   enabled: open,
   queryFn: ({ signal }) => ask<Provider[]>(gitProviders, signal),
 })
+const selected = computed(() => providers.data.value?.find((item) => item.id === provider.value))
+const available = computed(
+  () => open.value && !providers.isFetching.value && !providers.isError.value && !!selected.value,
+)
 const choices = useQuery({
   queryKey: ['provider-repositories', provider],
-  enabled: () => open.value && !!provider.value,
+  enabled: available,
   queryFn: ({ signal, queryKey }) =>
-    ask<string[]>(gitProviders + '/' + String(queryKey[1]) + '/repositories', signal),
+    ask<string[]>(
+      gitProviders + '/' + encodeURIComponent(String(queryKey[1])) + '/repositories',
+      signal,
+    ),
   retry: false,
 })
 const canClone = computed(
   () =>
-    open.value &&
+    available.value &&
     !busy.value &&
-    !providers.isError.value &&
-    !!providers.data.value?.some((item) => item.id === provider.value) &&
     !choices.isFetching.value &&
     !choices.isError.value &&
     !!choices.data.value?.includes(origin.value),
 )
+onMounted(() => {
+  // Consume the shortcut before the overlay pushes its own history entry.
+  const state = history.state as { addFromProvider?: unknown } | null
+  if (typeof state?.addFromProvider !== 'string' || !state.addFromProvider) return
+  history.replaceState({ ...state, addFromProvider: null }, '')
+  provider.value = state.addFromProvider
+  open.value = true
+})
 watch(open, (shown) => {
-  if (shown) {
-    provider.value = ''
-    problem.value = ''
-  }
+  if (shown) return
+  provider.value = ''
+  origin.value = ''
+  problem.value = ''
 })
 watch(choices.data, (available) => {
   if (available && origin.value && !available.includes(origin.value)) {
@@ -82,6 +95,7 @@ async function add() {
     open.value = false
     announce({ notice: repository.name + ' added. Review its repository settings.', undo: null })
     emit('created', repository.name)
+    void client.invalidateQueries({ queryKey: ['git-providers'] })
     void client.invalidateQueries({ queryKey: keys.repositories })
     void client.invalidateQueries({ queryKey: keys.board })
   } catch (e) {
@@ -143,12 +157,18 @@ async function add() {
       <RepositoryCatalog
         :key="provider"
         v-model="origin"
-        :urls="choices.data.value ?? []"
-        :loading="choices.isFetching.value"
+        :urls="available ? (choices.data.value ?? []) : []"
+        :loading="providers.isFetching.value || choices.isFetching.value"
         :disabled="busy || choices.isError.value"
       />
+      <FieldError
+        v-if="provider && !providers.isFetching.value && !selected"
+        key="missing-provider"
+      >
+        This provider is no longer available. Choose another provider.
+      </FieldError>
       <div
-        v-if="provider && choices.isError.value"
+        v-else-if="available && choices.isError.value"
         role="alert"
         class="flex items-center gap-3 text-sm"
       >
@@ -162,7 +182,7 @@ async function add() {
           >Try again</Button
         >
       </div>
-      <FieldError v-else-if="provider && choices.data.value?.length === 0" key="field-error-1"
+      <FieldError v-else-if="available && choices.data.value?.length === 0" key="field-error-1"
         >This account has no visible repositories. Check its permissions or choose another
         provider.</FieldError
       >

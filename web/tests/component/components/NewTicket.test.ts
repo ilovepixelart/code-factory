@@ -787,6 +787,20 @@ test('a successful create followed by a failed board read closes the draft and k
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
 
+test('a shortcut for a missing repository never substitutes the first registered one', async () => {
+  const calls = board(['web'])
+  const { wrapper } = await opened({ repository: 'api' })
+  expect(wrapper.get('[role=alert]').text()).toContain('Unavailable repositories • api')
+  expect(calls.some((call) => call.url.includes('/api/repositories/api/'))).toBe(false)
+  await wrapper.get('#new-title').setValue('Wrong destination')
+  await wrapper.get('form').trigger('submit')
+  await validated()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await named(wrapper, 'Remove unavailable').trigger('click')
+  await chooseProjects(wrapper, 'web')
+  expect(valueOf(wrapper, '#new-repository')).toBe('web')
+})
+
 test('an unavailable primary requires explicit removal and keeps the other selections and scopes', async () => {
   const listed = ['api', 'web', 'docs']
   const calls = board(listed)

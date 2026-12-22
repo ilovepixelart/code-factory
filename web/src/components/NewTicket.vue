@@ -83,10 +83,13 @@ const {
   remember,
 } = useTicketRepositories(ticket, extra, targets, open, busy)
 
+const registered = computed(() =>
+  repositories.value.includes(ticket.repository) ? ticket.repository : '',
+)
 async function loadTemplate(): Promise<void> {
-  if (!ticket.repository) return
-  const asked = { repository: ticket.repository, type: ticket.type }
   const current = templates.take()
+  if (!registered.value) return
+  const asked = { repository: registered.value, type: ticket.type }
   // A template the board does not answer leaves the description as it is.
   const template = await templateFor(asked.repository, asked.type).catch(() => null)
   if (template === null || !current()) return
@@ -94,14 +97,10 @@ async function loadTemplate(): Promise<void> {
   ticket.description = followTemplate(ticket.description, lastTemplate, template)
   if (ticket.description === template) lastTemplate = template
 }
-watch(
-  () => [ticket.repository, ticket.type],
-  () => void loadTemplate(),
-)
+watch([registered, () => ticket.type], () => void loadTemplate())
 
-/** Open a blank form, or one for a child (CF-817): `parent` fills Parent, and `repository` is
- *  chosen when the board lists it, else the first listed. A form closed without Create or Cancel
- *  and opened again for the same preset keeps what was typed. */
+/** Open a blank form, or one for a child (CF-817). Explicit targets survive registry changes.
+ *  A dismissed draft reopened for the same preset keeps what was typed. */
 async function show(preset: { repository?: string; parent?: string } = {}): Promise<void> {
   if (busy.value) return
   const key = `${preset.repository ?? ''}|${preset.parent ?? ''}`
