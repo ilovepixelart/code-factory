@@ -288,7 +288,7 @@ const ticketLabel = useTicketLabel()
           </template>
           <template #cell-actions="{ row }">
             <ArchiveRowActions
-              :id="row.id"
+              :id="ticketLabel(row.repository, row.id)"
               :archived="row.archived"
               :busy="busy.has(row.id)"
               @restore="run(row, () => act('PATCH', base(row), { archived: '' }))"
