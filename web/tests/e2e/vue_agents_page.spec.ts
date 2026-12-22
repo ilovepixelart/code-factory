@@ -91,10 +91,11 @@ test('e2e_a_removal_on_the_agents_page_is_undone', async ({ board: { served }, p
   await page.goto(`${served.url}/agents`)
   await card(page, 'writer').getByLabel('More actions for writer').click()
   await page.getByRole('menuitem', { name: 'Remove writer' }).click()
-  await page
-    .getByRole('alertdialog', { name: 'Remove agent' })
-    .getByRole('button', { name: 'Remove' })
-    .click()
+  const agentPrompt = page.getByRole('alertdialog', { name: 'Remove agent' })
+  await expect(agentPrompt).toHaveAccessibleDescription(
+    'Remove writer? Undo in the notice that follows brings it back.',
+  )
+  await agentPrompt.getByRole('button', { name: 'Remove' }).click()
   await expect(card(page, 'writer')).toHaveCount(0, { timeout: TIMEOUT })
   await undo.click()
 
@@ -105,10 +106,11 @@ test('e2e_a_removal_on_the_agents_page_is_undone', async ({ board: { served }, p
 
   await page.getByRole('tab', { name: 'Connections' }).click()
   await connection(page, 'local').getByRole('button', { name: 'Remove local' }).click()
-  await page
-    .getByRole('alertdialog', { name: 'Remove connection' })
-    .getByRole('button', { name: 'Remove' })
-    .click()
+  const connectionPrompt = page.getByRole('alertdialog', { name: 'Remove connection' })
+  await expect(connectionPrompt).toHaveAccessibleDescription(
+    'Remove local? Undo in the notice that follows brings it back.',
+  )
+  await connectionPrompt.getByRole('button', { name: 'Remove' }).click()
   await expect(connection(page, 'local')).toHaveCount(0, { timeout: TIMEOUT })
   await undo.click()
 
