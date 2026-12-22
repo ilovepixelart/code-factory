@@ -26,6 +26,20 @@ import FactoryPage from '@/pages/FactoryPage.vue'
 /** A scorer's lines in order: its title, its descriptions, the lines of its body, its rate. */
 const LINES = '[data-slot="item-title"], [data-slot="item-description"], p'
 
+function buildRuns(total: number) {
+  const summary = dashboard()
+  const bucket = (key: string) => [{ key, runs: total }]
+  summary.runs = {
+    total,
+    by_stage: bucket('build'),
+    by_agent: bucket('writer'),
+    by_model: bucket('opus'),
+    by_source: bucket('board'),
+    by_state: bucket('finished'),
+  }
+  return summary
+}
+
 const served =
   (change: (d: ReturnType<typeof dashboard>) => void = () => undefined) =>
   () => {
@@ -667,12 +681,12 @@ describe('the states of the page', () => {
 
     expect(tileText('Runs')).toBe('13')
     expect(words(document.querySelector('[data-reading]'))).toBe('Reading')
-    const next = dashboard()
-    next.runs.total = 5
+    const next = buildRuns(5)
     release(json(next))
     await flushPromises()
 
     expect(tileText('Runs')).toBe('5')
+    expect(rows('runs-heading')).toEqual([['build', '5', '100%']])
     expect(document.querySelector('[data-reading]')).toBeNull()
   })
 
@@ -688,10 +702,8 @@ describe('the states of the page', () => {
     )
     await router.push('/analytics/factory?range=30d')
     await flushPromises()
-    const latest = dashboard()
-    latest.runs.total = 7
-    const stale = dashboard()
-    stale.runs.total = 99
+    const latest = buildRuns(7)
+    const stale = buildRuns(99)
 
     held[1]?.(json(latest))
     await flushPromises()

@@ -1,8 +1,23 @@
 // Dialogs, Sheets and menus render through Reka UI's Teleport; a test stubs it with its slot alone
 // so they render in place and the wrapper finds them.
-import { flushPromises, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { onTestFinished } from 'vitest'
+import { flushPromises, RouterLinkStub, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 
 export const INLINE = { Teleport: { template: '<slot />' } }
+
+// For an in-place overlay mounted outside a router, preserve link content and destinations.
+export const INLINE_LINKS = { ...INLINE, RouterLink: RouterLinkStub }
+
+/** Reka checks labels and hides siblings through the owner document. Give each mount
+ *  its own connected root and remove the root after the wrapper has been unmounted. */
+export function overlayHost(): HTMLElement {
+  const host = document.createElement('div')
+  document.body.append(host)
+  onTestFinished(() => {
+    host.remove()
+  })
+  return host
+}
 
 const OPEN = ':is([role="dialog"], [role="alertdialog"])[data-state="open"]'
 

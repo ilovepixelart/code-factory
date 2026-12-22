@@ -4,7 +4,7 @@ import '../../support/select-fields'
 // template read the board does not answer leaves the description as it is, silently.
 
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { INLINE } from '../../support/overlay'
+import { INLINE_LINKS } from '../../support/overlay'
 import { afterEach, expect, test, vi } from 'vitest'
 import { clear, notice } from '@/lib/notice'
 import { answer, spiedBoard, stubFetch } from '../../support/board'
@@ -18,7 +18,10 @@ const REPOSITORIES = ['sample', 'second']
 
 function mounted(): { wrapper: VueWrapper; open: (preset?: Preset) => Promise<void> } {
   const { provide } = spiedBoard()
-  const wrapper = mount(NewTicket, { global: { provide, stubs: INLINE }, attachTo: document.body })
+  const wrapper = mount(NewTicket, {
+    global: { provide, stubs: INLINE_LINKS },
+    attachTo: document.body,
+  })
   const open = (preset?: Preset) =>
     (wrapper.vm as unknown as { open: (p?: Preset) => Promise<void> }).open(preset)
   return { wrapper, open }

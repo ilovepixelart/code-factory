@@ -4,7 +4,7 @@ import '../../../support/select-fields'
 // value as the tooltip, and each saves itself when changed.
 
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, test, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import { FIELDS, type Field, type TicketView } from '@/lib/ticket'
@@ -56,6 +56,7 @@ function properties(
   const wrapper = mount(TicketProperties, {
     props: { id: 'CF-1', view: viewWith(defaultBudget) },
     global: {
+      stubs: { RouterLink: RouterLinkStub },
       provide: {
         [TICKET_FORM as symbol]: {
           model,

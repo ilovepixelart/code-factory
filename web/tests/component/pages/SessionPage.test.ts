@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Board } from '@/lib/board'
 import type { Entry, Session } from '@/lib/sessions'
-import { goldenBoard, memoryRouter, provideBoard } from '../../support/board'
+import { goldenBoard, linkTargets, memoryRouter, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
 import SessionPage from '@/pages/SessionPage.vue'
 import {
@@ -123,7 +123,10 @@ async function page(answer: {
       )
     }),
   )
-  const router = memoryRouter([{ path: '/sessions/:id', component: SessionPage }])
+  const router = memoryRouter([
+    { path: '/sessions/:id', component: SessionPage },
+    ...linkTargets('/', '/tickets/:repository/:id'),
+  ])
   await router.push('/sessions/s-1')
   const view = mount(SessionPage, {
     attachTo: document.body,
