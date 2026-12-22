@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from code_factory.checks.adapters.seed import setup_command
 from code_factory.checks.models import ApplySetup, EnvironmentReport, Scope, SetupCheck, SetupReport
@@ -17,6 +18,9 @@ from code_factory.platform.deadlines import setup_time
 from code_factory.platform.errors import CodeFactoryError, ConflictError
 from code_factory.settings.models import ships
 
+if TYPE_CHECKING:
+    from code_factory.settings.models.config import RepositoryConfig
+
 
 class CheckService(SpecMixin):
     """Runs the repository's checks command, keeps its verdicts and hands checks to runners.
@@ -25,16 +29,19 @@ class CheckService(SpecMixin):
     in short units of work. Errors are the platform's classes with the sentences a person reads.
     """
 
-    async def readiness(self, repository: str) -> tuple[str | None, EnvironmentReport]:
-        """Check configured executables and Git evidence without executing project code."""
-        config = await self._config(repository)
+    async def readiness(
+        self, repository: str, settings: RepositoryConfig | None = None
+    ) -> tuple[str | None, EnvironmentReport, str]:
+        """Probe tools and fingerprint the same settings the readiness row describes."""
+        config = run_config(settings) if settings is not None else await self._config(repository)
         required = requirements(config, None, (), {})
         tools = await inspect_environment(repository, self._policy, self._opts.program, required)
-        return await self._deps.git.base_tip(repository), tools
+        return await self._deps.git.base_tip(repository), tools, config.main_revision()
 
     async def setup_report(self, repository: str) -> SetupReport:
         """Inspect the last fetched default branch without running repository code."""
-        settings = await self._deps.settings.load(await self._root(repository))
+        root = await self._root(repository)
+        settings = await self._deps.settings.load(root)
         config = run_config(settings)
         git = self._deps.git
         commit = await git.base_tip(repository)
@@ -52,14 +59,19 @@ class CheckService(SpecMixin):
             projects.append(discovery.inspect_project(name, text, files))
         language = discovery.primary_language(files)
         proposal = recommendations.recommend(tuple(projects), files, language)
-        can_create = await self._deps.settings.can_create_config(await self._root(repository))
+        can_create = await self._deps.settings.can_create_config(root)
         environment = await inspect_environment(
             repository,
             self._policy,
             self._opts.program,
             requirements(config, proposal if can_create else None, tuple(projects), files),
         )
+        latest = None
+        if commit is not None and config.commands[Scope.FULL] is not None:
+            async with self._db() as store:
+                latest = await store.runs.setup_id(repository, commit, config.main_revision())
         return SetupReport(
+            latest_check_id=latest,
             ships=ships(settings.agents),
             environment=environment,
             language=language,

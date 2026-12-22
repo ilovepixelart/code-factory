@@ -103,7 +103,7 @@ async def test_swarm_attributes_cost_and_environment_to_the_owner(
     swarm = services.get(SwarmService)
     checks = services.get(CheckService)
     tools = EnvironmentReport(found=("git",), missing=(), advice=())
-    probe = AsyncMock(return_value=("abc", tools))
+    probe = AsyncMock(return_value=("abc", tools, "rev"))
     monkeypatch.setattr(checks, "readiness", probe)
     result = SimpleNamespace(
         repository="trial", commit="abc", factory_id="", config_revision="rev", failed=False
@@ -125,15 +125,25 @@ async def test_swarm_attributes_cost_and_environment_to_the_owner(
     assert machine.cost == 1.5
     (checkout,) = machine.repositories
     assert (checkout.slots, checkout.sandbox, checkout.budget) == (3, False, 40)
-    assert checkout.dependencies == "Setup completed"
+    assert checkout.dependencies == "Main check recorded"
     assert checkout.main_status == "Passed"
-    assert checkout.check_revision == "rev"
+    assert "check_revision" not in checkout.model_dump()
+    probe.return_value = ("abc", tools, "different")
+    [changed] = (await swarm.local_report()).repositories
+    assert changed.main_status == "Unverified"
+    assert changed.dependencies == "Current check settings unverified"
+    probe.return_value = ("abc", tools, "rev")
+    result.failed = True
+    assert (await swarm.local_report()).repositories[0].main_status == "Failed"
+    result.factory_id = "peer"
+    assert (await swarm.local_report()).repositories[0].main_status == "Unverified"
+    result.factory_id = ""
     monkeypatch.setattr(checks, "machine_incidents", AsyncMock(return_value={"trial"}))
     await swarm.publish()
     checkout = (await swarm.dashboard()).machines[0].repositories[0]
     assert checkout.environment_failed
     assert checkout.dependencies == "Check environment failed"
-    probe.return_value = (None, tools)
+    probe.return_value = (None, tools, "rev")
     await swarm.publish()
     assert (
         "Default branch is unavailable"
@@ -172,7 +182,7 @@ async def test_local_preflight_distinguishes_setup_failure_from_missing_tools(
     monkeypatch.setattr(
         checks,
         "readiness",
-        AsyncMock(side_effect=[(None, ready), ("tip", missing), ("tip", ready)]),
+        AsyncMock(side_effect=[(None, ready, "a"), ("tip", missing, "a"), ("tip", ready, "a")]),
     )
     assert "Fix setup and verify again in Repositories" in await local.local_preflight("api")
     assert "Default branch" in await local.local_preflight("api")

@@ -100,6 +100,43 @@ test('shows local health and filters failures without executing commands', async
   vi.unstubAllGlobals()
 })
 
+test('names each default branch status with an action and keeps optional checks out of failures', async () => {
+  const base = {
+    commit: 'abc',
+    dependencies: 'Not verified',
+    gates: ['Main'],
+    environment_failed: false,
+    blockers: [],
+  }
+  stubFetch((url) =>
+    url.endsWith('/project-health')
+      ? answer({
+          unavailable_agents: [],
+          repositories: [
+            { ...base, name: 'optional', gates: [] },
+            { ...base, name: 'new' },
+            { ...base, name: 'current', main_status: 'Passed' },
+            { ...base, name: 'broken', main_status: 'Failed' },
+            { ...base, name: 'missing-tip', commit: '' },
+          ],
+        })
+      : answer({ workers: [] }),
+  )
+  const page = mount(RepositoriesPage, {
+    global: { stubs: { RouterLink: true, Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
+  await flushPromises()
+  expect(page.text()).toContain('Settings → Checks')
+  expect(page.text()).toContain('Use Inspect to verify')
+  expect(page.text()).toContain('Current commit and settings')
+  await page.get('button[aria-pressed]').trigger('click')
+  expect(page.findAll('[role=listitem]')).toHaveLength(2)
+  expect(page.text()).toContain('Inspect the failure and retry')
+  expect(page.text()).toContain('Check the default branch')
+  page.unmount()
+  vi.unstubAllGlobals()
+})
+
 test('explains how to add the first project and identifies a stopped scheduler', async () => {
   stubFetch((url) =>
     url.endsWith('/project-health')

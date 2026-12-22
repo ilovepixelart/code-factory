@@ -172,21 +172,26 @@ main = 'test -f package.json || { echo "missing root package.json"; exit 1; }'
     )
     queued = await verify_setup(REPO, checks)
     assert queued.state == "queued"
+    assert (await setup_report(REPO, checks)).latest_check_id == queued.id
     await checks.run_now(queued.id)
     failed = await setup_result(REPO, queued.id, checks)
     assert failed.verdict == "failed"
     assert "missing root package.json" in failed.diagnostic
+    assert failed.finished_at is not None
+    assert (await setup_report(REPO, checks)).latest_check_id == failed.id
     with pytest.raises(NotFoundError):
         await setup_result("another-project", queued.id, checks)
     write_config(
         root, "[agents]\nsandbox = false\n[checks]\nmain = 'cd app && test -f package.json'\n"
     )
+    assert (await setup_report(REPO, checks)).latest_check_id is None
     retry = await verify_setup(REPO, checks)
     await checks.run_now(retry.id)
     passed = await setup_result(REPO, retry.id, checks)
     assert passed.commit == failed.commit
     assert passed.verdict == "passed"
     assert passed.diagnostic == ""
+    assert (await setup_report(REPO, checks)).latest_check_id == passed.id
     original = await setup_result(REPO, queued.id, checks)
     assert original.diagnostic == failed.diagnostic
 

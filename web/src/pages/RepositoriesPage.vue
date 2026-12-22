@@ -17,6 +17,7 @@ import { hosts, linkedCount } from '@/lib/gitProviders'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
+import RepositoryReadiness from '@/components/RepositoryReadiness.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import { ItemGroup } from '@/components/ui/item'
 import SectionCard from '@/components/SectionCard.vue'
@@ -228,16 +229,7 @@ function saved(name: string, created = false) {
               <p class="text-sm text-muted-foreground">Configured checks</p>
               {{ repo.gates?.join(' · ') || 'None reported' }}
             </div>
-            <div>
-              <p class="text-sm text-muted-foreground">
-                Main · {{ repo.main_status ?? 'Unverified' }}
-              </p>
-              {{
-                repo.dependencies === 'Setup completed'
-                  ? 'Check recorded for this commit'
-                  : repo.dependencies
-              }}
-            </div>
+            <RepositoryReadiness :repo="repo" />
             <div
               class="flex flex-wrap items-center gap-2 @xl:col-span-full @4xl:col-span-1 @4xl:justify-end"
             >

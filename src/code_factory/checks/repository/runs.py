@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.checks.models import (
+    MAIN,
     CheckRun,
     Containment,
     RunState,
@@ -117,6 +118,22 @@ class RunStore:
             statement = statement.where(CheckRunRow.commit == commit)
         row = (await self._session.execute(statement)).scalar_one_or_none()
         return None if row is None else to_run(row)
+
+    async def setup_id(self, repository: str, commit: str, revision: str) -> int | None:
+        """Recover the most recent verification of the current inputs on this machine."""
+        row = CheckRunRow
+        return await self._session.scalar(
+            select(row.id)
+            .where(
+                row.factory_id == self._factory_id,
+                row.repository == repository,
+                row.subject == MAIN,
+                row.commit == commit,
+                row.config_revision == revision,
+            )
+            .order_by(row.id.desc())
+            .limit(1)
+        )
 
     async def recent(self, limit: int, subject: str | None = None) -> list[CheckRun]:
         """The newest runs, optionally of one subject."""
