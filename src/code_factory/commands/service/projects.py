@@ -61,6 +61,14 @@ class Connection(BaseModel):
     cleanup_pending: bool = False
 
 
+class AccessReport(BaseModel):
+    """Visibility of a saved connection. Listing never establishes clone or push access."""
+
+    revision: str
+    visible: int
+    linked_visible: int
+
+
 class Selection(RequestBody):
     """A catalog entry to revalidate before cloning."""
 
@@ -125,10 +133,9 @@ def _check_edit(body: ProviderInput, namespace: str, previous: Provider | None) 
         raise BadRequestError("Enter a new token for the new Git service.")
 
 
-def _check_access(provider: Provider, remotes: list[HostedRepository]) -> None:
+def _linked_visible(provider: Provider, remotes: list[HostedRepository]) -> int:
     available = {remote.web.casefold() for remote in remotes}
-    if any(origin.casefold() not in available for origin in provider.origins):
-        raise ConflictError("This token cannot list all linked repositories. Check read access.")
+    return sum(origin.casefold() in available for origin in provider.origins)
 
 
 class ProjectService:
@@ -179,7 +186,10 @@ class ProjectService:
         key = token if token is not None else await self.key(item)
         if key is None and body.host == GitHost.AZURE:
             raise BadRequestError("Azure DevOps requires a personal access token.")
-        _check_access(item, await catalog(item, key))
+        if _linked_visible(item, await catalog(item, key)) != len(item.origins):
+            raise ConflictError(
+                "This token cannot list all linked repositories. Check read access."
+            )
         pending = await self._commit_provider(item, previous, token)
         return connection(item, cleanup_pending=pending)
 
@@ -258,6 +268,20 @@ class ProjectService:
             and (root / ".git").is_dir()
             and not (root / ".git").is_symlink()
         )
+
+    async def access(self, identity: str) -> AccessReport:
+        """Read the catalog with saved access and return only counts for the observed revision."""
+        item = await self.store.provider(identity)
+        rows = await catalog(item, await self.key(item))
+        return AccessReport(
+            revision=_revision(item), visible=len(rows), linked_visible=_linked_visible(item, rows)
+        )
+
+    async def sources(self) -> dict[str, str | None]:
+        """Map tracked names to provider IDs by exact root, never by basename or remote URL."""
+        repositories = await self.repositories.list()
+        links = await self.store.checkout_links()
+        return {repo.name: links.get(repo.path) for repo in repositories}
 
     async def options(self, identity: str) -> list[str]:
         """List the available canonical repository links."""

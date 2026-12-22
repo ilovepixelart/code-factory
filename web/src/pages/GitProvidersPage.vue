@@ -6,6 +6,7 @@ import { ArrowRight01Icon, GitBranchIcon, PlusSignIcon } from '@hugeicons/core-f
 import ContentCard from '@/components/ContentCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import GitProviderDialog from '@/components/GitProviderDialog.vue'
+import ProviderAccess from '@/components/ProviderAccess.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -23,7 +24,7 @@ import {
 } from '@/components/ui/item'
 import { ask } from '@/lib/actions'
 import { editBlock, readAgain } from '@/lib/queries'
-import { hosts, linkedCount, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
+import { hosts, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
 
 const editor = useTemplateRef<InstanceType<typeof GitProviderDialog>>('editor')
 const saved = ref<{ id: string; namespace: string }>()
@@ -47,6 +48,7 @@ function onSaved(result: Provider) {
   const { id, host, namespace, token_set, revision, repository_count } = result
   cleanupPending.value = result.cleanup_pending === true
   client.removeQueries({ queryKey: ['provider-repositories', id] })
+  client.removeQueries({ queryKey: ['provider-access', id] })
   saved.value = { id, namespace }
   // Cancel older reads before updating the last known list. A single save is not a
   // complete first read. Keep only the public fields from the confirmed response.
@@ -122,10 +124,7 @@ function onSaved(result: Provider) {
               }}</ItemTitle>
               <ItemDescription class="line-clamp-none wrap-anywhere"
                 >{{ hosts[item.host] }} ·
-                {{ item.token_set ? 'Personal access token' : 'Public access'
-                }}<template v-if="item.repository_count">
-                  · {{ linkedCount(item.repository_count) }}</template
-                ></ItemDescription
+                {{ item.token_set ? 'Personal access token' : 'Public access' }}</ItemDescription
               >
             </ItemContent>
             <ItemActions class="flex-wrap">
@@ -147,6 +146,7 @@ function onSaved(result: Provider) {
                 </RouterLink>
               </Button>
             </ItemActions>
+            <ProviderAccess :provider="item" :disabled="!!blocked || !!editor?.busy" />
           </Item>
         </ContentCard>
       </ItemGroup>

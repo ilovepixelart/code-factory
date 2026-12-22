@@ -239,6 +239,8 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `GET /api/git-providers`
 - `POST /api/git-providers`
 - `GET /api/git-providers/{identity}/repositories`
+- `GET /api/git-providers/{identity}/access`
+- `GET /api/repository-sources`
 - `GET /api/project-options`
 - `GET /api/projects`
 - `POST /api/projects`
