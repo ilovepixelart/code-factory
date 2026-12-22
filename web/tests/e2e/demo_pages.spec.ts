@@ -380,6 +380,69 @@ test('e2e_demo_archive_memory_agents_and_team_show_what_the_demo_filed', async (
   expect(errors).toStrictEqual([])
 })
 
+async function fitsTable(page: Page, caption: string) {
+  const table = page.getByRole('table', { name: caption, exact: true })
+  await expect(table).toBeVisible()
+  const widths = await table.evaluate((el) => {
+    const container = el.parentElement
+    const main = el.closest('main')
+    const margin = main?.querySelector('.page-wide')
+    if (!container || !margin) throw new Error('Missing table frame or page')
+    const style = getComputedStyle(margin)
+    const available =
+      margin.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    return {
+      extra: container.scrollWidth - container.clientWidth,
+      over: el.getBoundingClientRect().width - available,
+    }
+  })
+  expect(widths.extra, caption).toBeLessThanOrEqual(1)
+  expect(widths.over, caption).toBeLessThanOrEqual(1)
+}
+
+test('report tables fit the phone and keep sort, grouping and evidence controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  const errors = await visit(page, '/analytics?range=30d')
+  await shows(page, ['Over budget'])
+  await fitsTable(page, 'Recovery results')
+  await fitsTable(page, 'Gate timings')
+  const sort = page.getByRole('button', { name: /Sort by .* for Gate timings/ })
+  await sort.click()
+  await page.getByRole('menuitem', { name: 'Slowest' }).click()
+  await expect(page).toHaveURL(/gate_sort=slowest/)
+  await page.goto(`${url}/analytics/factory`)
+  await fitsTable(page, 'Cost per pull request by size')
+  await fitsTable(page, 'Cost per pull request by component')
+  const groups = page.getByRole('tablist', { name: 'Group runs by' })
+  for (const group of ['Stage', 'State', 'Source', 'Model', 'Agent']) {
+    await groups.getByRole('tab', { name: group, exact: true }).click()
+    await fitsTable(page, 'Runs')
+  }
+  await page.goto(`${url}/agents`)
+  await fitsTable(page, 'Scorers')
+  await expect(page.getByRole('table', { name: 'Scorers' })).toContainText(
+    'Did the session see a test fail before it changed the code?',
+  )
+  await page.goto(`${url}/analytics/self-improvement`)
+  const title = page.getByRole('link', { name: /Fail the build when/ })
+  await minimumWidth(title, 180)
+  const number = page.getByRole('link', { name: '#26', exact: true })
+  const trigger = page.getByRole('button', { name: '1 linked failure' })
+  await trigger.press('Enter')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText('rank.py was edited before any test ran')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open session' })).toHaveAttribute(
+    'href',
+    '/sessions/demo-search-rank',
+  )
+  const top = (el: Element) => el.getBoundingClientRect().top
+  expect(Math.abs((await number.evaluate(top)) - (await title.evaluate(top)))).toBeLessThan(6)
+  await captureDesign(page, 'report-failures-320')
+  expect(errors).toStrictEqual([])
+})
+
 test('e2e_demo_factory_tables_fit_and_sort_on_a_phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${url}/analytics/factory`)

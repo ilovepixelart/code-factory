@@ -61,6 +61,7 @@ const seconds = (value: number | null): string => (value === null ? '-' : `${Str
           Latest 25 check runs with phase results across repositories
         </p>
         <DataTable
+          stacked="labelled"
           :columns="columns"
           :data="data"
           :row-id="(row: GateTiming) => row.step"
@@ -68,12 +69,12 @@ const seconds = (value: number | null): string => (value === null ? '-' : `${Str
           prefix="gate_"
         >
           <template #cell-median="{ row }">
-            <div class="flex justify-end items-center gap-3">
+            <div class="flex items-center gap-3 md:justify-end">
               <Progress
                 v-if="row.median !== null"
                 :model-value="(100 * row.median) / scale"
                 aria-hidden="true"
-                class="hidden sm:flex w-28"
+                class="hidden md:flex w-28"
                 :class="
                   row.budget !== null && row.median > row.budget
                     ? '[&>[data-slot=progress-indicator]]:bg-destructive'
@@ -84,7 +85,7 @@ const seconds = (value: number | null): string => (value === null ? '-' : `${Str
             </div>
             <span
               v-if="row.median !== null && row.budget !== null && row.median > row.budget"
-              class="text-destructive ml-1"
+              class="text-destructive"
               >Over budget</span
             >
           </template>

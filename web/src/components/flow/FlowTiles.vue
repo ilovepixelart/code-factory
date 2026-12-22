@@ -80,7 +80,7 @@ function leadNote(): string {
 <template>
   <section
     aria-label="At a glance"
-    class="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-3"
+    class="grid grid-cols-1 gap-3 @min-[20rem]/analytics:grid-cols-2 @xl/analytics:grid-cols-3"
   >
     <Card
       v-for="t in tiles"

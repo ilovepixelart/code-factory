@@ -13,8 +13,8 @@ import {
 } from '@/components/ui/table'
 import { AMOUNT, FRAME, HEAD, TEXT } from '../data-table/look'
 
-// Cost per pull request two ways, side by side from `lg`: by the stage of the run that spent it
-// and by the size of the pull request; and how many pull requests have no cost at all.
+// The report panel can be narrow even on a wide screen with the sidebar open.
+// Keep the stage and size breakdowns together only when both fit.
 const { costs } = defineProps<{ costs: Cost }>()
 
 const COMPONENTS = { spec: 'Spec', build: 'Build', review: 'Review', other: 'Other' } as const
@@ -31,7 +31,7 @@ const unpriced = (): string => {
     PRs opened in this period. Amounts include partial prices and estimates. Component medians use
     only PRs with a recorded price for that component. Totals exclude missing prices.
   </p>
-  <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+  <div class="grid grid-cols-1 gap-3 @4xl/analytics:grid-cols-2">
     <div :class="FRAME">
       <Table :class="TEXT">
         <TableCaption class="sr-only">Cost per pull request by component</TableCaption>
@@ -77,12 +77,14 @@ const unpriced = (): string => {
           <TableRow>
             <TableHead>Size</TableHead>
             <TableHead :class="AMOUNT.head">Median</TableHead>
-            <TableHead :class="AMOUNT.head">Pull requests priced</TableHead>
+            <TableHead :class="AMOUNT.head" class="whitespace-normal py-2"
+              >Pull requests priced</TableHead
+            >
           </TableRow>
         </TableHeader>
         <TableBody>
           <TableRow v-for="row in costs.by_size" :key="row.size">
-            <TableCell class="whitespace-nowrap">{{ sizeLabel(row.size) }}</TableCell>
+            <TableCell class="whitespace-normal">{{ sizeLabel(row.size) }}</TableCell>
             <TableCell :class="AMOUNT.cell" :title="note"
               ><span
                 v-if="!row.priced || row.median === null"
