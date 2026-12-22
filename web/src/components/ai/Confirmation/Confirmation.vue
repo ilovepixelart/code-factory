@@ -16,7 +16,7 @@ import {
 
 // AI Elements' Confirmation: a tool call waiting on a yes or no, as an Item with Deny and
 // Approve. The board names the answers, decides which one carries the page's primary style and
-// shows what was asked in full under the title, which clamps to one line.
+// shows the tool and request in full. Give the request room before placing the actions beside it.
 const {
   busy,
   approve = 'Approve',
@@ -41,12 +41,14 @@ defineSlots<{ title: () => unknown; default?: () => unknown; description?: () =>
     <ItemMedia variant="icon">
       <HugeiconsIcon :icon="CommandLineIcon" />
     </ItemMedia>
-    <ItemContent>
-      <ItemTitle><slot name="title" /></ItemTitle>
+    <ItemContent class="min-w-0 flex-[1_1_13rem]">
+      <ItemTitle class="line-clamp-none wrap-anywhere"><slot name="title" /></ItemTitle>
       <slot />
-      <ItemDescription v-if="$slots.description"><slot name="description" /></ItemDescription>
+      <ItemDescription v-if="$slots.description" class="line-clamp-none wrap-anywhere">
+        <slot name="description" />
+      </ItemDescription>
     </ItemContent>
-    <ItemActions>
+    <ItemActions class="ml-auto flex-wrap justify-end">
       <Button
         type="button"
         size="sm"

@@ -121,8 +121,10 @@ async function sendBack(item: InboxItem): Promise<void> {
                 </AspectRatio>
               </AttachmentMedia>
               <AttachmentContent>
-                <AttachmentTitle>{{ imageName(image) }}</AttachmentTitle>
-                <AttachmentDescription
+                <AttachmentTitle class="whitespace-normal wrap-anywhere">{{
+                  imageName(image)
+                }}</AttachmentTitle>
+                <AttachmentDescription class="whitespace-normal wrap-anywhere"
                   >tree <span class="font-mono">{{ item.reason }}</span></AttachmentDescription
                 >
               </AttachmentContent>

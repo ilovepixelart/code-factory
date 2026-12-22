@@ -127,9 +127,9 @@ const sendTyped = (): void => {
       {{ editing ? 'Cancel' : 'Change answer' }}
     </Button>
     <template v-if="!answer || editing">
-      <form v-if="choices.length" class="grid gap-2" @submit.prevent="sendPicked()">
+      <form v-if="choices.length" class="grid grid-cols-1 gap-2" @submit.prevent="sendPicked()">
         <QuestionChoices v-model="picking" :question="asked" />
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <Button
             v-if="several"
             type="button"
