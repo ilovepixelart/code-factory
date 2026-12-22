@@ -94,12 +94,12 @@ function aimAt(id: string): boolean {
 }
 
 const client = useQueryClient()
-const read = usePageRead(keys.inbox, (signal) => ask<Inbox>('/api/inbox', signal))
-const inbox = read.data
-const failed = computed(() => (read.query.error.value ? refusalText(read.query.error.value) : ''))
-const editBlocked = computed(() => editBlock(read.query.isFetching.value, failed.value))
+const fetchInbox = (signal: AbortSignal) => ask<Inbox>('/api/inbox', signal)
+const { data: inbox, query, refresh } = usePageRead(keys.inbox, fetchInbox)
+const failed = computed(() => (query.error.value ? refusalText(query.error.value) : ''))
+const editBlocked = computed(() => editBlock(query.isFetching.value, failed.value))
 watch(
-  [read.data, () => route.hash],
+  [inbox, () => route.hash],
   async ([, hash], [, previousHash], onCleanup) => {
     if (hash !== previousHash) aimed = ''
     if (!inbox.value) return
@@ -188,7 +188,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
     id="inbox-region"
     class="page-wide grid grid-cols-1 gap-6 pointer-coarse:**:data-[slot=button]:min-h-11"
   >
-    <StaleReadNotice :reason="failed" @retry="void read.refresh()" />
+    <StaleReadNotice :reason="failed" @retry="refresh()" />
     <InboxBrief :inbox="inbox" :now="now" />
     <Alert v-if="push?.failure" role="region" aria-labelledby="push-failure-heading">
       <AlertTitle id="push-failure-heading">Push notifications fail</AlertTitle>
@@ -335,5 +335,5 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
       <InboxDiagnoses :items="inbox.diagnoses" />
     </div>
   </div>
-  <ReadState v-else shape="list" what="the inbox" :failed="failed" @retry="void read.refresh()" />
+  <ReadState v-else restartable shape="list" what="the inbox" :failed="failed" @retry="refresh()" />
 </template>

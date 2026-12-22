@@ -249,5 +249,12 @@ onScopeDispose(search.cancel)
     />
     <MemoryHistory :retired="memory.retired" :active="active" @changed="refresh()" />
   </div>
-  <ReadState v-else shape="list" what="the memory" :failed="failed" @retry="void refresh()" />
+  <ReadState
+    v-else
+    restartable
+    shape="list"
+    what="the memory"
+    :failed="failed"
+    @retry="void refresh()"
+  />
 </template>

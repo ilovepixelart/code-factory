@@ -256,5 +256,12 @@ const ticket = computed<BoardCard | undefined>(() => {
       </Button>
     </SectionCard>
   </div>
-  <ReadState v-else what="the session" :failed="failed" @retry="void refresh()" />
+  <ReadState
+    v-else
+    :key="id"
+    restartable
+    what="the session"
+    :failed="failed"
+    @retry="void refresh()"
+  />
 </template>

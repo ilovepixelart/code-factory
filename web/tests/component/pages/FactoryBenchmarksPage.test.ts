@@ -2,7 +2,7 @@ import '../../support/select-fields'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { present } from '../../support/present'
 import { flushPromises } from '@vue/test-utils'
-import { json, links, pageAt } from '../../support/factoryPage'
+import { json, links, pageAt, readAgain } from '../../support/factoryPage'
 import FactoryBenchmarksPage from '@/pages/FactoryBenchmarksPage.vue'
 
 afterEach(() => {
@@ -27,6 +27,27 @@ describe('Replacement for the legacy benchmark placeholder', () => {
       expect(wrapper.find('nav[aria-label="Range"]').exists()).toBe(true)
     })
   })
+})
+
+test('retrying the first benchmark read keeps the selected range and starts at the first page', async () => {
+  let first = true
+  const { wrapper, sent } = await pageAt(
+    FactoryBenchmarksPage,
+    '/analytics/benchmarks?range=90d',
+    () =>
+      first
+        ? json({ detail: 'The results are unavailable' }, 503)
+        : json({ items: [], next_cursor: null }),
+  )
+  expect(wrapper.get('[role="alert"]').text()).toContain('The results are unavailable')
+  first = false
+  readAgain()
+  await flushPromises()
+  expect(wrapper.text()).toContain('No completed benchmarks in this range.')
+  expect(sent).toHaveLength(2)
+  expect(sent[1]?.url).toBe(sent[0]?.url)
+  expect(sent[1]?.url).not.toContain('cursor=')
+  wrapper.unmount()
 })
 
 test('loads older results using the same range and separates revisions', async () => {

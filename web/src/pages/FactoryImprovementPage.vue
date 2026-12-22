@@ -6,7 +6,8 @@ import { HugeiconsIcon } from '@hugeicons/vue'
 import { computed } from 'vue'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
-import { useInfiniteQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
+import { readAgain } from '../lib/queries'
 import { ask } from '../lib/actions'
 import { IMPROVEMENTS_PATH, keys } from '../lib/queryKeys'
 import { refusalText } from '../lib/notice'
@@ -17,8 +18,10 @@ interface Page extends Improvements {
   next_cursor: string | null
 }
 
+const client = useQueryClient()
+const queryKey = keys.factory(IMPROVEMENTS_PATH, null)
 const query = useInfiniteQuery({
-  queryKey: keys.factory(IMPROVEMENTS_PATH, null),
+  queryKey,
   initialPageParam: null as string | null,
   queryFn: ({ pageParam, signal }) => {
     const params = new URLSearchParams({ limit: '20' })
@@ -52,7 +55,7 @@ const now = computed(() => (improvements.value ? Math.floor(Date.now() / 1000) :
     :ready="improvements !== null"
     :failed="query.error.value ? refusalText(query.error.value) : ''"
     :busy="query.isFetching.value"
-    @retry="void query.refetch()"
+    @retry="void readAgain(client, queryKey, query)"
   >
     <SectionCard
       v-if="improvements?.available"

@@ -59,8 +59,13 @@ export async function readAgain(
 
 /** A one-time read of `path` under `key` whose every answer, a cached one first, is handed to
  *  `apply`; a refusal leaves what was applied. */
-export function useApplied<T>(key: QueryKey, path: string, apply: (answer: T) => void) {
-  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => ask<T>(path, signal) })
+export function useApplied<T>(
+  key: QueryKey,
+  path: string,
+  apply: (answer: T) => void,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const { query } = usePageRead(key, (signal) => ask<T>(path, signal), enabled)
   watch(
     query.data,
     (answer) => {

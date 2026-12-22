@@ -3,13 +3,14 @@
 // and a read that fails says why beside the figures it left. Each range is its own query
 // (`keys.factory`), so a range read before shows at once when it is picked again.
 
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ask } from './actions'
 import { bounds, rangeOf, type RangeKey } from './factory'
 import { refusalText } from './notice'
 import { keys } from './queryKeys'
+import { readAgain } from './queries'
 
 export interface FactoryRead<T> {
   range: ComputedRef<RangeKey>
@@ -27,8 +28,10 @@ export interface FactoryRead<T> {
 export function useFactoryRead<T>(path: string, ranged = true): FactoryRead<T> {
   const route = useRoute()
   const range = computed(() => rangeOf(route.query.range))
+  const client = useQueryClient()
+  const queryKey = computed(() => keys.factory(path, ranged ? range.value : null))
   const query = useQuery({
-    queryKey: computed(() => keys.factory(path, ranged ? range.value : null)),
+    queryKey,
     queryFn: async ({ queryKey: [, endpoint, asked], signal }) => {
       const dateRange = asked === null ? null : bounds(asked, new Date())
       const url = dateRange ? `${endpoint}?from=${dateRange.from}&to=${dateRange.to}` : endpoint
@@ -53,8 +56,6 @@ export function useFactoryRead<T>(path: string, ranged = true): FactoryRead<T> {
       query.error.value && !query.isFetching.value ? refusalText(query.error.value) : '',
     ),
     busy: query.isFetching,
-    refresh: async () => {
-      await query.refetch()
-    },
+    refresh: () => readAgain(client, queryKey.value, query),
   }
 }
