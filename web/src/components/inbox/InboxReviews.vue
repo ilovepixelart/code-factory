@@ -28,9 +28,9 @@ const ticketLabel = useTicketLabel()
       <template v-for="item in rows" :key="page(item)">
         <ContentCard :id="rowId('reviews', item)" role="listitem">
           <Item class="py-3">
-            <ItemContent>
-              <ItemTitle>
-                <RouterLink :to="page(item)" class="min-w-0 truncate hover:underline"
+            <ItemContent class="min-w-0">
+              <ItemTitle class="line-clamp-none">
+                <RouterLink :to="page(item)" class="min-w-0 wrap-anywhere hover:underline"
                   ><span class="font-mono text-muted-foreground">{{
                     ticketLabel(item.ticket?.repository, item.ticket?.id)
                   }}</span>

@@ -49,7 +49,7 @@ function rowButton(key: string): HTMLElement {
 }
 const peekOpen = () => document.querySelector('aside[aria-labelledby="team-peek-title"]') !== null
 
-async function mounted(reply: (call: number) => Response) {
+async function mounted(reply: (call: number) => Response, count = ref(6)) {
   document.body.innerHTML = '<div id="header-controls"></div><div id="app"></div>'
   let calls = 0
   stubFetch(() => {
@@ -58,7 +58,7 @@ async function mounted(reply: (call: number) => Response) {
   })
   view = mount(TeamPage, {
     attachTo: '#app',
-    global: { plugins: [memoryRouter()], provide: { [ATTENTION as symbol]: { count: ref(6) } } },
+    global: { plugins: [memoryRouter()], provide: { [ATTENTION as symbol]: { count } } },
   })
   await flushPromises()
   return () => calls
@@ -156,6 +156,19 @@ test('the_waiting_on_you_group_links_to_the_inbox_with_its_count', async () => {
     '/inbox',
     'Open the Inbox 6',
   ])
+})
+
+test('an empty Team group makes no claim about an Inbox still loading', async () => {
+  const count = ref(0)
+  await mounted(() => answer(teamNow()), count)
+  const inbox = document.querySelector('[data-slot="section-action"] a[href="/inbox"]')
+  expect(inbox?.textContent.trim()).toBe('Open the Inbox')
+  expect(text()).toContain('No team requests here')
+  expect(text()).not.toContain('Nothing waits on you')
+  count.value = 1
+  await flushPromises()
+  expect(inbox?.textContent.trim()).toBe('Open the Inbox 1')
+  expect(text()).toContain('Open the Inbox to review other items')
 })
 
 // Each section's hint reads as words, the cycle named as the server words it.

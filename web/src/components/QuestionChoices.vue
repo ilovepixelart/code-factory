@@ -45,13 +45,13 @@ function typeOther(text: string | number): void {
 </script>
 
 <template>
-  <FieldSet>
+  <FieldSet class="min-w-0">
     <FieldLegend class="sr-only">Choices for {{ question.text }}</FieldLegend>
     <component
       :is="question.several ? FieldGroup : RadioGroup"
       v-bind="question.several ? {} : { name, modelValue: radio }"
       :data-slot="question.several ? 'checkbox-group' : undefined"
-      class="gap-2"
+      class="min-w-0 grid-cols-1 gap-2"
       @update:model-value="question.several ? undefined : pick($event)"
     >
       <ChoiceCard v-for="(c, n) in question.choices" :key="c.text" :for="`${name}-${String(n)}`">

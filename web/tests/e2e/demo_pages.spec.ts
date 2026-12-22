@@ -173,6 +173,31 @@ test('e2e_demo_inbox_shows_the_questions_the_proposal_and_the_capture', async ({
   expect(errors).toStrictEqual([])
 })
 
+test('phone Inbox cards keep the full request, waiting time and decisions inside the card', async ({
+  page,
+}) => {
+  const errors = await visit(page, '/inbox')
+  const questions = page.getByRole('region', { name: /^Questions/ })
+  const permissions = page.getByRole('region', { name: /^Permission requests/ })
+  await expect(questions).toContainText('Do gift cards expire?')
+  await expect(permissions).toContainText('sh ops/rotate_keys.sh --dry-run')
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    for (const section of [questions, permissions]) {
+      const rows = section.getByRole('listitem')
+      await expect(rows).not.toHaveCount(0)
+      const clipped = await rows.evaluateAll((cards) =>
+        cards.filter((card) => card.scrollWidth > card.clientWidth + 1).map((card) => card.id),
+      )
+      expect(clipped).toStrictEqual([])
+    }
+    await expect(permissions.getByRole('button', { name: 'Deny' })).toBeVisible()
+    await expect(permissions.getByRole('button', { name: 'Allow' })).toBeVisible()
+  }
+  expect(errors).toStrictEqual([])
+})
+
 test('e2e_demo_sessions_and_a_session_show_the_recorded_work', async ({ page }) => {
   const errors = await visit(page, '/')
   await shows(page, [
