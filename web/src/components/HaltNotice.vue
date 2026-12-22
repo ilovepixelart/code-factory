@@ -9,7 +9,8 @@ import { readAgain } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { AlertDescription, AlertTitle } from '@/components/ui/alert'
 
 // Every agent is stopped (code-factory halt, or Stop every agent): nothing starts until resumed. Read
 // again whenever the board changes.
@@ -44,7 +45,7 @@ watch(
 
 <template>
   <div class="shrink-0">
-    <Alert
+    <ActionAlert
       v-if="haltedAt !== null"
       data-holds-bottom
       role="region"
@@ -55,11 +56,11 @@ watch(
       <AlertDescription>
         Stopped at {{ hourMinute(haltedAt) }}. Nothing starts until you resume.
       </AlertDescription>
-      <AlertAction>
+      <template #action>
         <Button type="button" variant="secondary" size="sm" :disabled="busy" @click="resume()">
           <Spinner v-if="busy" data-icon="inline-start" />Resume agents
         </Button>
-      </AlertAction>
-    </Alert>
+      </template>
+    </ActionAlert>
   </div>
 </template>
