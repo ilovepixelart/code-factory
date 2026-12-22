@@ -88,6 +88,12 @@ keep focus on the opener until the current read finishes. A failed refresh keeps
 list visible with a `StaleReadNotice`. Read again retries the read without repeating the
 save. An editor that loads the record on open can handle its own read and retry.
 
+Use `ConfirmDialog` for a short confirmation. Mention Undo only when the action actually
+offers it. A batch of irreversible actions needs its own review. Keep the reviewed entries
+stable across refreshes, make long lists scroll independently of the buttons, and stop
+on the first refusal or changed target. Show how many succeeded before asking for review
+again. The Inbox uses this pattern for recommended answers.
+
 Use `DisclosureButton` inside shadcn-vue's `Collapsible` for a label that opens inline
 details. Its chevron follows the expanded state, with only the motion removed for reduced
 motion. Keep row triggers for timelines and icon triggers for diff gutters. The label,

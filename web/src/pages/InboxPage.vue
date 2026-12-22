@@ -231,7 +231,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
       <div class="grid grid-cols-1 gap-6">
         <InboxMain :items="inbox.main" />
 
-        <InboxQuestions :items="inbox.questions" />
+        <InboxQuestions :items="inbox.questions" :stale="!!failed" />
 
         <InboxPermissions :items="inbox.permissions" />
 
