@@ -60,6 +60,7 @@ async function shellAt(address: string): Promise<{ app: VueWrapper; router: Rout
     { path: '/repositories', component: blank, meta: { title: 'Repositories' } },
     { path: '/agents', component: blank, meta: { title: 'Agents' } },
     { path: '/team', component: blank, meta: { title: 'Team' } },
+    { path: '/:rest(.*)*', component: blank, meta: { title: 'Not found', teamLive: false } },
   ])
   await router.push(address)
   const app = mount(App, {

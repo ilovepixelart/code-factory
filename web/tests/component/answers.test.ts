@@ -8,7 +8,7 @@ import { useBoard } from '@/lib/live'
 import { loadTicket } from '@/lib/ticket'
 import MemoryPage from '@/pages/MemoryPage.vue'
 import SessionPage from '@/pages/SessionPage.vue'
-import { memoryRouter, provideBoard } from '../support/board'
+import { linkTargets, memoryRouter, provideBoard } from '../support/board'
 import { inQuery } from '../support/query'
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -43,7 +43,7 @@ const pages: { unmount: () => void }[] = []
 async function mounted(component: Component, path: string, address: string) {
   document.body.innerHTML =
     '<div id="header-title"></div><div id="header-controls"></div><div id="app"></div>'
-  const router = memoryRouter([{ path, component }])
+  const router = memoryRouter([{ path, component }, ...linkTargets('/')])
   await router.push(address)
   const page = mount(component, {
     attachTo: '#app',
@@ -74,6 +74,8 @@ const memory = (snippet: string) => ({
   ceiling: 6000,
   results: [{ repository: 'sample', path: 'notes.md', snippet, open: '' }],
   matched: 1,
+  page: 1,
+  size: 50,
 })
 
 const session = (id: string) => ({

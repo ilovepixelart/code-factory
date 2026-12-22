@@ -1,7 +1,7 @@
 // The search library is its own chunk, loaded when the menu opens (CF-848 keeps the ranking).
 
-import { flushPromises, mount } from '@vue/test-utils'
-import { INLINE } from '../../support/overlay'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { overlayHost, INLINE } from '../../support/overlay'
 import { afterEach, expect, test, vi } from 'vitest'
 import { STAGES, type Card } from '@/lib/board'
 import { UPDATED } from '@/lib/build'
@@ -9,6 +9,8 @@ import { clear, notice } from '@/lib/notice'
 import { answer, goldenBoard, memoryRouter, provideBoard, stubFetch } from '../../support/board'
 import { present } from '../../support/present'
 import CommandMenu from '@/components/CommandMenu.vue'
+
+enableAutoUnmount(afterEach)
 
 const library = vi.hoisted(() => ({
   gate: Promise.resolve(),
@@ -32,6 +34,7 @@ function opened() {
   const columns = Object.fromEntries(STAGES.map((s) => [s, [] as Card[]])) as typeof golden.columns
   columns[STAGES[0]] = cards
   const menu = mount(CommandMenu, {
+    attachTo: overlayHost(),
     global: {
       stubs: INLINE,
       plugins: [memoryRouter()],

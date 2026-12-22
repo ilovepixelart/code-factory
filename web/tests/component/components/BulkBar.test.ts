@@ -1,18 +1,23 @@
 // CF-364: the bulk bar acts on every chosen card in one request; the selection empties once the
 // board took it, stays when it refused, and its controls are disabled while it runs (docs/ui.md).
 
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { clear, notice } from '@/lib/notice'
 import { chosen, clearSelection } from '@/lib/selection'
 import { answer, spiedBoard, stubFetch } from '../../support/board'
 import { present } from '../../support/present'
 import BulkBar from '@/components/BulkBar.vue'
-import { INLINE, menuItem, openMenu } from '../../support/overlay'
+import { overlayHost, INLINE, menuItem, openMenu } from '../../support/overlay'
+
+enableAutoUnmount(afterEach)
 
 function bar() {
   const { live, provide } = spiedBoard()
-  return { bar: mount(BulkBar, { global: { provide, stubs: INLINE } }), live }
+  return {
+    bar: mount(BulkBar, { attachTo: overlayHost(), global: { provide, stubs: INLINE } }),
+    live,
+  }
 }
 
 const button = (wrapper: VueWrapper, name: string) =>

@@ -3,7 +3,14 @@
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { answer, goldenBoard, memoryRouter, provideBoard, stubFetch } from '../../support/board'
+import {
+  answer,
+  goldenBoard,
+  linkTargets,
+  memoryRouter,
+  provideBoard,
+  stubFetch,
+} from '../../support/board'
 import * as selection from '@/lib/selection'
 import { present } from '../../support/present'
 import TicketsPage from '@/pages/TicketsPage.vue'
@@ -22,6 +29,7 @@ async function pageAt(
 ) {
   document.body.innerHTML = '<div id="header-controls"></div><div id="app"></div>'
   const router = memoryRouter([
+    ...linkTargets('/agents', '/sessions/:id', '/tickets/:repository/:id'),
     { path: '/tickets', component: TicketsPage, meta: { list: false } },
     { path: '/tickets/list', component: TicketsPage, meta: { list: true } },
   ])

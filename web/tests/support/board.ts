@@ -21,10 +21,13 @@ export function golden(name: string): unknown {
 
 export const goldenBoard = (): Board => golden('board.golden.json') as Board
 
+/** Explicit destinations for the links on a page mounted without the rest of the app. */
+export function linkTargets(...paths: string[]): RouteRecordRaw[] {
+  return paths.map((path) => ({ path, component: { template: '<div />' } }))
+}
+
 /** A router in memory; by default every address shows an empty page. */
-export function memoryRouter(
-  routes: RouteRecordRaw[] = [{ path: '/:rest(.*)*', component: { template: '<div />' } }],
-) {
+export function memoryRouter(routes: RouteRecordRaw[] = linkTargets('/:rest(.*)*')) {
   return createRouter({ history: createMemoryHistory(), routes })
 }
 

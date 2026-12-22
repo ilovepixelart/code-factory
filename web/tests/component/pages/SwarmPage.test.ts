@@ -1,7 +1,9 @@
 import { answer, stubFetch } from '../../support/board'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { expect, test, vi } from 'vitest'
 import SwarmPage from '@/pages/SwarmPage.vue'
+
+const showSwarm = () => mount(SwarmPage, { global: { stubs: { RouterLink: RouterLinkStub } } })
 
 test('distinguishes offline work, blocked checkouts and shared connection limits', async () => {
   const machine = {
@@ -63,7 +65,7 @@ test('distinguishes offline work, blocked checkouts and shared connection limits
       ),
     ),
   )
-  const page = mount(SwarmPage)
+  const page = showSwarm()
   await flushPromises()
   const text = page.text()
   expect(text).toContain('1 / 2')
@@ -93,13 +95,12 @@ test.each(['', 'named'])(
         headroom: 8,
       }),
     )
-    const page = mount(SwarmPage, {
-      global: { stubs: { RouterLink: { template: '<a><slot/></a>' } } },
-    })
+    const page = showSwarm()
     await flushPromises()
     expect(page.text()).toContain(local ? 'No report yet' : 'standalone mode')
     expect(page.text()).not.toContain('0 / 0')
     expect(page.text().includes('View local repository readiness')).toBe(!local)
+    if (!local) expect(page.getComponent(RouterLinkStub).props('to')).toBe('/repositories')
     page.unmount()
     vi.unstubAllGlobals()
   },
@@ -120,7 +121,7 @@ test('distinguishes a first read failure from a stale machine report', async () 
           headroom: 8,
         }),
   )
-  const page = mount(SwarmPage)
+  const page = showSwarm()
   await flushPromises()
   expect(page.text()).toContain('Couldn’t load machine status')
   expect(page.text()).not.toContain('standalone mode')

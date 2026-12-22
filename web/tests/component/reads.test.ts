@@ -28,6 +28,8 @@ const memory = (path: string) => ({
   ceiling: 4000,
   results: [{ repository: 'sample', path, snippet: 'a snippet', open: '' }],
   matched: 1,
+  page: 1,
+  size: 50,
 })
 
 const archive = (id: string) => ({
