@@ -21,7 +21,7 @@ test('a quiet range skips the chart module and a missing module leaves the count
   expect(requests).toHaveBeenCalledOnce()
   expect(view.get('dt').text()).toBe('9 Nov')
   expect(view.get('dd').text()).toBe('3 opened · 2 merged')
-  expect(view.get('section[aria-label="Pull request counts"]').exists()).toBe(true)
+  expect(view.find('section[aria-label="Pull request counts"]').exists()).toBe(true)
   expect(view.get('output').text()).toContain('Chart unavailable')
   expect(view.get('section').attributes('tabindex')).toBeUndefined()
   await view.setProps({ points: [point] })
