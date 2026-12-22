@@ -26,6 +26,26 @@ describe('the documents', () => {
     page.unmount()
   })
 
+  test('a check name can break at underscores without changing the text or flattening markup', async () => {
+    const name = 'test_checkout_does_not_charge_twice'
+    const html = `<table><tbody><tr><td>R1</td><td>${name}</td><td><code>${name}</code></td>
+      <td><strong>keep_this</strong></td><td>A sentence with_a_word</td><td><a href="/guide">read_more</a></td></tr></tbody></table>`
+    const { page } = await form({ ...documented, documents: [{ stage: 'requirements', html }] })
+    const cells = page.get('[data-ticket-document]').findAll('td')
+    expect(cells.map((cell) => cell.text())).toEqual([
+      'R1',
+      name,
+      name,
+      'keep_this',
+      'A sentence with_a_word',
+      'read_more',
+    ])
+    expect(cells.map((cell) => cell.findAll('wbr').length)).toEqual([0, 5, 5, 0, 0, 0])
+    expect(page.get('td code').element.textContent).toBe(name)
+    expect(page.get('td a').attributes('href')).toBe('/guide')
+    page.unmount()
+  })
+
   // CF-835-R3: the Mock tab shows mock.md, then each image under mock/ drawn from the board's route
   // and each other file by its name.
   test('the_mock_tab_shows_its_drawing_and_files', async () => {
