@@ -124,12 +124,14 @@ test('e2e_flow_shows_a_merged_pull_request_with_its_ticket', async ({ served, wr
 test('e2e_flow_lists_a_reverted_merge_behind_its_figure', async ({ served, writesBoard }) => {
   reverted(served, merged(served))
   await writesBoard.goto(`${served.url}/flow`)
-  const tile = writesBoard.getByRole('region', { name: 'Whether it held' }).getByLabel('Reverted')
+  const tile = writesBoard
+    .getByRole('region', { name: 'Whether it held' })
+    .getByRole('listitem', { name: 'Reverted' })
   await tile.waitFor({ timeout: TIMEOUT })
 
   await expect(tile.getByText('1', { exact: true })).toBeVisible()
   await expect(tile).toContainText('50% of 2 merged')
-  await tile.getByRole('link', { name: 'show them' }).click()
+  await tile.getByRole('link', { name: 'Show them · Reverted' }).click()
 
   await writesBoard.waitForURL('**/analytics?held=reverted', { timeout: TIMEOUT })
   const rows = writesBoard.getByRole('region', { name: /^Recently merged/ }).getByRole('row')
@@ -211,8 +213,8 @@ for (const width of [1024, 390]) {
   })
 }
 
-// CF-1316: an estimated cost is the amount led by `~`, so at 390 px the Cost column is as wide as
-// its amount and the title column keeps the width its cell asks for (14rem).
+// CF-1316: the title keeps at least 14rem on a phone. The mobile layout labels each field
+// in place, so measure the visible ticket cell instead of the desktop header.
 test('e2e_flow_keeps_the_title_column_wide_beside_an_estimated_cost_at_390', async ({
   served,
   browser,
@@ -247,9 +249,11 @@ test('e2e_flow_keeps_the_title_column_wide_beside_an_estimated_cost_at_390', asy
     merged: [{ ticket: 'CF-2', cost: 12.5, cost_estimated: true }],
   })
 
-  const width = (name: string) =>
-    table.getByRole('columnheader', { name }).evaluate((e) => e.getBoundingClientRect().width)
-  expect(await width('Ticket')).toBeGreaterThanOrEqual(224)
+  const title = table.getByRole('cell').filter({ hasText: 'SAM-2' })
+  await expect(title).toHaveAttribute('data-column-label', 'Ticket')
+  expect((await title.boundingBox())?.width).toBeGreaterThanOrEqual(224)
+  const row = table.getByRole('row').filter({ hasText: 'SAM-2' })
+  expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   expect(await sideways(page)).toBe(0)
   await context.close()
 })

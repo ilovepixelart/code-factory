@@ -28,6 +28,7 @@ async def test_an_archived_ticket_is_neither_in_flight_nor_stuck(
     page = await metrics.flow()
 
     assert (page.in_flight, page.stuck) == (0, [])
+    assert (page.other_in_flight, page.unknown_branch_ages) == ([], 0)
 
 
 async def test_a_read_with_merged_tickets_asks_for_them_their_fixes_and_the_branches_only(

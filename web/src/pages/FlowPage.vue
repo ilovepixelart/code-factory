@@ -4,15 +4,14 @@ import { Analytics01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import AnalyticsFrame from '../components/AnalyticsFrame.vue'
 import { FLOW, rangeOf } from '../lib/analytics'
-import { computed, onBeforeMount, nextTick, shallowRef, watch } from 'vue'
+import { computed, onBeforeMount, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ActionAlert from '@/components/ActionAlert.vue'
 import { AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import DataTable from '../components/data-table/DataTable.vue'
-import type { DataTableColumn } from '../components/data-table/features'
+import InFlightSection from '../components/flow/InFlightSection.vue'
 import FlowTiles from '../components/flow/FlowTiles.vue'
 import QueueWait from '../components/flow/QueueWait.vue'
 import RecoveryPanel from '../components/flow/RecoveryPanel.vue'
@@ -23,20 +22,15 @@ import HeldTiles from '../components/flow/HeldTiles.vue'
 import MergedTable from '../components/flow/MergedTable.vue'
 import PullsChart from '../components/flow/PullsChart.vue'
 import { ask } from '../lib/actions'
-import { STAGE_LABELS } from '../lib/board'
 import { chartPoints, type Series } from '../lib/factory'
 import { useFactoryRead } from '../lib/factoryRead'
-import { span } from '../lib/format'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '../lib/queries'
 import { flowReport } from '../lib/flowReports'
 import { keys, PULL_SERIES_PATH } from '../lib/queryKeys'
 import type { Flow } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
-import { HELD, heldList, notHeld } from '../lib/shipped'
-import { useTicketLabel } from '../lib/ticketLabel'
-import TicketHoverCard from '../components/TicketHoverCard.vue'
-import { NUMBER } from '../components/data-table/look'
+import { MERGE_FILTERS, heldList, matchesMerge } from '../lib/shipped'
 
 // What shipped and what is stuck (CF-1203), from git and the board's records: the pull requests
 // merged in the range with how long each branch's work took, the tickets on a branch past the
@@ -45,7 +39,6 @@ import { NUMBER } from '../components/data-table/look'
 // board's checks having passed on their head, each figure a link that lists its merges.
 const TABLE_SIZE = 10
 
-const ticketLabel = useTicketLabel()
 const route = useRoute()
 const range = computed(() => rangeOf(route.query.range))
 // Each range is its own read (`keys.flow`); a failed one leaves the last answer shown, beside why.
@@ -85,21 +78,12 @@ function retry(): void {
   void refresh()
   void series.refresh()
 }
-// The merges the address asks for: all of them, or those that did not hold in one way.
-const filter = computed(() => HELD.find((h) => h.key === route.query.held) ?? null)
+// The merges the address asks for: all of them, or the sample for one figure.
+const filter = computed(() => MERGE_FILTERS.find((h) => h.key === route.query.held) ?? null)
 const listed = computed(() => {
   const kind = filter.value?.key
-  return kind ? merged.value.filter((m) => notHeld(m, kind)) : merged.value
+  return kind ? merged.value.filter((m) => matchesMerge(m, kind)) : merged.value
 })
-// A figure's link changes only the list far below it: bring the list to the figure's reader.
-watch(
-  () => filter.value?.key,
-  async (kind) => {
-    if (!kind) return
-    await nextTick()
-    document.getElementById('merged-heading')?.scrollIntoView({ block: 'start' })
-  },
-)
 // "newest first" holds only while no column sort is chosen in the address.
 const mergedNote = computed(() => {
   const order = route.query.merged_sort ? '' : 'newest first'
@@ -107,43 +91,8 @@ const mergedNote = computed(() => {
   const lead = 'lead is from filing the ticket to the merge'
   return order ? `${order}; ${lead}` : lead
 })
-type Stuck = Flow['stuck'][number] & { label: string }
-const stuck = computed<Stuck[]>(() =>
-  (flow.value?.stuck ?? []).map((t) => ({ ...t, label: ticketLabel(t.repository, t.id) })),
-)
-const STUCK_COLUMNS: DataTableColumn<Stuck>[] = [
-  {
-    id: 'ticket',
-    accessorFn: (t) => `${t.id} ${t.label} ${t.title}`,
-    header: 'Ticket',
-    meta: { cell: 'min-w-56 whitespace-normal' },
-  },
-  {
-    id: 'stage',
-    accessorFn: (t) => STAGE_LABELS[t.stage],
-    header: 'Stage',
-    meta: { cell: 'whitespace-nowrap' },
-  },
-  { id: 'age', accessorFn: (t) => t.age ?? -1, header: 'On its branch', meta: NUMBER },
-  {
-    id: 'needs',
-    header: 'Needs',
-    enableSorting: false,
-    meta: { cell: 'whitespace-normal text-muted-foreground' },
-  },
-]
-// Needs is a column only while a stuck ticket records one: a column of blanks is noise.
-const stuckColumns = computed(() =>
-  flow.value?.stuck.some((t) => t.needs)
-    ? STUCK_COLUMNS
-    : STUCK_COLUMNS.filter((c) => c.id !== 'needs'),
-)
 const multiRepository = computed(() => new Set(merged.value.map((m) => m.repository)).size > 1)
-// Every stuck ticket is past the threshold, so the error tone marks only those past twice it.
-const overdue = (age: number | null): boolean =>
-  age !== null && flow.value !== null && age > 2 * flow.value.stuck_after
 // A section's count while its table's filter narrows it: what the filter keeps of all.
-const stuckShown = shallowRef<number | null>(null)
 const mergedShown = shallowRef<number | null>(null)
 const counted = (shown: number | null, all: number): number | string =>
   shown !== null && shown < all ? `${String(shown)} of ${String(all)}` : all
@@ -161,6 +110,7 @@ const counted = (shown: number | null, all: number): number | string =>
     @retry="retry()"
   >
     <template v-if="flow">
+      <InFlightSection v-if="flow.stuck.length" key="attention" :flow="flow" />
       <OutcomeTiles :flow="flow" />
 
       <div class="grid min-w-0 gap-4" :class="{ 'xl:grid-cols-3': showChart }">
@@ -193,58 +143,7 @@ const counted = (shown: number | null, all: number): number | string =>
 
       <FlowTiles :flow="flow" />
 
-      <SectionCard
-        heading="stuck-heading"
-        show-description
-        title="Stuck"
-        :count="counted(stuckShown, flow.stuck.length)"
-        :description="`On a branch longer than ${span(flow.stuck_after)}: the time 85% of merged tickets took, or a day until 5 merges set it`"
-        :empty="!flow.stuck.length"
-      >
-        <template #empty
-          ><Empty
-            ><EmptyHeader
-              ><EmptyMedia variant="icon"
-                ><HugeiconsIcon :icon="Tick02Icon" aria-hidden="true" /></EmptyMedia
-              ><EmptyTitle>{{
-                `Nothing on a branch longer than ${span(flow.stuck_after)}`
-              }}</EmptyTitle
-              ><EmptyDescription
-                >Tickets appear here when they pass the branch age threshold.</EmptyDescription
-              ></EmptyHeader
-            ></Empty
-          ></template
-        >
-        <DataTable
-          v-if="flow.stuck.length"
-          :columns="stuckColumns"
-          :data="stuck"
-          :row-id="(t: Stuck) => `${t.repository}/${t.id}`"
-          caption="Stuck"
-          prefix="stuck_"
-          :paged="{ label: 'stuck tickets', fallback: TABLE_SIZE }"
-          :filter="{
-            column: 'ticket',
-            label: 'Filter stuck tickets',
-            placeholder: 'Filter by ticket or title',
-            none: 'stuck ticket',
-          }"
-          @shown="stuckShown = $event"
-        >
-          <template #cell-ticket="{ row: t }">
-            <TicketHoverCard :repository="t.repository" :ticket="t.id" class="hover:underline"
-              ><span class="font-mono text-muted-foreground">{{ t.label }}&nbsp;</span
-              ><span class="font-medium">{{ t.title }}</span></TicketHoverCard
-            >
-          </template>
-          <template #cell-age="{ row: t }"
-            ><span :class="overdue(t.age) ? 'text-destructive' : 'text-muted-foreground'">{{
-              t.age === null ? 'unknown' : span(t.age)
-            }}</span></template
-          >
-          <template #cell-needs="{ row: t }">{{ t.needs }}</template>
-        </DataTable>
-      </SectionCard>
+      <InFlightSection v-if="!flow.stuck.length" key="routine" :flow="flow" />
 
       <QueueWait />
 
@@ -258,6 +157,7 @@ const counted = (shown: number | null, all: number): number | string =>
         heading="merged-heading"
         title="Recently merged"
         :count="counted(mergedShown, listed.length)"
+        :show-description="!!filter"
         :description="mergedNote"
         :empty="!listed.length"
       >

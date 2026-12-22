@@ -88,7 +88,7 @@ class Columns(Dto):
 
 
 class InFlightRow(Dto):
-    """A ticket on a branch past the usual lead time; `age` is None when the cut is unknown."""
+    """A Build or Review ticket on a branch. Age is absent when the cut is unknown."""
 
     repository: str
     id: str
@@ -141,6 +141,8 @@ class FlowPage(Dto):
     in_flight: int
     stuck_after: float
     stuck: list[InFlightRow]
+    other_in_flight: list[InFlightRow]
+    unknown_branch_ages: int
     agents: list[AgentRuns]
 
 
