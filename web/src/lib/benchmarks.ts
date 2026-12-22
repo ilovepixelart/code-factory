@@ -1,9 +1,10 @@
-import { useInfiniteQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ask } from './actions'
 import { bounds, rangeOf } from './factory'
 import { BENCHMARKS_PATH, keys } from './queryKeys'
+import { readAgain } from './queries'
 
 export interface BenchmarkResult {
   id: number
@@ -49,8 +50,10 @@ interface Continuation {
 export function useBenchmarks() {
   const route = useRoute()
   const range = computed(() => rangeOf(route.query.range))
+  const client = useQueryClient()
+  const queryKey = computed(() => keys.factory(BENCHMARKS_PATH, range.value))
   const query = useInfiniteQuery({
-    queryKey: computed(() => keys.factory(BENCHMARKS_PATH, range.value)),
+    queryKey,
     initialPageParam: null as Continuation | null,
     queryFn: async ({ pageParam, queryKey, signal }) => {
       const window = pageParam ?? bounds(queryKey[2] ?? '7d', new Date())
@@ -88,5 +91,5 @@ export function useBenchmarks() {
     }
     return [...grouped.values()]
   })
-  return { query, groups }
+  return { query, groups, refresh: () => readAgain(client, queryKey.value, query) }
 }

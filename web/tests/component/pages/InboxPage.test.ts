@@ -930,6 +930,16 @@ describe('what the inbox says', () => {
 
     expect(readingText).toBe('Reading the inbox')
     expect(page.get('[role="alert"]').text()).toBe('the ledger could not be read Read again')
+    const retry = vi.fn(() => Promise.resolve(json(emptied(inbox()))))
+    vi.stubGlobal('fetch', retry)
+    await page.get('[data-read-again]').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledExactlyOnceWith(
+      '/api/inbox',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(page.get('[data-slot="empty-title"]').text()).toBe('Nothing needs you')
+    page.unmount()
   })
 
   test('a_rule_says_how_often_it_was_allowed_once', async () => {

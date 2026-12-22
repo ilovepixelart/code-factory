@@ -2058,6 +2058,79 @@ test('the_agents_tab_holds_agents_and_claude_code_agents_only', async () => {
   ])
 })
 
+test('Skills and MCP stay independent of agent scans and model probes, even on live refresh', async () => {
+  const requests = stubFetch((url) => {
+    if (url.startsWith('/api/plugin-skills')) return answer([])
+    if (url.endsWith('/atlassian')) return answer({ site: '', token_set: false })
+    return served(url, [writer], [local], checked)
+  })
+  const wrapper = await shown('/agents?tab=skills')
+  const reads = () => requests.map(({ url }) => url).sort()
+  expect(reads()).toEqual(['/api/plugin-skills', '/api/plugin-skills/marketplaces'])
+  requests.length = 0
+  await router.push('/agents?tab=mcp')
+  await flushPromises()
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
+  expect(reads()).toEqual(['/api/integrations/atlassian', '/api/integrations/mcp'])
+  requests.length = 0
+  await router.push(CONNECTIONS)
+  await flushPromises()
+  expect(reads()).toEqual(['/api/connection-status', '/api/connections'])
+  expect(wrapper.text()).toContain('Last check received')
+  requests.length = 0
+  await router.push('/agents')
+  await flushPromises()
+  expect(reads()).toContain('/api/agent-definitions')
+  expect(reads()).toContain('/api/claude-agents')
+  expect(reads()).toContain('/api/scorers')
+  expect(reads()).not.toContain('/api/connection-status')
+  expect(agent(wrapper, 'writer').attributes('aria-label')).toBe('writer')
+})
+
+test('leaving the connection views aborts the probe and ignores a late result', async () => {
+  let signal: AbortSignal | null | undefined
+  let finish!: (answer: Response) => void
+  const calls = stubFetch((url, init) => {
+    if (url.endsWith('/atlassian')) return answer({ site: '', token_set: false })
+    if (url === '/api/connection-status' && !signal) {
+      signal = init?.signal
+      return new Promise<Response>((resolve) => (finish = resolve))
+    }
+    return served(url, [], [local], checked)
+  })
+  const wrapper = await shown(CONNECTIONS)
+  expect(signal?.aborted).toBe(false)
+  await router.push('/agents?tab=mcp')
+  await flushPromises()
+  expect(signal?.aborted).toBe(true)
+  const start = calls.length
+  undone.value++
+  await flushPromises()
+  await testQueryClient().invalidateQueries({ queryKey: ['agents'] })
+  expect(calls).toHaveLength(start)
+  await router.push(CONNECTIONS)
+  await flushPromises()
+  finish(answer({ detail: 'Late refusal' }, 503))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Late refusal')
+  expect(wrapper.text()).toContain('Last check received')
+  expect(calls.filter(({ url }) => url === '/api/connection-status')).toHaveLength(2)
+})
+
+test('a roster configuration error does not follow the user into Connections', async () => {
+  stubFetch((url) =>
+    url === '/api/agent-definitions'
+      ? answer({ ...list([]), problem: 'Agent definition problem' })
+      : served(url, [], [local], checked),
+  )
+  const wrapper = await shown()
+  expect(wrapper.text()).toContain('Agent definition problem')
+  await router.push(CONNECTIONS)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Agent definition problem')
+  expect(wrapper.find('#connections-heading').exists()).toBe(true)
+})
+
 test('the_connections_tab_holds_connections_only', async () => {
   stubFetch(withClaude([claudeFile('reviewer', 'global')]))
 

@@ -75,10 +75,11 @@ function onSaved(result: Provider) {
   </Teleport>
   <ReadState
     v-if="!list.data.value"
+    restartable
     what="Git providers"
     shape="list"
     :failed="failed"
-    @retry="list.refetch()"
+    @retry="void readAgain(client, queryKey, list)"
   />
   <div class="page-wide grid min-w-0 grid-cols-1 gap-6 empty:hidden">
     <StaleReadNotice v-if="list.data.value" :reason="failed" @retry="list.refetch()" />

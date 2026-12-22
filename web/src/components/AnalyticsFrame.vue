@@ -98,6 +98,8 @@ const notice = computed(() =>
     <!-- p-0: the frame already holds the page margin. -->
     <ReadState
       v-else
+      :key="range"
+      restartable
       class="p-0"
       shape="tiles"
       :what="what"

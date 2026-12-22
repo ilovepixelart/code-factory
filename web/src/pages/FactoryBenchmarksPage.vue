@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useBenchmarks, type BenchmarkResult } from '../lib/benchmarks'
 import { refusalText } from '../lib/notice'
 
-const { query, groups } = useBenchmarks()
+const { query, groups, refresh } = useBenchmarks()
 const percent = (value: number | null) =>
   value === null
     ? 'Unknown'
@@ -70,7 +70,7 @@ function setupLabel(row: BenchmarkResult) {
     :ready="!!query.data.value"
     :busy="query.isFetching.value"
     :failed="query.error.value ? refusalText(query.error.value) : ''"
-    @retry="void query.refetch()"
+    @retry="void refresh()"
   >
     <SectionCard heading="benchmarks-heading" title="Results" :empty="groups.length === 0">
       <template #empty>
