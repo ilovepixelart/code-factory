@@ -205,6 +205,11 @@ async def test_a_branch_two_days_old_is_stuck_and_a_fresh_one_is_not(
     page = await metrics.flow()
 
     assert page.in_flight == 3  # CF-3's branch does not exist, its cut is unknown
+    assert page.unknown_branch_ages == 1
+    assert [(s.id, s.stage, s.age) for s in page.other_in_flight] == [
+        ("CF-2", "review", HOUR),
+        ("CF-3", "build", None),
+    ]
     assert [(s.id, s.stage, s.age, s.needs) for s in page.stuck] == [
         ("CF-1", "build", 2 * DAY, "a reviewer")
     ]

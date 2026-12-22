@@ -54,6 +54,7 @@ const rowId = (m: MergeRow): string => `${m.repository}/${String(m.pull)}/${Stri
 
 <template>
   <DataTable
+    stacked="labelled"
     :columns="columns"
     :data="labeled"
     :row-id="rowId"
@@ -75,7 +76,7 @@ const rowId = (m: MergeRow): string => `${m.repository}/${String(m.pull)}/${Stri
         v-if="m.ticket"
         :repository="m.repository"
         :ticket="m.ticket"
-        class="hover:underline"
+        class="underline decoration-muted-foreground/50 underline-offset-4 wrap-anywhere"
         ><span class="font-mono text-muted-foreground">{{ m.label }}&nbsp;</span
         ><span class="font-medium">{{ m.title || m.branch }}</span></TicketHoverCard
       >

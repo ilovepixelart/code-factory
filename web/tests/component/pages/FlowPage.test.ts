@@ -162,7 +162,7 @@ describe('the flow page', () => {
 
     expect(tile('Shipped')).toBe('1')
     expect(tile('Lead time')).toBe('3m')
-    expect(tileNote('Lead time')).toBe('95% within 3m · 1 measured')
+    expect(tileNote('Lead time')).toBe('Median filing to merge · 1 of 1 measured')
     expect(tile('Builds merged')).toBe('No data')
     expect(tile('In flight')).toBe('0')
     expect(tileNote('In flight')).toBe('none on a branch over 1d')
@@ -377,7 +377,7 @@ describe('the flow page', () => {
     ).toEqual(['3d'])
     expect(tileNote('In flight')).toBe('2 stuck · on a branch over 1d')
     expect(document.querySelector('[aria-label="In flight"] a')?.getAttribute('href')).toBe(
-      '#stuck-heading',
+      '/analytics?work=flight',
     )
   })
 
@@ -456,7 +456,7 @@ describe('the flow page', () => {
         ?.querySelector('[data-slot="section-description"]')
         ?.textContent.trim(),
     ).toBe(
-      'On a branch longer than 1d: the time 85% of merged tickets took, or a day until 5 merges set it',
+      'Build and Review tickets are stuck after 1d on a branch. The limit adjusts after 5 measured merges.',
     )
   })
 
@@ -781,5 +781,128 @@ test('returning to a recent range reuses its reports', async () => {
   await router.push('/analytics')
   await flushPromises()
   expect(sent).toHaveLength(count)
+  page.unmount()
+})
+
+function inFlight(flow: Flow): void {
+  const base = { repository: 'example', title: 'Priority', stage: 'build' as const, needs: '' }
+  flow.in_flight = 3
+  flow.stuck = [{ ...base, id: 'CF-17', age: 2 * 86_400 }]
+  flow.other_in_flight = [
+    { ...base, id: 'CF-18', title: 'New branch', age: 600, needs: 'review' },
+    { ...base, id: 'CF-19', title: 'No date', age: null },
+  ]
+  flow.unknown_branch_ages = 1
+}
+
+test('a stuck ticket leads the page and in-flight drill-down resets only this table', async () => {
+  const { page, router, sent } = await pageAt(
+    '/analytics?range=30d&stuck_q=Priority&stuck_page=2&merged_q=other',
+    inFlight,
+  )
+  const first = page.get('#stuck-heading')
+  expect(
+    first.element.compareDocumentPosition(page.get('[aria-label="Outcomes"]').element) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(rows('stuck-heading')).toEqual([['EX-17 Priority', 'Build', '2d']])
+  const link = page.get('[aria-label="In flight"] a')
+  expect(link.attributes('href')).toBe('/analytics?range=30d&merged_q=other&work=flight')
+  const scroll = vi.fn()
+  Object.defineProperty(first.element, 'scrollIntoView', { value: scroll })
+  await link.trigger('click')
+  await flushPromises()
+  expect(document.activeElement).toBe(first.element)
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' })
+  expect(router.currentRoute.value.query.work).toBe('flight')
+  expect(rows('stuck-heading')).toEqual([
+    ['EX-17 Priority', 'Build', '2d · stuck', ''],
+    ['EX-18 New branch', 'Build', '10m', 'review'],
+    ['EX-19 No date', 'Build', 'unknown', ''],
+  ])
+  expect(page.get('#stuck-heading-about').text()).toContain('Unknown branch age for 1 of 3 tickets')
+  await link.trigger('click')
+  await flushPromises()
+  expect(scroll).toHaveBeenCalledTimes(2)
+  const back = page.get('[aria-labelledby="stuck-heading"] [data-slot="section-action"] a')
+  expect(back.text()).toBe('Show stuck only')
+  await back.trigger('click')
+  await flushPromises()
+  expect(rows('stuck-heading')).toHaveLength(1)
+  expect(sent.filter((r) => r.url.startsWith('/api/flow?'))).toHaveLength(1)
+  page.unmount()
+})
+
+test('sorting tickets by oldest branch keeps undated tickets after measured ones', async () => {
+  const { page } = await pageAt('/analytics?work=flight&stuck_sort=age&stuck_dir=desc', (flow) => {
+    inFlight(flow)
+    flow.other_in_flight?.reverse()
+  })
+  expect(rows('stuck-heading').map((cells) => cells[2])).toEqual(['2d · stuck', '10m', 'unknown'])
+  page.unmount()
+})
+
+test('the list says when it is a sample and does not treat an unknown age as young', async () => {
+  const { page } = await pageAt('/analytics', (flow) => {
+    inFlight(flow)
+    flow.stuck = []
+    flow.in_flight = 123
+    flow.unknown_branch_ages = 122
+    flow.lead.count = 5
+  })
+  expect(page.get('#stuck-heading').text()).toContain('In flight')
+  const note = page.get('#stuck-heading-about').text()
+  expect(note).toContain('85th percentile')
+  expect(note).toContain('Showing 2 of 123 tickets')
+  expect(tileNote('In flight')).toBe('122 with unknown branch age')
+  expect(heldLink('Merges that held')).toBe('/analytics?held=clean')
+  expect(heldLink('Human intervention')).toBeNull()
+  expect(heldLink('Builds merged')).toBeNull()
+  expect(tileNote('Lead time')).toContain('p95')
+  page.unmount()
+})
+
+test('a report without a branch list only links to retained stuck evidence', async () => {
+  const { page } = await pageAt('/analytics', (flow) => {
+    inFlight(flow)
+    delete flow.other_in_flight
+    delete flow.unknown_branch_ages
+  })
+  expect(heldLink('In flight')).toBe('#stuck-heading')
+  expect(rows('stuck-heading')).toEqual([['EX-17 Priority', 'Build', '2d']])
+  expect(
+    page.find('[aria-labelledby="stuck-heading"] [data-slot="section-action"] a').exists(),
+  ).toBe(false)
+  page.unmount()
+})
+
+test('figures lead to their matching merges even from a previously filtered table', async () => {
+  const { page, router } = await pageAt(
+    '/analytics?range=30d&merged_q=old&merged_page=2&held=fixed&stuck_q=keep',
+    (flow) => {
+      fourMerges(flow)
+      flow.merged = flow.merged.map((m) => ({
+        ...m,
+        autonomy: m.pull === 3 ? 'assisted' : 'unknown',
+      }))
+      flow.autonomy = { autonomous: 0, assisted: 1, unknown: 3, share: 0 }
+    },
+  )
+  const base = '/analytics?range=30d&stuck_q=keep'
+  expect(heldLink('Merges that held')).toBe(base + '&held=clean')
+  expect(heldLink('Human intervention')).toBe(base + '&held=assisted')
+  expect(heldLink('Shipped')).toBe(base)
+  const listed = () => rows('merged-heading').map((cells) => cells[0])
+  await router.push(base + '&held=clean')
+  await flushPromises()
+  expect(listed()).toEqual(['CF-4 Work 4', 'CF-1 Work 1'])
+  expect(page.get('#merged-heading-about').text()).toContain('no recorded revert or later fix')
+  await router.push(base + '&held=assisted')
+  await flushPromises()
+  expect(listed()).toEqual(['CF-3 Work 3'])
+  expect(page.get('#merged-heading-about').text()).toContain('recorded hand commit')
+  await router.push(base)
+  await flushPromises()
+  expect(listed()).toHaveLength(4)
   page.unmount()
 })

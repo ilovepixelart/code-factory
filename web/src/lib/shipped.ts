@@ -43,16 +43,50 @@ export const HELD: { key: Held; title: string; icon: Icon; hint: string; none: s
   },
 ]
 
-/** The Flow address listing the merges that did not hold in the way `held` names, all of them
- *  without one: every other key of `query` kept, from the list's first page. */
+export type MergeFilter = Held | 'clean' | 'assisted'
+
+export const MERGE_FILTERS: { key: MergeFilter; hint: string; none: string }[] = [
+  ...HELD,
+  {
+    key: 'clean',
+    hint: 'no recorded revert or later fix',
+    none: 'No merges held in this range',
+  },
+  {
+    key: 'assisted',
+    hint: 'merges with a recorded hand commit',
+    none: 'No merge in this range has a recorded hand commit',
+  },
+]
+
+export function matchesMerge(merge: Merged, kind: MergeFilter): boolean {
+  if (kind === 'clean') return !merge.reverted && merge.fixes.length === 0
+  if (kind === 'assisted') return merge.autonomy === 'assisted'
+  return notHeld(merge, kind)
+}
+
+/** A figure opens its whole sample. Keep the range, sort and page size, but drop an old search. */
 export function heldList(
   query: LocationQuery,
-  held: Held | null,
+  held: MergeFilter | null,
 ): { path: string; query: LocationQueryRaw } {
   const next: LocationQueryRaw = { ...query }
   delete next.merged_page
+  delete next.merged_q
   delete next.held
   if (held) next.held = held
+  return { path: FLOW, query: next }
+}
+
+export function branchList(
+  query: LocationQuery,
+  all: boolean,
+): { path: string; query: LocationQueryRaw } {
+  const next: LocationQueryRaw = { ...query }
+  delete next.stuck_page
+  delete next.stuck_q
+  delete next.work
+  if (all) next.work = 'flight'
   return { path: FLOW, query: next }
 }
 
