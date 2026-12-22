@@ -80,7 +80,7 @@ test('e2e_a_branch_no_branch_has_is_refused_under_the_field', async ({ served, w
   served.command(['halt'])
   served.command(['track', root])
   await writesBoard.goto(`${served.url}/tickets/sample/CF-2`)
-  const form = panel(writesBoard, 'CF-2')
+  const form = panel(writesBoard, 'SAM-2')
   await form.getByRole('button', { name: 'Branch', exact: true }).click()
   const branch = form.getByRole('textbox', { name: 'Branch', exact: true })
   await branch.fill('feat/not-made-yet')

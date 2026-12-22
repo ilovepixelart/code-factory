@@ -57,9 +57,11 @@ test('e2e_a_subagent_shows_on_its_card_its_ticket_and_the_team_page', async ({
 
   await page.goto(`${served.url}/team`)
   const working = page.getByRole('table', { name: 'Working' }).getByRole('row')
-  await expect(working.filter({ hasText: 'ticket-worker a1b2' })).toContainText('CF-3', {
-    timeout: TIMEOUT,
-  })
+  // The command text also contains CF-3 in the worktree path. Check the ticket link itself.
+  const ticket = working
+    .filter({ hasText: 'ticket-worker a1b2' })
+    .getByRole('link', { name: 'SAM-3', exact: true })
+  await expect(ticket).toHaveAttribute('href', '/tickets/sample/CF-3', { timeout: TIMEOUT })
 })
 
 // CF-1184-A3: once the subagent stops, its card shows no badge.

@@ -7,7 +7,9 @@ import { type Served, TIMEOUT, expect, git, test } from './fixtures'
 
 async function ticket(page: Page, served: Served): Promise<void> {
   await page.goto(`${served.url}/tickets/sample/CF-2`)
-  await page.getByRole('form', { name: 'Edit ticket CF-2' }).waitFor({ timeout: TIMEOUT })
+  await page
+    .getByRole('form', { name: 'Edit ticket SAM-2', exact: true })
+    .waitFor({ timeout: TIMEOUT })
 }
 
 test('e2e_the_preview_button_shows_only_when_a_preview_command_is_set', async ({

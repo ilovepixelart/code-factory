@@ -48,7 +48,13 @@ function addBranch(served: Served, branch: string): void {
 }
 
 /** The ticket's form once drawn, as a page or in the board's panel, which may still slide in. */
-async function reveal(page: Page, served: Served, view: View, id = 'CF-2'): Promise<Locator> {
+async function reveal(
+  page: Page,
+  served: Served,
+  view: View,
+  id = 'CF-2',
+  label = id,
+): Promise<Locator> {
   if (view === 'page') {
     await page.goto(`${served.url}/tickets/sample/${id}`)
   } else {
@@ -58,15 +64,21 @@ async function reveal(page: Page, served: Served, view: View, id = 'CF-2'): Prom
       .getByRole('link', { name: String(title), exact: true })
       .click()
   }
-  const form = page.getByRole('form', { name: `Edit ticket ${id}` })
+  const form = page.getByRole('form', { name: `Edit ticket ${label}`, exact: true })
   await form.waitFor({ timeout: TIMEOUT })
   await form.getByRole('region', { name: 'Status' }).waitFor({ timeout: TIMEOUT })
   return form
 }
 
 /** The ticket's form, opened as a page or in the board's panel, at rest. */
-async function open(page: Page, served: Served, view: View, id = 'CF-2'): Promise<Locator> {
-  const form = await reveal(page, served, view, id)
+async function open(
+  page: Page,
+  served: Served,
+  view: View,
+  id = 'CF-2',
+  label = id,
+): Promise<Locator> {
+  const form = await reveal(page, served, view, id, label)
   // The panel slides in; a box measured mid-slide is not where it rests.
   await settle(page, OPEN_OVERLAY)
   return form
@@ -122,7 +134,7 @@ const e2e_the_ticket_page_scrolls_once = async (
 ): Promise<void> => {
   addBranch(served, 'feat/CF-2')
   await patch(served, 'CF-2', { description: 'A line.\n\n'.repeat(80), branch: 'feat/CF-2' })
-  const form = await open(writesBoard, served, view)
+  const form = await open(writesBoard, served, view, 'CF-2', 'SAM-2')
   const pane = frame(writesBoard, view)
   const scrollers = await pane.evaluate(
     (root) =>
@@ -152,7 +164,7 @@ const e2e_a_long_code_value_ends_in_an_ellipsis = async (
 ): Promise<void> => {
   addBranch(served, LONG_BRANCH)
   await patch(served, 'CF-2', { branch: LONG_BRANCH })
-  const form = await open(writesBoard, served, view)
+  const form = await open(writesBoard, served, view, 'CF-2', 'SAM-2')
   const branch = form.getByRole('button', { name: 'Branch', exact: true })
 
   await expect(branch).toHaveText(LONG_BRANCH)

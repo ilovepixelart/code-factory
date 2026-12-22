@@ -27,15 +27,19 @@ async function branchWithChanges(served: Served): Promise<void> {
   ).toBe(200)
 }
 
-async function changes(page: Page, served: Served, id: string): Promise<Locator> {
-  await page.goto(`${served.url}/tickets/sample/${id}`)
-  await page.getByRole('form', { name: `Edit ticket ${id}` }).waitFor({ timeout: TIMEOUT })
+// Tracking sample assigns SAM to the visible ticket. Git and the URL keep CF.
+async function changes(page: Page, served: Served, ticket: number): Promise<Locator> {
+  const number = String(ticket)
+  await page.goto(`${served.url}/tickets/sample/CF-${number}`)
+  await page
+    .getByRole('form', { name: `Edit ticket SAM-${number}`, exact: true })
+    .waitFor({ timeout: TIMEOUT })
   return page.getByRole('region', { name: /^Changes/ })
 }
 
 test('e2e_the_ticket_page_shows_its_changes', async ({ served, writesBoard }) => {
   await branchWithChanges(served)
-  const section = await changes(writesBoard, served, 'CF-2')
+  const section = await changes(writesBoard, served, 2)
   await section.getByRole('table', { name: 'app.py' }).waitFor({ timeout: TIMEOUT })
   const heading = await section.getByRole('heading', { level: 2 }).innerText()
   const summary = section.getByText('files, feat/CF-2 against main')
@@ -51,9 +55,9 @@ test('e2e_the_ticket_page_shows_its_changes', async ({ served, writesBoard }) =>
   }
   await expect(section.getByRole('heading', { name: 'notes.md', level: 3 })).toHaveCount(1)
 
-  const without = await changes(writesBoard, served, 'CF-1')
+  const without = await changes(writesBoard, served, 1)
   // CF-1 is read, and names no branch: the changes follow that reading.
-  const page = writesBoard.getByRole('form', { name: 'Edit ticket CF-1' })
+  const page = writesBoard.getByRole('form', { name: 'Edit ticket SAM-1', exact: true })
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Specs written')
   expect((await served.fields('CF-1')).branch).toBe('')
 
@@ -63,7 +67,7 @@ test('e2e_the_ticket_page_shows_its_changes', async ({ served, writesBoard }) =>
 
 test('e2e_a_line_comment_is_recorded', async ({ served, writesBoard }) => {
   await branchWithChanges(served)
-  const section = await changes(writesBoard, served, 'CF-2')
+  const section = await changes(writesBoard, served, 2)
   const opener = section.getByRole('button', { name: 'Comment on app.py line 2', exact: true })
   await writesBoard.setViewportSize({ width: 360, height: 600 })
   await expect(section.getByRole('textbox')).toHaveCount(0)
@@ -71,7 +75,7 @@ test('e2e_a_line_comment_is_recorded', async ({ served, writesBoard }) => {
   const text = section.getByRole('textbox', { name: 'Comment on app.py line 2', exact: true })
   await expect(text).toBeFocused()
   expect(await text.evaluate((el) => el.closest('form')?.getAttribute('aria-label'))).toBe(
-    'Edit ticket CF-2',
+    'Edit ticket SAM-2',
   )
   const send = section.getByRole('button', { name: 'Send comment on app.py line 2' })
   await text.fill('  ')
@@ -97,7 +101,7 @@ test('e2e_a_line_comment_is_recorded', async ({ served, writesBoard }) => {
   )
   await send.click()
   await writesBoard
-    .getByRole('form', { name: 'Edit ticket CF-2' })
+    .getByRole('form', { name: 'Edit ticket SAM-2', exact: true })
     .getByText('You commented')
     .waitFor({ timeout: TIMEOUT })
   const activity = writesBoard.getByRole('list', { name: 'Activity' })

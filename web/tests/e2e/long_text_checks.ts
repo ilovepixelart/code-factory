@@ -94,7 +94,7 @@ export async function showTicket(page: Page, served: Served, view: View): Promis
     await card(page, 'CF-8')
       .getByRole('link', { name: /Main fails web-unused/ })
       .click()
-  const form = page.getByRole('form', { name: 'Edit ticket CF-8' })
+  const form = page.getByRole('form', { name: 'Edit ticket SAM-8', exact: true })
   await form.getByRole('region', { name: 'Status' }).waitFor({ timeout: TIMEOUT })
   await settle(page, OPEN_OVERLAY)
 }
