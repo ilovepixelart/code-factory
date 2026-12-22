@@ -1,7 +1,14 @@
 // Provider traffic stays in Chromium. No tokens, account access or local vaults are needed.
 import { box, captureDesign, contrast, expect, settle, test, useTheme } from './fixtures'
 
-const github = { id: '1', host: 'github', namespace: 'northwind', token_set: false }
+const github = {
+  id: '1',
+  host: 'github',
+  namespace: 'northwind',
+  token_set: false,
+  revision: 'a'.repeat(64),
+  repository_count: 0,
+}
 
 test('e2e_add_provider_from_the_header_and_return_to_the_list', async ({ api, page }) => {
   const providers = [
@@ -68,6 +75,7 @@ test('e2e_edit_provider_retries_without_reusing_a_secret_on_a_phone', async ({ a
       host: provider.host,
       namespace: provider.namespace,
       replace_id: provider.id,
+      revision: provider.revision,
       token: 'fixture-' + String(attempts),
     })
     if (attempts === 1) return route.fulfill({ status: 409, json: { detail: 'Access denied' } })
@@ -91,10 +99,11 @@ test('e2e_edit_provider_retries_without_reusing_a_secret_on_a_phone', async ({ a
   await edit.click()
   const dialog = page.getByRole('dialog', { name: 'Edit provider' })
   const token = dialog.getByLabel('Personal access token')
-  await expect(token).toBeFocused()
+  const account = dialog.getByLabel('Organization or username')
+  await expect(account).toBeFocused()
+  await expect(account).toHaveValue('northwind')
   await expect(token).toHaveValue('')
   await captureDesign(page, 'edit-provider-mobile')
-  await expect(dialog.getByText('northwind')).toBeVisible()
   await token.fill('fixture-1')
   await token.press('Enter')
   await expect(dialog.getByRole('alert')).toHaveText('Access denied')
@@ -212,9 +221,69 @@ test('saved access survives a failed provider refresh and retry only reads', asy
   await expect(edit).toBeEnabled()
   await expect(alert).toHaveCount(0)
   await edit.click()
-  await expect(token).toBeFocused()
+  await expect(page.getByLabel('Organization or username')).toBeFocused()
   await expect(token).toHaveValue('')
   await page.keyboard.press('Escape')
   await expect(edit).toBeFocused()
   expect({ refreshes, writes }).toStrictEqual({ refreshes: 1, writes: 1 })
+})
+
+test('edit a provider account without replacing access or moving linked repositories', async ({
+  api,
+  page,
+}) => {
+  let unused = { ...github, token_set: true }
+  const linked = { ...unused, id: '2', host: 'azure', namespace: 'fabrikam', repository_count: 1 }
+  let writes = 0
+  await page.route('**/api/git-providers', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [unused, linked] })
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toStrictEqual({
+      host: 'github',
+      namespace: 'northstar',
+      replace_id: '1',
+      revision: github.revision,
+      token: null,
+    })
+    writes++
+    unused = { ...unused, namespace: 'northstar', revision: 'b'.repeat(64) }
+    return route.fulfill({ json: unused })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(`${api.url}/git-providers`)
+  const edit = page.getByRole('button', { name: 'Edit GitHub northwind' })
+  await expect(edit).toBeVisible()
+  await useTheme(page, 'dark')
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: 'Edit provider' })
+  const name = dialog.getByLabel('Organization or username')
+  await expect(name).toBeFocused()
+  const submit = dialog.getByRole('button', { name: 'Verify and save' })
+  await expect(submit).toBeDisabled()
+  await name.fill('northstar')
+  await expect(submit).toBeEnabled()
+  await expect(dialog.getByText(/keep the saved token/)).toBeVisible()
+  await captureDesign(page, 'provider-account')
+  await name.press('Enter')
+  await expect(dialog).toBeHidden()
+  const changed = page.getByRole('button', { name: 'Edit GitHub northstar' })
+  await expect(changed).toBeFocused()
+  await changed.press('Enter')
+  await expect(name).toHaveValue('northstar')
+  await dialog.getByLabel('Personal access token').fill('discard-this')
+  await dialog.getByRole('button', { name: 'GitLab' }).click()
+  await expect(dialog.getByLabel('Group or subgroup path')).toHaveValue('')
+  await expect(dialog.getByLabel('Personal access token')).toHaveValue('')
+  await expect(submit).toBeDisabled()
+  await captureDesign(page, 'provider-change-service')
+  await page.keyboard.press('Escape')
+  await expect(changed).toBeFocused()
+  await page.getByRole('button', { name: /Edit Azure DevOps/ }).click()
+  await expect(dialog.getByText(/1 linked repository/)).toBeVisible()
+  await expect(name).toHaveCount(0)
+  await expect(dialog.getByLabel('Personal access token')).toBeFocused()
+  await expect(dialog.getByLabel('Personal access token')).toHaveValue('')
+  await captureDesign(page, 'provider-linked')
+  await page.keyboard.press('Escape')
+  expect(writes).toBe(1)
 })

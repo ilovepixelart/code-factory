@@ -1,6 +1,8 @@
 """Owner-facing Git connections and managed repository onboarding."""
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 import shutil
@@ -19,11 +21,12 @@ from code_factory.git.service import GitService
 from code_factory.platform.errors import (
     BadRequestError,
     ConflictError,
+    DatabaseUnavailableError,
     NotFoundError,
     UnavailableError,
 )
 from code_factory.platform.text.git_auth import ManagedRemote
-from code_factory.platform.text.git_host import GitHost, hosted_repository
+from code_factory.platform.text.git_host import GitHost, HostedRepository, hosted_repository
 from code_factory.repositories.service import RepositoryService
 from code_factory.settings.service import Projects, Provider, SettingsService
 
@@ -43,6 +46,7 @@ class ProviderInput(RequestBody):
     namespace: str = Field(max_length=255)
     token: SecretStr | None = None
     replace_id: str | None = None
+    revision: str | None = Field(default=None, min_length=64, max_length=64)
 
 
 class Connection(BaseModel):
@@ -52,6 +56,9 @@ class Connection(BaseModel):
     host: GitHost
     namespace: str
     token_set: bool
+    revision: str
+    repository_count: int
+    cleanup_pending: bool = False
 
 
 class Selection(RequestBody):
@@ -78,23 +85,50 @@ class Editor(Update):
     provider: str | None
 
 
-def connection(provider: Provider) -> Connection:
+def _revision(provider: Provider) -> str:
+    # The random credential reference changes on rotation. Never read a PAT to build a form.
+    state = (provider.id, provider.host, provider.namespace, provider.credential, provider.origins)
+    return hashlib.sha256(json.dumps(state).encode()).hexdigest()
+
+
+def connection(provider: Provider, *, cleanup_pending: bool = False) -> Connection:
     """Hide credential names and values."""
     return Connection(
         id=provider.id,
         host=provider.host,
         namespace=provider.namespace,
         token_set=bool(provider.credential),
+        revision=_revision(provider),
+        repository_count=len(provider.origins),
+        cleanup_pending=cleanup_pending,
     )
 
 
-def _validated_token(body: ProviderInput) -> SecretStr | None:
-    token = body.token
-    if token is not None and not re.fullmatch(r"[!-~]{1,4096}", token.get_secret_value()):
-        raise BadRequestError("Enter a valid personal access token.")
-    if token is None and body.host == GitHost.AZURE:
-        raise BadRequestError("Azure DevOps requires a personal access token.")
-    return token
+def _check_edit(body: ProviderInput, namespace: str, previous: Provider | None) -> None:
+    if previous is None and body.revision is not None:
+        raise BadRequestError("Select a provider to edit.")
+    if previous is None:
+        return
+    changed = (previous.host, previous.namespace) != (body.host, namespace)
+    if body.revision is None:
+        # Old clients can still rotate tokens but never change the destination.
+        if changed or body.token is None:
+            raise BadRequestError("Use a new token for the same provider and account.")
+        return
+    if body.revision != _revision(previous):
+        raise ConflictError("This provider changed. Reopen the editor and try again.")
+    if changed and previous.origins:
+        raise ConflictError("This provider has linked repositories. Add another provider instead.")
+    if body.token is None and not changed:
+        raise BadRequestError("Edit the account or enter a new token.")
+    if body.token is None and previous.credential and previous.host != body.host:
+        raise BadRequestError("Enter a new token for the new Git service.")
+
+
+def _check_access(provider: Provider, remotes: list[HostedRepository]) -> None:
+    available = {remote.web.casefold() for remote in remotes}
+    if any(origin.casefold() not in available for origin in provider.origins):
+        raise ConflictError("This token cannot list all linked repositories. Check read access.")
 
 
 class ProjectService:
@@ -123,40 +157,62 @@ class ProjectService:
         return self.settings.projects
 
     async def configure(self, body: ProviderInput) -> Connection:
-        """Verify access before storing the credential."""
+        """Verify the new destination and access before changing any saved state."""
         namespace = namespace_for(body.host, body.namespace)
-        token = _validated_token(body)
         previous = (
             await self.store.provider(body.replace_id) if body.replace_id is not None else None
         )
-        if previous and (
-            previous.host != body.host or previous.namespace != namespace or token is None
-        ):
-            raise BadRequestError("Use a new token for the same provider and account.")
+        _check_edit(body, namespace, previous)
+        old_account = self._account(previous) if previous and previous.credential else ""
         identity = previous.id if previous else uuid4().hex
+        token = body.token
+        if token is not None and not re.fullmatch(r"[!-~]{1,4096}", token.get_secret_value()):
+            raise BadRequestError("Enter a valid personal access token.")
         account = (
-            f"CF_GIT_PROVIDER_{identity.upper()}_{uuid4().hex.upper()}" if token is not None else ""
+            f"CF_GIT_PROVIDER_{identity.upper()}_{uuid4().hex.upper()}"
+            if token is not None
+            else old_account
         )
-        item = Provider(identity, body.host, namespace, account)
-        await catalog(item, token)
+        item = Provider(
+            identity, body.host, namespace, account, previous.origins if previous else ()
+        )
+        key = token if token is not None else await self.key(item)
+        if key is None and body.host == GitHost.AZURE:
+            raise BadRequestError("Azure DevOps requires a personal access token.")
+        _check_access(item, await catalog(item, key))
+        pending = await self._commit_provider(item, previous, token)
+        return connection(item, cleanup_pending=pending)
+
+    async def _commit_provider(
+        self, item: Provider, previous: Provider | None, token: SecretStr | None
+    ) -> bool:
+        """Return whether local cleanup needs attention. Never remove a possibly active key."""
         if token is not None:
-            await self.agents.save_provider_token(account, token)
+            await self.agents.save_provider_token(item.credential, token)
         try:
             await self.store.connect(item, previous)
-        except Exception:
-            if account:
-                await self._discard_key(account)
+        except ConflictError:
+            if token is not None:
+                await self._discard_key(item.credential)
             raise
-        if previous and previous.credential:
-            await self._discard_key(self._account(previous))
-        return connection(item)
+        except DatabaseUnavailableError:
+            # A lost COMMIT reply cannot distinguish a rollback from a committed replacement.
+            raise UnavailableError(
+                "Could not confirm the save. Reload Git providers before retrying. "
+                "A token may remain in the local credential store."
+            ) from None
+        if token is not None and previous and previous.credential:
+            return not await self._discard_key(previous.credential)
+        return False
 
-    async def _discard_key(self, account: str) -> None:
-        if not await self.agents.forget_key(account):
-            logger.warning(
-                "Could not confirm Git provider token removal. Check the local credential "
-                "store and revoke any unused token with the provider."
-            )
+    async def _discard_key(self, account: str) -> bool:
+        if await self.agents.forget_key(account):
+            return True
+        logger.warning(
+            "Could not confirm Git provider token removal. Check the local credential "
+            "store and revoke any unused token with the provider."
+        )
+        return False
 
     @staticmethod
     def _account(provider: Provider) -> str:
@@ -183,7 +239,7 @@ class ProjectService:
             return None
         if not await anyio.to_thread.run_sync(self._owned, root):
             raise ConflictError("Managed checkout is missing or its path changed.")
-        provider = await self.store.provider(project.provider)
+        provider = await self.store.provider(project.provider, include_links=False)
         remote = hosted_repository(project.origin)
         if (
             not remote
@@ -205,12 +261,12 @@ class ProjectService:
 
     async def options(self, identity: str) -> list[str]:
         """List the available canonical repository links."""
-        item = await self.store.provider(identity)
+        item = await self.store.provider(identity, include_links=False)
         return [r.web for r in await catalog(item, await self.key(item))]
 
     async def create(self, body: Selection) -> str:
         """Register a managed clone and its settings atomically."""
-        provider = await self.store.provider(body.provider)
+        provider = await self.store.provider(body.provider, include_links=False)
         key = await self.key(provider)
         options = await catalog(provider, key)
         remote = next((r for r in options if r.web == body.origin), None)
@@ -236,7 +292,7 @@ class ProjectService:
                 await self.repositories.track(
                     root,
                     initialize=partial(
-                        self.store.initialize, root=root, provider=provider.id, origin=remote.web
+                        self.store.initialize, root=root, provider=provider, origin=remote.web
                     ),
                 )
             except ConflictError:
