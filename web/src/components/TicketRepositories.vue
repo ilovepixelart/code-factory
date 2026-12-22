@@ -1,19 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UnfoldMoreIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
-import {
-  Combobox,
-  ComboboxAnchor,
-  ComboboxTrigger,
-  ComboboxList,
-  ComboboxInput,
-  ComboboxEmpty,
-  ComboboxViewport,
-  ComboboxItem,
-} from '@/components/ui/combobox'
+import { Combobox, ComboboxItem } from '@/components/ui/combobox'
+import RepositoryMenu from './RepositoryMenu.vue'
 
 const { id, repositories } = defineProps<{ id: string; repositories: string[] }>()
 const primary = defineModel<string>({ required: true })
@@ -39,54 +31,35 @@ function update(values: unknown) {
       class="min-w-0"
       @update:model-value="update($event)"
     >
-      <ComboboxAnchor as-child>
-        <ComboboxTrigger as-child aria-label="Repositories">
-          <Button
-            :id="id"
-            :value="primary"
-            :aria-describedby="`${id}-selection`"
-            type="button"
-            variant="outline"
-            class="w-full min-w-0 justify-between"
-            :title="selected.join(', ')"
+      <RepositoryMenu
+        :id="id"
+        label="Repositories"
+        :value="primary"
+        :selection="selected.join(', ')"
+        placeholder="Choose repositories"
+      >
+        <ComboboxItem
+          v-for="name in repositories"
+          :key="name"
+          :value="name"
+          :disabled="selected.length >= 32 && !selected.includes(name)"
+        >
+          <span
+            aria-hidden="true"
+            data-testid="repository-box"
+            :data-selected="selected.includes(name)"
+            class="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input data-[selected=true]:border-ring data-[selected=true]:bg-ring **:text-primary-foreground!"
           >
-            <span :id="`${id}-selection`" class="truncate">{{
-              selected.join(', ') || 'Choose repositories'
-            }}</span>
             <HugeiconsIcon
-              :icon="UnfoldMoreIcon"
-              data-icon="inline-end"
-              class="opacity-50"
-              aria-hidden="true"
+              v-if="selected.includes(name)"
+              :icon="Tick02Icon"
+              class="size-3.5"
+              data-testid="repository-check"
             />
-          </Button>
-        </ComboboxTrigger>
-      </ComboboxAnchor>
-      <ComboboxList align="start" aria-label="Available repositories" class="flex flex-col">
-        <ComboboxInput
-          aria-label="Search repositories"
-          placeholder="Search repositories…"
-          class="min-w-0"
-        />
-        <ComboboxViewport class="min-h-0">
-          <ComboboxEmpty>No matching repositories.</ComboboxEmpty>
-          <ComboboxItem
-            v-for="name in repositories"
-            :key="name"
-            :value="name"
-            :disabled="selected.length >= 32 && !selected.includes(name)"
-          >
-            <span
-              aria-hidden="true"
-              :data-selected="selected.includes(name)"
-              class="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground"
-            >
-              <HugeiconsIcon v-if="selected.includes(name)" :icon="Tick02Icon" class="size-3.5" />
-            </span>
-            <span class="break-all">{{ name }}</span>
-          </ComboboxItem>
-        </ComboboxViewport>
-      </ComboboxList>
+          </span>
+          <span class="break-all">{{ name }}</span>
+        </ComboboxItem>
+      </RepositoryMenu>
     </Combobox>
     <Button v-else as-child variant="outline"
       ><a :id="id" href="/repositories" target="_blank" rel="noopener">Add repository</a></Button

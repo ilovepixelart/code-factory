@@ -1,3 +1,4 @@
+import { chooseManaged } from '../../support/managed'
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { test, expect, afterEach, vi } from 'vitest'
 import { INLINE, isOpen, named } from '../../support/overlay'
@@ -34,14 +35,6 @@ async function start(action: string) {
 }
 async function click(action: string) {
   await named(page, action).trigger('click')
-  await flushPromises()
-}
-async function select(id: string, value: string) {
-  await page.get(id).trigger('keydown', { key: 'Enter' })
-  await flushPromises()
-  const option = document.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)
-  expect(option).toBeTruthy()
-  option?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   await flushPromises()
 }
 afterEach(() => {
@@ -112,7 +105,7 @@ test('repository lookup distinguishes a failed request from no access and links 
     return ++attempts === 1 ? answer({}, 503) : answer([])
   })
   await start('Add repository')
-  await select('#managed-provider', '1')
+  await chooseManaged(page, '#managed-provider', '1')
   expect(page.text()).toContain('Cannot list repositories')
   await click('Try again')
   expect(page.text()).toContain('no visible repositories')
@@ -141,8 +134,10 @@ test('adding a healthy repository exits the attention filter and refreshes readi
   })
   await start('Needs attention (0)')
   await click('Add repository')
-  await select('#managed-provider', '1')
-  await select('#managed-origin', remote)
+  await chooseManaged(page, '#managed-provider', '1')
+  expect(named(page, 'Clone and add').element.disabled).toBe(true)
+  await chooseManaged(page, '#managed-origin', remote)
+  expect(named(page, 'Clone and add').element.disabled).toBe(false)
   await page.get('form').trigger('submit')
   await flushPromises()
   expect(isOpen(page)).toBe(false)

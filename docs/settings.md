@@ -20,8 +20,11 @@ old token with its issuer once you have confirmed it is no longer needed. Saving
 in Factory does not create provider grants or configure review and merge credentials.
 
 In **Repositories**, select **Add repository** in the upper right. Choose a configured
-Git provider and repository, then select **Clone and add**. Factory rechecks the
-selection and clones it under the private `projects` folder in its state directory.
+Git provider, then open **Repository** to browse or search its catalog. You can search
+by repository name or path, including a GitLab subgroup or Azure project. Select one
+repository and check its **Clone URL**. Only **Clone and add** starts a clone.
+Factory rechecks the selection and clones it under the private `projects` folder in
+its state directory.
 The canonical HTTPS link identifies the remote. The checkout keeps the repository's
 short name for compatibility with existing ticket addresses. A conflicting name is
 refused. Retrying the same selection preserves a registered checkout. Untracking a
