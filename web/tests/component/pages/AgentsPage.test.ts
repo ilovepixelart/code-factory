@@ -2717,6 +2717,100 @@ test('cancelling a change of connection kind leaves the original and a refusal b
   expect(row.text()).toContain('agent writer uses connection local')
 })
 
+test.each([
+  {
+    name: 'local',
+    path: CONNECTIONS,
+    read: '/api/connections',
+    field: 'base_url',
+    value: 'http://localhost:2234',
+  },
+  {
+    name: 'writer',
+    path: '/agents',
+    read: '/api/agent-definitions',
+    field: 'model',
+    value: 'new-model',
+  },
+])(
+  'Edit $name waits for the saved row before letting it reopen',
+  async ({ name, path, read, field, value }) => {
+    let saved = false
+    let release!: (result: Response) => void
+    const sent = stubFetch((url, init) => {
+      if (init?.method === 'PATCH') {
+        saved = true
+        return answer({ notice: 'Saved', undo: null })
+      }
+      if (saved && url === read) return new Promise<Response>((resolve) => (release = resolve))
+      return served(url, [writer], [local])
+    })
+    const wrapper = await shown(path)
+    const edit = button(wrapper, `Edit ${name}`)
+    const selector = `form[aria-label="Edit ${name}"]`
+    await edit.trigger('click')
+    const dialog = wrapper.get(selector)
+    const input = `input[name="${field}"]`
+    await dialog.get(input).setValue(value)
+    await dialog.trigger('submit')
+    await validated()
+    expect(saved).toBe(true)
+    expect(wrapper.find(selector).exists()).toBe(false)
+    expect(edit.attributes('aria-disabled')).toBe('true')
+    expect(edit.attributes('aria-description')).toContain('Refreshing')
+    await edit.trigger('click')
+    expect(wrapper.find(selector).exists()).toBe(false)
+    expect(sent.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+    release(served(read, [{ ...writer, model: value }], [{ ...local, base_url: value }]))
+    await flushPromises()
+    expect(wrapper.find(selector).exists()).toBe(false)
+    await edit.trigger('click')
+    expect(wrapper.get(selector).get<HTMLInputElement>(input).element.value).toBe(value)
+  },
+)
+
+test.each([
+  { path: CONNECTIONS, read: '/api/connections', name: 'local' },
+  { path: '/agents', read: '/api/agent-definitions', name: 'writer' },
+])(
+  'a failed reload blocks stale edits to $name until a successful read, even with unchanged data',
+  async ({ path, read, name }) => {
+    let fail = false
+    const sent = stubFetch((url, init) => {
+      if (init?.method === 'PATCH') {
+        fail = true
+        return answer({ notice: 'Saved', undo: null })
+      }
+      if (url === read && fail) return answer({ detail: 'Refresh refused' }, 503)
+      if (url === '/api/harnesses') return answer({ claude: true })
+      return served(url, [writer], [local])
+    })
+    const wrapper = await shown(path)
+    const edit = button(wrapper, `Edit ${name}`)
+    const selector = `form[aria-label="Edit ${name}"]`
+    await edit.trigger('click')
+    await wrapper.get(selector).trigger('submit')
+    await validated()
+    expect(wrapper.text()).toContain('Refresh refused')
+    expect(edit.attributes('title')).toContain('Read again')
+    await edit.trigger('click')
+    if (name === 'writer') {
+      const shortcut = wrapper.get('button[aria-label="Edit writer"]')
+      expect(shortcut.attributes('aria-disabled')).toBe('true')
+      await shortcut.trigger('click')
+      await flushPromises()
+    }
+    expect(wrapper.find(selector).exists()).toBe(false)
+    fail = false
+    await button(wrapper, 'Read again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Refresh refused')
+    await edit.trigger('click')
+    expect(wrapper.find(selector).exists()).toBe(true)
+    expect(sent.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+  },
+)
+
 test('a rejected connection edit stays open and retries the same named record', async () => {
   let patches = 0
   const sent = stubFetch((url, init) => {

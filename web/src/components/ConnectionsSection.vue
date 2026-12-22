@@ -30,6 +30,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/comp
 // beside them, the model servers found on this machine's default ports. `status` is the last finished check's answer, null before one
 // answers; `checking` while the board checks them.
 const props = defineProps<{
+  editBlock: string
   list: ConnectionList
   status: (ConnectionStatus & { receivedAt?: string }) | null
   checking: boolean
@@ -115,6 +116,7 @@ async function add(draft: ConnectionDraft): Promise<void> {
         <template v-for="connection in connections.rows.value" :key="connection.name">
           <ConnectionRow
             :connection="connection"
+            :edit-block="editBlock"
             :kinds="list.kinds"
             :status="checked(connection.name)"
             :checking="checking"
