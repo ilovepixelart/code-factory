@@ -115,6 +115,7 @@ class SetupCheck(_Value):
     state: RunState
     verdict: Verdict | None
     diagnostic: str = ""
+    finished_at: datetime | None = None
 
 
 class ChecksView(_Value):
@@ -354,3 +355,4 @@ class SetupReport(_Value):
     recommendation: Recommendation | None
     can_create: bool
     environment: EnvironmentReport
+    latest_check_id: int | None = None

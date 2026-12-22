@@ -6,8 +6,9 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from code_factory import __version__
 from code_factory.agents.service import AgentService
@@ -23,6 +24,9 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import RunService
 from code_factory.settings.models import ships
 from code_factory.settings.service import SettingsService
+
+if TYPE_CHECKING:
+    from code_factory.checks.models import MainRecord
 
 logger = logging.getLogger(__name__)
 REPORT_INTERVAL = 30
@@ -42,11 +46,21 @@ class Checkout(BaseModel):
     main_status: str = "Unverified"
     environment_failed: bool = False
     dependencies: str = "Not verified"
-    check_revision: str = ""
+    check_revision: str = Field(default="", exclude=True)
     slots: int = 1
     budget: float | None = None
     tools: list[str] = []
     blockers: list[str] = []
+
+    def record(self, result: MainRecord | None, factory_id: str) -> None:
+        """Only a matching default branch and check configuration can verify this checkout."""
+        if not result or result.commit != self.commit or result.factory_id != factory_id:
+            return
+        if not result.config_revision or result.config_revision != self.check_revision:
+            self.dependencies = "Current check settings unverified"
+            return
+        self.dependencies = "Main check recorded"
+        self.main_status = "Failed" if result.failed else "Passed"
 
 
 class Capability(BaseModel):
@@ -206,7 +220,9 @@ class SwarmService:
                 ).encode()
             ).hexdigest()
             checkout.lockfile = await asyncio.to_thread(_lockfile, root)
-            tip, tools = await self._services.get(CheckService).readiness(name)
+            tip, tools, checkout.check_revision = await self._services.get(CheckService).readiness(
+                name, config
+            )
             checkout.commit = tip or ""
             if not checkout.commit:
                 checkout.blockers.append("Default branch is unavailable")
@@ -238,15 +254,7 @@ class SwarmService:
         results = {r.repository: r for r in await checks.main_records()}
         checkouts = [await self._checkout(repo.name, Path(repo.path)) for repo in repos]
         for checkout in checkouts:
-            result = results.get(checkout.name)
-            if (
-                result is not None
-                and result.commit == checkout.commit
-                and result.factory_id == settings.factory_id
-            ):
-                checkout.dependencies = "Setup completed"
-                checkout.main_status = "Failed" if result.failed else "Passed"
-                checkout.check_revision = result.config_revision
+            checkout.record(results.get(checkout.name), settings.factory_id)
             if checkout.name in issues:
                 checkout.environment_failed = True
                 checkout.dependencies = "Check environment failed"
@@ -332,7 +340,7 @@ class SwarmService:
         checks = self._services.get(CheckService)
         if repository in await checks.machine_incidents():
             return "Check environment failed. Fix setup and verify again in Repositories."
-        tip, tools = await checks.readiness(repository)
+        tip, tools, _ = await checks.readiness(repository)
         if tip is None:
             return "Default branch unavailable. Check the local checkout in Repositories."
         if tools.missing:
