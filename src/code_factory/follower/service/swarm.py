@@ -1,66 +1,29 @@
 """Publish installation capabilities and withhold automatic work from unhealthy peers."""
 
 import asyncio
-import hashlib
-import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from code_factory import __version__
 from code_factory.agents.service import AgentService
 from code_factory.checks.service import CheckService
 from code_factory.follower.repository import PresenceRepository, QueueRepository
+from code_factory.follower.service.probes import Checkout, CheckoutProbes
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.db.capacity import ConnectionCapacity, read_capacity
 from code_factory.platform.db.schema import EXPECTED_REVISION
-from code_factory.platform.errors import CodeFactoryError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
 from code_factory.runs.service import RunService
-from code_factory.settings.models import ships
 from code_factory.settings.service import SettingsService
-
-if TYPE_CHECKING:
-    from code_factory.checks.models import MainRecord
 
 logger = logging.getLogger(__name__)
 REPORT_INTERVAL = 30
 STALE_AFTER = 120
-
-
-class Checkout(BaseModel):
-    """Only fingerprints and tool names leave the host."""
-
-    name: str
-    commit: str = ""
-    revision: str = ""
-    lockfile: str = ""
-    sandbox: bool = True
-    publishes: bool | None = None
-    gates: list[str] = []
-    main_status: str = "Unverified"
-    environment_failed: bool = False
-    dependencies: str = "Not verified"
-    check_revision: str = Field(default="", exclude=True)
-    slots: int = 1
-    budget: float | None = None
-    tools: list[str] = []
-    blockers: list[str] = []
-
-    def record(self, result: MainRecord | None, factory_id: str) -> None:
-        """Only a matching default branch and check configuration can verify this checkout."""
-        if not result or result.commit != self.commit or result.factory_id != factory_id:
-            return
-        if not result.config_revision or result.config_revision != self.check_revision:
-            self.dependencies = "Current check settings unverified"
-            return
-        self.dependencies = "Main check recorded"
-        self.main_status = "Failed" if result.failed else "Passed"
 
 
 class Capability(BaseModel):
@@ -99,27 +62,6 @@ class Swarm(BaseModel):
     reserved: int
     clients: int
     unknown: int
-
-
-def _lockfile(root: Path) -> str:
-    digest = hashlib.sha256()
-    found = False
-    for name in (
-        "pnpm-lock.yaml",
-        "package-lock.json",
-        "yarn.lock",
-        "uv.lock",
-        "poetry.lock",
-        "Cargo.lock",
-        "go.sum",
-    ):
-        path = root / name
-        if path.is_file() and not path.is_symlink():
-            found = True
-            digest.update(name.encode())
-            with path.open("rb") as stream:
-                digest.update(hashlib.file_digest(stream, "sha256").digest())
-    return digest.hexdigest() if found else ""
 
 
 def _online_inputs(
@@ -181,56 +123,7 @@ class SwarmService:
         self._services = services
         self._uow = uow
         self._settings = settings
-
-    async def _checkout(self, name: str, root: Path) -> Checkout:
-        checkout = Checkout(name=name)
-        try:
-            config = await self._services.get(SettingsService).load(root)
-            agents = config.agents
-            checkout.publishes = ships(agents)
-            checks = config.checks
-            if checks is not None:
-                if checks.fast is not None:
-                    checkout.gates.append("Quick")
-                if any(
-                    (
-                        checks.command,
-                        checks.format_check,
-                        checks.lint,
-                        checks.typecheck,
-                        checks.coverage,
-                    )
-                ):
-                    checkout.gates.append("Ticket")
-                if checks.main is not None:
-                    checkout.gates.append("Main")
-            if agents is not None:
-                checkout.slots = agents.slots or 1
-                checkout.sandbox = agents.sandbox is not False
-                checkout.budget = agents.monthly_budget_usd
-            checkout.revision = hashlib.sha256(
-                json.dumps(
-                    config.model_dump(
-                        mode="json",
-                        include={"checks", "agents"},
-                        exclude={"agents": {"git_author", "slots"}},
-                        exclude_none=True,
-                    ),
-                    sort_keys=True,
-                ).encode()
-            ).hexdigest()
-            checkout.lockfile = await asyncio.to_thread(_lockfile, root)
-            tip, tools, checkout.check_revision = await self._services.get(CheckService).readiness(
-                name, config
-            )
-            checkout.commit = tip or ""
-            if not checkout.commit:
-                checkout.blockers.append("Default branch is unavailable")
-            checkout.tools = list(tools.found)
-            checkout.blockers.extend(f"Missing {tool}" for tool in tools.missing)
-        except CodeFactoryError, OSError:
-            checkout.blockers.append("Checkout or settings unavailable")
-        return checkout
+        self._probes = CheckoutProbes(services)
 
     async def local_report(self) -> Capability:
         """Run host probes outside database transactions."""
@@ -252,7 +145,7 @@ class SwarmService:
         checks = self._services.get(CheckService)
         issues = await checks.machine_incidents()
         results = {r.repository: r for r in await checks.main_records()}
-        checkouts = [await self._checkout(repo.name, Path(repo.path)) for repo in repos]
+        checkouts = await self._probes.scan({repo.name: Path(repo.path) for repo in repos})
         for checkout in checkouts:
             checkout.record(results.get(checkout.name), settings.factory_id)
             if checkout.name in issues:
@@ -324,10 +217,10 @@ class SwarmService:
         if repo is None or repo.blockers:
             return False
         tracked = await self._services.get(RepositoryService).list()
-        local = next((r for r in tracked if r.name == repository), None)
-        if local is None:
+        roots = {r.name: Path(r.path) for r in tracked}
+        if repository not in roots:
             return False
-        current = await self._checkout(repository, Path(local.path))
+        current = await self._probes.one(repository, roots)
         return (
             not current.blockers
             and current.revision == repo.revision
