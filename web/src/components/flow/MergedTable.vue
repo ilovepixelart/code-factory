@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { span } from '../../lib/format'
 import type { Merged } from '../../lib/metrics'
 import TicketHoverCard from '../TicketHoverCard.vue'
@@ -21,11 +22,17 @@ defineEmits<{
   shown: [count: number]
 }>()
 
+const ticketLabel = useTicketLabel()
+// The table caches cell values by row. An early filter needs new data when prefixes arrive.
+type MergeRow = Merged & { label: string }
+const labeled = computed<MergeRow[]>(() =>
+  rows.map((m) => ({ ...m, label: ticketLabel(m.repository, m.ticket ?? '') })),
+)
 const NOWRAP = 'whitespace-nowrap tabular-nums'
-const columns = computed<DataTableColumn<Merged>[]>(() => [
+const columns = computed<DataTableColumn<MergeRow>[]>(() => [
   {
     id: 'work',
-    accessorFn: (m) => (m.ticket ? `${m.ticket} ${m.title || m.branch}` : m.branch),
+    accessorFn: (m) => (m.ticket ? `${m.ticket} ${m.label} ${m.title || m.branch}` : m.branch),
     header: 'Ticket',
     enableHiding: false,
     meta: { cell: 'whitespace-normal wrap-anywhere min-w-56' },
@@ -42,13 +49,13 @@ const columns = computed<DataTableColumn<Merged>[]>(() => [
     meta: { cell: `text-muted-foreground ${NOWRAP}` },
   },
 ])
-const rowId = (m: Merged): string => `${m.repository}/${String(m.pull)}/${String(m.at)}`
+const rowId = (m: MergeRow): string => `${m.repository}/${String(m.pull)}/${String(m.at)}`
 </script>
 
 <template>
   <DataTable
     :columns="columns"
-    :data="rows"
+    :data="labeled"
     :row-id="rowId"
     caption="Recently merged"
     :default-sort="['at', 'desc']"
@@ -69,7 +76,7 @@ const rowId = (m: Merged): string => `${m.repository}/${String(m.pull)}/${String
         :repository="m.repository"
         :ticket="m.ticket"
         class="hover:underline"
-        ><span class="font-mono text-muted-foreground">{{ m.ticket }}&nbsp;</span
+        ><span class="font-mono text-muted-foreground">{{ m.label }}&nbsp;</span
         ><span class="font-medium">{{ m.title || m.branch }}</span></TicketHoverCard
       >
       <span v-else class="font-mono">{{ m.branch }}</span>
@@ -101,7 +108,7 @@ const rowId = (m: Merged): string => `${m.repository}/${String(m.pull)}/${String
             :repository="m.repository"
             :ticket="id"
             class="font-mono underline-offset-4 hover:underline"
-            >{{ id }}</TicketHoverCard
+            >{{ ticketLabel(m.repository, id) }}</TicketHoverCard
           ></template
         ></span
       >

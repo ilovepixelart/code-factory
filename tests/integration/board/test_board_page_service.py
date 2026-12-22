@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -346,6 +347,48 @@ async def test_archive_search_and_display_clean_legacy_titles_without_rewriting_
     answer = await board.archive({"q": "fix failed layout"})
     assert [row["title"] for row in answer["rows"]] == ["[UI] Fix failed layout"]
     assert await connection.scalar(text("SELECT title FROM tickets WHERE archived")) == raw
+
+
+async def test_archive_finds_the_board_label_and_preserves_the_factory_id(
+    board: BoardService, board_ids: dict[str, str], tracked: Path
+) -> None:
+    ticket = board_ids["Archived"]
+    number = ticket.removeprefix("CF-")
+    shown = f"sam-{number}"
+    answer = await board.archive({"q": f" {shown} ", "page": "1", "size": "10"})
+    assert [row["id"] for row in answer["rows"]] == [ticket]
+    assert answer["total"] == 1
+    assert (await board.archive({"q": f"OTHER-{number}"}))["rows"] == []
+    assert (await board.archive({"q": shown, "show": "released"}))["rows"] == []
+
+    (tracked / ".code-factory" / "config.toml").write_text('[tickets]\nprefix = "APP2"\n')
+    assert (await board.archive({"q": shown}))["rows"] == []
+    assert (await board.archive({"q": f"App2-{number}"}))["rows"] == answer["rows"]
+    assert (await board.archive({"q": ticket}))["rows"] == answer["rows"]
+
+
+async def test_archive_checks_settings_only_for_a_displayed_id_candidate(
+    board: BoardService,
+    sources: BoardSources,
+    board_ids: dict[str, str],
+    tracked: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await sources.repositories.track(tracked.parent / "another")
+    read = AsyncMock(wraps=sources.settings.load)
+    monkeypatch.setattr(sources.settings, "load", read)
+    ticket = board_ids["Archived"]
+    for query in ("", "archived", ticket, "SAM-999999"):
+        await board.archive({"q": query})
+    read.assert_not_awaited()
+
+    shown = ticket.replace("CF-", "SAM-")
+    assert (await board.archive({"q": shown}))["rows"]
+    read.assert_awaited_once_with(tracked)
+    assert await sources.repositories.untrack(tracked)
+    assert (await board.archive({"q": shown}))["rows"] == []
+    assert (await board.archive({"q": ticket}))["rows"]
+    read.assert_awaited_once_with(tracked)
 
 
 async def test_the_archive_lists_a_ticket_taken_off_by_hand(

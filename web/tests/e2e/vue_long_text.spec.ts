@@ -35,7 +35,7 @@ test('e2e_a_long_token_stays_inside_the_ticket_list', async ({ served, page }) =
     page,
     async () => {
       await page.goto(`${served.url}/tickets/list`)
-      await page.getByRole('row').filter({ hasText: 'CF-8' }).waitFor({ timeout: TIMEOUT })
+      await page.getByRole('row').filter({ hasText: 'SAM-8' }).waitFor({ timeout: TIMEOUT })
     },
     () => page.getByRole('table'),
   )
@@ -105,7 +105,7 @@ test('e2e_a_long_token_stays_inside_the_flow_table', async ({ served, page }) =>
     page,
     async () => {
       await page.goto(`${served.url}/flow`)
-      await recent.getByRole('row').filter({ hasText: 'CF-9' }).waitFor({ timeout: TIMEOUT })
+      await recent.getByRole('row').filter({ hasText: 'SAM-9' }).waitFor({ timeout: TIMEOUT })
     },
     () => recent,
   )
@@ -121,7 +121,7 @@ test('e2e_a_long_token_stays_inside_the_team_rows', async ({ served, page }) => 
       await page
         .getByRole('region', { name: /^Done today/ })
         .getByRole('row')
-        .filter({ hasText: 'CF-9' })
+        .filter({ hasText: 'SAM-9' })
         .waitFor({ timeout: TIMEOUT })
     },
     () => page.getByRole('main'),
@@ -136,8 +136,13 @@ test('e2e_the_team_title_takes_the_free_width_before_it_is_cut', async ({ served
   const row = page
     .getByRole('region', { name: /^Done today/ })
     .getByRole('row')
-    .filter({ hasText: 'CF-9' })
+    .filter({ hasText: 'SAM-9' })
   await row.waitFor({ timeout: TIMEOUT })
+
+  await expect(row.getByRole('link', { name: 'SAM-9' })).toHaveAttribute(
+    'href',
+    '/tickets/sample/CF-9',
+  )
 
   const widths = await row.evaluate((e) =>
     [...e.children].map((cell) => cell.getBoundingClientRect().width),
@@ -214,9 +219,11 @@ test('e2e_a_ticket_title_keeps_a_readable_width_in_the_list_on_a_phone', async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${served.url}/tickets/list`)
-  const row = page.getByRole('row').filter({ hasText: 'CF-8' })
+  const row = page.getByRole('row').filter({ hasText: 'SAM-8' })
   await row.waitFor({ timeout: TIMEOUT })
-  const title = await row.getByRole('cell', { name: /^Main fails web-unused/ }).boundingBox()
+  const titleCell = row.getByRole('cell', { name: /^Main fails web-unused/ })
+  await expect(titleCell.getByRole('link')).toHaveAttribute('href', '/tickets/sample/CF-8')
+  const title = await titleCell.boundingBox()
 
   expect(title?.width).toBeGreaterThanOrEqual(180)
 })

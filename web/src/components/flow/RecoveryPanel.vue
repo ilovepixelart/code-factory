@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import DisclosureButton from '@/components/DisclosureButton.vue'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { flowReport } from '../../lib/flowReports'
 import type { RangeKey } from '../../lib/analytics'
 import { cost, count, dur } from '../../lib/format'
@@ -54,6 +55,7 @@ interface Report {
 }
 type Row = Counts & { group: string }
 const props = defineProps<{ range: RangeKey }>()
+const ticketLabel = useTicketLabel()
 const grouping = ref<string | number>('agent')
 const { data, error, isPending } = useQuery(
   computed(() => flowReport<Report>('recoveries', props.range)),
@@ -222,7 +224,7 @@ function usage(value: string, missing: number, attempts: number) {
                     :repository="item.repository"
                     :ticket="item.ticket"
                     class="font-medium underline"
-                    >{{ item.ticket }}</TicketHoverCard
+                    >{{ ticketLabel(item.repository, item.ticket) }}</TicketHoverCard
                   >
                   <span class="capitalize">{{ item.stage }}</span>
                   <span>{{ item.finding }}</span>

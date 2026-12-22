@@ -50,7 +50,9 @@ def _as_answered(row: OffBoardRow) -> dict[str, Any]:
     }
 
 
-def archive_rows(rows: list[OffBoardRow], ask: ArchiveQuery) -> dict[str, Any]:
+def archive_rows(
+    rows: list[OffBoardRow], ask: ArchiveQuery, *, label_id: str | None = None
+) -> dict[str, Any]:
     """What the Archive page shows: rows off the board that match `query`, in the asked order.
 
     The base order is the board's (column, then rank, then id), so equal sort values keep it; the
@@ -63,7 +65,8 @@ def archive_rows(rows: list[OffBoardRow], ask: ArchiveQuery) -> dict[str, Any]:
         if not (row.archived or row.stage == RELEASED):
             continue
         archived_count += 1
-        if _shown(row, ask.show) and (needle in row.id.lower() or needle in row.title.lower()):
+        matches = row.id == label_id or needle in row.id.lower() or needle in row.title.lower()
+        if _shown(row, ask.show) and matches:
             found.append(row)
     found.sort(key=lambda row: (_SORT_KEYS["stage"](row), rank_key(row.rank, row.id)))
     key, order = (ask.sort, ask.dir) if ask.sort in _SORT_KEYS else DEFAULT_SORT

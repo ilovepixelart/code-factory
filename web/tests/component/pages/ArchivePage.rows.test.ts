@@ -5,7 +5,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Archive, ArchivedRow } from '@/lib/memory'
 import { sortUrl } from '@/lib/memory'
-import { answer, memoryRouter, provideBoard } from '../../support/board'
+import { answer, goldenBoard, memoryRouter, provideBoard } from '../../support/board'
 import ArchivePage from '@/pages/ArchivePage.vue'
 
 const ROW = {
@@ -38,7 +38,9 @@ async function archivePage(address: string, rows: ArchivedRow[], archived = rows
     { path: '/:rest(.*)*', component: { template: '<div />' } },
   ])
   await router.push(address)
-  const global = { plugins: [router], provide: provideBoard(), stubs: { teleport: true } }
+  const board = goldenBoard()
+  board.ticket_prefixes = { example: 'EX' }
+  const global = { plugins: [router], provide: provideBoard(board), stubs: { teleport: true } }
   page = mount(ArchivePage, { attachTo: document.body, global })
   await flushPromises()
   return page
@@ -89,6 +91,17 @@ test('every_row_shows_its_date_and_an_unknown_one_says_so', async () => {
 })
 
 // Historical test ID. The UI now offers only archive or restore, never delete.
+test('restore names the same repository ticket as the archived link', async () => {
+  const p = await archivePage('/archive', [{ ...HAND, repository: 'example' }])
+  const row = rowOf(p, 'CF-4')
+  const link = row.get('a')
+  expect(link.text()).toBe('EX-4')
+  expect(link.attributes('href')).toBe('/tickets/example/CF-4')
+  expect(row.get('[aria-label="Restore EX-4"]').attributes('title')).toBe(
+    'Put EX-4 back on the board',
+  )
+})
+
 test('restore_is_a_visible_secondary_button_and_delete_is_visible_too', async () => {
   const p = await archivePage('/archive', [HAND])
 

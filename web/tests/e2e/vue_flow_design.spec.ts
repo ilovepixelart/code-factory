@@ -100,11 +100,11 @@ test('e2e_flow_shows_a_merged_pull_request_with_its_ticket', async ({ served, wr
   merged(served)
   await writesBoard.goto(`${served.url}/flow`)
   const recent = writesBoard.getByRole('region', { name: /^Recently merged/ })
-  const row = recent.getByRole('row').filter({ hasText: 'CF-2' })
+  const row = recent.getByRole('row').filter({ hasText: 'SAM-2' })
   await row.waitFor({ timeout: TIMEOUT })
 
   await expect(row).toContainText('#12')
-  await expect(row.getByRole('link', { name: /CF-2/ })).toHaveAttribute(
+  await expect(row.getByRole('link', { name: /SAM-2/ })).toHaveAttribute(
     'href',
     '/tickets/sample/CF-2',
   )
@@ -134,7 +134,7 @@ test('e2e_flow_lists_a_reverted_merge_behind_its_figure', async ({ served, write
   await writesBoard.waitForURL('**/analytics?held=reverted', { timeout: TIMEOUT })
   const rows = writesBoard.getByRole('region', { name: /^Recently merged/ }).getByRole('row')
   await expect(rows).toHaveCount(2)
-  await expect(rows.filter({ hasText: 'CF-2' })).toContainText('reverted')
+  await expect(rows.filter({ hasText: 'SAM-2' })).toContainText('reverted')
   await expect(writesBoard.getByRole('heading', { name: /^Recently merged/ })).toBeInViewport()
 })
 
@@ -242,7 +242,7 @@ test('e2e_flow_keeps_the_title_column_wide_beside_an_estimated_cost_at_390', asy
   const page = await context.newPage()
   await page.goto(`${served.url}/flow`)
   const table = page.getByRole('region', { name: /^Recently merged/ })
-  await expect(table.getByRole('link', { name: /CF-2/ })).toBeVisible()
+  await expect(table.getByRole('link', { name: /SAM-2/ })).toBeVisible()
   expect((await served.api('GET', '/api/flow?range=7d')).json).toMatchObject({
     merged: [{ ticket: 'CF-2', cost: 12.5, cost_estimated: true }],
   })
