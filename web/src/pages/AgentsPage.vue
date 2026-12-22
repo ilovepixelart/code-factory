@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConnectionProbe } from '../lib/connectionProbe'
 import { modelsByHarness } from '../lib/harnessModels'
 import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -18,15 +19,8 @@ import ScorersSection from '../components/ScorersSection.vue'
 import type { ClaudeAgent } from '../generated/ClaudeAgent'
 import type { Unread } from '../generated/Unread'
 import type { Scorer } from '../lib/scorers'
-import {
-  modelsByConnection,
-  reachOf,
-  runsHere,
-  type ConnectionList,
-  type ConnectionStatus,
-} from '../lib/connections'
+import { modelsByConnection, reachOf, runsHere, type ConnectionList } from '../lib/connections'
 import { ask } from '../lib/actions'
-import { latest } from '../lib/latest'
 import { linkTo, LIST_SIZE, usePaged } from '../lib/paging'
 import { refusalText, undone } from '../lib/notice'
 import { editBlock, readAgain, useApplied, usePageRead } from '../lib/queries'
@@ -50,15 +44,28 @@ const route = useRoute()
 const onSkills = computed(() => route.query.tab === 'skills')
 const onMcp = computed(() => route.query.tab === 'mcp')
 const onConnections = computed(() => route.query.tab === 'connections')
+const needsConnections = computed(() => !onSkills.value && !onMcp.value)
+const onRoster = computed(() => needsConnections.value && !onConnections.value)
 
 const list = shallowRef<AgentList | null>(null)
 const connections = shallowRef<ConnectionList | null>(null)
 const read = computed(() => (onConnections.value ? connections.value : list.value))
-const status = shallowRef<(ConnectionStatus & { receivedAt: string }) | null>(null)
-const checking = ref(false)
-const checkRefusal = ref('')
-const checkFailed = computed(() => `The connection check failed: ${checkRefusal.value}`)
-const checks = latest()
+
+// A read the board does not answer leaves what the page showed, until the next change reads again;
+// before a first answer the tab says why and offers to read again.
+const connectionsRead = useApplied<ConnectionList>(
+  keys.connections,
+  '/api/connections',
+  (read) => {
+    connections.value = read
+  },
+  needsConnections,
+)
+const { status, checking, checkRefusal, checkFailed, check } = useConnectionProbe(
+  needsConnections,
+  connectionsRead.isPending,
+)
+
 const claude = shallowRef<{ agents: ClaudeAgent[]; unread: Unread[] } | null>(null)
 const scorers = shallowRef<Scorer[]>([])
 const said = ref('')
@@ -99,8 +106,10 @@ async function editConfigured(name: string): Promise<void> {
   agentCards.value?.find((card) => card.$props.agent.name === name)?.open()
 }
 
-const agents = usePageRead(keys.agents, (signal) =>
-  ask<AgentList>('/api/agent-definitions', signal),
+const agents = usePageRead(
+  keys.agents,
+  (signal) => ask<AgentList>('/api/agent-definitions', signal),
+  onRoster,
 )
 const listRefusal = computed(() =>
   agents.query.error.value ? refusalText(agents.query.error.value) : '',
@@ -117,11 +126,6 @@ watch(
   { immediate: true },
 )
 
-// A read the board does not answer leaves what the page showed, until the next change reads again;
-// before a first answer the tab says why and offers to read again.
-const connectionsRead = useApplied<ConnectionList>(keys.connections, '/api/connections', (read) => {
-  connections.value = read
-})
 const connectionsRefusal = computed(() =>
   connectionsRead.error.value ? refusalText(connectionsRead.error.value) : '',
 )
@@ -131,23 +135,20 @@ const connectionBlock = computed(() =>
   editBlock(connectionsRead.isFetching.value, connectionsRefusal.value),
 )
 
-// The first check runs once the connections are first read, answered or not.
-watch(
-  connectionsRead.isPending,
-  (pending) => {
-    if (!pending) void check()
-  },
-  { immediate: true },
-)
-
 const claudeRead = useApplied<NonNullable<typeof claude.value>>(
   keys.claudeAgents,
   '/api/claude-agents',
   (read) => (claude.value = read),
+  onRoster,
 )
-const scorersRead = useApplied<{ scorers?: Scorer[] }>(keys.scorers, '/api/scorers', (read) => {
-  if (Array.isArray(read.scorers)) scorers.value = read.scorers
-})
+const scorersRead = useApplied<{ scorers?: Scorer[] }>(
+  keys.scorers,
+  '/api/scorers',
+  (read) => {
+    if (Array.isArray(read.scorers)) scorers.value = read.scorers
+  },
+  onRoster,
+)
 
 const client = useQueryClient()
 async function readConnections(): Promise<void> {
@@ -155,26 +156,14 @@ async function readConnections(): Promise<void> {
 }
 
 async function refresh(): Promise<void> {
+  if (!needsConnections.value) return
+  if (!onRoster.value) return readConnections()
   await Promise.all([
     agents.refresh(),
     readConnections(),
     readAgain(client, keys.claudeAgents, claudeRead),
     readAgain(client, keys.scorers, scorersRead),
   ])
-}
-
-async function check(): Promise<void> {
-  const current = checks.take()
-  checking.value = true
-  checkRefusal.value = ''
-  try {
-    const read = await ask<ConnectionStatus>('/api/connection-status')
-    if (current()) status.value = { ...read, receivedAt: new Date().toLocaleString() }
-  } catch (error_) {
-    if (current()) checkRefusal.value = refusalText(error_)
-  } finally {
-    if (current()) checking.value = false
-  }
 }
 
 async function changed(): Promise<void> {
@@ -196,7 +185,7 @@ watch(undone, () => void changed())
       :reason="onConnections ? connectionsRefusal : listRefusal"
       @retry="void (onConnections ? readConnections() : agents.refresh())"
     />
-    <FieldError v-if="list?.problem" key="problem">{{ list.problem }}</FieldError>
+    <FieldError v-if="onRoster && list?.problem" key="problem">{{ list.problem }}</FieldError>
     <FieldError v-if="checkRefusal" key="check">{{ checkFailed }}</FieldError>
     <SectionCard
       v-if="!onConnections && list"
@@ -303,6 +292,7 @@ watch(undone, () => void changed())
   <ReadState
     v-else
     :key="onConnections ? 'connections' : 'agents'"
+    restartable
     :shape="onConnections ? 'table' : 'cards'"
     :what="onConnections ? 'the connections' : 'the agents'"
     :failed="onConnections ? connectionsRefusal : listRefusal"

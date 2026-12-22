@@ -28,7 +28,8 @@ test('server list shows loading and a retry before it can show a real empty stat
   let reads = 0
   stubFetch(() => (++reads === 1 ? answer({ detail: 'Cannot load servers' }, 503) : answer([])))
   const view = list()
-  expect(view.get('[aria-busy="true"]').text()).toContain('Reading MCP servers')
+  expect(view.get('[aria-live="polite"]').text()).toContain('Reading MCP servers')
+  expect(view.get('[aria-busy="true"]').find('[data-read-shape]').exists()).toBe(true)
   await flushPromises()
   expect(view.text()).toContain('Cannot load servers')
   expect(view.text()).not.toContain('No custom servers')

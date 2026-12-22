@@ -67,6 +67,35 @@ test('e2e_the_sessions_board_lists_sessions', async ({ sessionsUrl, page }) => {
   await session(page, 's-end').waitFor({ timeout: TIMEOUT })
 })
 
+test('a slow ended session offers a fresh read without waiting for the old request', async ({
+  sessionsUrl,
+  page,
+}) => {
+  let release!: () => void
+  const held = new Promise<void>((done) => {
+    release = done
+  })
+  let waiting = true
+  await page.route('**/api/sessions/s-end/timeline?*', async (route) => {
+    if (!waiting) return route.continue()
+    await held
+    await route.abort()
+  })
+  try {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(sessionsUrl + '/sessions/s-end')
+    await expect(page.getByText('Still reading the session…')).toBeVisible({ timeout: TIMEOUT })
+    const retry = page.getByRole('button', { name: 'Read again' })
+    await expect(retry).toBeVisible({ timeout: TIMEOUT })
+    waiting = false
+    await retry.click()
+    await expect(page.getByRole('region', { name: 'Session', exact: true })).toContainText('s-end')
+    await expect(retry).toHaveCount(0)
+  } finally {
+    release()
+  }
+})
+
 test('e2e_a_session_page_shows_its_turns', async ({ sessionsUrl, page }) => {
   await page.goto(sessionsUrl)
   await page.getByRole('link', { name: 'Session s-idle' }).click()
