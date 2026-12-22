@@ -38,6 +38,9 @@ separate database. The required **Backend e2e** check waits for all five jobs. E
 spec belongs to one group. Balance groups by total test duration from the Playwright logs. Coverage
 can start once the Python and web coverage reports are ready. The browser selection in
 `.github/workflows/verify.yml` includes ticket creation, the agent roster and skill selection.
+It also exercises Git providers, repository setup, MCP, connections, agent context, line comments
+and browser Back in dialogs. Provider and MCP tests use fake responses. Run the dialog tests
+with the same isolated fixtures as the other browser checks.
 
 One Chromium scenario is `web/tests/e2e/delivery_journey.spec.ts`.
 It files a ticket through the UI, commits in its Factory worktree, and verifies the board's Build,
