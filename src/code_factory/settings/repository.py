@@ -143,6 +143,17 @@ class Projects:
                     links.append(origin or "")
             return [_provider(row, tuple(links)) for row, links in origins.items()]
 
+    async def checkout_links(self) -> dict[str, str]:
+        """Managed roots on this Factory, including preserved settings for untracked clones."""
+        async with self.uow() as session:
+            rows = await session.execute(
+                select(ProjectSettings.root, ProjectSettings.provider).where(
+                    ProjectSettings.factory_id == self.factory,
+                    ProjectSettings.provider.is_not(None),
+                )
+            )
+            return {root: provider for root, provider in rows if provider is not None}
+
     async def provider(self, identity: str, *, include_links: bool = True) -> Provider:
         """Require a connection on this Factory."""
         async with self.uow() as session:

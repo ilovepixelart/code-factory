@@ -3,6 +3,67 @@ import { test, expect, vi } from 'vitest'
 import { answer, stubFetch, goldenBoard, provideBoard } from '../../support/board'
 import { INLINE, named, isOpen } from '../../support/overlay'
 import RepositoriesPage from '@/pages/RepositoriesPage.vue'
+import ManagedRepository from '@/components/ManagedRepository.vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+test('provider filter distinguishes local and retained checkouts and fails closed on a source error', async () => {
+  let fail = true
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/repositories', component: RepositoriesPage },
+      { path: '/swarm', component: {} },
+    ],
+  })
+  await router.push('/repositories?provider=north')
+  const row = { commit: 'abc', environment_failed: false, blockers: [] }
+  const sent = stubFetch((url) => {
+    if (url.endsWith('/project-health'))
+      return answer({
+        repositories: ['web', 'local', 'other', 'unknown'].map((name) => ({ ...row, name })),
+        unavailable_agents: [],
+      })
+    if (url.endsWith('/repository-sources'))
+      return fail ? answer({}, 503) : answer({ web: 'north', local: null, other: 'east' })
+    if (url.endsWith('/git-providers'))
+      return answer([
+        { id: 'north', host: 'github', namespace: 'northwind', repository_count: 2 },
+        { id: 'archived', host: 'gitlab', namespace: 'past', repository_count: 1 },
+      ])
+    return answer({ workers: [] })
+  })
+  const page = mount(RepositoriesPage, {
+    global: { plugins: [router], stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } } },
+  })
+  await flushPromises()
+  expect(page.text()).toContain('Could not refresh repository sources')
+  expect(page.findAll('[role=listitem]')).toHaveLength(0)
+  fail = false
+  await named(page, 'Refresh report').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('1 tracked on this Factory')
+  expect(page.text()).toContain('Saved links can remain')
+  expect(page.findAll('[role=listitem]')).toHaveLength(1)
+  expect(page.get('[role=listitem]').text()).toContain('Managed clone')
+  page.getComponent(ManagedRepository).vm.$emit('created', 'local')
+  await flushPromises()
+  expect(router.currentRoute.value.fullPath).toBe('/repositories')
+  expect(page.get('[role=listitem]').text()).toContain('local')
+  await router.push('/repositories?provider=archived')
+  await flushPromises()
+  expect(page.text()).toContain('No tracked repositories for this provider')
+  await router.push('/repositories?provider=missing')
+  await flushPromises()
+  expect(page.text()).toContain('no longer configured')
+  expect(page.findAll('[role=listitem]')).toHaveLength(0)
+  await page.get('a[href="/repositories"]').trigger('click')
+  await flushPromises()
+  expect(page.findAll('[role=listitem]')).toHaveLength(4)
+  expect(page.text().match(/Local checkout/g)).toHaveLength(1)
+  expect(page.text().match(/Managed clone/g)).toHaveLength(2)
+  expect(sent.every((r) => r.method === 'GET')).toBe(true)
+  page.unmount()
+})
 test('shows local health and filters failures without executing commands', async () => {
   const base = {
     commit: 'abc',
@@ -84,6 +145,7 @@ test('opens and closes setup details for a failed environment', async () => {
 
 test('active groups link matching ticket numbers to their own repositories and hide completed groups', async () => {
   const board = goldenBoard()
+  board.ticket_prefixes = { api: 'ATD' }
   const card = board.columns.spec[0]
   if (!card) throw new Error('Missing fixture card')
   const group = { ...card, id: 'CF-1', labels: ['group-abcdef123456'], runs: [] }
@@ -112,6 +174,8 @@ test('active groups link matching ticket numbers to their own repositories and h
   await flushPromises()
   const groups = page.get('[aria-label="Active work packages"]')
   expect(groups.text()).toContain('1 of 2 merged')
+  expect(groups.text()).toContain('api · ATD-1')
+  expect(groups.text()).toContain('web · CF-1')
   expect(groups.findAll('a').map((link) => link.attributes('href'))).toEqual([
     '/tickets/api/CF-1',
     '/tickets/web/CF-1',

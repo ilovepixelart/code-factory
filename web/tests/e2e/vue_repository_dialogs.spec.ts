@@ -41,6 +41,61 @@ async function readiness(page: Page) {
   )
 }
 
+test('checking access is opt-in and a provider link opens only its tracked clones', async ({
+  api,
+  page,
+}) => {
+  const provider = {
+    id: 'north',
+    host: 'github',
+    namespace: 'northwind',
+    token_set: true,
+    repository_count: 2,
+    revision: 'a'.repeat(64),
+  }
+  let reads = 0
+  await readiness(page)
+  await page.route('**/api/git-providers', (route) => route.fulfill({ json: [provider] }))
+  await page.route('**/api/repository-sources', (route) =>
+    route.fulfill({
+      json: { inventory: 'north', 'orders-service': null, checkout: 'east' },
+    }),
+  )
+  await page.route('**/api/git-providers/north/access', (route) => {
+    expect(route.request().method()).toBe('GET')
+    reads++
+    return reads === 1
+      ? route.fulfill({ status: 503, json: { detail: 'private-error-canary' } })
+      : route.fulfill({ json: { revision: provider.revision, visible: 1, linked_visible: 1 } })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(api.url + '/git-providers')
+  await useTheme(page, 'dark')
+  const button = page.getByRole('button', { name: 'Check connection for GitHub northwind' })
+  await expect(button).toBeVisible()
+  expect(reads).toBe(0)
+  await button.click()
+  await expect(page.getByText(/Could not list repositories/)).toBeVisible()
+  await expect(page.getByText('private-error-canary')).toHaveCount(0)
+  await button.click()
+  await expect(page.getByText('1 repository visible')).toBeVisible()
+  await expect(page.getByText(/Saved links found · 1 of 2/)).toBeVisible()
+  await expect(page.getByText(/Review read access/)).toBeVisible()
+  await expect(page.getByText(/Last checked/)).toBeVisible()
+  await captureDesign(page, 'provider-checked')
+  await page.getByRole('link', { name: '2 linked repositories for GitHub northwind' }).click()
+  await expect(page).toHaveURL(api.url + '/repositories?provider=north')
+  await expect(page.getByText(/1 tracked on this Factory/)).toBeVisible()
+  const list = page.getByRole('list', { name: 'Repositories' })
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list.getByText('Managed clone')).toBeVisible()
+  await captureDesign(page, 'provider-filtered')
+  await page.getByRole('link', { name: 'View all repositories' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await expect(list.getByText('Local checkout')).toBeVisible()
+  expect(reads).toBe(2)
+})
+
 test('provider shortcut opens once and the new checkout starts a multi-repository draft', async ({
   api,
   page,
