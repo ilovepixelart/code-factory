@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Button } from '@/components/ui/button'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 </script>
 <template>
   <Collapsible>
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="outline">Manual API token setup</Button></CollapsibleTrigger
-    >
+    <DisclosureButton variant="outline">Manual API token setup</DisclosureButton>
     <CollapsibleContent>
       <ol class="mt-3 grid list-decimal gap-3 pl-5 wrap-anywhere">
         <li>Enable API token access for Atlassian MCP and save your Jira site URL above.</li>

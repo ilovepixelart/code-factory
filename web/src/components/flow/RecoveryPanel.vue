@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/vue-query'
 import { Analytics01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { flowReport } from '../../lib/flowReports'
 import type { RangeKey } from '../../lib/analytics'
@@ -207,11 +207,9 @@ function usage(value: string, missing: number, attempts: number) {
           }}</template>
         </DataTable>
         <Collapsible v-if="data.recent_failures?.length">
-          <CollapsibleTrigger as-child>
-            <Button variant="outline" size="sm"
-              >Recent failed retries ({{ data.recent_failures.length }})</Button
-            >
-          </CollapsibleTrigger>
+          <DisclosureButton variant="outline" size="sm"
+            >Recent failed retries ({{ data.recent_failures.length }})</DisclosureButton
+          >
           <CollapsibleContent class="mt-2 rounded-lg border px-3 py-2">
             <ol class="divide-y">
               <li

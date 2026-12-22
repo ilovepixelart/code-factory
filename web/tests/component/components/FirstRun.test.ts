@@ -28,3 +28,31 @@ test('an unavailable repository list can be retried while local tools remain vis
   expect(page.get('[data-step="file"] button').attributes('disabled')).toBeUndefined()
   page.unmount()
 })
+
+test('first run leads with Git providers and keeps local tracking behind an explicit disclosure', async () => {
+  const requests = stubFetch((url) => {
+    if (url === '/api/repositories') return answer([])
+    if (url === '/api/harnesses') return answer({ claude: false, codex: false })
+    return answer({ connections: [] })
+  })
+  const page = mount(FirstRun, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  try {
+    await flushPromises()
+    const track = page.get('[data-step="track"]')
+    expect(track.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      '/git-providers',
+      '/repositories',
+    ])
+    const local = track.get('button')
+    expect(local.text()).toBe('Use an existing local checkout')
+    expect(local.attributes('aria-expanded')).toBe('false')
+    expect(track.find('input').exists()).toBe(false)
+    await local.trigger('click')
+    await flushPromises()
+    expect(local.attributes('aria-expanded')).toBe('true')
+    expect(track.get('label').attributes('for')).toBe(track.get('input').attributes('id'))
+    expect(requests.some((r) => r.method === 'POST')).toBe(false)
+  } finally {
+    page.unmount()
+  }
+})
