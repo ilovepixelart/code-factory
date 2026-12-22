@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,13 +31,19 @@ class CheckService(SpecMixin):
     """
 
     async def readiness(
-        self, repository: str, settings: RepositoryConfig | None = None
+        self,
+        repository: str,
+        settings: RepositoryConfig | None = None,
+        tracked: Mapping[str, Path] | None = None,
     ) -> tuple[str | None, EnvironmentReport, str]:
         """Probe tools and fingerprint the same settings the readiness row describes."""
         config = run_config(settings) if settings is not None else await self._config(repository)
         required = requirements(config, None, (), {})
-        tools = await inspect_environment(repository, self._policy, self._opts.program, required)
-        return await self._deps.git.base_tip(repository), tools, config.main_revision()
+        tools = await inspect_environment(
+            repository, self._policy, self._opts.program, required, tracked
+        )
+        root = tracked[repository] if tracked is not None else await self._root(repository)
+        return await self._deps.git.inspection_tip(root), tools, config.main_revision()
 
     async def setup_report(self, repository: str) -> SetupReport:
         """Inspect the last fetched default branch without running repository code."""
@@ -44,7 +51,7 @@ class CheckService(SpecMixin):
         settings = await self._deps.settings.load(root)
         config = run_config(settings)
         git = self._deps.git
-        commit = await git.base_tip(repository)
+        commit = await git.inspection_tip(root)
         files = await git.regular_file_sizes(repository, commit) if commit is not None else {}
         names = discovery.manifests(files)
         projects = []

@@ -228,11 +228,10 @@ async def test_setup_report_reads_only_committed_regular_manifests(
     assert not (root / "web/marker").exists()
 
 
-async def test_setup_report_without_default_branch(
-    checks: CheckService, git_service: GitService, root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_setup_report_without_default_branch(checks: CheckService, root: Path) -> None:
     write_config(root, "[checks]\ncommand = 'true'\n[agents]\nship = false\n")
-    monkeypatch.setattr(git_service, "base_tip", AsyncMock(return_value=None))
+    git(root, "remote", "remove", "origin")
+    git(root, "branch", "-m", "topic")
     report = await setup_report(REPO, checks)
     assert report.commit is None
     assert not report.ships

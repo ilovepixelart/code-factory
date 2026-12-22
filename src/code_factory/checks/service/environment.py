@@ -1,6 +1,8 @@
 """Read-only preflight for a clean checkout on this Factory."""
 
 import asyncio
+from collections.abc import Mapping
+from pathlib import Path
 
 from code_factory.checks.adapters.container import DEFAULT_ENGINE
 from code_factory.checks.adapters.policy import CheckPolicy
@@ -52,14 +54,13 @@ async def inspect_environment(
     policy: CheckPolicy,
     sandbox_program: str,
     required: tuple[dict[str, str], list[str]],
+    tracked: Mapping[str, Path] | None = None,
 ) -> EnvironmentReport:
     """Use the same trusted folders and Node version selection as the checks runner."""
     programs, advice = required
     if "srt" in programs:
         programs["srt"] = sandbox_program
-    await policy.refresh()
-    places = policy.places()
-    pin = await policy.nvmrc(repository)
+    places, pin = await policy.inspection(repository, tracked)
     pinned = await find_pinned_node(pin, places)
     if pin is not None and pinned is None and "node" in programs:
         advice.append(

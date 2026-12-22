@@ -210,11 +210,14 @@ def holds_own_commit(branch: str, facts: GitFacts) -> bool:
     )
 
 
+def tracked_base(default: str, remote: frozenset[str]) -> str:
+    """Prefer the last fetched default branch, falling back to its local ref."""
+    return f"origin/{default}" if default in remote else default
+
+
 def base_branch(facts: GitFacts) -> str:
     """Where work forks from: origin's default branch when tracked, else the local one."""
-    if facts.default_branch in facts.remote:
-        return f"origin/{facts.default_branch}"
-    return facts.default_branch
+    return tracked_base(facts.default_branch, facts.remote)
 
 
 def base_tip(facts: GitFacts) -> str | None:
