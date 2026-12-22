@@ -2,7 +2,7 @@ import { existsSync, mkdtempDisposableSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { captureDesign, expect, serve, test } from './fixtures'
+import { captureDesign, expect, git, serve, test } from './fixtures'
 import { createProject, projects } from './onboardingProjects'
 
 const manual = process.env.CODE_FACTORY_PLAYGROUND === 'interactive'
@@ -60,15 +60,18 @@ async function round(page: Page, first: boolean) {
     await page.getByRole('button', { name: 'javascript', exact: true }).click()
     const apply = page.getByRole('button', { name: 'Apply and verify javascript' })
     await expect(apply).toBeVisible()
+    await expect(page.getByLabel('Repository setup result')).toHaveCount(0)
     const config = join(root, 'javascript', '.code-factory', 'config.toml')
     expect(existsSync(config)).toBe(false)
     await captureDesign(page, 'playground')
     if (!manual) {
       if (first) {
         await apply.click()
-        await expect(page.getByLabel('Repository setup result')).toContainText('passed', {
-          timeout: checkTimeout,
-        })
+        const result = page.getByLabel('Repository setup result')
+        await expect(result).toContainText('passed', { timeout: checkTimeout })
+        await expect(result).toContainText(
+          git(join(root, 'javascript'), 'rev-parse', 'HEAD').slice(0, 8),
+        )
         expect(existsSync(config)).toBe(false)
         const saved = await served.api('GET', '/api/projects/javascript/settings')
         expect(saved.json).toMatchObject({
