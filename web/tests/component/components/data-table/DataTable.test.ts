@@ -359,7 +359,9 @@ test('a_toolbar_is_above_the_box_only_with_a_filter_or_a_columns_menu', async ()
 test('the_footer_counts_the_chosen_rows_of_the_table', async () => {
   const view = await table({ selected: reactive(new Set(['b', 'elsewhere'])) })
 
-  expect(view.get(FOOTER).text()).toContain('1 of 3 row(s) selected.')
+  expect(view.get(FOOTER).get('[aria-live="polite"]').text()).toBe('1 of 3 rows selected')
+  const single = await table({ data: PULLS.slice(0, 1), selected: reactive(new Set(['a'])) })
+  expect(single.get(FOOTER).text()).toBe('1 of 1 row selected')
 })
 
 test('a_table_without_a_selection_or_a_second_page_has_no_footer', async () => {
@@ -498,6 +500,20 @@ test('labelled_rows_keep_their_headers_and_offer_sorting_on_a_phone', async () =
   expect(menu.text()).toContain('Runs')
   await openMenu(view, '[data-mobile-sort] button')
   expect(menuItem(view, 'Runs').attributes('href')).toBe('/?demo_sort=runs&demo_dir=asc')
+})
+
+test('compact cards offer the same server-side sort links as their hidden headers', async () => {
+  const view = await table({
+    stacked: true,
+    caption: 'Tickets',
+    manual: { sort: ['title', 'asc'], sortHref: (key: string) => '/?sort=' + key + '&dir=desc' },
+  })
+  expect(view.get('[data-mobile-sort] button').attributes('aria-label')).toBe(
+    'Sort by Title for Tickets',
+  )
+  await openMenu(view, '[data-mobile-sort] button')
+  expect(menuItem(view, 'Title').attributes('href')).toBe(headLink(view, 0))
+  expect(menuItem(view, 'Runs').attributes('href')).toBe(headLink(view, 1))
 })
 
 // docs/design.md's type scale and the Data Table example: a header is the cells' size, whether

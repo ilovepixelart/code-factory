@@ -34,19 +34,25 @@ const columns: DataTableColumn<TeamRow>[] = [
     id: 'title',
     header: 'Title',
     enableSorting: false,
-    meta: { cell: 'whitespace-normal wrap-anywhere max-md:order-4 max-md:basis-full' },
+    meta: { cell: 'md:min-w-40 whitespace-normal wrap-anywhere max-md:order-4 max-md:basis-full' },
   },
   {
     id: 'actor',
     header: 'Actor',
     enableSorting: false,
-    meta: { head: '@3xl:w-[12%]', cell: 'whitespace-normal wrap-anywhere max-md:order-5' },
+    meta: {
+      head: '@3xl:w-[12%]',
+      cell: 'md:min-w-24 whitespace-normal wrap-anywhere max-md:order-5',
+    },
   },
   {
     id: 'activity',
     header: 'Activity',
     enableSorting: false,
-    meta: { head: '@3xl:w-[16%]', cell: 'whitespace-normal wrap-anywhere max-md:order-6' },
+    meta: {
+      head: '@3xl:w-[16%]',
+      cell: 'md:min-w-24 whitespace-normal wrap-anywhere max-md:order-6',
+    },
   },
   {
     id: 'pull',
