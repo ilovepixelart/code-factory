@@ -1,7 +1,7 @@
 // The browser intercepts every integration request. No discovery, command or credential
 // lookup leaves the fixture.
 import type { Locator, Page } from '@playwright/test'
-import { captureDesign, expect, test, useTheme } from './fixtures'
+import { box, captureDesign, expect, test, useTheme } from './fixtures'
 import { choose } from './choose'
 
 const base = '/api/integrations/mcp'
@@ -132,7 +132,11 @@ test('MCP edits keep the endpoint fixed and give focus back after Escape, Back a
   ])
   await page.getByRole('button', { name: 'Remove Guide' }).click()
   const remove = page.getByRole('alertdialog', { name: 'Remove MCP server' })
+  await expect(remove).toHaveAccessibleDescription(
+    `Remove ${server.url} from Factory? Its separately stored credential is kept.`,
+  )
   await remove.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Guide' })).toBeFocused()
   await expect(page.getByRole('article', { name: 'Guide' })).toBeVisible()
 })
 
@@ -233,4 +237,41 @@ test('manual setup shows its disclosure state and stays readable on a narrow scr
   await expect(arrow).toHaveCSS('rotate', 'none')
   await expect(instructions).toBeHidden()
   expect(posted).toHaveLength(0)
+})
+
+test('a long server name keeps its full confirmation and both actions on a short phone', async ({
+  api,
+  page,
+}) => {
+  await integrations(page)
+  const url = server.url + '/' + 'endpoint'.repeat(90)
+  await page.route('**/api/integrations/mcp', (route) =>
+    route.fulfill({ json: [{ ...server, url }] }),
+  )
+  await page.setViewportSize({ width: 360, height: 540 })
+  await page.goto(api.url + '/agents?tab=mcp')
+  await page.getByRole('button', { name: 'Remove Docs' }).click()
+  const prompt = page.getByRole('alertdialog', { name: 'Remove MCP server' })
+  await expect(prompt).toHaveAccessibleDescription(
+    `Remove ${url} from Factory? Its separately stored credential is kept.`,
+  )
+  await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await expect(prompt.getByRole('button', { name: 'Remove' })).toBeInViewport()
+  expect(await prompt.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const cancel = await box(prompt.getByRole('button', { name: 'Cancel' }))
+  const remove = await box(prompt.getByRole('button', { name: 'Remove' }))
+  expect(cancel.x + cancel.width).toBeLessThanOrEqual(remove.x)
+  expect(
+    await prompt.getByRole('heading', { name: 'Remove MCP server' }).evaluate((heading) => {
+      const header = heading.parentElement
+      return (
+        header &&
+        header.scrollHeight > header.clientHeight &&
+        header.scrollWidth <= header.clientWidth
+      )
+    }),
+  ).toBe(true)
+  await captureDesign(page, 'long-confirmation')
+  await page.keyboard.press('Escape')
+  await expect(prompt).toHaveCount(0)
 })

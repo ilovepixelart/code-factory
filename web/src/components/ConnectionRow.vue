@@ -63,7 +63,13 @@ async function send(method: 'PATCH' | 'DELETE', body?: object): Promise<void> {
 
 // Removing a connection asks first, as deleting a ticket does.
 async function remove(): Promise<void> {
-  if (await confirm(props.connection.name, { title: 'Remove connection', verb: 'Remove' })) {
+  if (
+    await confirm(props.connection.name, {
+      title: 'Remove connection',
+      verb: 'Remove',
+      undoable: true,
+    })
+  ) {
     await send('DELETE')
   }
 }

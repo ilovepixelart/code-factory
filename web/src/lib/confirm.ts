@@ -3,16 +3,19 @@
 
 import { reactive } from 'vue'
 
-/** What the dialog asks about: Delete ticket by default, Remove agent or connection otherwise. */
+/** A custom prompt is a complete sentence. Only a removal with an Undo
+ *  action takes a record name and the standard recovery hint. */
 export interface Asking {
   title: string
   verb: string
+  undoable?: boolean
 }
 
-const DELETE: Asking = { title: 'Delete ticket', verb: 'Delete' }
+const DELETE: Asking = { title: 'Delete ticket', verb: 'Delete', undoable: true }
 
 export const question = reactive({
   text: '',
+  undoable: false,
   title: DELETE.title,
   verb: DELETE.verb,
   answer: null as ((yes: boolean) => void) | null,
@@ -22,7 +25,12 @@ export const question = reactive({
 export function confirm(text: string, asking: Asking = DELETE): Promise<boolean> {
   question.answer?.(false)
   return new Promise((resolve) => {
-    Object.assign(question, { text, ...asking, answer: resolve })
+    Object.assign(question, {
+      text,
+      ...asking,
+      undoable: asking.undoable ?? false,
+      answer: resolve,
+    })
   })
 }
 
