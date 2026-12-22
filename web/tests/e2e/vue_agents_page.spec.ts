@@ -217,6 +217,10 @@ test('e2e_an_agent_whose_claim_went_quiet_is_waiting', async ({ board: { served 
     agent,
   })
   seedRuns(served, [run('qwen', 2, now - 120), run('bonsai', 3, now)])
+  const roster = await served.api('GET', '/api/agent-definitions')
+  expect(roster.json).toMatchObject({
+    doing: { qwen: { state: 'waiting' }, bonsai: { state: 'working' } },
+  })
   await page.goto(`${served.url}/agents`)
   const cards = page.getByRole('region', { name: /^Agents/ }).getByRole('listitem')
   await expect(cards).toHaveCount(2, { timeout: TIMEOUT })
