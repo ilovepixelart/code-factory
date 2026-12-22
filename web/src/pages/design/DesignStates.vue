@@ -5,7 +5,8 @@ import { HugeiconsIcon } from '@hugeicons/vue'
 import { toast } from 'vue-sonner'
 import { statusWord, type BadgeTone } from '../../lib/status_tone'
 import StatusBadge from '../../components/StatusBadge.vue'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -53,11 +54,13 @@ const TONES: BadgeTone[] = ['quiet', 'info', 'success', 'warning', 'error']
           <EmptyDescription>An empty state with its icon.</EmptyDescription>
         </EmptyHeader>
       </Empty>
-      <Alert>
+      <ActionAlert>
         <AlertTitle>An alert with a heading</AlertTitle>
         <AlertDescription>Its words, and its action at the end.</AlertDescription>
-        <AlertAction><Button type="button" variant="secondary" size="sm">Act</Button></AlertAction>
-      </Alert>
+        <template #action
+          ><Button type="button" variant="secondary" size="sm">Act</Button></template
+        >
+      </ActionAlert>
       <Alert variant="destructive">
         <HugeiconsIcon :icon="UnavailableIcon" aria-hidden="true" />
         <AlertTitle>A destructive alert</AlertTitle>
