@@ -198,6 +198,83 @@ test('phone Inbox cards keep the full request, waiting time and decisions inside
   expect(errors).toStrictEqual([])
 })
 
+test('Inbox decisions fit with the sidebar open and when the viewport narrows', async ({
+  page,
+}) => {
+  const errors = await visit(page, '/inbox')
+  const ready = page.getByRole('region', { name: /^Ready to merge/ })
+  const row = ready.getByRole('listitem')
+  const open = row.getByRole('link', { name: /Open pull request/ })
+  const merge = row.getByRole('button', { name: 'Merge', exact: true })
+  await expect(open).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1024, 900, 768, 640, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await row.scrollIntoViewIfNeeded()
+    await expect(merge).toBeInViewport({ ratio: 1 })
+    await expect(open).toBeInViewport({ ratio: 1 })
+    expect(await row.evaluate((card) => card.scrollWidth - card.clientWidth), String(width)).toBe(0)
+    await captureDesign(page, 'inbox-merge-' + String(width))
+  }
+  expect(errors).toStrictEqual([])
+})
+
+async function minimumWidth(cell: Locator, pixels: number) {
+  await expect(cell).toBeVisible()
+  expect((await cell.boundingBox())?.width).toBeGreaterThanOrEqual(pixels)
+}
+
+test('work tables preserve readable column widths beside the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 660 })
+  const errors = await visit(page, '/tickets/list')
+  const title = page.getByRole('cell', { name: 'Gift cards', exact: true })
+  await minimumWidth(title, 192)
+  await captureDesign(page, 'list-compact')
+  await page.setViewportSize({ width: 768, height: 820 })
+  await minimumWidth(title, 192)
+  await page.goto(`${url}/archive`)
+  await minimumWidth(page.getByRole('cell', { name: 'Product page shows delivery estimate' }), 128)
+  await page.goto(`${url}/team`)
+  const row = page
+    .getByRole('table', { name: 'Waiting on you', exact: true })
+    .getByRole('row')
+    .filter({ hasText: 'Gift cards' })
+  for (const width of [768, 1024]) {
+    await page.setViewportSize({ width, height: 720 })
+    const times = page.getByRole('list', { name: 'Stage times' })
+    await expect(times.getByRole('listitem')).toHaveCount(4)
+    const columns = await times.evaluate(
+      (element) => getComputedStyle(element).gridTemplateColumns.split(' ').length,
+    )
+    expect(columns).toBe(width === 768 ? 2 : 4)
+    await minimumWidth(row.getByRole('cell', { name: 'Gift cards', exact: true }), 160)
+    const actor = row.getByText('you', { exact: true })
+    await expect(actor).toBeVisible()
+    expect((await actor.boundingBox())?.height).toBeLessThanOrEqual(24)
+    await captureDesign(page, 'team-' + String(width))
+  }
+  expect(errors).toStrictEqual([])
+})
+
+test('the mobile ticket list and archive keep their sort controls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  for (const [path, name] of [
+    ['/tickets/list', 'Tickets'],
+    ['/archive', 'Archived tickets'],
+  ] as const) {
+    const errors = await visit(page, path)
+    const sort = page.getByRole('button', { name: new RegExp('^Sort by .* for ' + name + '$') })
+    await expect(sort).toBeVisible()
+    await sort.click()
+    await page.getByRole('menuitem', { name: /^Title/ }).click()
+    await expect(page).toHaveURL(/[?&]sort=title/)
+    await expect(sort).toHaveText('Sort by Title')
+    await expect(page.getByRole('columnheader')).toHaveCount(0)
+    await expect(page.getByRole('table', { name, exact: true })).toBeVisible()
+    expect(errors).toStrictEqual([])
+  }
+})
+
 test('e2e_demo_sessions_and_a_session_show_the_recorded_work', async ({ page }) => {
   const errors = await visit(page, '/')
   await shows(page, [

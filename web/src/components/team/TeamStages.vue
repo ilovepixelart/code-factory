@@ -14,6 +14,7 @@ const { stages, from } = defineProps<{ stages: StageTimes[]; from: string }>()
 
 <template>
   <SectionCard
+    class="@container"
     heading="team-times"
     title="Today against this cycle"
     :description="`Median time from filing to each stage; this cycle is ${from}`"
@@ -33,7 +34,7 @@ const { stages, from } = defineProps<{ stages: StageTimes[]; from: string }>()
     >
     <ul
       v-if="!noStageTimes(stages)"
-      class="grid grid-cols-2 gap-3 md:grid-cols-4"
+      class="grid grid-cols-2 gap-3 @2xl:grid-cols-4"
       aria-label="Stage times"
     >
       <li

@@ -37,7 +37,7 @@ const COLUMNS: DataTableColumn<Card>[] = [
     header: 'Title',
     enableHiding: false,
     meta: {
-      cell: '@min-[58rem]/table:min-w-48 font-medium whitespace-normal wrap-anywhere max-md:basis-full',
+      cell: 'md:min-w-48 font-medium whitespace-normal wrap-anywhere max-md:basis-full',
     },
   },
   {
