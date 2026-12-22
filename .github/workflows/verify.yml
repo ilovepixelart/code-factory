@@ -205,6 +205,7 @@ jobs:
               vue_drag.spec.ts vue_new_ticket.spec.ts vue_ticket_page.spec.ts
               delivery_journey.spec.ts vue_reply.spec.ts vue_onboarding_playground.spec.ts
               vue_git_providers.spec.ts vue_repository_dialogs.spec.ts vue_mcp_dialogs.spec.ts
+              vue_inbox_recommendations.spec.ts
           - shard: 3
             specs: >-
               vue_memory_review.spec.ts vue_onboarding_stacks.spec.ts vue_actions.spec.ts
