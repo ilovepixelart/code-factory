@@ -7,6 +7,7 @@ import { computed, nextTick, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import StaleReadNotice from '../components/StaleReadNotice.vue'
 import ReadState from '../components/ReadState.vue'
 import InboxBrief from '../components/inbox/InboxBrief.vue'
 import InboxRow from '../components/inbox/InboxRow.vue'
@@ -41,7 +42,7 @@ import { clock } from '../lib/format'
 import { SECTIONS, type Inbox, type InboxItem, type Section } from '../lib/metrics'
 import { refusalText } from '../lib/notice'
 import { fromAddress, LIST_SIZE, linkTo } from '../lib/paging'
-import { usePageRead } from '../lib/queries'
+import { editBlock, usePageRead } from '../lib/queries'
 import { keys } from '../lib/queryKeys'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Button } from '@/components/ui/button'
@@ -95,10 +96,8 @@ function aimAt(id: string): boolean {
 const client = useQueryClient()
 const read = usePageRead(keys.inbox, (signal) => ask<Inbox>('/api/inbox', signal))
 const inbox = read.data
-// Once the board has answered, the page stands until the next tick reads it.
-const failed = computed(() =>
-  inbox.value === null && read.query.error.value ? refusalText(read.query.error.value) : '',
-)
+const failed = computed(() => (read.query.error.value ? refusalText(read.query.error.value) : ''))
+const editBlocked = computed(() => editBlock(read.query.isFetching.value, failed.value))
 watch(
   [read.data, () => route.hash],
   async ([, hash], [, previousHash], onCleanup) => {
@@ -119,9 +118,7 @@ watch(
 )
 
 /** After a change: the items and the sidebar's count, both under `['inbox']`. */
-async function changed(): Promise<void> {
-  await client.invalidateQueries({ queryKey: keys.inbox.slice(0, 1) })
-}
+const changed = () => client.invalidateQueries({ queryKey: keys.inbox.slice(0, 1) })
 
 async function toggleNotify(): Promise<void> {
   await setNotifying(notifyOn.value)
@@ -191,6 +188,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
     id="inbox-region"
     class="page-wide grid grid-cols-1 gap-6 pointer-coarse:**:data-[slot=button]:min-h-11"
   >
+    <StaleReadNotice :reason="failed" @retry="void read.refresh()" />
     <InboxBrief :inbox="inbox" :now="now" />
     <Alert v-if="push?.failure" role="region" aria-labelledby="push-failure-heading">
       <AlertTitle id="push-failure-heading">Push notifications fail</AlertTitle>
@@ -239,7 +237,7 @@ const failing = useSectionPage('failing', () => inbox.value?.failing ?? null)
 
         <InboxRules :items="inbox.rules" />
 
-        <InboxMemory :items="inbox.memory" />
+        <InboxMemory :items="inbox.memory" :edit-block="editBlocked" />
 
         <InboxStopped :items="inbox.stopped" />
 

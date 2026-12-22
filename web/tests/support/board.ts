@@ -46,6 +46,13 @@ export interface Sent {
   body: unknown
 }
 
+/** Settle a test request explicitly after asserting the in-flight UI. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
 /** Answer every request with `reply`; the requests sent are kept, in order, in the list returned. */
 export function stubFetch(
   reply: (url: string, init: RequestInit | undefined) => Response | Promise<Response>,

@@ -4,12 +4,12 @@ import '../../support/select-fields'
 // CF-368: a search result opens what it found, and a capped list says how many matched.
 
 import { variantOf } from '../../support/button'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { announce } from '@/lib/notice'
 import { reviewDue } from '@/lib/memory'
 import type { Found, Memory, MemoryRecord, RetiredRecord } from '@/lib/memory'
-import { answer, stubFetch, memoryRouter, provideBoard } from '../../support/board'
+import { deferred, answer, stubFetch, memoryRouter, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
 import { Toasts } from '../../support/toasts'
 import MemoryPage from '@/pages/MemoryPage.vue'
@@ -306,6 +306,35 @@ async function opened(held: Memory) {
   await flushPromises()
   return page
 }
+
+test('an edit in Review due protects both copies of the entry until the list is current', async () => {
+  const held = { ...memory([restored], []), review_queue: [restored] }
+  const page = await opened(held)
+  const { promise, resolve } = deferred<Response>()
+  const written = stubFetch((_url, init) =>
+    init?.method === 'PATCH' ? answer({ notice: 'Saved', undo: null }) : promise,
+  )
+  const controls = () => page.findAll('button[data-opens="edit"]')
+  expect(controls()).toHaveLength(2)
+  await page
+    .get('section[aria-labelledby="memory-review-due"] [data-opens="edit"]')
+    .trigger('click')
+  const selector = 'form[aria-label="Edit the entry"]'
+  await page.get(selector).get('textarea').setValue('Port it all')
+  await page.get(selector).trigger('submit')
+  await validated()
+  expect(page.find(selector).exists()).toBe(false)
+  expect(controls().map((edit) => edit.attributes('aria-disabled'))).toEqual(['true', 'true'])
+  await present(controls().at(-1), 'the grouped entry').trigger('click')
+  expect(page.find(selector).exists()).toBe(false)
+  resolve(json(memory([{ ...restored, statement: 'Port it all' }], [])))
+  await flushPromises()
+  expect(controls()).toHaveLength(1)
+  await page.get('button[data-opens="edit"]').trigger('click')
+  expect(page.get(selector).get('textarea').element.value).toBe('Port it all')
+  expect(written.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+  page.unmount()
+})
 
 /** The page's parts in order: each section's title, and `meter` for the meter. */
 const parts = (page: Awaited<ReturnType<typeof opened>>) =>
@@ -1038,28 +1067,28 @@ test('a failed add stays in its dialog with the chosen repository and draft, and
   })
   const router = memoryRouter([{ path: '/memory', component: MemoryPage }])
   await router.push('/memory?repository=second')
-  const global = {
-    plugins: [router],
-    provide: provideBoard(),
-    stubs: { Teleport: { ...INLINE.Teleport, inheritAttrs: false } },
-  }
+  document.body.innerHTML = '<div id="header-controls"></div>'
+  const global = { plugins: [router], provide: provideBoard() }
   const page = mount(MemoryPage, { attachTo: document.body, global })
+  const screen = new DOMWrapper(document.body)
   await flushPromises()
-  await page.get('button[aria-haspopup="dialog"]').trigger('click')
+  await screen.get('#header-controls button[aria-haspopup="dialog"]').trigger('click')
   await flushPromises()
-  const dialog = page.get('[role="dialog"][aria-label="Add an entry"]')
+  const dialog = screen.get('[role="dialog"][aria-label="Add an entry"]')
   expect(dialog.get<HTMLSelectElement>('select#memory-add-repository').element.value).toBe('second')
   await dialog.get('select#memory-add-repository').setValue('sample')
   await dialog.get('textarea').setValue('Keep this')
-  await labelled(page, 'Source').setValue('CF-2')
+  await labelled(dialog, 'Source').setValue('CF-2')
   await dialog.trigger('submit')
-  await validated()
-  expect(dialog.get('[data-slot="dialog-footer"] [role="alert"]').text()).toBe('Source missing')
+  await vi.waitFor(() => {
+    expect(dialog.get('[data-slot="dialog-footer"] [role="alert"]').text()).toBe('Source missing')
+  })
   expect(dialog.get('textarea').element.value).toBe('Keep this')
-  await labelled(page, 'Source').setValue('CF-3')
+  await labelled(dialog, 'Source').setValue('CF-3')
   await dialog.trigger('submit')
-  await validated()
-  expect(page.find('[role="dialog"]').exists()).toBe(false)
+  await vi.waitFor(() => {
+    expect(screen.find('[role="dialog"]').exists()).toBe(false)
+  })
   expect(sent.filter((call) => call.method === 'POST').map((call) => call.body)).toMatchObject([
     { repository: 'sample', statement: 'Keep this', source: 'CF-2' },
     { repository: 'sample', statement: 'Keep this', source: 'CF-3' },
