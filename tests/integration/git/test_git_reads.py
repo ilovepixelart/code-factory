@@ -11,6 +11,32 @@ from code_factory.git.service import GitService, reads
 from git_support import commit, git, write
 
 
+async def test_inspection_reads_only_refs_and_observes_the_fetched_default(
+    service: GitService, root: Path
+) -> None:
+    original = git(root, "rev-parse", "origin/main")
+    advanced = commit(root, "Local commit")
+    before = service._runner.calls
+    assert await service.inspection_tip(root) == original
+    assert service._runner.calls - before == 2
+    git(root, "push", "origin", "HEAD:refs/heads/release")
+    git(root, "remote", "set-head", "origin", "release")
+    assert await service.inspection_tip(root) == advanced
+    assert await service.base_tip("sample") == advanced
+    git(root, "remote", "remove", "origin")
+    git(root, "branch", "-m", "master")
+    assert await service.inspection_tip(root) == await service.base_tip("sample") == advanced
+
+
+async def test_inspection_has_no_tip_for_an_empty_checkout(
+    service: GitService, tmp_path: Path
+) -> None:
+    empty = tmp_path / "unborn"
+    empty.mkdir()
+    git(empty, "init", "-b", "main")
+    assert await service.inspection_tip(empty) is None
+
+
 async def test_facts_run_exactly_five_git_calls_whatever_the_branch_count(
     service: GitService, root: Path
 ) -> None:

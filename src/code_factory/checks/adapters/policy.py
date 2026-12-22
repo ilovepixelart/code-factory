@@ -1,6 +1,6 @@
 """What the repository's configuration decides for a contained run."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from code_factory.git.service import GitService
@@ -37,7 +37,18 @@ class CheckPolicy:
 
     async def nvmrc(self, repository: str) -> str | None:
         """The main checkout's `.nvmrc`, or None when it is missing or not a plain file."""
-        root = await self._repositories.get(repository)
+        return await self._pin(await self._repositories.get(repository))
+
+    async def inspection(
+        self, repository: str, tracked: Mapping[str, Path] | None
+    ) -> tuple[Sequence[Path], str | None]:
+        """A report can reuse its complete root list without changing execution policy."""
+        if tracked is None:
+            await self.refresh()
+            return self.places(), await self.nvmrc(repository)
+        return (*tracked.values(), self._state), await self._pin(tracked[repository])
+
+    async def _pin(self, root: Path) -> str | None:
         try:
             return await self._git.read_text_below(root, ".nvmrc", NVMRC_BYTES + 1)
         except BadRequestError:
