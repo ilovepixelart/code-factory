@@ -3,7 +3,8 @@ import { ref, useId } from 'vue'
 import { act, ask } from '@/lib/actions'
 import { refusalText } from '@/lib/notice'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { FieldLabel, FieldError } from '@/components/ui/field'
 import { Checkbox } from '@/components/ui/checkbox'
 
@@ -55,9 +56,7 @@ function toggle(path: string) {
 </script>
 <template>
   <Collapsible class="text-sm" @update:open="$event && update(false)">
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="outline" size="sm">Plugin skills</Button></CollapsibleTrigger
-    >
+    <DisclosureButton variant="outline" size="sm">Plugin skills</DisclosureButton>
     <CollapsibleContent class="mt-3 grid gap-3">
       <FieldError v-if="error">{{ error }}</FieldError>
       <output v-if="busy" aria-label="Skill request">Working…</output>

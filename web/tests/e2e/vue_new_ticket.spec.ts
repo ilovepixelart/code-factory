@@ -178,6 +178,7 @@ test('new ticket keeps the draft through a failed list, retry and group refusal 
 }) => {
   let reads = 0
   const posts: unknown[] = []
+  await page.route('**/api/project-groups', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/projects', (route) =>
     ++reads === 1
       ? route.fulfill({ status: 503, json: { detail: 'Unavailable' } })
@@ -209,6 +210,17 @@ test('new ticket keeps the draft through a failed list, retry and group refusal 
   await page.getByRole('option', { name: 'api', exact: true }).click()
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 360, height: 600 })
+  const groups = form.getByRole('button', { name: 'Saved repository groups' })
+  await groups.press('Enter')
+  await expect(groups).toHaveAttribute('aria-expanded', 'true')
+  await expect(groups.getByTestId('disclosure-chevron')).toHaveCSS('rotate', '90deg')
+  await groups.scrollIntoViewIfNeeded()
+  await captureDesign(page, 'disclosure-ticket-mobile')
+  await groups.press('Space')
+  await expect(groups).toHaveAttribute('aria-expanded', 'false')
+  await expect(groups).toBeFocused()
+  await expect(title).toHaveValue('Share the delivery date')
+  expect(posts).toHaveLength(0)
   const send = form.getByRole('button', { name: 'Create 2 tickets' })
   await expect(send).toBeInViewport()
   await send.click()

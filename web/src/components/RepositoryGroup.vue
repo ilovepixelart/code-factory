@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 const { primary, repositories } = defineProps<{ primary: string; repositories: string[] }>()
 const emit = defineEmits<{ primary: [name: string] }>()
 function makePrimary(name: string) {
@@ -90,11 +91,7 @@ async function update(group: string, remove = false) {
 </script>
 <template>
   <Collapsible v-if="primary" class="grid gap-2" @update:open="refresh($event)">
-    <CollapsibleTrigger as-child
-      ><Button type="button" variant="outline" class="justify-between"
-        >Saved repository groups</Button
-      ></CollapsibleTrigger
-    >
+    <DisclosureButton variant="outline">Saved repository groups</DisclosureButton>
     <CollapsibleContent class="grid gap-3 py-3 text-sm">
       <p v-if="!available.length && !error">
         Choose multiple repositories and save the group to reuse it here.

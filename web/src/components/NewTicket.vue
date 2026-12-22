@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTicketReceipt } from '@/lib/ticketReceipt'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import TicketRepositories from './TicketRepositories.vue'
 import EditorDialog from './EditorDialog.vue'
 import { useRepositoryGroup } from '@/lib/repositoryGroup'
@@ -245,11 +246,7 @@ defineExpose({ open: show })
         @primary="ticket.repository = $event"
       />
       <Collapsible v-if="ready">
-        <CollapsibleTrigger as-child
-          ><Button type="button" variant="ghost"
-            >Verify repository setup</Button
-          ></CollapsibleTrigger
-        >
+        <DisclosureButton>Verify repository setup</DisclosureButton>
         <CollapsibleContent>
           <RepositorySetupCheck
             v-for="target in targets"

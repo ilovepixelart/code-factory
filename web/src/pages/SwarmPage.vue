@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ask } from '@/lib/actions'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -212,10 +213,8 @@ const short = (value: string) => value.slice(0, 10) || 'Unknown'
           default-open
           class="border-t pt-3 text-sm"
         >
-          <CollapsibleTrigger as-child
-            ><Button type="button" variant="ghost">
-              {{ m.running.length }} active · {{ m.waiting.length }} waiting
-            </Button></CollapsibleTrigger
+          <DisclosureButton
+            >{{ m.running.length }} active · {{ m.waiting.length }} waiting</DisclosureButton
           ><CollapsibleContent>
             <p v-for="run in m.running" :key="run" class="mt-2">{{ run }}</p>
             <p v-for="reason in m.waiting" :key="reason" class="mt-2 text-muted-foreground">

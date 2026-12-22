@@ -6,8 +6,8 @@ import type { MemoryRecord } from '../lib/memory'
 import MemoryEntry from './MemoryEntry.vue'
 import PageNav from './PageNav.vue'
 import SectionCard from './SectionCard.vue'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { ItemGroup } from '@/components/ui/item'
 
 // The entries that load in one place, paged in the browser (CF-1195; `<group>-page` and
@@ -66,9 +66,7 @@ watch(
       :description="hint"
     >
       <template v-if="folds" #action>
-        <CollapsibleTrigger as-child>
-          <Button type="button" variant="ghost" size="sm">{{ open ? 'Hide' : 'Show' }}</Button>
-        </CollapsibleTrigger>
+        <DisclosureButton size="sm">{{ open ? 'Hide' : 'Show' }}</DisclosureButton>
       </template>
       <component :is="folds ? CollapsibleContent : 'div'" class="flex flex-col gap-3">
         <ItemGroup>

@@ -4,8 +4,8 @@ import { computed, ref } from 'vue'
 import { vRendered } from '../../lib/rendered'
 import { useSectionLevel } from './context'
 import { DOCUMENT_LABELS, type TicketView } from '../../lib/ticket'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '@/components/DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // The ticket's documents as tabs in writing order (CF-846, CF-835): Requirements, Mock for a ticket
@@ -97,14 +97,12 @@ const shown = computed({
       aria-label="Add a document"
       class="mt-2"
     >
-      <CollapsibleTrigger as-child
-        ><Button type="button" variant="ghost" size="xs">Add a document</Button></CollapsibleTrigger
-      >
+      <DisclosureButton size="xs">Add a document</DisclosureButton>
       <CollapsibleContent>
         <ul class="mt-2 grid gap-1 text-sm">
           <li v-for="d in unwritten" :key="d.stage">
             {{ documentLabel(d) }}
-            <span class="font-mono text-sm text-muted-foreground"
+            <span class="font-mono text-sm text-muted-foreground wrap-anywhere"
               >.code-factory/tickets/{{ id }}/{{ d.stage }}.md</span
             >
           </li>
