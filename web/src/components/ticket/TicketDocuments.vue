@@ -76,6 +76,7 @@ const shown = computed({
         <div
           v-if="d.html"
           v-rendered:[documentTop]="d.html"
+          data-ticket-document
           class="typeset typeset-doc min-w-0 max-w-full overflow-x-auto"
         ></div>
         <ul v-if="d.files?.length" class="mt-3 grid gap-3" aria-label="Mock files">

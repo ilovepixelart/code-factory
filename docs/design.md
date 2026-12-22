@@ -182,6 +182,8 @@ saved under `codeFactoryTheme`, which `web/public/theme-early.js` reads before p
 
 Rendered Markdown (a ticket's documents, an agent's context) is Typeset: `typeset typeset-doc`,
 the preset sized to the text around it (`web/src/styles/typeset.css`, `web/src/styles/app.css`).
+Ticket document tables wrap ordinary requirements and check names before they scroll. Optional
+line breaks leave copied identifiers intact. A wide comparison scrolls inside its own frame.
 
 ## The board's own
 

@@ -177,6 +177,34 @@
   --typeset-flow: 1em;
 }
 
+/* Typeset gives scrollable tables their full content width. Let ordinary ticket
+   tables wrap first. Keep a useful minimum per column so unusually wide tables
+   still scroll within their own frame. */
+[data-ticket-document] .typeset-scroll table {
+  width: auto;
+  max-width: 100%;
+}
+
+[data-ticket-document] .typeset-scroll :is(th, td) {
+  min-inline-size: 6em;
+  padding-inline: clamp(0.375em, 1.5vw, 1em);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+[data-ticket-document] .typeset-scroll th {
+  overflow-wrap: break-word;
+}
+
+[data-ticket-document] .typeset-scroll :is(th, td):first-child {
+  min-inline-size: 5em;
+  padding-inline-start: 0;
+}
+
+[data-ticket-document] .typeset-scroll :is(th, td):last-child {
+  padding-inline-end: 0.25em;
+}
+
 /* What shadcn-vue has no answer for, so it stays the app's own. */
 @layer components {
   [data-sidebar='menu-button'][data-active='true'] > svg {
