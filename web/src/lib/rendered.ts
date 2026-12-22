@@ -46,7 +46,7 @@ function scrollTables(body: HTMLElement): void {
 function fill(element: HTMLElement, html: string, top?: string): void {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   if (top) demote(parsed.body, Number(top))
-  if (element.hasAttribute('data-ticket-document')) wrapIdentifiers(parsed.body)
+  if (element.dataset.ticketDocument !== undefined) wrapIdentifiers(parsed.body)
   scrollTables(parsed.body)
   element.replaceChildren(
     ...[...parsed.body.childNodes].map((node) => document.importNode(node, true)),
