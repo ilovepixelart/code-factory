@@ -9,6 +9,7 @@ import MemoryForm, { type MemoryDraft } from '../MemoryForm.vue'
 import { actionKeys, useInbox, useSectionPage } from './inbox'
 import { usePressed } from '../../lib/pressed'
 import InboxNav from './InboxNav.vue'
+import EditDialogButton from '../EditDialogButton.vue'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { FieldError } from '@/components/ui/field'
@@ -23,7 +24,7 @@ import {
 } from '@/components/ui/item'
 
 // What agents proposed for the memory store (CF-1168): nothing loads until approved here.
-const { items } = defineProps<{ items: InboxItem[] }>()
+const { items, editBlock } = defineProps<{ items: InboxItem[]; editBlock: string }>()
 const { busy, errors, run } = useInbox()
 const { press, spins } = usePressed()
 const { paged } = useSectionPage('memory', () => items)
@@ -105,15 +106,14 @@ async function save(item: InboxItem, changed: MemoryDraft): Promise<void> {
               >
                 <Spinner v-if="deciding(item, 'approve')" data-icon="inline-start" />Approve
               </Button>
-              <Button
-                type="button"
+              <EditDialogButton
                 variant="ghost"
-                aria-haspopup="dialog"
+                :blocked="editBlock"
                 :disabled="busy.has(actionKeys.memory(item))"
-                @click="editing = item"
+                @edit="editing = item"
               >
                 Edit
-              </Button>
+              </EditDialogButton>
               <Button
                 type="button"
                 variant="ghost"

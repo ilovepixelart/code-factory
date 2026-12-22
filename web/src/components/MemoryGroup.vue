@@ -20,6 +20,7 @@ const props = defineProps<{
   rows: MemoryRecord[]
   others: MemoryRecord[]
   hashed: string
+  editBlock: string
 }>()
 defineEmits<{ changed: [] }>()
 
@@ -74,6 +75,7 @@ watch(
             v-for="record in paged.rows.value"
             :key="keyOf(record)"
             :record="record"
+            :edit-block="editBlock"
             :others="others"
             :opened="record.id === hashed"
             @changed="$emit('changed')"

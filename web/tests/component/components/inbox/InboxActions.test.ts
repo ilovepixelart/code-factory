@@ -6,7 +6,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { ATTENTION } from '@/lib/attention'
 import { clear, notice } from '@/lib/notice'
 import { SECTIONS, type Inbox, type InboxItem } from '@/lib/metrics'
-import { memoryRouter } from '../../../support/board'
+import { useKeyedActions } from '@/components/inbox/inbox'
+import { deferred, answer, memoryRouter, stubFetch } from '../../../support/board'
 import { present } from '../../../support/present'
 import InboxPage from '@/pages/InboxPage.vue'
 
@@ -113,4 +114,24 @@ test('focus_stays_on_the_page_when_the_answered_section_is_gone', async () => {
 
   expect(document.activeElement).not.toBe(document.body)
   expect(page.find('#inbox-permissions').exists()).toBe(false)
+})
+
+test('the same inbox action cannot run twice while another row stays available', async () => {
+  const sent = stubFetch(() => answer({ notice: 'Saved', undo: null }))
+  const { promise, resolve } = deferred<undefined>()
+  const actions = useKeyedActions(
+    () => promise,
+    () => true,
+    (key) => key,
+  )
+  const first = actions.run('one', 'POST', '/one')
+  const duplicate = actions.run('one', 'POST', '/one')
+  const other = actions.run('two', 'POST', '/two')
+  await flushPromises()
+  const pending = [...actions.busy.value]
+  resolve(undefined)
+  expect(await Promise.all([first, duplicate, other])).toEqual([true, false, true])
+  expect(pending).toEqual(['one', 'two'])
+  expect(sent.map((call) => call.url)).toEqual(['/one', '/two'])
+  expect(actions.busy.value.size).toBe(0)
 })
