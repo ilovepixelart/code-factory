@@ -48,14 +48,24 @@ watch(open, (now) => {
 
 <template>
   <AlertDialog v-model:open="open">
-    <AlertDialogContent @backdrop="answer(false)" @close-auto-focus="giveBack($event)">
-      <AlertDialogHeader>
+    <AlertDialogContent
+      class="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)_auto]"
+      @backdrop="answer(false)"
+      @close-auto-focus="giveBack($event)"
+    >
+      <AlertDialogHeader
+        class="min-w-0 place-items-start overflow-y-auto overscroll-contain text-left wrap-anywhere"
+      >
         <AlertDialogTitle>{{ question.title }}</AlertDialogTitle>
         <AlertDialogDescription>
-          {{ question.verb }} {{ question.text }}? Undo in the notice that follows brings it back.
+          <template v-if="question.undoable"
+            >{{ question.verb }} {{ question.text }}? Undo in the notice that follows brings it
+            back.</template
+          >
+          <template v-else>{{ question.text }}</template>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <AlertDialogFooter>
+      <AlertDialogFooter class="flex-row flex-wrap justify-end">
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction variant="destructive" @click="answer(true)">{{
           question.verb

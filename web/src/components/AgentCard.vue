@@ -121,7 +121,7 @@ const pausedAt = computed(() => {
 
 // Removing an agent takes it out of the run order: it asks first, as deleting a ticket does.
 async function remove(): Promise<void> {
-  if (await confirm(props.agent.name, { title: 'Remove agent', verb: 'Remove' })) {
+  if (await confirm(props.agent.name, { title: 'Remove agent', verb: 'Remove', undoable: true })) {
     await send('DELETE')
   }
 }
