@@ -52,16 +52,14 @@ watch(
         </EmptyHeader>
       </Empty>
       <component :is="plot" v-else-if="plot" :points="points" />
-      <div
+      <section
         v-else-if="unavailable"
         class="h-56 overflow-y-auto"
-        role="region"
         aria-label="Pull request counts"
-        tabindex="0"
       >
-        <p class="mb-2 text-sm text-muted-foreground" role="status">
+        <output class="mb-2 block text-sm text-muted-foreground" aria-live="polite">
           Chart unavailable. Showing pull request counts.
-        </p>
+        </output>
         <dl class="divide-y text-sm tabular-nums">
           <div
             v-for="point in points"
@@ -72,9 +70,9 @@ watch(
             <dd>{{ point.opened }} opened · {{ point.merged }} merged</dd>
           </div>
         </dl>
-      </div>
+      </section>
       <div v-else>
-        <span class="sr-only" role="status">Loading pull request chart</span>
+        <output class="sr-only" aria-live="polite">Loading pull request chart</output>
         <Skeleton class="h-56 w-full" />
       </div>
     </CardContent>
