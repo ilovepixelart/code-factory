@@ -340,8 +340,12 @@ test('Enter on a repository group never submits the surrounding ticket', async (
   await page.route('**/api/repositories/*/templates/*', (route) =>
     route.fulfill({ json: { text: 'Example' } }),
   )
-  await page.route('**/api/project-groups', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: groups })
+  const initialRead: PromiseWithResolvers<void> = Promise.withResolvers()
+  await page.route('**/api/project-groups', async (route) => {
+    if (route.request().method() === 'GET') {
+      await initialRead.promise
+      return route.fulfill({ json: groups })
+    }
     const group: unknown = route.request().postDataJSON()
     groups.push(group)
     writes.push(['group', group])
@@ -363,7 +367,19 @@ test('Enter on a repository group never submits the surrounding ticket', async (
   const toggle = form.getByRole('button', { name: 'Saved repository groups' })
   await toggle.click()
   const group = form.getByRole('textbox', { name: 'Group name' })
-  await group.fill('Client and service')
+  const saveGroup = form.getByRole('button', { name: 'Save group' })
+  try {
+    await group.fill('Client and service')
+    await expect(form.getByText('Loading saved groups…')).toBeVisible()
+    await expect(saveGroup).toBeDisabled()
+    await group.press('Enter')
+  } finally {
+    initialRead.resolve()
+  }
+  // Enter while loading must neither queue a write nor submit the surrounding ticket.
+  await expect(saveGroup).toBeEnabled()
+  await expect(group).toHaveValue('Client and service')
+  expect(writes).toHaveLength(0)
   await group.press('Enter')
   await expect.poll(() => writes.length).toBe(1)
   expect(writes).toStrictEqual([['group', { name: 'Client and service', repos: ['web', 'api'] }]])
@@ -389,7 +405,7 @@ test('Enter on a repository group never submits the surrounding ticket', async (
   await expect(form.getByRole('button', { name: 'Create 2 tickets' })).toBeInViewport()
   await group.fill('Client and service')
   await group.press('Enter')
-  await expect(form.getByRole('button', { name: 'Save group' })).toBeDisabled()
+  await expect(saveGroup).toBeDisabled()
   await expect(form.getByText('Choose a different group name.')).toBeVisible()
   await expect(form.getByRole('button', { name: 'Create 2 tickets' })).toBeEnabled()
   expect(writes).toHaveLength(1)
