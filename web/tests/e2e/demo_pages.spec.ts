@@ -281,8 +281,14 @@ test('e2e_demo_sessions_and_a_session_show_the_recorded_work', async ({ page }) 
     'Search ranks in-stock products first',
     'Pay part of an order with a gift card',
   ])
+  await page.setViewportSize({ width: 320, height: 640 })
   await page.goto(`${url}/sessions/demo-search-rank`)
   await shows(page, ['Rank in-stock products above the rest'])
+  const ticket = page.getByRole('link', { name: 'SA-19 Search ranks in-stock products first' })
+  await expect(ticket).toHaveAttribute('href', '/tickets/shop-api/CF-19')
+  const title = ticket.getByText('Search ranks in-stock products first')
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await captureDesign(page, 'session-title-320')
   expect(errors).toStrictEqual([])
 })
 

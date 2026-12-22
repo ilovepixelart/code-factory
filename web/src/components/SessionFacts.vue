@@ -6,7 +6,6 @@ import type { Card as BoardCard } from '../lib/board'
 import { clock, count, money, span } from '../lib/format'
 import type { Session, Usage } from '../lib/sessions'
 import { ticketHref } from '../lib/ticket'
-import CutText from './CutText.vue'
 import StatusBadge from './StatusBadge.vue'
 
 // A session's facts at the top of its page: state, ticket, branch, the cost and tokens its runtime
@@ -35,7 +34,9 @@ const ticketLabel = useTicketLabel()
 
 <template>
   <SectionCard class="mb-6" heading="session-facts-heading" title="Session">
-    <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-muted p-4 text-sm md:grid-cols-4">
+    <dl
+      class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-muted p-4 text-sm wrap-anywhere md:grid-cols-4"
+    >
       <div>
         <dt class="text-xs font-medium tracking-wider text-muted-foreground uppercase">State</dt>
         <dd class="mt-1 flex items-center gap-2">
@@ -47,17 +48,19 @@ const ticketLabel = useTicketLabel()
         <dd class="mt-1 min-w-0">
           <RouterLink
             :to="ticketHref(ticket.repository, ticket.id)"
-            class="flex min-w-0 items-baseline gap-2 hover:underline"
-            ><span class="font-mono text-sm shrink-0 text-muted-foreground">{{
+            class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 hover:underline"
+            ><span class="font-mono text-sm text-muted-foreground">{{
               ticketLabel(ticket.repository, ticket.id)
             }}</span>
-            <CutText class="font-medium" :text="ticket.title"
-          /></RouterLink>
+            <span class="min-w-32 flex-1 font-medium" :title="ticket.title">{{
+              ticket.title
+            }}</span>
+          </RouterLink>
         </dd>
       </div>
       <div v-if="session.branch" class="min-w-0">
         <dt class="text-xs font-medium tracking-wider text-muted-foreground uppercase">Branch</dt>
-        <dd class="font-mono text-sm mt-1 truncate" :title="session.branch">
+        <dd class="font-mono text-sm mt-1">
           {{ session.branch }}
         </dd>
       </div>

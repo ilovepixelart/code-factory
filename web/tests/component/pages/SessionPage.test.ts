@@ -410,7 +410,7 @@ describe('the timeline', () => {
   })
 
   test('a_long_ticket_title_and_the_heading_carry_all_of_their_text_as_title', async () => {
-    const title = 'A ticket title long enough that the page cuts it before its end '.repeat(3)
+    const title = 'A long ticket title that spans several lines '.repeat(3).trim()
     const board = goldenBoard()
     const card = {
       ...present(board.columns.spec[0], 'a card'),
@@ -420,13 +420,11 @@ describe('the timeline', () => {
     board.columns.spec = [card as (typeof board.columns.spec)[number]]
     const view = await page({ entries: [entry('prompt', 'go'), entry('stop')], board })
 
-    const shown = present(
-      [...document.querySelectorAll('a [data-slot="tooltip-trigger"]')].find(
-        (s) => s.textContent === title,
-      ),
-      'the ticket title',
-    )
-    expect(shown.textContent).toBe(title)
+    const shown = present(document.querySelector('dl a[href^="/tickets/"]'), 'the ticket link')
+    expect(shown.textContent).toContain(title)
+    expect(shown.querySelector('[title]')?.getAttribute('title')).toBe(title)
+    expect(shown.getAttribute('href')).toBe(`/tickets/${card.repository}/${card.id}`)
+    expect(shown.querySelector('[data-slot="tooltip-trigger"]')).toBeNull()
     expect(document.querySelector('h1')?.getAttribute('title')).toBe('sample')
     view.unmount()
   })

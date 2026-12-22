@@ -15,7 +15,6 @@ import {
 import { confirm } from '../lib/confirm'
 import { useAction } from '../lib/notice'
 import ConnectionForm from './ConnectionForm.vue'
-import CutText from './CutText.vue'
 import ModelList from './ModelList.vue'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -98,32 +97,35 @@ function save(draft: ConnectionDraft): void {
         @save="save($event)"
         @cancel="editing = false"
       />
-      <ItemContent class="min-w-0 max-sm:basis-full">
-        <ItemTitle><CutText class="font-mono" :text="connection.name" /></ItemTitle>
-        <ItemDescription class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Badge variant="outline">{{ kindLabel(kinds, connection.kind) }}</Badge>
-          <CutText class="font-mono" :text="connection.base_url" />
-          <span v-if="connection.key_env"
-            >key: <CutText class="font-mono" :text="connection.key_env" /><span
-              v-if="connection.key_set"
-            >
-              set</span
-            ><span v-else class="text-foreground"> not set</span></span
-          >
-          <span v-else>no key</span>
+      <ItemContent class="min-w-0 wrap-anywhere max-sm:basis-full">
+        <ItemTitle class="line-clamp-none font-mono">{{ connection.name }}</ItemTitle>
+        <ItemDescription class="line-clamp-none">
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge variant="outline">{{ kindLabel(kinds, connection.kind) }}</Badge>
+            <span class="font-mono">{{ connection.base_url }}</span>
+            <span v-if="connection.key_env">
+              key: <span class="font-mono">{{ connection.key_env }}</span>
+              <span v-if="connection.key_set"> set</span>
+              <span v-else class="text-foreground"> not set</span>
+            </span>
+            <span v-else>no key</span>
+          </span>
         </ItemDescription>
-        <ItemDescription v-if="!keyMissing && status?.problem === 'connection refused'">
+        <span v-if="checking" class="text-muted-foreground">checking</span>
+        <span v-else-if="status?.answers">{{
+          usesLogin ? "uses this machine's codex login" : 'answers'
+        }}</span>
+        <span v-else-if="status && !keyMissing" class="text-destructive">{{ status.problem }}</span>
+        <ItemDescription
+          v-if="!checking && !keyMissing && status?.problem === 'connection refused'"
+          class="line-clamp-none"
+        >
           Check that the server is running and listening on the configured host and port. Then
           select Check.
         </ItemDescription>
         <ModelList v-if="status" :models="status.models" />
       </ItemContent>
       <ItemActions class="flex-wrap">
-        <span v-if="checking" class="text-muted-foreground">checking</span>
-        <span v-else-if="status?.answers" class="text-foreground">{{
-          usesLogin ? "uses this machine's codex login" : 'answers'
-        }}</span>
-        <span v-else-if="status && !keyMissing" class="text-destructive">{{ status.problem }}</span>
         <EditDialogButton variant="secondary" :blocked="editBlock" :disabled="busy" @edit="open()">
           Edit <span class="sr-only">{{ connection.name }}</span>
         </EditDialogButton>

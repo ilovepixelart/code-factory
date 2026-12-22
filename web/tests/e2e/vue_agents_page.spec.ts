@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import {
   TIMEOUT,
+  captureDesign,
   expect,
   scroller,
   seedRuns,
@@ -72,6 +73,43 @@ function connection(page: Page, name: string) {
 function card(page: Page, name: string) {
   return page.getByRole('region', { name: /^Agents/ }).getByRole('listitem', { name })
 }
+
+test('a phone shows the complete refusal, paired actions and successful recheck', async ({
+  board: { served },
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.route(
+    '**/api/connection-status',
+    (route) =>
+      route.fulfill({
+        json: {
+          connections: [
+            { name: 'local', answers: false, models: [], problem: 'connection refused' },
+          ],
+          local: [],
+          reach: {},
+        },
+      }),
+    { times: 1 },
+  )
+  await page.goto(`${served.url}/agents?tab=connections`)
+  const local = connection(page, 'local')
+  await expect(local.getByText('connection refused', { exact: true })).toBeVisible()
+  await expect(page.getByText('Last check received', { exact: false })).toBeVisible()
+  const hint = local.getByText(/configured host and port.*select Check/)
+  await expect(hint).toBeVisible()
+  expect(await hint.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  const top = (el: Element) => el.getBoundingClientRect().top
+  const edit = local.getByRole('button', { name: 'Edit local' })
+  const remove = local.getByRole('button', { name: 'Remove local' })
+  expect(await edit.evaluate(top)).toBeCloseTo(await remove.evaluate(top), 0)
+  await captureDesign(page, 'connection-refused-320')
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await expect(local.getByText('answers', { exact: true })).toBeVisible({ timeout: TIMEOUT })
+  await expect(hint).toHaveCount(0)
+  await expect(local).not.toContainText('connection refused')
+})
 
 test('e2e_a_model_under_64000_is_marked', async ({ board: { served }, page }) => {
   await page.goto(`${served.url}/agents?tab=connections`)

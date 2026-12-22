@@ -95,8 +95,8 @@ async function add(draft: ConnectionDraft): Promise<void> {
         connection
       </Button>
     </Teleport>
-    <p v-if="status?.receivedAt" class="text-sm text-muted-foreground">
-      Last check received {{ status.receivedAt }}
+    <p v-if="status?.receivedAt" class="mb-2 text-sm text-muted-foreground">
+      Last check received <span class="inline-block">{{ status.receivedAt }}</span>
     </p>
     <FieldError v-if="list.problem" class="mb-2">{{ list.problem }}</FieldError>
     <ConnectionForm
@@ -159,7 +159,7 @@ async function add(draft: ConnectionDraft): Promise<void> {
                   Add <span class="sr-only">{{ kindLabel(list.kinds, server.kind) }}</span>
                 </Button>
               </div>
-              <ItemDescription class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ItemDescription class="line-clamp-none wrap-anywhere">
                 <span class="font-mono">{{ server.base_url }}</span>
                 <span v-if="server.state !== 'answers'" class="text-foreground">{{
                   server.state
