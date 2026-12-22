@@ -215,6 +215,37 @@ async def test_flow_facts_can_be_narrowed_to_columns_and_include_archived_by_def
     assert [f.id for f in built] == [building.id]
 
 
+async def test_multi_repository_flow_limits_related_tickets_to_their_own_repository(
+    tickets: TicketService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("code_factory.tickets.service.lookups.FLOW_BATCH", 2)
+    merged = await make(tickets, "Merged")
+    await tickets.set_merged(merged.id, True, by=OWNER)
+    fix = await make(tickets, "Fix", caused_by=[merged.id])
+    await tickets.archive(fix.id, by=OWNER)
+    review = await make(tickets, "Open PR")
+    await tickets.set_pull_request(
+        review.id, PullRequest(number=7, state=PullRequestState.OPEN), by=OWNER
+    )
+    await make(tickets, "Unrelated")
+    other = await tickets.create(NewTicket(repository="other", title="Other"), by=OWNER)
+    await tickets.set_branch(other.id, "work", by=OWNER)
+    assert await tickets.flow_by_repository([]) == {}
+    stages = [Column.BUILD, Column.REVIEW]
+    found = await tickets.flow_by_repository(
+        [REPO, "other"], stages=stages, related={REPO: [merged.id]}
+    )
+    assert [row.id for row in found[REPO]] == [merged.id, fix.id, review.id]
+    assert found[REPO][1].archived
+    assert found[REPO][1].caused_by == [merged.id]
+    assert found[REPO][2].stage == Column.REVIEW
+    assert [row.id for row in found["other"]] == [other.id]
+    wrong = await tickets.flow_by_repository(
+        [REPO, "other"], stages=stages, related={"other": [merged.id]}
+    )
+    assert [row.id for row in wrong[REPO]] == [review.id]
+
+
 async def test_a_scratch_ticket_is_filed_off_the_board(tickets: TicketService) -> None:
     scratch = await tickets.create_scratch(NewTicket(repository=REPO, title="Eval task"), by="eval")
     assert scratch.archived

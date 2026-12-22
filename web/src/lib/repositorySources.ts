@@ -45,6 +45,7 @@ export function useRepositorySources() {
   return {
     filter,
     account,
+    tracked: computed(() => Array.from(sources.data.value?.keys() ?? [])),
     source,
     unavailable,
     refreshSources,

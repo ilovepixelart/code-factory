@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +142,22 @@ async def test_concurrent_settings_writers_refuse_the_stale_edit(tmp_path: Path)
     backup = results[winner]
     assert isinstance(backup, Path)
     assert backup.read_text() == "{}"
+
+
+async def test_user_hooks_resolve_home_off_the_event_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = threading.get_ident()
+
+    def home() -> Path:
+        assert threading.get_ident() != owner
+        return tmp_path
+
+    monkeypatch.setattr(Path, "home", staticmethod(home))
+    service = CommandService(lambda: ENTRIES)
+    expected = tmp_path / ".claude" / "settings.json"
+    assert (await service.install(Scope.USER, tmp_path)).path == expected
+    assert (await service.uninstall(Scope.USER, tmp_path)).changed
 
 
 async def test_checkout_hook_lifecycle_keeps_other_local_settings(tmp_path: Path) -> None:

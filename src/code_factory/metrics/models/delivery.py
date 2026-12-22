@@ -49,6 +49,15 @@ class MergeFact(Merge):
     checks: ChecksVerdict
 
 
+class RevertedMerge(Dto):
+    """The ledger and ticket fields needed to file a reverted change."""
+
+    repository: str
+    branch: str
+    ticket: str | None
+    title: str
+
+
 class RefreshResult(Dto):
     """What one pass over a repository did."""
 

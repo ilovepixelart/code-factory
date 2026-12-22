@@ -4,6 +4,7 @@ import argparse
 import sys
 from datetime import timedelta
 
+import anyio
 import httpx
 
 from code_factory.auth.service import AuthService
@@ -54,7 +55,7 @@ async def _shoot(args: argparse.Namespace, services: Services) -> int:
     await _board_answers(settings)
     screens = services.get(ScreensService)
     folder = screens.folder_of(args.repository, ticket.id, tree)
-    folder.mkdir(parents=True, exist_ok=True)
+    await anyio.Path(folder).mkdir(parents=True, exist_ok=True)
     auth = services.get(AuthService)
     nonce = await auth.issue_sign_in_nonce("shoot")
     session = await auth.redeem_sign_in_nonce(nonce.token.get_secret_value(), lifetime=SESSION)

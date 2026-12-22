@@ -9,10 +9,7 @@ from typing import Any
 import pytest
 
 from code_factory.agents.rules.permissions import (
-    ESCALATE_AFTER,
-    SANDBOXED,
     SUGGEST_AFTER,
-    WAIT_SECONDS,
     answer_history,
     escalation,
     outside_tree,
@@ -24,6 +21,8 @@ from code_factory.agents.rules.permissions import (
     suggestions,
     summary,
 )
+from code_factory.runs.models import PERMISSION_WAIT_S
+from code_factory.runs.service.permissions import ESCALATE_AFTER, SANDBOXED
 
 GOLDEN = json.loads(
     (Path(__file__).parents[2] / "support/golden" / "agents" / "permissions.json").read_text(
@@ -40,7 +39,7 @@ def test_the_summary_and_the_kind_are_those_of_the_golden(case: dict[str, Any]) 
 
 
 def test_the_waits_and_thresholds_are_the_boards() -> None:
-    assert (WAIT_SECONDS, SUGGEST_AFTER, ESCALATE_AFTER) == (540, 5, 3)
+    assert (PERMISSION_WAIT_S, SUGGEST_AFTER, ESCALATE_AFTER) == (540, 5, 3)
     assert SANDBOXED == "a command inside the run's sandbox"
 
 

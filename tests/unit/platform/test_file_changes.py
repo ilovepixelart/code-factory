@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -58,3 +59,72 @@ def test_kqueue_directory_change_resyncs_only_watched_parents(
     wake.assert_not_called()
     handler.on_any_event(DirModifiedEvent(str(target.parent)))
     wake.assert_called_once_with(False)
+
+
+@pytest.mark.parametrize("stage", ["start", "stop", "join"])
+async def test_repeated_cancellation_finishes_slow_watch_work_off_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    loop = asyncio.get_running_loop()
+    entered, ready = asyncio.Event(), asyncio.Event()
+    release = threading.Event()
+    observer = Mock(emitters=())
+    monkeypatch.setattr(file_changes, "_observer", lambda: observer)
+
+    def pause() -> None:
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(5), "the event loop could not run while the observer blocked"
+
+    getattr(observer, stage).side_effect = pause
+    task = asyncio.create_task(watch_files({tmp_path / "config.toml"}, set(), ready.set))
+    try:
+        if stage != "start":
+            await asyncio.wait_for(ready.wait(), 5)
+            task.cancel()
+        await asyncio.wait_for(entered.wait(), 5)
+        for _ in range(3):
+            task.cancel()
+            await asyncio.sleep(0)
+        assert not task.done()
+    finally:
+        release.set()
+        (outcome,) = await asyncio.gather(task, return_exceptions=True)
+    assert isinstance(outcome, asyncio.CancelledError)
+    assert ready.is_set() == (stage != "start")
+    observer.stop.assert_called_once_with()
+    observer.join.assert_called_once_with()
+
+
+@pytest.mark.parametrize("stage", ["schedule", "start"])
+async def test_failed_registration_cleans_up_partial_emitters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    observer = Mock(emitters=(), ident=None)
+    monkeypatch.setattr(file_changes, "_observer", lambda: observer)
+    getattr(observer, stage).side_effect = OSError("registration failed")
+    changed = Mock()
+    with pytest.raises(OSError, match="registration failed"):
+        await watch_files({tmp_path / "config.toml"}, set(), changed)
+    changed.assert_not_called()
+    observer.stop.assert_called_once_with()
+    observer.join.assert_not_called()
+
+
+async def test_kqueue_signals_all_emitters_before_waiting_for_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(file_changes.sys, "platform", "darwin")
+    events = [threading.Event() for _ in range(3)]
+    observer = Mock(emitters=[Mock(stopped_event=event) for event in events])
+    monkeypatch.setattr(file_changes, "_observer", lambda: observer)
+
+    def check_stopped() -> None:
+        assert all(event.is_set() for event in events)
+
+    def fail_resync() -> None:
+        raise RuntimeError("reader failed")
+
+    observer.stop.side_effect = check_stopped
+    with pytest.raises(RuntimeError, match="reader failed"):
+        await watch_files({tmp_path / "config.toml"}, set(), fail_resync)
+    observer.join.assert_called_once_with()

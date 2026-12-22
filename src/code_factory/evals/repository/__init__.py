@@ -1,6 +1,8 @@
 """Queries over the evals tables. Every method runs in the session it is given."""
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import func, select, tuple_, union_all, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -11,6 +13,7 @@ from code_factory.evals.models import (
     AnswerRow,
     BenchmarkMetadata,
     BenchmarkPage,
+    Counts,
     EvalRecord,
     EvalSummary,
     Kind,
@@ -23,6 +26,13 @@ from code_factory.evals.tables import EvalRecordRow, EvalTaskRunRow, JudgeDayRow
 from code_factory.platform.errors import ConflictError
 
 STALE_CLAIM = timedelta(hours=2)
+
+
+class AnswerTotals(NamedTuple):
+    """A reporting window and its recent subset, counted in one snapshot."""
+
+    total: Counts
+    recent: Counts
 
 
 def _summary(row: EvalRecordRow) -> EvalSummary:
@@ -239,27 +249,64 @@ class EvalRepository:
         )
         await self._session.flush()
 
-    async def answers(self, repository: str, since: datetime, until: datetime) -> list[AnswerRow]:
-        """Scorer answers in the half-open reporting window, oldest first."""
-        rows = await self._session.scalars(
-            select(JudgementRow)
-            .where(
-                JudgementRow.repository == repository,
-                JudgementRow.kind == "answer",
-                JudgementRow.at >= since,
-                JudgementRow.at < until,
+    async def answer_counts(
+        self,
+        repositories: Sequence[str],
+        since: datetime,
+        until: datetime,
+        *,
+        recent_since: datetime | None = None,
+    ) -> dict[tuple[str, str], AnswerTotals]:
+        """Count answers in [since, until) without loading logs or evidence."""
+        row = JudgementRow
+        recent = row.at >= (recent_since or since)
+        rows = await self._session.execute(
+            select(
+                row.repository,
+                row.scorer,
+                func.count().filter(row.answer == Answer.YES),
+                func.count().filter(row.answer == Answer.NO),
+                func.count().filter(row.answer == Answer.UNCLEAR),
+                func.count().filter(recent, row.answer == Answer.YES),
+                func.count().filter(recent, row.answer == Answer.NO),
+                func.count().filter(recent, row.answer == Answer.UNCLEAR),
             )
-            .order_by(JudgementRow.at, JudgementRow.id)
+            .where(
+                row.kind == "answer",
+                row.repository.in_(repositories),
+                row.at >= since,
+                row.at < until,
+            )
+            .group_by(row.repository, row.scorer)
+        )
+        return {
+            (repo, name): AnswerTotals(
+                total=Counts(yes=yes, no=no, unclear=unclear),
+                recent=Counts(yes=recent_yes, no=recent_no, unclear=recent_unclear),
+            )
+            for repo, name, yes, no, unclear, recent_yes, recent_no, recent_unclear in rows
+            if name is not None
+        }
+
+    async def failed_answers(self, repository: str, now: datetime) -> list[AnswerRow]:
+        """Only negative answers can trigger a ticket. Retain their evidence, never the log."""
+        row = JudgementRow
+        rows = await self._session.execute(
+            select(row.session_id, row.scorer, row.evidence, row.at)
+            .where(
+                row.repository == repository,
+                row.kind == "answer",
+                row.answer == Answer.NO,
+                row.at <= now,
+            )
+            .order_by(row.at, row.id)
         )
         return [
             AnswerRow(
-                session_id=r.session_id,
-                scorer=r.scorer or "",
-                answer=Answer(r.answer or "unclear"),
-                evidence=r.evidence,
-                at=r.at,
+                session_id=session_id, scorer=scorer, answer=Answer.NO, evidence=evidence, at=at
             )
-            for r in rows
+            for session_id, scorer, evidence, at in rows
+            if scorer is not None
         ]
 
     async def scheduled_spent(self, repository: str, since: datetime, now: datetime) -> float:

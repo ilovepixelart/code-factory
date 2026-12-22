@@ -5,11 +5,13 @@ import json
 import os
 import signal
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 from code_factory.runs.adapters.runner import wrapper
+from code_factory.runs.rules.stream import OutputRedaction
 
 WRAPPER = [sys.executable, "-m", "code_factory.runs.adapters.runner"]
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONPATH": os.pathsep.join(sys.path)}
@@ -52,6 +54,36 @@ async def test_deadline_ends_the_group_even_without_a_board_to_collect(tmp_path:
     assert "1 second" in log.read_text()
     await asyncio.sleep(1.1)
     assert not (tmp_path / "escaped").exists()
+
+
+async def test_deadline_still_ends_the_group_when_stdout_is_full(tmp_path: Path) -> None:
+    # Keep the reader open without draining. The copying worker holds the stdout lock.
+    read_fd, write_fd = os.pipe()
+    exit_file = tmp_path / "ab12cd34ef56.exit"
+    with os.fdopen(read_fd, "rb"), os.fdopen(write_fd, "wb") as sink:
+        process = await asyncio.create_subprocess_exec(
+            *WRAPPER,
+            str(exit_file),
+            "--timeout-seconds",
+            "1",
+            "--",
+            sys.executable,
+            "-c",
+            "import os, time; os.write(1, b'x' * 4000000); time.sleep(15)",
+            env=ENV | {wrapper.RUNS_VARIABLE: str(tmp_path)},
+            cwd=tmp_path,
+            stdout=sink,
+            stderr=sink,
+            stdin=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        try:
+            assert await asyncio.wait_for(process.wait(), 5) == -signal.SIGKILL
+            assert int(exit_file.read_text()) == wrapper.TIMEOUT_CODE
+        finally:
+            if process.returncode is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                await process.wait()
 
 
 async def test_a_plain_run_records_the_agents_exit_and_copies_its_output(tmp_path: Path) -> None:
@@ -99,6 +131,31 @@ async def _child_count(pid: int) -> int:
     return len(out.split())
 
 
+async def test_filtering_and_writing_run_output_do_not_block_the_supervisor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = asyncio.StreamReader()
+    reader.feed_data(b"one fixture-key\ntwo")
+    reader.feed_eof()
+    output: list[bytes] = []
+    threads: list[int] = []
+    original = OutputRedaction.push
+
+    def filtered(stream: OutputRedaction, data: bytes) -> bytes:
+        threads.append(threading.get_ident())
+        return original(stream, data)
+
+    def written(data: bytes) -> None:
+        threads.append(threading.get_ident())
+        output.append(data)
+
+    monkeypatch.setattr(OutputRedaction, "push", filtered)
+    monkeypatch.setattr(wrapper, "_write", written)
+    await wrapper._copy(reader, OutputRedaction.for_run({"APP_TOKEN": "fixture-key"}, []))
+    assert b"".join(output) == b"one [redacted key]\ntwo"
+    assert threading.get_ident() not in threads
+
+
 async def test_a_key_is_replaced_even_when_the_agent_prints_it_in_two_writes(
     tmp_path: Path,
 ) -> None:
@@ -110,6 +167,55 @@ async def test_a_key_is_replaced_even_when_the_agent_prints_it_in_two_writes(
     )
     assert await asyncio.wait_for(process.wait(), 30) == 0
     assert log.read_text() == "before [redacted key] after\n"
+
+
+async def test_runtime_credentials_and_context_are_masked_together_before_the_log(
+    tmp_path: Path,
+) -> None:
+    context = tmp_path / "context.json"
+    context.write_text(json.dumps({"patterns": [["private instructions", "[context]"]]}))
+    extra = {
+        wrapper.CONTEXT_VARIABLE: str(context),
+        "CODE_FACTORY_MCP_TOKEN": "fixture-mcp",
+        "CODE_FACTORY_CODEX_TOKEN": "fixture-codex",
+        "ANTHROPIC_API_KEY": 'fixture-"quoted"',
+        "ANTHROPIC_AUTH_TOKEN": "fixture-auth",
+        "CLAUDE_CODE_OAUTH_TOKEN": "fixture-login",
+        "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "x-code-factory-token=fixture-telemetry",
+        "GH_TOKEN": "",
+    }
+    script = """
+import json, os, sys
+assert "CODE_FACTORY_OWNER_CONTEXT" not in os.environ
+print("private instructions")
+for name in ("CODE_FACTORY_MCP_TOKEN", "CODE_FACTORY_CODEX_TOKEN", "ANTHROPIC_AUTH_TOKEN",
+             "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
+    print(os.environ[name])
+print(json.dumps(os.environ["ANTHROPIC_API_KEY"]))
+print(os.environ["OTEL_EXPORTER_OTLP_LOGS_HEADERS"].split("=")[1], file=sys.stderr)
+"""
+    process, _, log = await run_wrapper(tmp_path, sys.executable, "-u", "-c", script, extra=extra)
+    assert await asyncio.wait_for(process.wait(), 30) == 0
+    assert log.read_text().splitlines() == [
+        "[context]",
+        *(["[redacted key]"] * 5),
+        '"[redacted key]"',
+        "[redacted key]",
+    ]
+
+
+@pytest.mark.parametrize("patterns", ["invalid", [["", "value"]], [["private"]]])
+async def test_malformed_patterns_fail_closed_without_echoing_data(
+    tmp_path: Path, patterns: object
+) -> None:
+    context = tmp_path / "private.json"
+    context.write_text(json.dumps({"patterns": patterns}))
+    process, _, log = await run_wrapper(
+        tmp_path, "echo", "ran", extra={wrapper.CONTEXT_VARIABLE: str(context)}
+    )
+    assert await asyncio.wait_for(process.wait(), 30) == 1
+    assert "did not start" in log.read_text()
+    assert "private" not in log.read_text()
 
 
 async def test_an_owner_context_that_cannot_be_read_stops_the_run_before_it_starts(

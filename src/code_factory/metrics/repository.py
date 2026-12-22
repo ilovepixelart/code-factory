@@ -39,12 +39,18 @@ class MetricsRepository:
         self._session = session
 
     async def merges_since(
-        self, since: float, repositories: Sequence[str] | None = None
+        self,
+        since: float,
+        repositories: Sequence[str] | None = None,
+        *,
+        reverted_only: bool = False,
     ) -> list[MergeFact]:
         """Ledger rows merged at or after `since`, of the named repositories or of all of them."""
         query = select(MergeRow).where(MergeRow.merged_at >= _instant(since))
         if repositories is not None:
             query = query.where(MergeRow.repository.in_(repositories))
+        if reverted_only:
+            query = query.where(MergeRow.reverted.is_(True))
         rows = await self._session.scalars(
             query.order_by(MergeRow.merged_at.desc(), MergeRow.commit)
         )
@@ -128,10 +134,22 @@ class MetricsRepository:
 
     async def cuts(self, repository: str) -> dict[str, float | None]:
         """When each recorded branch of `repository` was cut; None where git could not tell."""
-        rows = await self._session.scalars(
-            select(BranchCutRow).where(BranchCutRow.repository == repository)
+        return (await self.cuts_by_repository([repository]))[repository]
+
+    async def cuts_by_repository(
+        self, repositories: Sequence[str]
+    ) -> dict[str, dict[str, float | None]]:
+        """Read branch ages for all selected repositories without mixing same-named branches."""
+        result: dict[str, dict[str, float | None]] = {name: {} for name in repositories}
+        if not result:
+            return result
+        row = BranchCutRow
+        rows = await self._session.execute(
+            select(row.repository, row.branch, row.cut_at).where(row.repository.in_(repositories))
         )
-        return {row.branch: row.cut_at.timestamp() if row.cut_at else None for row in rows}
+        for name, branch, cut in rows:
+            result[name][branch] = cut.timestamp() if cut else None
+        return result
 
     async def upsert_cuts(
         self, repository: str, cuts: dict[str, float | None], refreshed_at: float

@@ -84,7 +84,7 @@ class CodexLauncher:
         sandbox = home / "sandbox.json"
         program = await run_sync(
             agents.kit.codex_program_folder,
-            str(Path.home()),
+            str(await AsyncPath.home()),
             str(self._state),
             str(codex),
             os.path.realpath,

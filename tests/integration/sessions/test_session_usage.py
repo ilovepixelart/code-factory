@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from code_factory.platform.db import UnitOfWork
-from code_factory.sessions.adapters import TranscriptReader
+from code_factory.sessions.adapters import TranscriptReader, TranscriptStamp
 from code_factory.sessions.service import SessionService
 from sample_world import World
 from sessions_harness import Clock
@@ -24,7 +24,7 @@ class CountingReader(TranscriptReader):
         self.bytes = 0
 
     @override
-    async def stat(self, path: str) -> tuple[int, int] | None:
+    async def stat(self, path: str) -> TranscriptStamp | None:
         self.stats.append(Path(path).name)
         return await super().stat(path)
 

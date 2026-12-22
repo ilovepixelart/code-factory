@@ -1,6 +1,8 @@
 """The inbox's sources over the owning modules' services, resolved from the registry per call."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from pathlib import Path
 
 from code_factory.checks.service import CheckService
@@ -60,19 +62,14 @@ class _InboxRead:
         self._services = services
         self._refs: dict[str, TicketRef | None] = {}
 
-    async def _ref(self, ticket_id: str) -> TicketRef | None:
-        if ticket_id not in self._refs:
-            try:
-                t = await self._services.get(TicketService).get(ticket_id)
-            except NotFoundError:
-                self._refs[ticket_id] = None
-            else:
-                self._refs[ticket_id] = (
-                    None
-                    if t.archived
-                    else TicketRef(repository=t.repository, id=t.id, title=t.title)
-                )
-        return self._refs[ticket_id]
+    async def _references(self, ids: Iterable[str]) -> None:
+        """Resolve each title at most once per read, including missing or archived tickets."""
+        missing = set(ids).difference(self._refs)
+        for batch in batched(sorted(missing), PAGE, strict=False):
+            fields = await self._services.get(TicketService).reference_fields(batch)
+            self._refs.update(dict.fromkeys(batch))
+            for key, (repository, title) in fields.items():
+                self._refs[key] = TicketRef(id=key, repository=repository, title=title)
 
     async def sections(self, *, compact: bool) -> Sections:
         now = datetime.now(UTC)
@@ -151,16 +148,7 @@ class _InboxRead:
         cursor: str | None = None
         while True:
             page = await talk.list(QuestionFilter(status="open"), limit=PAGE, cursor=cursor)
-            missing = {q.ticket_id for q in page.items} - self._refs.keys()
-            if missing:
-                fields = await self._services.get(TicketService).reference_fields(sorted(missing))
-                self._refs.update(dict.fromkeys(missing))
-                self._refs.update(
-                    {
-                        key: TicketRef(id=key, repository=repository, title=title)
-                        for key, (repository, title) in fields.items()
-                    }
-                )
+            await self._references(q.ticket_id for q in page.items)
             for q in page.items:
                 ref = self._refs[q.ticket_id]
                 if ref is None:
@@ -175,13 +163,15 @@ class _InboxRead:
         permissions = self._services.get(PermissionService)
         tallies = {} if compact else await permissions.answered_counts()
         items = []
-        for r in await permissions.pending(now):
+        pending = await permissions.pending(now)
+        await self._references(r.ticket_key for r in pending)
+        for r in pending:
             words = permission_item(r.model_dump(), tallies.get(r.kind or ""))
             items.append(
                 Item(
                     since=r.requested_at.timestamp(),
                     kind="permission",
-                    ticket=await self._ref(r.ticket_key),
+                    ticket=self._refs[r.ticket_key],
                     request={"id": r.id, "tool": r.tool, "summary": r.summary},
                     reason=words["reason"],
                     note=words["note"],
@@ -191,6 +181,7 @@ class _InboxRead:
 
     async def _screens(self, *, compact: bool) -> list[Item]:
         waiting = await self._services.get(ScreensService).waiting()
+        await self._references(shot.ticket for shot in waiting)
         return [
             Item(
                 since=shot.at.timestamp(),
@@ -200,7 +191,7 @@ class _InboxRead:
                 images=[] if compact else list(shot.images),
             )
             for shot in waiting
-            if (ref := await self._ref(shot.ticket)) is not None
+            if (ref := self._refs[shot.ticket]) is not None
         ]
 
     async def _rules(self) -> list[Item]:
@@ -225,7 +216,7 @@ class _InboxRead:
                 continue
             item = items.get(ticket)
             if item is None:
-                items[ticket] = Item(reason=reason, ticket=await self._ref(ticket))
+                items[ticket] = Item(reason=reason)
                 continue
             action = start_diagnostic(reason) if item.kind == "start_failure" else reason
             if item.reason != action:
@@ -244,12 +235,14 @@ class _InboxRead:
         for ticket, (ended, reason, code) in latest.items():
             item = _restart_item(ended, reason, code, held=held)
             if item is not None:
-                item.ticket = await self._ref(ticket)
                 items[ticket] = item
         await self._add_owner_actions(items, held=held)
         if items:
             for ticket in await runs.active_ticket_keys():
                 items.pop(ticket, None)
+        await self._references(items)
+        for ticket, item in items.items():
+            item.ticket = self._refs[ticket]
         return [item for item in items.values() if item.ticket is not None]
 
     async def _waits(self, repository: str) -> bool:
@@ -266,11 +259,12 @@ class _InboxRead:
         idle: list[Item] = []
         delivery = self._services.get(DeliveryService)
         pulls = await delivery.open_pulls()
+        await self._references(p.ticket_id for p in pulls)
         failures = await self._services.get(CheckService).repair_failures(
             {p.ticket_id: p.head for p in pulls if p.head and p.ci != "failed"}
         )
         for pull in pulls:
-            ref = await self._ref(pull.ticket_id)
+            ref = self._refs[pull.ticket_id]
             if ref is None:
                 continue
             if pull.ci == "failed":
@@ -335,6 +329,7 @@ class _InboxRead:
 
     async def _diagnoses(self) -> list[Item]:
         found = await self._services.get(TicketService).list_diagnoses()
+        await self._references(d.ticket_id for d in found)
         return [
             Item(
                 since=d.at.timestamp(),
@@ -342,7 +337,7 @@ class _InboxRead:
                 diagnosis={"author": d.author, "text": d.text},
             )
             for d in found
-            if (ref := await self._ref(d.ticket_id)) is not None
+            if (ref := self._refs[d.ticket_id]) is not None
         ]
 
 

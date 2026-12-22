@@ -1,9 +1,10 @@
 """What other modules ask of the ticket service: references, lookups, flow facts, scratch."""
 
 import builtins
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
+from itertools import batched
 
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError
@@ -24,14 +25,54 @@ from code_factory.tickets.models import (
     TicketFields,
     TicketFlow,
     TicketRef,
+    TicketSource,
 )
 from code_factory.tickets.repository import TicketRepository
+from code_factory.tickets.repository.flow import FlowRow
 from code_factory.tickets.repository.intake import IntakeLinks
 from code_factory.tickets.rules import lookup_numbers, ticket_id, ticket_number
 from code_factory.tickets.service.activity import ActivityService
 from code_factory.tickets.service.common import to_ticket, utc_now
 from code_factory.tickets.service.fieldwrite import read_ticket
 from code_factory.tickets.service.unit import TicketUnit
+
+FLOW_BATCH = 2048
+
+
+async def _flow_batch(
+    tickets: TicketRepository,
+    rows: tuple[FlowRow, ...],
+    stages: Sequence[Column] | None,
+    related: dict[str, set[int]],
+) -> list[tuple[str, TicketFlow]]:
+    numbers = [row.number for row in rows]
+    links = await tickets.links_of(numbers)
+    moves: dict[int, list[StageMove]] = {n: [] for n in numbers}
+    columns = {column.value for column in Column}
+    for record in await tickets.moves_of(numbers):
+        if record.data.get("to") in columns:
+            moves[record.ticket_number].append(
+                StageMove(at=record.at, to=Column(record.data["to"]))
+            )
+    found = []
+    for row in rows:
+        causes = links[row.number].get("caused_by", [])
+        if stages is not None and row.stage not in stages:
+            wanted = related.get(row.repository)
+            if wanted is None or (row.number not in wanted and wanted.isdisjoint(causes)):
+                continue
+        fact = TicketFlow(
+            id=ticket_id(row.number),
+            title=row.title,
+            stage=row.stage,
+            archived=row.archived,
+            branch=row.branch,
+            created_at=row.created_at,
+            caused_by=[ticket_id(number) for number in causes],
+            moves=moves[row.number],
+        )
+        found.append((row.repository, fact))
+    return found
 
 
 def to_ref(ticket: Ticket) -> TicketRef:
@@ -188,6 +229,11 @@ class TicketLookups:
             pulls = await tickets.pull_requests_of([row.number])
             return to_ticket(row, links[row.number], pulls.get(row.number))
 
+    async def filed_sources(self, repositories: Sequence[str], prefix: str) -> list[TicketSource]:
+        """Visible non-archived tickets filed under a source prefix, in board order."""
+        async with self._uow() as session:
+            return await TicketRepository(session).filed_sources(repositories, prefix)
+
     async def existing_sources(self, repository: str) -> frozenset[str]:
         """The sources the repository's tickets were filed from."""
         async with self._uow() as session:
@@ -263,39 +309,35 @@ class TicketLookups:
 
         `ids` and `stages` narrow the answer; a move is a `stage` record, oldest first.
         """
+        found = await self.flow_by_repository([repository], ids=ids, stages=stages)
+        return found[repository]
+
+    async def flow_by_repository(
+        self,
+        repositories: Sequence[str],
+        *,
+        ids: Sequence[str] | None = None,
+        stages: Sequence[Column] | None = None,
+        related: Mapping[str, Sequence[str]] | None = None,
+    ) -> dict[str, builtins.list[TicketFlow]]:
+        """Read the selected stages plus merged tickets and their fixes in each repository."""
+        found: dict[str, builtins.list[TicketFlow]] = {name: [] for name in repositories}
+        if not found:
+            return found
         wanted = None if ids is None else lookup_numbers(ids)
+        include = {
+            name: set(lookup_numbers(keys))
+            for name, keys in (related or {}).items()
+            if name in found
+        }
+        targets = [number for numbers in include.values() for number in numbers]
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            rows = await tickets.flow_rows(repository, wanted)
-            numbers = [row.number for row in rows]
-            links = await tickets.links_of(numbers)
-            pulls = await tickets.pull_requests_of(numbers)
-            records = await tickets.moves_of(numbers) if numbers else []
-        moves: dict[int, builtins.list[StageMove]] = {n: [] for n in numbers}
-        columns = {column.value for column in Column}
-        for record in records:
-            if record.data.get("to") in columns:
-                moves[record.ticket_number].append(
-                    StageMove(at=record.at, to=Column(record.data["to"]))
-                )
-        flows = []
-        for row in rows:
-            ticket = to_ticket(row, links[row.number], pulls.get(row.number))
-            if stages is not None and ticket.column not in stages:
-                continue
-            flows.append(
-                TicketFlow(
-                    id=ticket.id,
-                    title=ticket.title,
-                    stage=ticket.column,
-                    archived=ticket.archived,
-                    branch=ticket.branch,
-                    created_at=ticket.created_at,
-                    caused_by=ticket.caused_by,
-                    moves=moves[row.number],
-                )
-            )
-        return flows
+            rows = await tickets.flow_rows(repositories, wanted, stages, targets)
+            for batch in batched(rows, FLOW_BATCH, strict=False):
+                for name, ticket in await _flow_batch(tickets, batch, stages, include):
+                    found[name].append(ticket)
+        return found
 
     async def record_activity(
         self,

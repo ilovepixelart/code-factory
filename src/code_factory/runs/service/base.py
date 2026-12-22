@@ -17,7 +17,6 @@ from code_factory.runs.ports import RunPorts
 logger = logging.getLogger(__name__)
 
 START_SLOTS = 4  # starts in flight at once: the model probe, the files, the spawn
-STOP_PREFIX = "the run could not start: "
 
 
 def utc_now() -> datetime:

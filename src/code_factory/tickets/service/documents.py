@@ -32,7 +32,7 @@ from code_factory.tickets.rules import (
     ticket_number,
     validate_document,
 )
-from code_factory.tickets.service.common import not_found, utc_now
+from code_factory.tickets.service.common import not_found, require_ticket, utc_now
 from code_factory.tickets.tables import TicketDocumentRow, TicketMockFileRow
 
 _ORDER = list(DocumentName)
@@ -199,8 +199,7 @@ class DocumentService:
         """The requested document bodies, omitting missing names. Raise for an absent ticket."""
         number = ticket_number(ticket)
         async with self._uow() as session:
-            if await TicketRepository(session).find(number) is None:
-                raise not_found(number)
+            await require_ticket(TicketRepository(session), number)
             texts = await DocumentRepository(session).bodies(number, [name.value for name in names])
         return {DocumentName(name): body for name, body in texts.items()}
 
@@ -208,8 +207,7 @@ class DocumentService:
         """The whole document; `NotFoundError` when the ticket has none of that name."""
         number = ticket_number(ticket)
         async with self._uow() as session:
-            if await TicketRepository(session).find(number) is None:
-                raise not_found(number)
+            await require_ticket(TicketRepository(session), number)
             row = await DocumentRepository(session).find(number, name.value)
         if row is None:
             raise _missing(number, name)
@@ -226,8 +224,7 @@ class DocumentService:
         """The ticket's documents without their text, in the order they are written."""
         number = ticket_number(ticket)
         async with self._uow() as session:
-            if await TicketRepository(session).find(number) is None:
-                raise not_found(number)
+            await require_ticket(TicketRepository(session), number)
             rows = await DocumentRepository(session).of(number)
         return document_index(rows)
 
@@ -274,8 +271,7 @@ class DocumentService:
         """The image `name` whole; `NotFoundError` when the ticket has none so named."""
         number = ticket_number(ticket)
         async with self._uow() as session:
-            if await TicketRepository(session).find(number) is None:
-                raise not_found(number)
+            await require_ticket(TicketRepository(session), number)
             row = None
             if mock_type(name) is not None:
                 row = await MockFileRepository(session).find(number, name)
@@ -287,8 +283,7 @@ class DocumentService:
         """The ticket's mock images by name, without their bytes."""
         number = ticket_number(ticket)
         async with self._uow() as session:
-            if await TicketRepository(session).find(number) is None:
-                raise not_found(number)
+            await require_ticket(TicketRepository(session), number)
             return await MockFileRepository(session).infos(number)
 
     async def delete_mock_file(self, ticket: str, name: str, *, by: str) -> None:

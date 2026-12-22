@@ -9,7 +9,13 @@ from sqlalchemy.orm import aliased
 from code_factory.platform.errors import NotFoundError
 from code_factory.tickets.models import PullRequestState
 from code_factory.tickets.rules import MAX_NUMBER, ticket_id
-from code_factory.tickets.tables import VISIBLE, TicketLinkRow, TicketPullRequestRow, TicketRow
+from code_factory.tickets.tables import (
+    BOARD_ORDER,
+    VISIBLE,
+    TicketLinkRow,
+    TicketPullRequestRow,
+    TicketRow,
+)
 
 Links = dict[str, list[int]]
 
@@ -92,6 +98,22 @@ class LinkQueries:
         """Every ticket above `number` through its parents."""
         rows = await self._session.execute(_ANCESTORS, {"number": number})
         return {row[0] for row in rows}
+
+    async def board_rows(self) -> list[TicketRow]:
+        """The board and its direct neighbours, including links across repositories.
+
+        Archived tickets still count as blockers and children. No card can refer to a
+        disconnected archive row, so keep that history out of the board's stage assessment.
+        """
+        t, link = TicketRow, TicketLinkRow
+        active = select(t.number).where(VISIBLE, ~t.archived).cte("active")
+        outgoing = select(link.linked_number).join(active, link.ticket_number == active.c.number)
+        incoming = select(link.ticket_number).join(active, link.linked_number == active.c.number)
+        related = outgoing.union_all(incoming)
+        query = (
+            select(t).where(VISIBLE, or_(~t.archived, t.number.in_(related))).order_by(*BOARD_ORDER)
+        )
+        return list(await self._session.scalars(query))
 
     async def links_of(
         self, numbers: list[int], *, include_deleted: bool = False

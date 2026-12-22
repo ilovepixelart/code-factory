@@ -55,6 +55,7 @@ class Totals:
 
     def __init__(self) -> None:
         self._messages: dict[str, tuple[int, int, int, int]] = {}
+        self._totals = [0, 0, 0, 0]
         self._cost: float | None = None
         self._reported_at: float | None = None
         self._incomplete = False
@@ -90,17 +91,20 @@ class Totals:
             self._incomplete = bool(record.get("hasUnknownModelCost"))
         found = _message_tokens(record)
         if found is not None:
-            self._messages[found[0]] = found[1]
+            message_id, counts = found
+            previous = self._messages.get(message_id, (0, 0, 0, 0))
+            for at, count in enumerate(counts):
+                self._totals[at] += count - previous[at]
+            self._messages[message_id] = counts
         return True
 
     def usage(self) -> Usage:
         """The tokens of the messages folded in, each distinct id once, and the latest cost."""
-        totals = [sum(counts[at] for counts in self._messages.values()) for at in range(4)]
         return Usage(
-            input=totals[0],
-            output=totals[1],
-            cache_read=totals[2],
-            cache_write=totals[3],
+            input=self._totals[0],
+            output=self._totals[1],
+            cache_read=self._totals[2],
+            cache_write=self._totals[3],
             cost=self._cost,
             reported_at=self._reported_at,
             cost_incomplete=self._incomplete,

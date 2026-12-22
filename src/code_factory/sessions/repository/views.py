@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import ValidationError
-from sqlalchemy import ColumnElement, and_, delete, exists, func, not_, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -182,7 +182,3 @@ class ViewRepository:
         ids = gone.all()
         await notify_timelines(self._session, ids)
         return len(ids)
-
-    async def clear_rules_version(self) -> None:
-        """Mark every stored view as written by no known rules, so the next check rebuilds it."""
-        await self._session.execute(update(SessionViewRow).values(rules_version=0))

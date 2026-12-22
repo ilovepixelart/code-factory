@@ -1,7 +1,7 @@
 """Fakes for the module's four ports, dated git history and a service built over them."""
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,7 +53,9 @@ class FakeTickets:
     calls: list[tuple[str, Sequence[str] | None, Sequence[str] | None]] = field(
         default_factory=list
     )
-    cause_calls: list[tuple[str, Sequence[str]]] = field(default_factory=list)
+    batches: list[
+        tuple[Sequence[str], Sequence[str] | None, Mapping[str, Sequence[str]] | None]
+    ] = field(default_factory=list)
 
     async def branch_ids(self, repository: str, branches: list[str]) -> dict[str, str]:
         return {t.branch: t.id for t in self.facts.get(repository, []) if t.branch in branches}
@@ -63,25 +65,39 @@ class FakeTickets:
         repository: str,
         ids: Sequence[str] | None = None,
         stages: Sequence[str] | None = None,
-        causes: Sequence[str] | None = None,
     ) -> list[TicketFlow]:
-        if causes is None:
-            self.calls.append((repository, ids, stages))
-        else:
-            self.cause_calls.append((repository, causes))
+        self.calls.append((repository, ids, stages))
         return [
             t
             for t in self.facts.get(repository, [])
-            if (ids is None or t.id in ids)
-            and (stages is None or t.stage in stages)
-            and (causes is None or set(causes) & set(t.caused_by))
+            if (ids is None or t.id in ids) and (stages is None or t.stage in stages)
         ]
+
+    async def flow_by_repository(
+        self,
+        repositories: Sequence[str],
+        *,
+        stages: Sequence[str] | None = None,
+        related: Mapping[str, Sequence[str]] | None = None,
+    ) -> dict[str, list[TicketFlow]]:
+        self.batches.append((repositories, stages, related))
+        result = {}
+        for name in repositories:
+            keys = set((related or {}).get(name, ()))
+            result[name] = [
+                t
+                for t in self.facts.get(name, [])
+                if stages is None
+                or t.stage in stages
+                or t.id in keys
+                or not keys.isdisjoint(t.caused_by)
+            ]
+        return result
 
 
 @dataclass
 class FakeRuns:
     runs: list[RunFacts] = field(default_factory=list)
-    starts: dict[str, dict[str, datetime]] = field(default_factory=dict)
     asked_since: list[datetime] = field(default_factory=list)
 
     async def since(self, since: datetime) -> list[RunFacts]:
@@ -90,15 +106,6 @@ class FakeRuns:
 
     async def recoveries(self, since: datetime, until: datetime) -> list[RecoveryFact]:  # noqa: ARG002
         return []
-
-    async def build_starts(
-        self, repository: str, since: datetime, until: datetime
-    ) -> dict[str, datetime]:
-        return {
-            ticket: at
-            for ticket, at in self.starts.get(repository, {}).items()
-            if since <= at <= until
-        }
 
 
 @dataclass

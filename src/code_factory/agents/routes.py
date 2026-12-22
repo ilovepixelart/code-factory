@@ -65,10 +65,9 @@ class Preview(BaseModel):
 
 async def _starting(repositories: RepositoryService, settings: SettingsService) -> bool:
     """Whether any tracked repository starts agents on its own (`[agents] slots`)."""
-    for record in await repositories.list():
-        try:
-            config = await settings.load(Path(record.path))
-        except ConfigUnjudgedError:
+    roots = [Path(record.path) for record in await repositories.list()]
+    async for _, config in settings.iter_configs(roots):
+        if isinstance(config, ConfigUnjudgedError):
             continue
         if config.agents is not None and (config.agents.slots or 0) > 0:
             return True
@@ -81,8 +80,9 @@ async def agent_definitions(
 ) -> dict[str, Any]:
     """`agents`, `runtimes`, `gaps`, `roles`, `doing`, `last`, `checks`, `starting`, `problem`."""
     listed = (await agents.list_definitions()).wire()
-    doing = {name: d.model_dump(mode="json") for name, d in (await team.doing()).items()}
-    last = {name: run.model_dump(mode="json") for name, run in (await team.last()).items()}
+    current, latest = await team.activity() if listed["agents"] else ({}, {})
+    doing = {name: d.model_dump(mode="json") for name, d in current.items()}
+    last = {name: run.model_dump(mode="json") for name, run in latest.items()}
     return {
         "agents": listed["agents"], "runtimes": listed["runtimes"], "gaps": listed["gaps"],
         "roles": listed["roles"], "doing": doing, "last": last, "checks": listed["checks"],

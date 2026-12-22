@@ -41,6 +41,35 @@ async function readiness(page: Page) {
   )
 }
 
+test('new ticket is usable while readiness is still checking', async ({ api, page }) => {
+  const scan: PromiseWithResolvers<void> = Promise.withResolvers()
+  await page.route('**/api/projects', (route) => route.fulfill({ json: ['inventory'] }))
+  await page.route('**/api/project-groups', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/repositories/*/templates/*', (route) =>
+    route.fulfill({ json: { text: '' } }),
+  )
+  await page.route('**/api/repository-sources', (route) =>
+    route.fulfill({ json: { inventory: null } }),
+  )
+  await page.route('**/api/project-health', async (route) => {
+    await scan.promise
+    await route.fulfill({ json: { repositories: [row], unavailable_agents: [] } })
+  })
+  await page.setViewportSize({ width: 1024, height: 660 })
+  await page.goto(api.url + '/repositories')
+  const list = page.getByRole('list', { name: 'Repositories', includeHidden: true })
+  const dialog = page.getByRole('dialog', { name: 'New ticket' })
+  try {
+    await expect(list).toContainText('Checking readiness')
+    await list.getByRole('button', { name: 'New ticket for inventory' }).click()
+    await expect(dialog.getByLabel('Repositories', { exact: true })).toContainText('inventory')
+  } finally {
+    scan.resolve()
+  }
+  await expect(list).toContainText('Passed')
+  await expect(dialog).toBeVisible()
+})
+
 test('inspect recovers a failed check across reloads and retry is explicit', async ({
   api,
   page,

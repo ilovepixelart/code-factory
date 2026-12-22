@@ -88,8 +88,8 @@ class Filing(Protocol):
         """Archive idle board-filed incidents superseded by a successful main check."""
         ...
 
-    async def failures(self, repository: str) -> list[Mapping[str, object]]:
-        """The bug tickets a failing default branch and the reverted merges file, as fields."""
+    async def failures(self, repositories: list[str]) -> dict[str, list[Mapping[str, object]]]:
+        """Breakages and reverts by repository, including empty lists for live incidents."""
         ...
 
     async def scorer_firings(self, repository: str) -> list[Mapping[str, object]]:

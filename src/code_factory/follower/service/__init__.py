@@ -316,11 +316,12 @@ class FollowerService:
 
     async def _file_failures(self) -> str:
         filing, filed = self._ports.filing, 0
-        for repository in await filing.repositories():
+        failures = await filing.failures(await filing.repositories())
+        for repository, candidates in failures.items():
             known = await filing.sources(repository)
             if any(source.startswith("main:") for source in known):
                 await filing.retire_recovered(repository)
-            for fields in await filing.failures(repository):
+            for fields in candidates:
                 if fields["source"] in known:
                     continue
                 await filing.file(repository, fields)

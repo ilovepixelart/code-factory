@@ -266,15 +266,6 @@ class ActivityQueries:
         )
         return list(rows)
 
-    async def finding_ids(self, number: int) -> list[str]:
-        """The ids of the ticket's findings, in the order they were recorded."""
-        rows = await self._session.scalars(
-            select(TicketActivityRow.data["id"].astext)
-            .where(TicketActivityRow.ticket_number == number, TicketActivityRow.kind == "finding")
-            .order_by(TicketActivityRow.id)
-        )
-        return list(rows)
-
     async def finding_trail(self, number: int) -> list[TicketActivityRow]:
         """The ticket's finding and review records, in the order they were written."""
         return await self.finding_trails([number])

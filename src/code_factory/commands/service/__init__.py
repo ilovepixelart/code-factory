@@ -36,7 +36,7 @@ class CommandService:
 
     async def install(self, scope: Scope, project: Path) -> HookChange:
         """Write the board's hooks, keeping everything else; nothing written when already there."""
-        file = SettingsFile(settings_path(scope, project))
+        file = SettingsFile(await settings_path(scope, project))
         wanted = add_hooks(await file.load(), self._entries())
         if wanted is None:
             return HookChange(path=file.path, changed=False)
@@ -44,7 +44,7 @@ class CommandService:
 
     async def uninstall(self, scope: Scope, project: Path) -> HookChange:
         """Remove only the board's hooks."""
-        file = SettingsFile(settings_path(scope, project))
+        file = SettingsFile(await settings_path(scope, project))
         left = remove_hooks(await file.load(), self._entries())
         if left is None:
             return HookChange(path=file.path, changed=False)

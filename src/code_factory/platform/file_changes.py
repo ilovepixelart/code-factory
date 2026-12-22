@@ -11,6 +11,8 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.api import BaseObserver
 
+from code_factory.platform.cleanup import finish_cleanup
+
 
 def _observer() -> BaseObserver:
     if sys.platform == "darwin":
@@ -19,6 +21,24 @@ def _observer() -> BaseObserver:
 
         return KqueueObserver()
     return Observer()
+
+
+def _stop(observer: BaseObserver) -> None:
+    """Stop and reap on a worker. Watchdog's stop itself joins emitter threads."""
+    if sys.platform == "darwin":
+        # Each kqueue emitter holds its lock through a blocking read. Signal them together
+        # before stop takes those locks in sequence, keeping the idle scan interval intact.
+        for emitter in observer.emitters:
+            emitter.stopped_event.set()
+    observer.stop()
+    if observer.ident is not None:  # startup may have failed after starting only some emitters
+        observer.join()
+
+
+async def _shutdown(starting: asyncio.Task[BaseObserver]) -> None:
+    """Registration can still be finishing when the socket closes."""
+    observer = await starting
+    await asyncio.to_thread(_stop, observer)
 
 
 class _Paths(FileSystemEventHandler):
@@ -33,6 +53,14 @@ class _Paths(FileSystemEventHandler):
 
     def start(self) -> BaseObserver:
         observer = _observer()
+        try:
+            self._arm(observer)
+        except BaseException:
+            _stop(observer)
+            raise
+        return observer
+
+    def _arm(self, observer: BaseObserver) -> None:
         roots: set[Path] = set()
         missing: set[Path] = set()
         for target in self.targets:
@@ -48,7 +76,6 @@ class _Paths(FileSystemEventHandler):
         # A target can appear between choosing its ancestor and registering the watch.
         if any(path.is_dir() for path in missing):
             self.wake(True)
-        return observer
 
     @override
     def on_any_event(self, event: FileSystemEvent) -> None:
@@ -95,6 +122,4 @@ async def watch_files(files: set[Path], jsonl_dirs: set[Path], changed: Callable
                 if not rebuild.is_set():
                     changed()
         finally:
-            observer = await starting
-            observer.stop()
-            await asyncio.to_thread(observer.join)
+            await finish_cleanup(_shutdown(starting))

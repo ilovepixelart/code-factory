@@ -12,6 +12,7 @@ from code_factory.metrics.models import (
     Forecast,
     Merge,
     RefreshResult,
+    RevertedMerge,
     StageMove,
     StepTime,
     TimesReport,
@@ -23,7 +24,7 @@ from code_factory.metrics.ports import MetricsPorts
 from code_factory.metrics.repository import MetricsRepository
 from code_factory.metrics.rules.merges import parse_merges
 from code_factory.metrics.rules.recovery import recovery_report
-from code_factory.metrics.rules.stages import range_of
+from code_factory.metrics.rules.stages import DEFAULT_RANGE, range_of
 from code_factory.metrics.service import reports
 from code_factory.metrics.service.deps import Deps, utc_now
 from code_factory.metrics.service.flow import WebAddresses, flow_page
@@ -64,6 +65,31 @@ class MetricsService:
     async def flow(self, range_name: str | None = None) -> FlowPage:
         """The Flow page for `24h`, `7d` or `30d`; any other text, or none, reads as `7d`."""
         return await flow_page(self._deps, self._web, range_name)
+
+    async def recent_reverts(self, repositories: Sequence[str]) -> list[RevertedMerge]:
+        """Reverts in the default Flow window, newest first, without building the dashboard."""
+        _, length = range_of(DEFAULT_RANGE)
+        async with self._deps.uow() as session:
+            merges = await MetricsRepository(session).merges_since(
+                self._deps.seconds() - length, repositories, reverted_only=True
+            )
+        ids: dict[str, set[str]] = {}
+        for merge in merges:
+            if merge.ticket is not None:
+                ids.setdefault(merge.repository, set()).add(merge.ticket)
+        titles: dict[tuple[str, str], str] = {}
+        for repository, tickets in ids.items():
+            facts = await self._deps.ports.tickets.flow_facts(repository, ids=sorted(tickets))
+            titles.update({(repository, ticket.id): ticket.title for ticket in facts})
+        return [
+            RevertedMerge(
+                repository=m.repository,
+                branch=m.branch,
+                ticket=m.ticket,
+                title=titles.get((m.repository, m.ticket or ""), ""),
+            )
+            for m in merges
+        ]
 
     async def pull_autonomy(self, tickets: Sequence[str]) -> dict[tuple[str, str, int], Autonomy]:
         """Commit authorship by repository, ticket and hosted pull number."""

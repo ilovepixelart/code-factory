@@ -1,11 +1,60 @@
 """The Agents page's routes over HTTP: the roster with what each does, changes and connections."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from code_factory.repositories.service import RepositoryService
+from code_factory.settings.models import ConfigUnjudgedError
+from code_factory.settings.service import SettingsService
+from record_sql import recorded
 
 AGENT = "route-builder"
+
+
+async def test_the_roster_skips_a_failed_override_and_stops_at_the_first_automatic_repository(
+    app: FastAPI, client: httpx.AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services = app.state.services
+    for name in ("first", "second", "third"):
+        await services.get(RepositoryService).track(tmp_path / name)
+    read = AsyncMock(side_effect=[ConfigUnjudgedError("unreadable"), ("[agents]\nslots = 1\n", [])])
+    monkeypatch.setattr(services.get(SettingsService), "effective", read)
+    assert (await client.get("/api/agent-definitions")).json()["starting"] is True
+    assert [call.args[0].name for call in read.await_args_list] == ["first", "second"]
+
+
+@pytest.mark.parametrize("defined", [True, False])
+async def test_roster_shares_one_status_read_and_batches_repository_settings(
+    app: FastAPI,
+    connection: AsyncConnection,
+    client: httpx.AsyncClient,
+    tmp_path: Path,
+    *,
+    defined: bool,
+) -> None:
+    services = app.state.services
+    settings = services.get(SettingsService)
+    for name in ("first", "second", "third"):
+        root = tmp_path / name
+        await services.get(RepositoryService).track(root)
+        await settings.save_project(root, "", 0)
+    if defined:
+        response = await client.post(
+            "/api/agent-definitions", json={"name": AGENT, "roles": ["spec"]}
+        )
+        assert response.status_code == 200
+    with recorded(connection) as sql:
+        result = (await client.get("/api/agent-definitions")).json()
+    assert (result["doing"], result["last"], result["starting"]) == ({}, {}, False)
+    assert sum("from team_leases" in query.lower() for query in sql) == int(defined)
+    assert sum("from project_settings" in query.lower() for query in sql) == 1
+    await settings.save_project(tmp_path / "second", "[agents]\nslots = 2\n", 1)
+    assert (await client.get("/api/agent-definitions")).json()["starting"] is True
 
 
 async def test_local_harnesses_report_trusted_executables_only(

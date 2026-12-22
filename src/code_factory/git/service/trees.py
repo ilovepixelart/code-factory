@@ -214,7 +214,7 @@ class TreesMixin(PlainMixin):
         record = await self._record(repository, name)
         root = await self._root(repository)
         tree = Path(record.path) if record else root / TREES / name
-        if record is None and not tree.exists():
+        if record is None and not await exists(tree):
             msg = f"no tree {name} in {repository}"
             raise NotFoundError(msg)
         await self._remove_folder(repository, tree)

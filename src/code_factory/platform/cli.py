@@ -117,12 +117,16 @@ class AnnouncingServer(uvicorn.Server):
         """Start, then say where; a failed start prints nothing."""
         await super().startup(sockets)
         if self.started:
-            sys.stdout.write(f"serving on {self.address}\n")
             lines = getattr(getattr(self.config.app, "state", None), "startup_lines", [])
-            for line in lines:
-                sys.stdout.write(f"{line}\n")
-            sys.stdout.flush()
+            await asyncio.to_thread(self._announce, lines)
             self._open_sign_in_link(lines)
+
+    def _announce(self, lines: list[str]) -> None:
+        """The launcher can read from a slow pipe while the server is already accepting."""
+        sys.stdout.write(f"serving on {self.address}\n")
+        for line in lines:
+            sys.stdout.write(f"{line}\n")
+        sys.stdout.flush()
 
     def _open_sign_in_link(self, lines: list[str]) -> None:
         links = [

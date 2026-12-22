@@ -306,7 +306,7 @@ async def test_the_launch_refusal_is_known_before_anything_is_made(
 STAND_IN = """#!/bin/sh
 printf '%s\\n' "$@" > "$RECORD/args"
 printf '%s' "$CODE_FACTORY_MCP_TOKEN" > "$RECORD/token"
-echo started
+echo "started $CODE_FACTORY_MCP_TOKEN"
 exit 3
 """
 
@@ -337,7 +337,7 @@ async def test_the_launch_runs_in_the_real_wrapper_which_starts_the_agent_and_re
     output, _ = await done.communicate()
 
     args = (tmp_path / "args").read_text().splitlines()
-    assert (done.returncode, output.decode().strip()) == (3, "started")
+    assert (done.returncode, output.decode().strip()) == (3, "started [redacted key]")
     assert plan.exit_file.read_text().strip() == "3"
     assert (tmp_path / "token").read_text() == "run-token"
     assert args[args.index("--permission-mode") + 1] == "acceptEdits"

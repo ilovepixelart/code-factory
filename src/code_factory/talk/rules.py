@@ -21,8 +21,6 @@ NEWS_LIMIT = 10_000
 # The runtimes that take an owner's message while a run works: claude after its next tool result,
 # codex as a steer.
 INTERACTIVE = frozenset({"claude", "codex"})
-SENT_TO_RUN = "Sent to the running agent"
-KEPT_FOR_NEXT_RUN = "Kept for the next run"
 _LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85") | {chr(0x2028), chr(0x2029)}
 
 
@@ -209,11 +207,6 @@ def message_text(text: str) -> str:
 def route_message(runtime: str, *, running: bool) -> Route:
     """`run` when a run is active and its runtime takes input while it works, else `next_run`."""
     return "run" if running and runtime in INTERACTIVE else "next_run"
-
-
-def route_notice(route: Route) -> str:
-    """What the owner is told of where a message went."""
-    return SENT_TO_RUN if route == "run" else KEPT_FOR_NEXT_RUN
 
 
 def _fact(entry: NewsEntry, ticket: str) -> str:

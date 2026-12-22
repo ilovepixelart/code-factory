@@ -5,7 +5,7 @@ listed after this one, so its service is asked when a port is read.
 """
 
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from itertools import batched
 from pathlib import Path
@@ -36,6 +36,7 @@ from code_factory.runs.models import SPAWN_FAILED_CODE, Run
 from code_factory.runs.service import RunService
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import ActivityEntry, Column
+from code_factory.tickets.models import TicketFlow as SourceTicket
 from code_factory.tickets.service import ActivityService, TicketService
 
 
@@ -73,31 +74,41 @@ class TicketsAdapter:
         repository: str,
         ids: Sequence[str] | None = None,
         stages: Sequence[str] | None = None,
-        causes: Sequence[str] | None = None,
     ) -> list[TicketFlow]:
-        """The repository's tickets with their moves, renamed into this module's values.
-
-        The ticket service has no filter on a cause yet, so `causes` narrows what it returns here.
-        """
+        """One repository's tickets with their moves."""
         columns = None if stages is None else [Column(s) for s in stages]
         found = await self._tickets.flow_facts(
             repository, None if ids is None else list(ids), columns
         )
-        found = [t for t in found if causes is None or set(causes) & set(t.caused_by)]
-        return [
-            TicketFlow(
-                id=t.id,
-                title=t.title,
-                stage=t.stage.value,
-                archived=t.archived,
-                branch=t.branch,
-                created_at=t.created_at,
-                caused_by=list(t.caused_by),
-                needs="",
-                moves=[StageMove(at=m.at, to=m.to.value) for m in t.moves],
-            )
-            for t in found
-        ]
+        return [_fact(t) for t in found]
+
+    async def flow_by_repository(
+        self,
+        repositories: Sequence[str],
+        *,
+        stages: Sequence[str] | None = None,
+        related: Mapping[str, Sequence[str]] | None = None,
+    ) -> dict[str, list[TicketFlow]]:
+        """Read timelines, optionally restricting them to branches, merges and fixes."""
+        columns = None if stages is None else [Column(s) for s in stages]
+        found = await self._tickets.flow_by_repository(
+            repositories, stages=columns, related=related
+        )
+        return {name: [_fact(t) for t in tickets] for name, tickets in found.items()}
+
+
+def _fact(t: SourceTicket) -> TicketFlow:
+    return TicketFlow(
+        id=t.id,
+        title=t.title,
+        stage=t.stage.value,
+        archived=t.archived,
+        branch=t.branch,
+        created_at=t.created_at,
+        caused_by=list(t.caused_by),
+        needs="",
+        moves=[StageMove(at=m.at, to=m.to.value) for m in t.moves],
+    )
 
 
 def _cohort(previous: Run, retry: Run) -> Cohort:
@@ -275,15 +286,6 @@ class RunsAdapter:
             runs.update((run.id, run) for run in found)
         inputs = await self._services.get(TalkService).owner_inputs(list(entries), since, until)
         return _observations(runs, links, entries, inputs, until)
-
-    async def build_starts(
-        self, repository: str, since: datetime, until: datetime
-    ) -> dict[str, datetime]:
-        """The first Build run start of each ticket inside the window."""
-        starts: dict[str, datetime] = {}
-        for run in await self._services.get(RunService).build_starts(repository, since, until):
-            starts.setdefault(run.ticket_key, run.started_at)
-        return starts
 
 
 class ChecksAdapter:

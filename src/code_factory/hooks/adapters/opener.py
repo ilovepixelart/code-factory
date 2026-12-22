@@ -23,8 +23,8 @@ class BrowserOpener:
         if name is None:
             msg = f"no browser opener for {sys.platform}"
             raise OpenerUnavailableError(msg)
-        program = shutil.which(name)
-        if program is None:
+        program = await asyncio.to_thread(shutil.which, name)
+        if not isinstance(program, str):
             msg = f"{name} is not installed"
             raise OpenerUnavailableError(msg)
         async with self._lock:

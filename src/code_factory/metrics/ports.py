@@ -5,7 +5,7 @@ the values of `models.facts`, so this module and its providers never import each
 A provider that cannot answer raises `UnavailableError` with a sentence.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -44,13 +44,18 @@ class TicketsPort(Protocol):
         repository: str,
         ids: Sequence[str] | None = None,
         stages: Sequence[str] | None = None,
-        causes: Sequence[str] | None = None,
     ) -> list[TicketFlow]:
-        """The repository's tickets, archived included.
+        """The repository's tickets, archived included, optionally narrowed by ID and stage."""
+        ...
 
-        `ids` and `stages` narrow the answer; `causes` keeps the tickets that name one of these as
-        their cause.
-        """
+    async def flow_by_repository(
+        self,
+        repositories: Sequence[str],
+        *,
+        stages: Sequence[str] | None = None,
+        related: Mapping[str, Sequence[str]] | None = None,
+    ) -> dict[str, list[TicketFlow]]:
+        """The requested stages plus the named merges and their fixes in each repository."""
         ...
 
 
@@ -63,12 +68,6 @@ class RunsPort(Protocol):
 
     async def recoveries(self, since: datetime, until: datetime) -> list[RecoveryFact]:
         """Linked retry starts and their outcomes in this window."""
-        ...
-
-    async def build_starts(
-        self, repository: str, since: datetime, until: datetime
-    ) -> dict[str, datetime]:
-        """The first Build run start of each ticket inside `[since, until]`."""
         ...
 
 

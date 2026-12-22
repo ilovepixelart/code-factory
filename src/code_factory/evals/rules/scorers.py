@@ -1,7 +1,6 @@
 """Scorers: who is asked, what an answer says, pass rates and when a scorer files a ticket."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
 
 from code_factory.evals.models import Answer, AnswerRow, Counts, Filed, Scorer, ScorerFiring
 from code_factory.platform.text import masked
@@ -66,15 +65,6 @@ def parse_answer(text: str) -> tuple[Answer, str]:
         elif stripped.startswith("Evidence:") and not evidence:
             evidence = masked(stripped.removeprefix("Evidence:").strip())[:EVIDENCE_CUT]
     return answer, evidence
-
-
-def counts(rows: Iterable[AnswerRow], scorer: str, since: datetime) -> Counts:
-    """Yes, no and unclear answers of the scorer at or after `since`."""
-    tally = dict.fromkeys(Answer, 0)
-    for row in rows:
-        if row.scorer == scorer and row.at >= since:
-            tally[row.answer] += 1
-    return Counts(yes=tally[Answer.YES], no=tally[Answer.NO], unclear=tally[Answer.UNCLEAR])
 
 
 def pass_rate(c: Counts) -> float | None:

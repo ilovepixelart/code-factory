@@ -252,7 +252,7 @@ class CustomServers:
         scope: tuple[str, str] | None = None,
     ) -> list[RemoteTool] | str:
         """Tool discovery never invokes tools. Calls are limited to advertised operations."""
-        server = self._enabled(server.id)
+        server = await asyncio.to_thread(self._enabled, server.id)
         started = time.monotonic()
         stats = Usage(calls=1, failures=1)
         grants = Grants(self.root, server.id)
@@ -279,8 +279,13 @@ class CustomServers:
                 found = next(t for t in tools if t.name == call.name)
                 digest = fingerprint(found.name, found.description or "", found.input_schema)
                 _same(call.fingerprint, digest)
-                grants.check(call.name, digest, scope, automatic=call.automatic)
-                self._enabled(server.id)
+
+                def authorize() -> None:
+                    # Recheck both files together after the remote discovery round trip.
+                    grants.check(call.name, digest, scope, automatic=call.automatic)
+                    self._enabled(server.id)
+
+                await asyncio.to_thread(authorize)
                 result = await remote.call_tool(call.name, call.arguments)
                 text = "\n".join(i.text for i in result.content if i.type == "text")
                 output = str(text or json.dumps(result.structured_content, ensure_ascii=False))[

@@ -9,9 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from code_factory.platform.errors import CodeFactoryError
 
-KEY_STATES = ("none", "making", "made", "refused")
 CODEX_LOGIN = "codex-login"
-ANTHROPIC = "anthropic"
 CAP_LIMIT = Decimal(1_000_000)
 TOKEN_HEADER = "x-code-factory-token"  # noqa: S105  # a header name, not a secret
 

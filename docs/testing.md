@@ -14,6 +14,7 @@ tests in their own root, `tests/` and `web/tests/`, and each folder runs as its 
 | `web/tests/unit/` | Node only: no DOM (Vitest project `unit`, `pnpm --dir web test`) | the gate, CI |
 | `web/tests/component/` | Vue components rendered into happy-dom (Vitest project `component`, `pnpm --dir web test:component`) | CI, affected fast checks, on demand |
 | `web/tests/e2e/` | the served board in a browser (Playwright, `pnpm --dir web e2e`) | core workflows in CI, full suite on demand |
+| `web/perf/` | page, API and agent start timings in Chromium (`pnpm --dir web perf`) | on demand |
 | `web/tests/support/` | shared helpers of the web tests | |
 
 The local gate defaults to three pytest workers. A multi-board recovery test launches
@@ -50,6 +51,22 @@ process boundary so CI can exercise shipping and merging without a GitHub token.
 A backend test that requests a database fixture (`settings`, `connection`,
 `uow`, `app`, ...) belongs in `tests/integration`; one in `tests/unit` that starts needing one
 stops the unit suite, which runs without a database.
+
+## Measuring board performance
+
+With the browser test prerequisites and a local PostgreSQL test database configured,
+run `pnpm --dir web perf` from the repository root. Run it alone on an idle machine.
+The command reuses the browser suite's build and disposable schemas. It adds 500 tickets
+to the board sample, including 400 archived merges. The separate start test uses a
+temporary Git repository and a fake harness.
+
+Each page and API path gets one warmup and five timed reads. Page times include navigation
+in a fresh browser context through the first visible content. They exclude context creation.
+The start figure measures one manual request through the server's acceptance of the run.
+The test prints milliseconds beside the limits in `web/perf/budgets.json` and writes
+`perf.json` in Playwright's output directory. Keep the fixture, build mode and machine
+load comparable when timing two revisions. Investigate failed reads before interpreting
+the timings.
 
 ## Deterministic tests
 

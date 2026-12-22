@@ -21,7 +21,7 @@ def _configure_hooks(parser: argparse.ArgumentParser) -> None:
 async def _hooks(args: argparse.Namespace, *, install: bool) -> int:
     async with command_services(args, database=False) as services:
         commands = services.get(CommandService)
-        project = args.project or Path.cwd()
+        project = args.project or await asyncio.to_thread(Path.cwd)
         try:
             change = await (commands.install if install else commands.uninstall)(
                 Scope(args.scope), project
@@ -46,14 +46,20 @@ def _configure_track(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("path", nargs="?", type=Path, help="a folder of the repository")
 
 
+def _resolved(path: Path | None) -> Path:
+    return (path or Path.cwd()).resolve()
+
+
 async def _track(args: argparse.Namespace, services: Services) -> int:
-    record = await services.get(RepositoryTracker).track(str((args.path or Path.cwd()).resolve()))
+    root = await asyncio.to_thread(_resolved, args.path)
+    record = await services.get(RepositoryTracker).track(str(root))
     sys.stdout.write(f"tracking {record.name} at {record.path}\n")
     return 0
 
 
 async def _untrack(args: argparse.Namespace, services: Services) -> int:
-    gone = await services.get(RepositoryTracker).untrack((args.path or Path.cwd()).resolve())
+    root = await asyncio.to_thread(_resolved, args.path)
+    gone = await services.get(RepositoryTracker).untrack(root)
     sys.stdout.write("untracked\n" if gone else "not tracked\n")
     return 0
 

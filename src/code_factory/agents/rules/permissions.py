@@ -9,11 +9,8 @@ import re
 from pathlib import PurePosixPath
 from typing import Any
 
-WAIT_SECONDS = 540
 SUMMARY_LENGTH = 300
 SUGGEST_AFTER = 5
-ESCALATE_AFTER = 3
-SANDBOXED = "a command inside the run's sandbox"
 BOARD_TOOLS = "mcp__code-factory__"
 READ_ONLY_TOOL = "a read-only board tool"
 # Reads that name no ticket, and reads of one ticket that count only for the run's own. A tool's

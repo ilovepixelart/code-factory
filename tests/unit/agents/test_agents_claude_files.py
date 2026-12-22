@@ -2,11 +2,12 @@
 a file over 256 KiB unread, a relative global folder refused."""
 
 import os
+import threading
 from pathlib import Path
 
 import pytest
 
-from code_factory.agents.adapters.files import ClaudeAgentFiles, default_claude_home
+from code_factory.agents.adapters.files import ClaudeAgentFiles, CodexLoginFile, default_claude_home
 from code_factory.agents.models.claude_agents import Unread
 
 GOOD = "---\nname: {name}\ndescription: d\n---\nbody\n"
@@ -15,6 +16,22 @@ GOOD = "---\nname: {name}\ndescription: d\n---\nbody\n"
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+async def test_default_agent_homes_are_resolved_in_the_file_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = threading.get_ident()
+
+    def home() -> Path:
+        assert threading.get_ident() != owner
+        return tmp_path
+
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.setattr(Path, "home", staticmethod(home))
+    assert not (await ClaudeAgentFiles().find([])).agents
+    assert await CodexLoginFile().read() == (tmp_path / ".codex" / "auth.json", None)
 
 
 async def test_global_agents_come_first_then_each_project_folder_closest_first(

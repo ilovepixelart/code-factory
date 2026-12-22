@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from code_factory.sessions.adapters import RedactionFile, SpoolLine, SpoolReader, TranscriptReader
+from code_factory.sessions.adapters import (
+    RedactionFile,
+    SpoolLine,
+    SpoolReader,
+    TranscriptReader,
+    TranscriptStamp,
+)
 
 
 def write(path: Path, data: bytes) -> Path:
@@ -114,7 +120,10 @@ async def test_a_transcript_is_read_from_an_offset_and_a_missing_one_is_nothing(
     reader = TranscriptReader()
     assert await reader.read_chunk(str(path), 4, 3) == b"456"
     assert await reader.read_chunk(str(tmp_path / "no"), 0, 3) == b""
-    assert await reader.stat(str(path)) == (10, path.stat().st_mtime_ns)
+    info = path.stat()
+    assert await reader.stat(str(path)) == TranscriptStamp(
+        10, info.st_mtime_ns, (info.st_dev, info.st_ino)
+    )
     assert await reader.stat(str(tmp_path / "no")) is None
     write(tmp_path / "t" / "subagents" / "a.jsonl", b"")
     assert await reader.listdir(str(tmp_path / "t" / "subagents")) == ["a.jsonl"]

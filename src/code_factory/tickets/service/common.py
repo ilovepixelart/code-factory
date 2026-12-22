@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from code_factory.platform.errors import NotFoundError
 from code_factory.tickets.models import PullRequest, Ticket
-from code_factory.tickets.repository import Links
+from code_factory.tickets.repository import Links, TicketRepository
 from code_factory.tickets.rules import column_of, ticket_id
 from code_factory.tickets.tables import TicketRow
 
@@ -17,6 +17,12 @@ def utc_now() -> datetime:
 def not_found(number: int) -> NotFoundError:
     """The sentence for a ticket that does not exist."""
     return NotFoundError(f"{ticket_id(number)} does not exist; list the tickets to find its id")
+
+
+async def require_ticket(tickets: TicketRepository, number: int) -> None:
+    """Existence check for readers. Writers still lock the complete row."""
+    if await tickets.repository_of(number) is None:
+        raise not_found(number)
 
 
 _ROW_FIELDS = (
@@ -44,6 +50,14 @@ _ROW_FIELDS = (
     "created_at",
     "updated_at",
 )
+
+
+async def with_relations(tickets: TicketRepository, rows: list[TicketRow]) -> list[Ticket]:
+    """Attach links and pull requests in batches without changing the selected order."""
+    numbers = [row.number for row in rows]
+    links = await tickets.links_of(numbers)
+    pulls = await tickets.pull_requests_of(numbers)
+    return [to_ticket(row, links[row.number], pulls.get(row.number)) for row in rows]
 
 
 def to_ticket(row: TicketRow, links: Links, pull: PullRequest | None) -> Ticket:

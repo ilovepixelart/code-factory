@@ -4,7 +4,7 @@ No call holds a database transaction across a file or git call: a session per ca
 before the next file read.
 """
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
@@ -46,7 +46,6 @@ from code_factory.settings.rules import (
 )
 from code_factory.settings.rules.config import loaded_config, names_container_mounts
 from code_factory.settings.rules.pages import project_options
-from code_factory.settings.rules.project import overlay
 from code_factory.settings.rules.secrets import VALIDATION_HOME, Unjudged
 from code_factory.settings.rules.templates import (
     AGENTS_FOLDER,
@@ -132,24 +131,8 @@ class SettingsService:
         return project_options(RepositoryConfig)
 
     async def effective(self, root: Path, project: Project) -> tuple[str | None, list[str]]:
-        """Only explicit opt-in lets repository content change managed project settings."""
-        if not project.allow_override or project.config is None:
-            return project.config, []
-        try:
-            local = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
-        except FileTimedOut as exc:
-            raise ConfigUnjudgedError("Reading repository overrides timed out.") from exc
-        if local is None:
-            if await self._files.present(root, CONFIG_FILE):
-                raise ConfigUnjudgedError("Cannot safely read repository overrides.")
-            return project.config, []
-        merged = await in_thread(overlay, project.config, local)
-        if merged is None:
-            raise ConfigUnjudgedError("Repository override validation timed out.")
-        report = await self._checks.check_config(root, merged[0])
-        if report.problems:
-            raise ConfigUnjudgedError(str(report.problems[0]))
-        return merged
+        """Return the validated configuration and the fields overridden by the checkout."""
+        return await self._checks.effective(root, project)
 
     async def _effective(self, root: Path) -> str | None:
         text, _ = await self.effective(root, await self.project(root))
@@ -198,15 +181,34 @@ class SettingsService:
     async def load(self, root: Path) -> RepositoryConfig:
         """The lenient typed config of the repository at `root`.
 
-        A missing, unreadable or non-table file is an empty config, each invalid key is dropped and
-        the rest read. One bounded read per call, with the parse cached by exact contents for
-        at most 64 roots. The returned object is shared: do not change it.
-
-        Raises `ConfigUnjudgedError` when a read or the scan ran out of time before it judged the
-        mounts: a file that cannot be read in time may hold some.
+        Invalid keys are dropped. A missing or non-table file gives an empty config.
+        A read or mount scan timeout raises `ConfigUnjudgedError`. The parse cache shares
+        immutable results by exact contents across at most 64 roots.
         """
+        return await self._load(root, await self.project(root))
+
+    async def load_many(
+        self, roots: list[Path]
+    ) -> dict[Path, RepositoryConfig | ConfigUnjudgedError]:
+        """Read one board snapshot. Keep failures local to their root and never cache a revision."""
+        return {root: config async for root, config in self.iter_configs(roots)}
+
+    async def iter_configs(
+        self, roots: list[Path]
+    ) -> AsyncIterator[tuple[Path, RepositoryConfig | ConfigUnjudgedError]]:
+        """Batch the database reads, then check files only as far as the caller needs."""
+        projects = await self.projects.read_many(roots) if self.projects is not None else {}
+        for root in roots:
+            result: RepositoryConfig | ConfigUnjudgedError
+            try:
+                result = await self._load(root, projects.get(root, Project()))
+            except ConfigUnjudgedError as exc:
+                result = exc
+            yield root, result
+
+    async def _load(self, root: Path, project: Project) -> RepositoryConfig:
         try:
-            text = await self._effective(root)
+            text, _ = await self.effective(root, project)
             if text is None:
                 text = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
         except FileTimedOut as timed_out:

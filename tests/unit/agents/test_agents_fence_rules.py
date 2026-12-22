@@ -146,4 +146,4 @@ def test_a_second_key_starting_inside_a_first_one_leaks_none_of_its_bytes_into_t
     assert redaction is not None
     stream = redaction.stream()
     out = stream.push(b"xabcdef") + stream.push(b"gh") + stream.finish()
-    assert out == b"xab[redacted key]"
+    assert out == b"x[redacted key]"

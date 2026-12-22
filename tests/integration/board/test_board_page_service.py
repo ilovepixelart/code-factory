@@ -1,8 +1,6 @@
 """One ticket's page, the archive and the repository list over the real services."""
 
 import json
-from collections.abc import Generator
-from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,20 +9,23 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from board_fakes import FakeChecks, FakeRuns
 from code_factory.board.models import RunRecord
 from code_factory.board.module import board_sources
 from code_factory.board.service import BoardService, BoardSources
+from code_factory.board.service.world import read_world
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.platform.services import Services
 from code_factory.repositories.service import RepositoryService
+from code_factory.settings.service import SettingsService
 from code_factory.team.service import TicketSource
 from code_factory.tickets.models import DocumentName, DocumentWrite, NewActivity, NewTicket
 from code_factory.tickets.service import ActivityService, DocumentService, TicketService
+from record_sql import recorded
 
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
 # Reads, and the savepoints a unit of work wraps them in.
@@ -57,18 +58,34 @@ def with_ports(sources: BoardSources, uow: UnitOfWork, **ports: Any) -> BoardSer
     return BoardService(replace(sources, **ports), uow, clock=lambda: NOW)
 
 
-@contextmanager
-def recorded(connection: AsyncConnection) -> Generator[list[str]]:
-    seen: list[str] = []
+async def test_board_settings_are_batched_scoped_and_fresh_per_snapshot(
+    sources: BoardSources,
+    board: BoardService,
+    uow: UnitOfWork,
+    tmp_path: Path,
+    connection: AsyncConnection,
+) -> None:
+    saved, local, opted = [tmp_path / name for name in ("saved", "local", "opted")]
+    for root in (saved, local, opted):
+        await sources.repositories.track(root)
+        (root / ".code-factory").mkdir(parents=True)
+        (root / ".code-factory/config.toml").write_text('[tickets]\nprefix = "FILE"')
+    await sources.settings.save_project(saved, '[tickets]\nprefix = "DB"', 0)
+    await sources.settings.save_project(opted, "", 0, allow_override=True)
+    other = SettingsService(uow, factory_id="elsewhere")
+    await other.save_project(saved, '[tickets]\nprefix = "OTHER"', 0)
 
-    def spy(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:  # noqa: ANN401
-        seen.append(statement)
-
-    event.listen(connection.sync_connection, "before_cursor_execute", spy)
-    try:
-        yield seen
-    finally:
-        event.remove(connection.sync_connection, "before_cursor_execute", spy)
+    with recorded(connection) as statements:
+        answer = json.loads((await board.board()).body)
+    assert answer["ticket_prefixes"] == {"saved": "DB", "local": "FILE", "opted": "FILE"}
+    assert sum("from project_settings" in sql.lower() for sql in statements) == 1
+    await sources.settings.save_project(saved, '[tickets]\nprefix = "NEW"', 1)
+    (local / ".code-factory/config.toml").write_text('[tickets]\nprefix = "EDIT"')
+    (opted / ".code-factory/config.toml").write_text("[agents]\nslots = -1")
+    refreshed = json.loads((await board.board()).body)
+    assert refreshed["ticket_prefixes"]["saved"] == "NEW"
+    assert refreshed["ticket_prefixes"]["local"] == "EDIT"
+    assert [issue["repository"] for issue in refreshed["problems"]] == ["opted"]
 
 
 async def test_the_page_has_the_keys_in_the_order_the_app_reads(
@@ -101,6 +118,57 @@ async def test_the_page_shows_the_ticket_its_documents_and_its_links(
     assert page["branch"] == "ticket/cf-2"
     assert page["card"]["id"] == bug
     assert page["description_html"].startswith("<p>A description long enough")
+
+
+async def test_board_skips_unrelated_history_but_keeps_archived_blockers_and_children(
+    sources: BoardSources, board: BoardService
+) -> None:
+    tickets = sources.tickets
+    blocker = await tickets.create(NewTicket(repository="second", title="Blocks"), by="owner")
+    parent = await tickets.create(
+        NewTicket(repository="sample", title="Waiting", blocked_by=[blocker.id]), by="owner"
+    )
+    child = await tickets.create(
+        NewTicket(repository="sample", title="Done", parent=parent.id, rank=1), by="owner"
+    )
+    old = await tickets.create(NewTicket(repository="third", title="Old"), by="owner")
+    await tickets.set_merged(child.id, True, by="owner")
+    for item in (blocker, child, old):
+        await tickets.archive(item.id, by="owner")
+    world = await read_world(sources, NOW)
+    assert [t.id for t in world.tickets] == [child.id, blocker.id, parent.id]
+    assert [t.id for t in world.on_board()] == [parent.id]
+    assert world.relations().open_blockers(parent) == [blocker.id]
+    assert world.relations().children_done(parent) == 1
+    assert len((await board.archive({}))["rows"]) == 3
+    assert await board.repositories() == ["sample", "second", "third"]
+
+
+async def test_repository_names_and_monthly_budget_do_not_load_ticket_payloads(
+    board: BoardService,
+    board_ids: dict[str, str],
+    connection: AsyncConnection,
+    sources: BoardSources,
+    tmp_path: Path,
+) -> None:
+    await sources.repositories.track(tmp_path / "sample")
+    with recorded(connection) as statements:
+        assert "sample" in await board.repositories()
+        assert await board.month_budget("sample") is None
+        with pytest.raises(NotFoundError, match="unknown repository"):
+            await board.month_budget("absent")
+    assert not any("tickets.description" in s for s in statements)
+    with recorded(connection) as evidence:
+        await board.evidence_summary(board_ids["A bug in flight"])
+    bodies = [s for s in evidence if "tickets.description" in s]
+    assert len(bodies) == 1
+    assert "tickets.number IN" in bodies[0]
+    scratch = await sources.tickets.create_scratch(
+        NewTicket(repository="sample", title="Private trial"), by="owner"
+    )
+    for hidden in (scratch.id, "CF-" + "9" * 100, "invalid"):
+        with pytest.raises(NotFoundError, match="no such ticket"):
+            await board.evidence_summary(hidden)
 
 
 async def test_a_linked_ticket_names_its_own_repository_title_and_stage(
@@ -375,8 +443,8 @@ async def test_archive_checks_settings_only_for_a_displayed_id_candidate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await sources.repositories.track(tracked.parent / "another")
-    read = AsyncMock(wraps=sources.settings.load)
-    monkeypatch.setattr(sources.settings, "load", read)
+    read = AsyncMock(wraps=sources.settings.load_many)
+    monkeypatch.setattr(sources.settings, "load_many", read)
     ticket = board_ids["Archived"]
     for query in ("", "archived", ticket, "SAM-999999"):
         await board.archive({"q": query})
@@ -384,11 +452,11 @@ async def test_archive_checks_settings_only_for_a_displayed_id_candidate(
 
     shown = ticket.replace("CF-", "SAM-")
     assert (await board.archive({"q": shown}))["rows"]
-    read.assert_awaited_once_with(tracked)
+    read.assert_awaited_once_with([tracked])
     assert await sources.repositories.untrack(tracked)
     assert (await board.archive({"q": shown}))["rows"] == []
     assert (await board.archive({"q": ticket}))["rows"]
-    read.assert_awaited_once_with(tracked)
+    read.assert_awaited_once_with([tracked])
 
 
 async def test_the_archive_lists_a_ticket_taken_off_by_hand(

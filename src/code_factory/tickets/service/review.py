@@ -30,7 +30,7 @@ from code_factory.tickets.rules import (
     ticket_id,
     ticket_number,
 )
-from code_factory.tickets.service.common import not_found, utc_now
+from code_factory.tickets.service.common import not_found, require_ticket, utc_now
 from code_factory.tickets.tables import TicketActivityRow, TicketDocumentRow
 
 CLOSED_STATES = ("fixed", "dismissed")
@@ -230,8 +230,7 @@ class ReviewService:
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             return listing_order(await _standing(tickets, number))
 
     async def blocking_findings(self, ticket: str) -> list[FindingState]:
@@ -246,8 +245,7 @@ class ReviewService:
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             trail = await tickets.finding_trail(number)
         found, listed = findings_of((row.kind, row.by, row.data) for row in trail)
         wanted = listed.get(version, [])
@@ -258,8 +256,7 @@ class ReviewService:
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             rows = await tickets.finding_trail(number)
         submitted = [row for row in rows if row.kind == "review_submitted"]
         if not submitted:

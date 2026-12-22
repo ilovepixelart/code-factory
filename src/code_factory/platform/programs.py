@@ -16,7 +16,7 @@ import asyncio
 import os
 import stat
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -173,12 +173,21 @@ def _trusted_file(path: Path, places: Sequence[Path]) -> Path | None:
     return None
 
 
-def _absolute_folders(places: Sequence[Path], search_path: str | None) -> list[Path]:
+def _trusted_folders(
+    places: Sequence[Path], search_path: str | None, name: str | None = None
+) -> Iterator[Path]:
+    """Stop at the first match for a program. A child PATH still needs every trusted folder."""
     raw = os.environ.get("PATH", "") if search_path is None else search_path
     folders = (Path(entry) for entry in raw.split(os.pathsep) if entry)
-    return [
-        folder for folder in folders if folder.is_absolute() and _trusted_folder(folder, places)
-    ]
+    for folder in folders:
+        if not folder.is_absolute():
+            continue
+        # A missing entry can only rule a candidate out. Still validate the entire path and
+        # every link for a hit, and never reuse a trust decision across lookups.
+        if name is not None and not (folder / name).exists(follow_symlinks=False):
+            continue
+        if _trusted_folder(folder, places):
+            yield folder
 
 
 def trusted_program(
@@ -198,7 +207,7 @@ def trusted_program(
         return Path(name) if _startable(Path(name)) else None
     if pinned is not None and (found := _trusted_file(pinned / name, places)):
         return found
-    for folder in _absolute_folders(places, search_path):
+    for folder in _trusted_folders(places, search_path, name):
         if found := _trusted_file(folder / name, places):
             return found
     # GUI and service launches can omit Homebrew. Keep explicit search paths hermetic.
@@ -215,7 +224,7 @@ def absolute_path(
     What a check, a hook or a run starts with, so a relative folder cannot resolve a name inside
     the folder a program starts in, which a run may have written.
     """
-    folders = [folder.resolve() for folder in _absolute_folders(places, search_path)]
+    folders = [folder.resolve() for folder in _trusted_folders(places, search_path)]
     if pinned is not None:
         folders = [pinned, *(folder for folder in folders if folder != pinned)]
     return os.pathsep.join(str(folder) for folder in folders)

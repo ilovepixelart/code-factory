@@ -149,6 +149,15 @@ class TicketView(BaseModel):
     recent_activity: list[Activity]
 
 
+class TicketSource(BaseModel):
+    """A filing and its merge state, without the ticket's private body or links."""
+
+    id: str
+    repository: str
+    source: str
+    merged: bool
+
+
 class TicketCandidate(BaseModel):
     """The visible, branched Build or Review ticket facts used for delivery."""
 

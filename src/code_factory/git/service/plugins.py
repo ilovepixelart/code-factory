@@ -8,6 +8,7 @@ from pathlib import Path
 
 import anyio
 
+from code_factory.git.adapters.folders import exists
 from code_factory.git.adapters.runner import GitRunner
 from code_factory.platform.errors import BadRequestError, UnavailableError
 
@@ -52,7 +53,7 @@ class PluginTree:
             "GIT_ASKPASS": "",
             "GIT_TERMINAL_PROMPT": "0",
         }
-        if not (self.root / ".git").exists():
+        if not await exists(self.root / ".git"):
             await self.runner.checked(self.root, ["init", "--template=", "-b", "catalog"], env=env)
         result = await self.runner.run(
             self.root,
@@ -80,7 +81,7 @@ class PluginTree:
 
     async def catalog(self, ref: str) -> tuple[str, dict[str, str]]:
         """Resolve the ref once and retain nonregular entries as blocked paths."""
-        if not self.root.is_absolute() or not (self.root / ".git").exists():
+        if not self.root.is_absolute() or not await exists(self.root / ".git"):
             raise BadRequestError("Choose the root of a local Git checkout")
         commit = await self.runner.checked(
             self.root, ["rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"]

@@ -129,10 +129,6 @@ def _uncovered(denied: Sequence[Path], found: list[Path]) -> list[Path]:
     return [p for p in denied if p.exists() and not any(p.is_relative_to(m) for m in found)]
 
 
-async def _out(work: Callable[..., object], *args: object) -> object:
-    return await anyio.to_thread.run_sync(work, *args, limiter=_files)
-
-
 class ContainerChecks:
     """Runs a checks command in a container of the repository's engine."""
 
@@ -226,12 +222,12 @@ class ContainerChecks:
         return variables
 
     async def _mounts(self, ctx: ContainerRun) -> list[tuple[str, str]] | str:
-        home = Path.home()
+        home = await anyio.to_thread.run_sync(Path.home, limiter=_files)
         if not home.is_absolute():
             return "the checks container mounts nothing without HOME as an absolute path"
         user = str(await anyio.to_thread.run_sync(_resolve, str(home), limiter=_files))
         state = await anyio.to_thread.run_sync(_resolve, str(self._state), limiter=_files)
-        secrets = [self._kit.secret_paths(user)][0]
+        secrets = self._kit.secret_paths(user)
         resolved = [await anyio.to_thread.run_sync(_resolve, s, limiter=_files) for s in secrets]
         found: list[tuple[str, str]] = []
         for entry in ctx.spec.mounts:

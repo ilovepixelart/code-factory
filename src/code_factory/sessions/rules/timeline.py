@@ -82,6 +82,16 @@ def _status(result: Event | None, *, permission: bool, closed: bool) -> str:
     return "waiting" if permission else "running"
 
 
+def resolves_output(call: Event, event: Event) -> bool:
+    """Whether this later event gives the call its result or closes its turn."""
+    if event.agent_id != call.agent_id:
+        return False
+    return event.name in CLOSES_ACTIONS or (
+        event.name in TOOL_RESULTS
+        and text_field(event.payload, "tool_use_id") == text_field(call.payload, "tool_use_id")
+    )
+
+
 def outcome_of(events: Sequence[Event], index: int) -> tuple[Event | None, str]:
     """The result event of the call at `events[index]` and its status, by scanning forward.
 
@@ -90,17 +100,10 @@ def outcome_of(events: Sequence[Event], index: int) -> tuple[Event | None, str]:
     for its tool was asked). Linear per call; `timeline` computes every call in one pass.
     """
     call = events[index]
-    call_id = text_field(call.payload, "tool_use_id")
     name = text_field(call.payload, "tool_name")
     later = [event for event in events[index + 1 :] if event.agent_id == call.agent_id]
-    result = None
-    for event in later:
-        if event.name in CLOSES_ACTIONS:
-            break
-        if event.name in TOOL_RESULTS and text_field(event.payload, "tool_use_id") == call_id:
-            result = event
-            break
-    if result is not None:
+    result = next((event for event in later if resolves_output(call, event)), None)
+    if result is not None and result.name in TOOL_RESULTS:
         return result, _status(result, permission=False, closed=False)
     permission = False
     for event in later:

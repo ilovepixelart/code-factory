@@ -69,17 +69,24 @@ class Status(ServiceBase):
             repositories,
         )
 
-    async def doing(self, now: float | None = None) -> dict[str, Doing]:
-        """What each defined agent that is not idle is doing."""
+    async def activity(self, now: float | None = None) -> tuple[dict[str, Doing], dict[str, Last]]:
+        """Derive current and latest work from the same leases, runs and clock reading."""
         at = self._seconds(now)
         agents, leases, runs, repositories = await self._situation(at)
-        return rules.doing(agents, leases, runs, at, repositories)
+        return (
+            rules.doing(agents, leases, runs, at, repositories),
+            rules.last(agents, runs, repositories),
+        )
+
+    async def doing(self, now: float | None = None) -> dict[str, Doing]:
+        """What each defined agent that is not idle is doing."""
+        current, _ = await self.activity(now)
+        return current
 
     async def last(self, now: float | None = None) -> dict[str, Last]:
         """How each defined agent's latest run ended."""
-        at = self._seconds(now)
-        agents, _leases, runs, repositories = await self._situation(at)
-        return rules.last(agents, runs, repositories)
+        _, latest = await self.activity(now)
+        return latest
 
     async def lanes(self, now: float | None = None) -> Lanes:
         """The agents' runs of the last six hours, and the waits between a ticket's runs."""

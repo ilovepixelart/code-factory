@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, override
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -226,6 +227,17 @@ async def test_a_request_just_inside_the_wait_can_still_be_answered(
     clock.advance(540)
     assert (await perms.answer(pending.id, allow=True, by=OWNER)).status == "answered"
     await task
+
+
+async def test_inbox_does_not_issue_an_expiry_update_when_nothing_is_stale(
+    perms: PermissionService, clock: FakeClock, db_session: AsyncSession
+) -> None:
+    with patch.object(PermissionRepository, "expire_before") as expire:
+        assert await perms.pending(clock.now) == []
+        request = _stored("aaaaaaaaaaaa", clock.now - timedelta(seconds=540))
+        await PermissionRepository(db_session).add_request(request)
+        assert [r.id for r in await perms.pending(clock.now)] == [request.id]
+        expire.assert_not_called()
 
 
 async def test_pending_lists_the_oldest_first_and_expires_the_stale(

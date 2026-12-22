@@ -34,6 +34,8 @@ async def main() -> None:
                 await tickets.set_branch(ticket.id, branch, by="browser-test")
             if record.get("merged"):
                 await tickets.set_merged(ticket.id, True, by="browser-test")
+            if record.get("archived"):
+                await tickets.archive(ticket.id, by="browser-test")
             async with resources.uow() as session:
                 for event in record.get("delivery", []):
                     await DeliveryRepository(session).record(

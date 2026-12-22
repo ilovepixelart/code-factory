@@ -7,6 +7,7 @@ from code_factory.metrics.models.delivery import (
     Merge,
     MergeFact,
     RefreshResult,
+    RevertedMerge,
     Transition,
 )
 from code_factory.metrics.models.facts import (
@@ -55,6 +56,7 @@ __all__ = [
     "MergeFact",
     "MergedRow",
     "RefreshResult",
+    "RevertedMerge",
     "RunFacts",
     "StageMove",
     "StepRun",

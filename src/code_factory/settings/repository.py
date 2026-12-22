@@ -1,7 +1,8 @@
-"""Queries on `intake_key_grants`."""
+"""Persistence of grants, board settings, repository settings and Git providers."""
 
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 
 from sqlalchemy import and_, delete, func, select
@@ -222,13 +223,24 @@ class Projects:
 
     async def read(self, root: Path) -> Project:
         """Return the checkout settings or the legacy state."""
-        async with self.uow() as session:
-            row = await session.get(ProjectSettings, (self.factory, str(root)))
-            return (
-                Project(row.config, row.revision, row.provider, row.origin, row.allow_override)
-                if row
-                else Project()
-            )
+        return (await self.read_many([root])).get(root, Project())
+
+    async def read_many(self, roots: list[Path]) -> dict[Path, Project]:
+        """Release each bounded database read before resolving overrides on disk."""
+        found = {}
+        for group in batched(roots, 64, strict=False):
+            async with self.uow() as session:
+                rows = await session.scalars(
+                    select(ProjectSettings).where(
+                        ProjectSettings.factory_id == self.factory,
+                        ProjectSettings.root.in_([str(root) for root in group]),
+                    )
+                )
+                for row in rows:
+                    found[Path(row.root)] = Project(
+                        row.config, row.revision, row.provider, row.origin, row.allow_override
+                    )
+        return found
 
     async def initialize(
         self, session: AsyncSession, root: Path, provider: Provider, origin: str

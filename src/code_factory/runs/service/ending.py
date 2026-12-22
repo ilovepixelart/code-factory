@@ -207,7 +207,7 @@ class Ending(BuildCollection):
     async def _end(self, run: Run, facts: _Facts) -> Run | None:
         diagnostic = ""
         path = self.local_log(run)
-        if self._factory_id and path is not None and not path.is_symlink():
+        if self._factory_id and path is not None:
             try:
                 tail = await files.read_tail(path, 32768)
                 if tail is not None:

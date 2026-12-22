@@ -102,7 +102,7 @@ class ViewReader:
             NotFoundError: the session has no tool call with this `seq`.
         """
         async with self._uow() as session:
-            events = await LedgerRepository(session).events_from(session_id, seq)
+            events = await LedgerRepository(session).call_events(session_id, seq)
         found = rules_timeline.tool_call(events, seq)
         if found is None:
             raise NotFoundError(f"no call {seq} in session {session_id}")
