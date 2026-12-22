@@ -8,6 +8,14 @@ group path or Azure organization. For private repositories, paste an existing pe
 access token with repository read access. Azure requires a token even for public access.
 Select **Verify and save**. Factory checks the repository listing before saving.
 
+Use **Check connection** for a fresh read of that account's catalog. Factory
+compares saved links with the returned repositories, including any temporarily
+untracked links. The counts and check time are held in this browser
+temporarily. Listing a repository cannot confirm clone or write access.
+Select the **linked repositories** count to see which managed clones are tracked
+on this Factory. A local checkout remains separate, even when its name matches
+a previously managed repository.
+
 The token lives on the machine running Factory. The database holds a reference to it.
 On macOS, Factory uses Keychain. On Linux, including [WSL 2](guides/frontend-team-pilot.md),
 the Factory account needs `secret-tool` and an unlocked Secret Service keyring.

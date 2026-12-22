@@ -71,6 +71,7 @@ test('settings can recover, ignore a cancelled read and refresh the report after
   const sent = stubFetch((url, init) => {
     if (url.endsWith('/project-health')) return answer(report)
     if (url.endsWith('/project-options')) return answer([])
+    if (url.endsWith('/repository-sources')) return answer({ inventory: null })
     if (init?.method === 'POST') return answer(original)
     reads++
     if (reads === 1) return answer({ detail: 'Unavailable' }, 503)
@@ -105,6 +106,7 @@ test('repository lookup distinguishes a failed request from no access and links 
   stubFetch((url) => {
     if (url.endsWith('/project-health')) return answer(report)
     if (url.endsWith('/git-providers')) return answer([provider])
+    if (url.endsWith('/repository-sources')) return answer({ inventory: null })
     return ++attempts === 1 ? answer({}, 503) : answer([])
   })
   await start('Add repository')
@@ -135,6 +137,7 @@ test('adding a healthy repository exits the attention filter and refreshes readi
       })
     if (url.endsWith('/git-providers')) return answer([provider])
     if (url.endsWith('/repositories')) return answer([remote])
+    if (url.endsWith('/repository-sources')) return answer(added ? { inventory: '1' } : {})
     added = true
     return answer({ name: 'inventory' })
   })
