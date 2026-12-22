@@ -26,7 +26,7 @@ import { editBlock, readAgain } from '@/lib/queries'
 import { hosts, linkedCount, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
 
 const editor = useTemplateRef<InstanceType<typeof GitProviderDialog>>('editor')
-const saved = ref('')
+const saved = ref<{ id: string; namespace: string }>()
 const cleanupPending = ref(false)
 const client = useQueryClient()
 const queryKey = ['git-providers']
@@ -38,11 +38,16 @@ const list = useQuery({
 const failed = computed(() => (list.isError.value ? 'Unable to load providers.' : ''))
 const blocked = computed(() => editBlock(list.isFetching.value, failed.value))
 
+// A one-time handoff. A shared /repositories link should never contact a provider.
+function addFrom(id: string) {
+  return { path: '/repositories', state: { addFromProvider: id } }
+}
+
 function onSaved(result: Provider) {
   const { id, host, namespace, token_set, revision, repository_count } = result
   cleanupPending.value = result.cleanup_pending === true
   client.removeQueries({ queryKey: ['provider-repositories', id] })
-  saved.value = namespace
+  saved.value = { id, namespace }
   // Cancel older reads before updating the last known list. A single save is not a
   // complete first read. Keep only the public fields from the confirmed response.
   void readAgain(client, queryKey, list)
@@ -111,7 +116,7 @@ function onSaved(result: Provider) {
             <ItemMedia variant="icon" class="size-10 rounded-lg bg-muted">
               <HugeiconsIcon :icon="providerIcons[item.host]" aria-hidden="true" />
             </ItemMedia>
-            <ItemContent class="min-w-0">
+            <ItemContent class="min-w-0 basis-48">
               <ItemTitle class="max-w-full line-clamp-none wrap-anywhere">{{
                 item.namespace
               }}</ItemTitle>
@@ -123,7 +128,7 @@ function onSaved(result: Provider) {
                 ></ItemDescription
               >
             </ItemContent>
-            <ItemActions>
+            <ItemActions class="flex-wrap">
               <EditDialogButton
                 :blocked="blocked"
                 variant="secondary"
@@ -133,14 +138,25 @@ function onSaved(result: Provider) {
               >
                 Edit <span class="sr-only">{{ hosts[item.host] }} {{ item.namespace }}</span>
               </EditDialogButton>
+              <Button as-child variant="outline" size="sm">
+                <RouterLink :to="addFrom(item.id)" aria-haspopup="dialog">
+                  <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />
+                  Add repository<span class="sr-only">
+                    from {{ hosts[item.host] }} {{ item.namespace }}</span
+                  >
+                </RouterLink>
+              </Button>
             </ItemActions>
           </Item>
         </ContentCard>
       </ItemGroup>
     </SectionCard>
     <p v-if="saved" aria-live="polite" class="rounded-md bg-muted p-3 text-sm wrap-anywhere">
-      {{ saved }} saved.
-      <RouterLink to="/repositories" class="font-medium underline underline-offset-4"
+      {{ saved.namespace }} saved.
+      <RouterLink
+        :to="addFrom(saved.id)"
+        aria-haspopup="dialog"
+        class="font-medium underline underline-offset-4"
         >Choose a repository</RouterLink
       >
     </p>
@@ -153,7 +169,7 @@ function onSaved(result: Provider) {
     </Alert>
     <GitProviderDialog
       ref="editor"
-      @opened="saved = ''"
+      @opened="saved = undefined"
       @saved="onSaved($event)"
       @conflict="list.refetch()"
     />
