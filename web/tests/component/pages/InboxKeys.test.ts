@@ -241,6 +241,7 @@ test('accept_recommended_lists_what_it_sends_and_answers_each_question', async (
   accept?.click()
   await flushPromises()
   const dialog = document.querySelector('[role="alertdialog"]')?.textContent ?? ''
+  const answers = document.querySelector('[role="region"][aria-label="Answers to review"]')
   const send = [...document.querySelectorAll('[role="alertdialog"] button')].find((b) =>
     b.textContent.includes('Send'),
   )
@@ -249,14 +250,17 @@ test('accept_recommended_lists_what_it_sends_and_answers_each_question', async (
 
   expect({
     button: accept?.textContent.trim(),
-    lists: ['Do gift cards expire?', 'Never', 'Which is spent first?', 'The card'].every((t) =>
-      dialog.includes(t),
-    ),
+    questions: [...(answers?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent),
+    choices: [...(answers?.querySelectorAll('dd') ?? [])].map((dd) => dd.textContent),
     final: dialog.includes('cannot be undone'),
     sent: posted.map((p) => (p.body as { choices?: string[] }).choices),
   }).toEqual({
     button: 'Accept 2 recommended',
-    lists: true,
+    questions: [
+      expect.stringContaining('Do gift cards expire?'),
+      expect.stringContaining('Which is spent first?'),
+    ],
+    choices: ['Never', 'The card'],
     final: true,
     sent: [['Never'], ['The card']],
   })
