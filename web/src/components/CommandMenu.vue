@@ -21,7 +21,7 @@ import { keysOf } from '../lib/shortcuts'
 import { AGENT_STAGES, ticketHref } from '../lib/ticket'
 import { setArchived, startAgent, ticketPath } from '../lib/ticketActions'
 import { PAGES } from '../router'
-import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
+import MenuEmpty from '@/components/MenuEmpty.vue'
 import { useSavedViews, viewUrl } from '../lib/savedViews'
 import { ListboxFilter } from 'reka-ui'
 import {
@@ -320,11 +320,7 @@ const ticketLabel = useTicketLabel()
           <CommandResultText :label="result.label" :hint="result.hint" />
         </CommandItem>
       </CommandGroup>
-      <Empty v-if="!results.length && !archived.length" class="px-2.5 py-1.5">
-        <EmptyHeader>
-          <EmptyDescription>Nothing matches.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
     </CommandList>
+    <MenuEmpty v-if="!results.length && !archived.length">Nothing matches.</MenuEmpty>
   </CommandDialog>
 </template>

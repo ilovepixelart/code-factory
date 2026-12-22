@@ -41,6 +41,25 @@ async def test_a_saved_view_is_listed_in_the_order_saved_and_can_be_deleted(
     assert [v["name"] for v in after] == ["Alex"]
 
 
+@pytest.mark.parametrize(
+    "name", ["QA / Triage", "Needs review? #1 & #2", ".", "..", "A+B / Änderungswünsche"]
+)
+async def test_deleting_a_saved_view_by_query_accepts_the_full_name(
+    client: httpx.AsyncClient, name: str
+) -> None:
+    kept = {"name": "QA", "query": "type=feature"}
+    await client.post("/api/views", json=kept)
+    saved = await client.post("/api/views", json={"name": name, "query": "type=bug"})
+    assert saved.status_code == 200
+
+    deleted = await client.delete("/api/views", params={"name": name})
+    repeated = await client.delete("/api/views", params={"name": name})
+
+    assert deleted.status_code == 200
+    assert repeated.status_code == 404
+    assert (await client.get("/api/views")).json() == [kept]
+
+
 async def test_a_view_without_a_name_is_refused(client: httpx.AsyncClient) -> None:
     response = await client.post("/api/views", json={"name": "   ", "query": "x=1"})
     assert (response.status_code, response.json()["detail"]) == (400, "A view needs a name")
