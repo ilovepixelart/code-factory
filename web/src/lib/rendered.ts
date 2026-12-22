@@ -17,6 +17,19 @@ function demote(body: HTMLElement, top: number): void {
   }
 }
 
+// Offer line breaks between words in a plain check name without changing what
+// someone copies. Leave rich markup and oversized values to the CSS fallback.
+function wrapIdentifiers(body: HTMLElement): void {
+  for (const cell of body.querySelectorAll('td, td > code')) {
+    if (cell.childElementCount) continue
+    const value = cell.textContent
+    if (value.length > 256 || !value.includes('_') || /\W/.test(value)) continue
+    const [first, ...words] = value.split('_')
+    cell.replaceChildren(first ?? '')
+    for (const word of words) cell.append('_', body.ownerDocument.createElement('wbr'), word)
+  }
+}
+
 /** Each table in typeset's `typeset-scroll` wrapper, so a wide one scrolls inside its own frame
  *  instead of pushing the page sideways on a narrow screen. */
 function scrollTables(body: HTMLElement): void {
@@ -33,6 +46,7 @@ function scrollTables(body: HTMLElement): void {
 function fill(element: HTMLElement, html: string, top?: string): void {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   if (top) demote(parsed.body, Number(top))
+  if (element.hasAttribute('data-ticket-document')) wrapIdentifiers(parsed.body)
   scrollTables(parsed.body)
   element.replaceChildren(
     ...[...parsed.body.childNodes].map((node) => document.importNode(node, true)),

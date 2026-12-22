@@ -287,3 +287,119 @@ test('ticket skills keep a draft across a failed save, folding and a changed lis
   await expect(save).toBeDisabled()
   expect(sent).toStrictEqual([{ selected: [retired] }, { selected: [] }])
 })
+
+test('requirement rows and long check names fit the ticket without sideways scrolling', async ({
+  api,
+  page,
+}) => {
+  const check = 'test_checkout_never_charges_a_second_time_when_the_provider_retries'
+  const title =
+    'Keep a pending payment intact if the provider sends a second delivery notification.'
+  const source = await api.api('GET', API)
+  expect(source.status).toBe(200)
+  const table = `<table>
+    <thead><tr><th>ID</th><th>Requirement</th><th>Named check</th></tr></thead>
+    <tbody><tr><td>CF-2-R1</td><td>${title}</td><td><code>${check}</code></td></tr>
+    <tr><td>CF-2-R2</td><td>Tell the buyer when a receipt is ready.</td><td>receipt_ready</td></tr></tbody>
+    </table>`
+  const documents = [{ stage: 'requirements', html: '<h2>Payments</h2>' + table }]
+  await page.route('**' + API, (route) =>
+    route.fulfill({ json: { ...(source.json as object), documents } }),
+  )
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(api.url + TICKET)
+  const region = page.getByRole('region', { name: 'Documents', exact: true })
+  const grid = region.getByRole('table')
+  await expect(grid.getByRole('columnheader')).toHaveText(['ID', 'Requirement', 'Named check'])
+  const identifier = grid.getByRole('cell', { name: check })
+  await expect(identifier).toBeVisible()
+  expect(
+    await identifier.evaluate((cell) => {
+      const range = cell.ownerDocument.createRange()
+      range.selectNodeContents(cell)
+      return range.toString()
+    }),
+  ).toBe(check)
+  await expect(grid.getByRole('cell', { name: title })).toBeVisible()
+  await useTheme(page, 'dark')
+  await grid.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' })
+  })
+  await captureDesign(page, 'ticket-requirements-mobile')
+  for (const [width, height] of [
+    [360, 600],
+    [320, 570],
+    [640, 450],
+    [1024, 660],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect
+      .poll(
+        () =>
+          grid.evaluate((el) => {
+            const frame = el.parentElement
+            if (!frame) throw new Error('Expected a document table wrapper')
+            const cells = Array.from(el.querySelectorAll('th,td'))
+            return {
+              viewport: document.documentElement.scrollWidth <= innerWidth,
+              frame: frame.scrollWidth <= frame.clientWidth + 1,
+              cells: cells.every((cell) => cell.scrollWidth <= cell.clientWidth + 1),
+            }
+          }),
+        { message: 'table at ' + String(width) + 'px' },
+      )
+      .toStrictEqual({ viewport: true, frame: true, cells: true })
+  }
+  await useTheme(page, 'light')
+  await captureDesign(page, 'ticket-requirements')
+  await page.setViewportSize({ width: 320, height: 570 })
+  await grid.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' })
+  })
+  const heading = grid.getByRole('columnheader', { name: 'Requirement', exact: true })
+  expect(
+    await heading.evaluate((el) => {
+      const range = el.ownerDocument.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length
+    }),
+  ).toBe(1)
+  await captureDesign(page, 'ticket-requirements-narrow')
+})
+
+test('a wide comparison stays scrollable within the document and retains its last column', async ({
+  api,
+  page,
+}) => {
+  const source = await api.api('GET', API)
+  expect(source.status).toBe(200)
+  const cells = Array.from({ length: 9 }, (_, i) => '<td>Region ' + String(i + 1) + '</td>').join(
+    '',
+  )
+  const documents = [
+    { stage: 'requirements', html: '<table><tbody><tr>' + cells + '</tr></tbody></table>' },
+  ]
+  await page.route('**' + API, (route) =>
+    route.fulfill({ json: { ...(source.json as object), documents } }),
+  )
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(api.url + TICKET)
+  const table = page.getByRole('region', { name: 'Documents', exact: true }).getByRole('table')
+  const last = table.getByRole('cell', { name: 'Region 9' })
+  await expect(last).toHaveCount(1)
+  await expect(last).not.toBeInViewport()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
+  expect(
+    await table.evaluate((el) => {
+      const frame = el.parentElement
+      return (
+        !!frame &&
+        frame.scrollLeft > 0 &&
+        frame.scrollWidth > frame.clientWidth &&
+        document.documentElement.scrollWidth <= innerWidth
+      )
+    }),
+  ).toBe(true)
+})
