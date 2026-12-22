@@ -327,6 +327,7 @@ ROUTES: tuple[Route, ...] = (
     ),
     Route("GET", "/api/views", "views", _hand([{"name": str, "query": str}]), "/api/views"),
     Route("POST", "/api/views", "views", _hand(NOTHING)),
+    Route("DELETE", "/api/views", "views", _hand(NOTHING)),
     Route("DELETE", "/api/views/{name}", "views", _hand(NOTHING)),
     Route("POST", "/api/tickets", "tickets", _hand(CHANGED)),
     Route("POST", "/api/tickets/bulk", "tickets", _hand(CHANGED)),

@@ -199,7 +199,7 @@ jobs:
           - shard: 1
             specs: >-
               team_live.spec.ts vue_agent_team.spec.ts vue_plugin_skills.spec.ts
-              vue_agent_context.spec.ts vue_overlay_history.spec.ts
+              vue_agent_context.spec.ts vue_overlay_history.spec.ts vue_saved_views.spec.ts
           - shard: 2
             specs: >-
               vue_drag.spec.ts vue_new_ticket.spec.ts vue_ticket_page.spec.ts

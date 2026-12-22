@@ -256,6 +256,7 @@ listed after the modules it reads. The MCP tools each caller sees are pinned in
 - `GET /api/views`
 - `POST /api/views`
 - `DELETE /api/views/{name}`
+- `DELETE /api/views`
 
 ## factory
 
