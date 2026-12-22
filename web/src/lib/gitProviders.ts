@@ -7,5 +7,13 @@ export interface Provider {
   host: Host
   namespace: string
   token_set: boolean
+  revision: string
+  repository_count: number
+  cleanup_pending?: boolean
 }
+
+export function linkedCount(count: number) {
+  return count === 1 ? '1 linked repository' : `${String(count)} linked repositories`
+}
+
 export const gitProviders = '/api/git-providers'
