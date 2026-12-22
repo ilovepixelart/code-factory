@@ -117,6 +117,27 @@ describe('the dialogs', () => {
     ).toBe('Delete CF-1 Fix it? Undo in the notice that follows brings it back.')
   })
 
+  test('a new question replaces both the earlier prompt and its Undo promise', async () => {
+    const { asked } = await asking()
+    const prompt = 'Send these arguments to docs and run publish? This may change external data.'
+    const replacement = confirm(prompt, { title: 'Run external tool', verb: 'Run tool' })
+    await flushPromises()
+    expect(await asked).toBe(false)
+    const description = dialog()?.querySelector('[data-slot="alert-dialog-description"]')
+    expect(description?.textContent.trim()).toBe(prompt)
+    button('Cancel')?.click()
+    expect(await replacement).toBe(false)
+  })
+
+  test('clicking the backdrop declines the pending confirmation', async () => {
+    const { asked } = await asking()
+    const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')
+    expect(backdrop).toBeTruthy()
+    backdrop?.click()
+    await flushPromises()
+    expect([await asked, dialog()]).toEqual([false, null])
+  })
+
   test('cancel_answers_no', async () => {
     const { asked } = await asking()
     button('Cancel')?.click()
