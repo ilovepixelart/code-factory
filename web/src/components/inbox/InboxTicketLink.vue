@@ -11,7 +11,7 @@ const ticketLabel = useTicketLabel()
   <TicketHoverCard
     :repository="item.ticket?.repository ?? ''"
     :ticket="item.ticket?.id ?? ''"
-    class="text-muted-foreground min-w-0 truncate hover:underline"
+    class="text-muted-foreground min-w-0 wrap-anywhere hover:underline"
     ><span class="font-mono">{{ ticketLabel(item.ticket?.repository, item.ticket?.id) }}</span>
     {{ item.ticket?.title }}</TicketHoverCard
   >

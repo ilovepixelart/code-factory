@@ -28,7 +28,7 @@ const chosen = reactive(new Map<string, boolean>())
     <li
       v-if="row.type === 'gap'"
       data-testid="gap"
-      class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] text-muted-foreground text-sm"
+      class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4.5rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] text-muted-foreground text-sm"
     >
       <span class="hidden @4xl:block"></span>
       <HugeiconsIcon :icon="Clock01Icon" class="size-4 shrink-0" aria-hidden="true" />
@@ -52,7 +52,7 @@ const chosen = reactive(new Map<string, boolean>())
             aria-hidden="true"
           />
           <span
-            class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] min-w-0 flex-1"
+            class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4.5rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] min-w-0 flex-1"
           >
             <span class="font-mono text-sm text-muted-foreground @4xl:col-span-2">{{
               short(row.id)
@@ -95,12 +95,12 @@ const chosen = reactive(new Map<string, boolean>())
       v-else
       :data-trace-seq="row.entry.seq"
       tabindex="-1"
-      class="rounded-sm focus:ring-2 focus:ring-ring flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] border-l-2 py-0.5 pl-2"
+      class="rounded-sm focus:ring-2 focus:ring-ring flex flex-wrap items-center gap-x-3 gap-y-0.5 @4xl:grid @4xl:grid-cols-[4.5rem_1rem_minmax(0,1fr)_6.5rem_4.5rem_8.5rem_14rem] border-l-2 py-0.5 pl-2"
       :class="row.failed ? 'border-destructive' : 'border-transparent'"
     >
-      <span class="font-mono text-sm text-muted-foreground w-16 shrink-0">{{
+      <time class="font-mono text-sm text-muted-foreground shrink-0 tabular-nums">{{
         clock(row.entry.at)
-      }}</span>
+      }}</time>
       <template v-if="row.entry.kind === 'tool'">
         <HugeiconsIcon
           :icon="row.icon"

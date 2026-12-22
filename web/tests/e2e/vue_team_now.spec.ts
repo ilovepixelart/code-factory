@@ -138,7 +138,7 @@ test('team_groups_in_attention_order', async ({ api: served, page, data, refresh
     'Stale, 0',
   ])
   for (const empty of [
-    'Nothing waits on you',
+    'No team requests here',
     'Nothing waits',
     'Nobody is working',
     'Nothing merged today',

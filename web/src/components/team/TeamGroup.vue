@@ -46,7 +46,7 @@ const emit = defineEmits<{ select: [key: string] }>()
 defineSlots<{ default?: () => unknown }>()
 // A group answered in the Inbox links there, with the Inbox's own count: the sidebar's number.
 const attention = inject(ATTENTION, null)
-const otherInboxItems = computed(() => inbox && (attention?.count.value ?? 0) > 0)
+const inboxCount = computed(() => (inbox ? attention?.count.value : undefined))
 </script>
 
 <template>
@@ -61,9 +61,7 @@ const otherInboxItems = computed(() => inbox && (attention?.count.value ?? 0) > 
       <Button as-child variant="ghost"
         ><RouterLink to="/inbox"
           >Open the Inbox
-          <Badge v-if="attention" variant="secondary">{{
-            attention.count.value
-          }}</Badge></RouterLink
+          <Badge v-if="inboxCount" variant="secondary">{{ inboxCount }}</Badge></RouterLink
         ></Button
       >
     </template>
@@ -71,12 +69,12 @@ const otherInboxItems = computed(() => inbox && (attention?.count.value ?? 0) > 
       <Empty
         ><EmptyHeader
           ><EmptyMedia variant="icon"><HugeiconsIcon :icon="icon" aria-hidden="true" /></EmptyMedia
-          ><EmptyTitle>{{ otherInboxItems ? 'No team requests here' : empty }}</EmptyTitle
+          ><EmptyTitle>{{ empty }}</EmptyTitle
           ><EmptyDescription>
             <RouterLink v-if="nextHref" :to="nextHref" class="underline underline-offset-4">{{
               next
             }}</RouterLink>
-            <template v-else-if="otherInboxItems"
+            <template v-else-if="inboxCount"
               >Open the Inbox to review other items that need your attention.</template
             >
             <template v-else>{{ next }}</template>

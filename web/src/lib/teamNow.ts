@@ -86,7 +86,7 @@ export const GROUPS: {
     group: 'needs_you',
     title: 'Waiting on you',
     hint: 'oldest first',
-    empty: 'Nothing waits on you',
+    empty: 'No team requests here',
     next: 'Open questions and screenshots that need your approval appear here.',
     icon: Tick02Icon,
     prefix: 'needs_',
