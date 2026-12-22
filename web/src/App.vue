@@ -104,8 +104,7 @@ function toggleTheme(): void {
 
 const commands = useTemplateRef<InstanceType<typeof CommandMenu>>('commands')
 const newTicket = useTemplateRef<InstanceType<typeof NewTicket>>('newTicket')
-function openNewTicket(): void {
-  const repository = repositoryScope.value
+function openNewTicket(repository = repositoryScope.value): void {
   void newTicket.value?.open(repository ? { repository } : {})
 }
 provide(NEW_TICKET, openNewTicket)

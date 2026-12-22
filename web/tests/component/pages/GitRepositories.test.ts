@@ -31,6 +31,41 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+test('the provider shortcut is consumed once and only reads the chosen catalog', async () => {
+  const sent = stubFetch((url) => answer(url === '/api/git-providers' ? providers : []))
+  history.replaceState({ addFromProvider: '2', position: 17 }, '')
+  const page = mount(ManagedRepository, { global, attachTo: document.body })
+  await flushPromises()
+  expect(isOpen(page)).toBe(true)
+  expect(page.get('#managed-provider').text()).toContain('GitLab')
+  expect(sent.map((r) => r.url)).toEqual([
+    '/api/git-providers',
+    '/api/git-providers/2/repositories',
+  ])
+  expect(named(page, 'Clone and add').element.disabled).toBe(true)
+  await named(page, 'Cancel').trigger('click')
+  await flushPromises()
+  expect(history.state).toMatchObject({ addFromProvider: null, position: 17 })
+  await named(page, 'Add repository').trigger('click')
+  await flushPromises()
+  expect(page.get('#managed-provider').text()).toContain('Choose provider')
+  expect(sent.filter((r) => r.url.endsWith('/repositories'))).toHaveLength(1)
+  page.unmount()
+})
+
+test('a stale shortcut cannot fetch an unlisted provider or clone from its cached catalog', async () => {
+  const sent = stubFetch(() => answer(providers))
+  history.replaceState({ addFromProvider: 'gone' }, '')
+  testQueryClient().setQueryData(['provider-repositories', 'gone'], ['https://example.org/a/b'])
+  const page = mount(ManagedRepository, { global, attachTo: document.body })
+  await flushPromises()
+  expect(page.text()).toContain('no longer available')
+  expect(named(page, 'Clone and add').element.disabled).toBe(true)
+  await page.get('form').trigger('submit')
+  expect(sent.map((r) => r.url)).toEqual(['/api/git-providers'])
+  page.unmount()
+})
+
 test('provider selection resets repository and submits only the selected link', async () => {
   const github = 'https://github.com/northwind/shop'
   const azure = 'https://dev.azure.com/northwind/shop/_git/api'
