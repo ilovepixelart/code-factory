@@ -1,7 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, onScopeDispose, ref, watch, type InjectionKey, type Ref } from 'vue'
+import {
+  computed,
+  inject,
+  onScopeDispose,
+  provide,
+  ref,
+  watch,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 import { reasonOf, Refused, request } from './actions'
-import type { Board } from './board'
+import { STAGES, type Board, type Card } from './board'
 import { BUILD_HEADER, noteBuild } from './build'
 import { refusalText } from './notice'
 import { keys } from './queryKeys'
@@ -32,6 +42,31 @@ interface Refresh {
 
 /** The live board, shared by the shell, the board page and the command menu. */
 export const BOARD: InjectionKey<Live> = Symbol('board')
+
+// A ticket number is unique across repositories. Index the full board once per
+// snapshot so a filter never hides the repository of a parent or blocker.
+const BY_TICKET: InjectionKey<ComputedRef<ReadonlyMap<string, Card>>> = Symbol('board cards')
+
+function cardIndex(live: Live | null) {
+  return computed(() => {
+    const cards = new Map<string, Card>()
+    const board = live?.board.value
+    if (board) {
+      for (const stage of STAGES) {
+        for (const card of board.columns[stage]) cards.set(card.id, card)
+      }
+    }
+    return cards
+  })
+}
+
+export function provideBoardCards(live: Live) {
+  provide(BY_TICKET, cardIndex(live))
+}
+
+export function useBoardCards() {
+  return inject(BY_TICKET, null) ?? cardIndex(inject(BOARD, null))
+}
 
 /** What the board query keeps: the board and the ETag it was sent with. */
 interface Tagged {

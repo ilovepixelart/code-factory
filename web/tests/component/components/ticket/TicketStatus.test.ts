@@ -3,6 +3,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { form, view } from '../../../support/ticketForm'
+import { goldenBoard } from '../../../support/board'
 import { GitPullRequestIcon } from '@hugeicons/core-free-icons'
 import { draws } from '../../../support/icons'
 
@@ -147,6 +148,26 @@ test.each([
     standing({ card: { ...golden.card, runs: [], holder: undefined, ...reason } }),
   )
   expect(page.text()).toContain(text)
+  page.unmount()
+})
+
+test('waiting names each blocker with its own prefix when the ticket has a linked record', async () => {
+  const { page } = await form(
+    standing({
+      card: {
+        ...golden.card,
+        runs: [],
+        holder: undefined,
+        links: { open_blockers: ['CF-7', 'CF-8'] },
+      },
+      linked: { 'CF-7': { repository: 'api' } },
+    }),
+    false,
+    {},
+    true,
+    { ...goldenBoard(), ticket_prefixes: { api: 'API' } },
+  )
+  expect(page.text()).toContain('Waiting for API-7, CF-8 to land')
   page.unmount()
 })
 

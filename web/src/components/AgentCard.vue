@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import EditDialogButton from './EditDialogButton.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
@@ -99,6 +100,7 @@ const reachTone = computed((): BadgeTone => {
 })
 // One action at a time on an agent: a change being sent or its model being tested (CF-480).
 const locked = computed(() => busy.value || testing.value)
+const ticketLabel = useTicketLabel()
 const meters = computed(() => metersOf(props.agent, props.doing))
 const later = computed(() => tokensLater(props.agent, props.doing))
 const lacks = computed(() => props.gaps[props.agent.runtime] ?? [])
@@ -202,14 +204,14 @@ function save(draft: AgentDraft): void {
           <RouterLink
             :to="ticketHref(doing.repository, doing.id)"
             class="font-mono text-sm hover:underline"
-            >{{ doing.id }}</RouterLink
+            >{{ ticketLabel(doing.repository, doing.id) }}</RouterLink
           >, then paused</span
         ><span v-else-if="doing?.state === 'working'"
           >Working
           <RouterLink
             :to="ticketHref(doing.repository, doing.id)"
             class="font-mono text-sm hover:underline"
-            >{{ doing.id }}</RouterLink
+            >{{ ticketLabel(doing.repository, doing.id) }}</RouterLink
           ></span
         ><span v-else-if="paused">Paused {{ pausedAt }}</span
         ><span v-else>{{ statusWord(state) }}</span></StatusBadge
@@ -236,7 +238,7 @@ function save(draft: AgentDraft): void {
         <RouterLink
           :to="ticketHref(last.repository, last.id)"
           class="font-mono text-sm hover:underline"
-          >{{ last.id }}</RouterLink
+          >{{ ticketLabel(last.repository, last.id) }}</RouterLink
         >
         {{ STAGE_LABELS[last.stage] }}, {{ last.outcome === 'running' ? 'started' : 'ended' }}
         {{ span(now - last.at) }} ago, {{ last.outcome

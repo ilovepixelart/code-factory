@@ -3,7 +3,7 @@
 import { mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import type { Scorer } from '@/lib/scorers'
-import { memoryRouter } from '../../support/board'
+import { goldenBoard, memoryRouter, spiedBoard } from '../../support/board'
 import ScorersSection from '@/components/ScorersSection.vue'
 
 function scorer(extra: Partial<Scorer>): Scorer {
@@ -67,6 +67,23 @@ test('an_open_ticket_links_to_the_ticket', async () => {
 
   expect(link.text()).toBe('CF-9')
   expect(link.attributes('href')).toBe('/tickets/sample/CF-9')
+})
+
+test('a later board prefix updates a scorer link without moving its destination', async () => {
+  const router = memoryRouter()
+  await router.push('/agents')
+  const { live, provide } = spiedBoard()
+  const view = mount(ScorersSection, {
+    props: { scorers: [scorer({ ticket: 'CF-9' })] },
+    global: { plugins: [router], provide },
+  })
+  const link = view.get('td a')
+  expect(link.text()).toBe('CF-9')
+  live.board.value = { ...goldenBoard(), ticket_prefixes: { sample: 'SHOP' } }
+  await view.vm.$nextTick()
+  expect(link.text()).toBe('SHOP-9')
+  expect(link.attributes('href')).toBe('/tickets/sample/CF-9')
+  view.unmount()
 })
 
 // The same scorer is often defined in several repositories: without the repository the rows read

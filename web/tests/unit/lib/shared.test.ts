@@ -10,6 +10,7 @@ describe('shared helpers', () => {
   test('a_ticket_address_encodes_its_parts', () => {
     expect(ticketHref('sample', 'CF-1')).toBe('/tickets/sample/CF-1')
     expect(ticketHref('r#x', 'CF 2')).toBe('/tickets/r%23x/CF%202')
+    expect(ticketHref(undefined, 'CF 3')).toBe('/tickets/CF%203')
   })
 
   test('a_refusal_reads_as_its_reason_or_that_the_board_did_not_answer', () => {

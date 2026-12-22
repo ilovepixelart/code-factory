@@ -134,7 +134,7 @@ const ticketCommands = computed<Result[]>(() => {
     entries.push({
       key: 'ticket-start',
       label: 'Start agent',
-      hint: card.id,
+      hint: ticketLabel(card.repository, card.id),
       keys: keysOf('ticket-start'),
       run: () => void perform(() => startAgent(base), done),
     })
@@ -142,7 +142,7 @@ const ticketCommands = computed<Result[]>(() => {
     entries.push({
       key: 'ticket-archive',
       label: 'Archive',
-      hint: card.id,
+      hint: ticketLabel(card.repository, card.id),
       run: () => void perform(() => setArchived(base, true), done),
     })
   return entries

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed } from 'vue'
 import type { AgentDefinition } from '../generated/AgentDefinition'
 import { dayClock } from '../lib/format'
@@ -8,8 +9,9 @@ import { contextLine, type Last } from '../lib/roster'
 // version its last run received.
 const props = defineProps<{ agent: AgentDefinition; last: Last | undefined; now: number }>()
 
+const ticketLabel = useTicketLabel()
 const context = computed(() =>
-  contextLine(props.agent, props.last, (at) => dayClock(at, props.now)),
+  contextLine(props.agent, props.last, (at) => dayClock(at, props.now), ticketLabel),
 )
 </script>
 

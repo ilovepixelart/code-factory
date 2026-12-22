@@ -8,7 +8,7 @@ import { computed, inject } from 'vue'
 import { type Card as BoardCard, type Stage } from '../lib/board'
 import { useLabelColor } from '../lib/labels'
 import { chosen, keyOf } from '../lib/selection'
-import { BOARD } from '../lib/live'
+import { BOARD, useBoardCards } from '../lib/live'
 import { ticketHref } from '../lib/ticket'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -36,7 +36,19 @@ const TYPE_DOT: Record<string, string> = {
 }
 
 const href = computed(() => ticketHref(card.repository, card.id))
-const blockers = computed(() => card.links?.open_blockers ?? [])
+const cards = useBoardCards()
+const ticketLabel = useTicketLabel()
+const parent = computed(() => ticketLabel(cards.value.get(card.parent)?.repository, card.parent))
+const blockers = computed(() =>
+  (card.links?.open_blockers ?? []).map((id) => {
+    const repository = cards.value.get(id)?.repository
+    return {
+      id,
+      label: ticketLabel(repository, id),
+      to: ticketHref(repository, id),
+    }
+  }),
+)
 const age = computed(() => (card.declared === stage ? card.days_in_column : null))
 const selected = computed(() => chosen.has(keyOf(card.repository, card.id)))
 const viewName = computed(() => `card-${card.repository}-${card.id}`.replace(/[. ]/g, '-'))
@@ -46,7 +58,6 @@ const severalRepositories = computed(() => (live?.board.value?.options.repositor
 const footer = computed(() => severalRepositories.value || Boolean(card.branch || card.assignee))
 const labelColor = useLabelColor()
 const actions = useCardActions(() => card)
-const ticketLabel = useTicketLabel()
 </script>
 
 <template>
@@ -81,8 +92,8 @@ const ticketLabel = useTicketLabel()
               ><span
                 v-if="card.parent"
                 class="font-mono text-sm text-muted-foreground max-w-full truncate"
-                :title="`Part of ${ticketLabel(card.repository, card.parent)}`"
-                >↑ {{ ticketLabel(card.repository, card.parent) }}</span
+                :title="`Part of ${parent}`"
+                >↑ {{ parent }}</span
               >
               <span class="flex items-center gap-1.5"
                 ><span
@@ -112,12 +123,12 @@ const ticketLabel = useTicketLabel()
               <div class="min-w-0 wrap-anywhere">
                 <p v-if="blockers.length">
                   Blocked by
-                  <template v-for="(id, index) in blockers" :key="id"
+                  <template v-for="(blocker, index) in blockers" :key="blocker.id"
                     ><template v-if="index">, </template
                     ><RouterLink
-                      :to="ticketHref(card.repository, id)"
+                      :to="blocker.to"
                       class="font-mono underline decoration-current/40 underline-offset-2 hover:decoration-current"
-                      >{{ ticketLabel(card.repository, id) }}</RouterLink
+                      >{{ blocker.label }}</RouterLink
                     ></template
                   >
                 </p>

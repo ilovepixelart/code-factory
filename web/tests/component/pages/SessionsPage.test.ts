@@ -6,7 +6,7 @@ import { variantOf } from '../../support/button'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { PagedSessions, Session } from '@/lib/sessions'
-import { memoryRouter, provideBoard } from '../../support/board'
+import { goldenBoard, memoryRouter, provideBoard } from '../../support/board'
 import { present } from '../../support/present'
 import SessionsPage from '@/pages/SessionsPage.vue'
 
@@ -70,6 +70,7 @@ async function page(
   listed: PagedSessions = paged([]),
   usage?: Held,
   address = '/',
+  prefixes?: Record<string, string>,
 ): Promise<VueWrapper> {
   document.body.innerHTML = '<div id="header-controls"></div><div id="app"></div>'
   asked = []
@@ -113,7 +114,10 @@ async function page(
   await router.push(address)
   const view = mount(SessionsPage, {
     attachTo: '#app',
-    global: { plugins: [router], provide: provideBoard() },
+    global: {
+      plugins: [router],
+      provide: provideBoard(prefixes ? { ...goldenBoard(), ticket_prefixes: prefixes } : null),
+    },
   })
   await flushPromises()
   return view
@@ -441,7 +445,7 @@ test('a corrected sessions page preserves its anchor', async () => {
 })
 
 test('startup failures are visible even without a session', async () => {
-  const view = await page()
+  const view = await page(paged([]), undefined, '/', { sample: 'OPS' })
   const details = view.get('[data-startup-log]')
   await details.get('button').trigger('click')
   await flushPromises()
@@ -449,6 +453,7 @@ test('startup failures are visible even without a session', async () => {
   expect(details.text()).toContain('Login expired')
   expect(details.get('a[target="_blank"]').attributes('href')).toBe('/api/runs/abc123/log')
   const link = details.get<HTMLAnchorElement>('a').element
+  expect(link.textContent).toContain('sample / OPS-14')
   expect(link.getAttribute('href')).toContain('/tickets/sample/CF-14')
   link.focus()
   testQueryClient().setQueryData<unknown[]>(['startup-log'], (old) => [
@@ -464,6 +469,7 @@ test('startup failures are visible even without a session', async () => {
   ])
   await flushPromises()
   expect(details.get('a').attributes('href')).toContain('/tickets/sample/CF-15')
+  expect(details.get('a').text()).toContain('sample / OPS-15')
   expect(document.activeElement).toBe(link)
   expect(link.getAttribute('href')).toContain('/tickets/sample/CF-14')
   view.unmount()

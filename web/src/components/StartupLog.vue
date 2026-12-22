@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { keys } from '../lib/queryKeys'
@@ -22,6 +23,7 @@ interface StartupEvent {
   run_id?: string
 }
 const props = defineProps<{ ticket?: { repository: string; id: string } }>()
+const ticketLabel = useTicketLabel()
 const open = ref(false)
 const { data, error, isFetching } = useQuery({
   queryKey: keys.startupLog,
@@ -60,7 +62,7 @@ const entries = computed(() => {
     <CollapsibleContent class="border-t px-4 py-3 text-sm wrap-anywhere">
       <p class="text-muted-foreground">
         Recent holds and failures since the board started{{
-          ticket ? ' · filtered to ' + ticket.id : ''
+          ticket ? ' · filtered to ' + ticketLabel(ticket.repository, ticket.id) : ''
         }}
       </p>
       <Alert v-if="error" variant="destructive" class="mt-3"
@@ -89,7 +91,8 @@ const entries = computed(() => {
             <RouterLink
               class="font-medium text-foreground underline underline-offset-4"
               :to="ticketHref(entry.repository, entry.ticket)"
-              >{{ entry.repository }} / {{ entry.ticket }}</RouterLink
+              >{{ entry.repository }} /
+              {{ ticketLabel(entry.repository, entry.ticket) }}</RouterLink
             >
             <span>{{ entry.source }} · {{ entry.stage }}</span>
             <span v-if="entry.agent">{{ entry.agent }}</span>

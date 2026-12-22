@@ -85,7 +85,7 @@ const ticketLabel = useTicketLabel()
       tabindex="-1"
       class="text-lg leading-snug font-semibold tracking-tight break-words outline-none"
     >
-      {{ row.ticket?.title || row.ticket?.id }}
+      {{ row.ticket?.title || ticketLabel(row.ticket?.repository, row.ticket?.id) }}
     </h3>
     <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
       <template v-if="peek">{{ sentence(peek.type) }} · {{ peek.column }} · </template

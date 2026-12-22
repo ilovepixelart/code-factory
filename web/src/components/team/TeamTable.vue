@@ -112,7 +112,11 @@ const ticketLabel = useTicketLabel()
         variant="ghost"
         class="h-auto min-h-6 max-w-full justify-start whitespace-normal px-0 text-left underline-offset-4 hover:underline"
         :aria-pressed="row.key === selected"
-        :aria-label="row.ticket && !row.ticket.title ? `Details for ${row.ticket.id}` : undefined"
+        :aria-label="
+          row.ticket && !row.ticket.title
+            ? `Details for ${ticketLabel(row.ticket.repository, row.ticket.id)}`
+            : undefined
+        "
         @click="emit('select', row.key)"
       >
         {{ title(row) }}

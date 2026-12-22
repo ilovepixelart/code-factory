@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { sentence } from '../../lib/format'
 import { createReusableTemplate } from '@vueuse/core'
 import { computed, type FunctionalComponent } from 'vue'
@@ -48,6 +49,7 @@ const {
 const emit = defineEmits<{ change: [field: string] }>()
 // The fields as typed, changed in place; given as `:model-value`.
 const model = defineModel<Record<string, string | undefined>>({ required: true })
+const ticketLabel = useTicketLabel()
 const bind = (key: string) => ({
   modelValue: model.value[key] ?? '',
   'onUpdate:modelValue': (value: string) => (model.value[key] = value),
@@ -280,7 +282,7 @@ defineSlots<{ projects?: () => unknown }>()
         :key="other"
         :to="ticketHref(repository, other)"
         class="underline-offset-4 hover:underline font-mono text-sm"
-        >{{ other }}</RouterLink
+        >{{ ticketLabel(repository, other) }}</RouterLink
       >
     </p>
   </DefineRow>

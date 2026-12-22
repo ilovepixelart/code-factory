@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed } from 'vue'
 import SectionCard from './SectionCard.vue'
 import { asked, rate, type Scorer } from '../lib/scorers'
@@ -18,6 +19,7 @@ import { AMOUNT, FRAME, HEAD, STACKED, TEXT } from './data-table/look'
 // was asked and how often the answer was the wanted one, and the open ticket its failures filed.
 // The repository is a column only while the scorers come from more than one.
 const { scorers } = defineProps<{ scorers: Scorer[] }>()
+const ticketLabel = useTicketLabel()
 const several = computed(() => new Set(scorers.map((s) => s.repository)).size > 1)
 const labels = {
   name: 'Name',
@@ -97,7 +99,7 @@ const figure = [AMOUNT.cell, STACKED.labelledCell]
                 v-if="s.ticket"
                 :to="ticketHref(s.repository, s.ticket)"
                 class="font-mono hover:underline"
-                >{{ s.ticket }}</RouterLink
+                >{{ ticketLabel(s.repository, s.ticket) }}</RouterLink
               >
               <span v-else class="text-muted-foreground">none</span>
             </TableCell>

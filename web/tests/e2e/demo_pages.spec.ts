@@ -123,6 +123,19 @@ test('e2e_demo_tickets_show_every_column_of_the_three_repositories', async ({ pa
   expect(errors).toStrictEqual([])
 })
 
+test('a web card points to its parent and blocker in the API repository', async ({ page }) => {
+  const errors = await visit(page, '/tickets')
+  const web = page.getByRole('listitem').filter({ hasText: 'Gift card field on the checkout page' })
+  const link = web.getByRole('note').getByRole('link')
+  await expect(link).toHaveAttribute('href', '/tickets/shop-api/CF-13')
+  await expect(link).toHaveText('SA-13')
+  await expect(web.getByText('↑ SA-11', { exact: true })).toBeVisible()
+  await link.click()
+  await expect(page).toHaveURL(/\/tickets\/shop-api\/CF-13$/)
+  await expect(page.getByRole('form', { name: 'Edit ticket SA-13' })).toBeVisible()
+  expect(errors).toStrictEqual([])
+})
+
 test('e2e_demo_a_ticket_shows_its_documents_and_its_question', async ({ page }) => {
   const errors = await visit(page, '/tickets')
   // A fresh schema numbers the demo's tickets from CF-1: Gift cards is the eleventh.
@@ -313,7 +326,12 @@ test('e2e_demo_analytics_flow_shows_the_merges_and_scorers_the_answers', async (
     'Review role notes',
     '21 finished, 4 failed, 0 stopped',
   ])
-  await expect(page.getByRole('table', { name: 'Most expensive pull requests' })).toBeVisible()
+  const expensive = page.getByRole('table', { name: 'Most expensive pull requests' })
+  await expect(expensive).toBeVisible()
+  await expect(expensive.getByRole('link', { name: 'INF-18', exact: true })).toHaveAttribute(
+    'href',
+    '/tickets/infra/CF-18',
+  )
   await page.getByRole('button', { name: 'Weekly outcomes' }).click()
   await expect(page.getByRole('table', { name: 'Weekly merge outcomes' })).toBeVisible()
   await page.getByLabel('Record a merge outcome').click()
@@ -366,6 +384,12 @@ test('e2e_demo_archive_memory_agents_and_team_show_what_the_demo_filed', async (
   await expect(entry.getByRole('button', { name: 'Edit' })).toBeVisible()
   await page.goto(`${url}/agents`)
   await shows(page, ['builder', 'reviewer', 'repairer', 'gpt-6.2-sol'])
+  const staging = page.getByRole('link', { name: 'INF-18', exact: true })
+  await expect.poll(() => staging.count()).toBeGreaterThan(0)
+  for (const link of await staging.all()) {
+    await expect(link).toHaveAttribute('href', '/tickets/infra/CF-18')
+  }
+  await expect(page.getByRole('link', { name: 'CF-18', exact: true })).toHaveCount(0)
   await expect(page.getByRole('table', { name: 'Spec run order' })).toBeVisible()
   const claude = page.getByRole('region', { name: /^Claude Code agents/ })
   const reviewer = claude.getByRole('listitem').filter({ hasText: 'code-reviewer' })

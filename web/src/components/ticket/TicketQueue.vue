@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { TicketView } from '../../lib/ticket'
+import { useTicketLabel } from '@/lib/ticketLabel'
 import SchedulerPass from './SchedulerPass.vue'
 
 const { view } = defineProps<{ view: TicketView }>()
 const card = computed(() => view.card)
+const ticketLabel = useTicketLabel()
+const blockerLabel = (id: string) => ticketLabel(view.linked[id]?.repository, id)
 const checkedReviewHead = computed(() => {
   const current = card.value
   if (view.current_stage !== 'review' || !current?.head || view.checking || view.ticket.archived)
@@ -22,7 +25,7 @@ const checkedReviewHead = computed(() => {
     "
   >
     <p v-if="card.links?.open_blockers.length" class="text-muted-foreground text-sm">
-      Waiting for {{ card.links.open_blockers.join(', ') }} to land.
+      Waiting for {{ card.links.open_blockers.map(blockerLabel).join(', ') }} to land.
     </p>
     <p
       v-else-if="card.queue_reason === 'waiting_for_capacity'"

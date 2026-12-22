@@ -202,6 +202,16 @@ When you enter a supported page without a repository, the router restores the
 saved choice from local storage. **All repositories** clears it. The choice also
 sets the default repository for a new ticket. See [repositoryScope.ts](../web/src/lib/repositoryScope.ts).
 
+## Ticket references
+
+Use the repository's ticket prefix for links and their accessible names. The board
+supplies the current mapping. If it has yet to load or has no entry for the
+repository, keep the Factory ID. A linked ticket uses its own repository's prefix.
+Changing a prefix leaves the URL, API target, Git branch and retained run evidence
+intact. The relationship picker accepts a title, the displayed number or the
+Factory ID. On a narrow screen, the title gets a separate line below the number
+and stage.
+
 ## Analytics navigation
 
 Analytics covers **all tracked repositories**, even with a repository selected.

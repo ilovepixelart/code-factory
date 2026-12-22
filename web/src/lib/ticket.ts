@@ -221,8 +221,9 @@ export async function loadChanges(repository: string, id: string): Promise<Ticke
   )
 }
 
-/** The address of a ticket's page in the app. */
-export function ticketHref(repository: string, id: string): string {
+/** Without a known repository let the ticket shortcut resolve the stable ID. */
+export function ticketHref(repository: string | undefined, id: string): string {
+  if (!repository) return `/tickets/${encodeURIComponent(id)}`
   return `/tickets/${encodeURIComponent(repository)}/${encodeURIComponent(id)}`
 }
 

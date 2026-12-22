@@ -2,13 +2,54 @@
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, test } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
 import type { Card } from '@/lib/board'
-import { goldenBoard, memoryRouter, provideBoard } from '../../support/board'
+import { provideBoardCards } from '@/lib/live'
+import { goldenBoard, memoryRouter, provideBoard, spiedBoard } from '../../support/board'
 import { present } from '../../support/present'
 import TicketCard from '@/components/TicketCard.vue'
 
 const board = goldenBoard()
 const base = present(board.columns.spec[0], 'a card')
+
+test('parent and blocker follow their own repository across live board updates', async () => {
+  const { live, provide } = spiedBoard()
+  const card = {
+    ...base,
+    repository: 'web',
+    parent: 'CF-880',
+    links: { open_blockers: ['CF-881'], children: 0, children_done: 0 },
+  }
+  const host = defineComponent({
+    setup() {
+      provideBoardCards(live)
+      return () => h(TicketCard, { card, stage: card.stage, today: board.today })
+    },
+  })
+  const wrapper = mount(host, {
+    global: { plugins: [memoryRouter()], provide, stubs: { CardMenu: true } },
+  })
+  expect(wrapper.get('a[href="/tickets/CF-881"]').text()).toBe('CF-881')
+  live.board.value = {
+    ...board,
+    ticket_prefixes: { web: 'WEB', api: 'API', infra: 'INF' },
+    columns: {
+      ...board.columns,
+      spec: [
+        { ...base, id: 'CF-880', repository: 'infra' },
+        { ...base, id: 'CF-881', repository: 'api' },
+      ],
+    },
+  }
+  await nextTick()
+  expect(wrapper.text()).toContain('↑ INF-880')
+  expect(wrapper.get('a[href="/tickets/api/CF-881"]').text()).toBe('API-881')
+  live.board.value = { ...live.board.value, columns: board.columns }
+  await nextTick()
+  expect(wrapper.text()).toContain('↑ CF-880')
+  expect(wrapper.get('a[href="/tickets/CF-881"]').text()).toBe('CF-881')
+  wrapper.unmount()
+})
 
 const text = (overrides: Partial<Card>): string => {
   const card: Card = { ...base, ...overrides }

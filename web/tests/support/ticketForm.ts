@@ -2,6 +2,7 @@
 
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { vi } from 'vitest'
+import type { Board } from '@/lib/board'
 import TicketForm from '@/components/TicketForm.vue'
 import { golden, memoryRouter, provideBoard } from './board'
 
@@ -18,6 +19,7 @@ export async function form(
   links = false,
   reads: Record<string, unknown> = {},
   page = true,
+  board: Board | null = null,
 ) {
   reads = { '/findings': { findings: [] }, ...reads }
   const changes: string[] = []
@@ -47,7 +49,7 @@ export async function form(
     props: { repository: 'sample', id: 'CF-1', page },
     global: {
       plugins: [router],
-      provide: provideBoard(),
+      provide: provideBoard(board),
       stubs: { RouterLink: links ? RouterLinkStub : true, TicketChanges: true },
     },
   })

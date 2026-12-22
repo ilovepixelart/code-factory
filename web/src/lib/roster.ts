@@ -124,6 +124,7 @@ export function contextLine(
   agent: AgentDefinition,
   last: Last | undefined,
   when: (seconds: number) => string,
+  label: (repository: string, id: string) => string,
 ): { size: string; next: boolean; received: ContextRun | null } | null {
   if (agent.context === undefined) return null
   const size = `Context: ${thousands(characters(agent.context))} characters`
@@ -132,7 +133,7 @@ export function contextLine(
       ? null
       : {
           run: last.run,
-          ticket: `${last.id} ${STAGE_LABELS[last.stage]}`,
+          ticket: `${label(last.repository, last.id)} ${STAGE_LABELS[last.stage]}`,
           at: when(last.context_at),
         }
   return { size, next: last?.context_at !== agent.context_at, received }

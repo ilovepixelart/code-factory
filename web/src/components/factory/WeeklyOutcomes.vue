@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldError } from '@/components/ui/field'
@@ -93,6 +94,7 @@ const columns: DataTableColumn<Week>[] = [
   { accessorKey: 'minutes', header: 'Median minutes' },
   { accessorKey: 'usd', header: 'Median USD' },
 ]
+const ticketLabel = useTicketLabel()
 const selected = ref('')
 const current = computed(() => data.value?.find((row) => row.pull_url === selected.value))
 const interventions = ref<string | number>('')
@@ -162,7 +164,8 @@ async function save() {
           >
             <SelectItem value="">Choose a merged PR</SelectItem>
             <SelectItem v-for="row in data" :key="row.pull_url" :value="row.pull_url"
-              >{{ row.repository }} · {{ row.ticket }} · {{ row.pull_url }}</SelectItem
+              >{{ row.repository }} · {{ ticketLabel(row.repository, row.ticket) }} ·
+              {{ row.pull_url }}</SelectItem
             >
           </Select></Field
         >

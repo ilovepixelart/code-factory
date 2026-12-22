@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { computed } from 'vue'
 import ContentCard from '../ContentCard.vue'
 import SectionCard from '../SectionCard.vue'
@@ -23,6 +24,7 @@ import {
 // as a stack trace, the merge the search named. Nothing waits on it; it leaves once a run passes.
 const { items } = defineProps<{ items: InboxItem[] }>()
 const { now, primary } = useInbox()
+const ticketLabel = useTicketLabel()
 const { paged, offset } = useSectionPage('main', () => items)
 const { rows } = paged
 
@@ -91,7 +93,7 @@ function headline(main: NonNullable<InboxItem['main']>): string {
               </ItemDescription>
               <Button v-if="item.main?.ticket" as-child :variant="primary('main', offset + n)"
                 ><RouterLink :to="ticketHref(item.main.repository, item.main.ticket)"
-                  >Open {{ item.main.ticket }}</RouterLink
+                  >Open {{ ticketLabel(item.main.repository, item.main.ticket) }}</RouterLink
                 ></Button
               >
             </ItemFooter>

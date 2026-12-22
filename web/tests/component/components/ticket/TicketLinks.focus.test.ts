@@ -4,12 +4,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import TicketForm from '@/components/TicketForm.vue'
+import { clear, notice } from '@/lib/notice'
 import { answer, golden, memoryRouter, provideBoard } from '../../../support/board'
 import { present } from '../../../support/present'
 
 const views = golden('tickets.golden.json') as { view: unknown }[]
 
 afterEach(() => {
+  clear()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -19,7 +21,9 @@ async function shown() {
     'fetch',
     vi.fn((_url: string, init?: RequestInit) =>
       Promise.resolve(
-        init?.method === 'POST' ? answer({ notice: 'Linked', undo: null }) : answer(views[0]?.view),
+        init?.method === 'POST' || init?.method === 'DELETE'
+          ? answer({ notice: 'Linked', undo: 'undo-link' })
+          : answer(views[0]?.view),
       ),
     ),
   )
@@ -44,6 +48,14 @@ async function shown() {
 
 const SEARCH = 'input[aria-label="Find a ticket by id or title"]'
 
+test('removing a child names the parent and keeps the server undo token', async () => {
+  const { page } = await shown()
+  await page.get('button[aria-label="Remove CF-3 from Children"]').trigger('click')
+  await flushPromises()
+  expect(notice).toMatchObject({ text: 'CF-1 is no longer the parent of CF-3', undo: 'undo-link' })
+  page.unmount()
+})
+
 test('opening_the_picker_focuses_its_search', async () => {
   const { page, opener } = await shown()
 
@@ -59,9 +71,15 @@ test('adding_a_link_returns_focus_to_link_a_ticket', async () => {
   await opener.trigger('click')
   await flushPromises()
 
+  await page.get(SEARCH).setValue('worked on main')
+  await flushPromises()
+  const options = document.querySelectorAll('[role="option"]')
+  expect([...options].map((o) => o.textContent)).toEqual([expect.stringContaining('CF-3')])
+  await page.get(SEARCH).trigger('keydown', { key: 'ArrowDown' })
   await page.get(SEARCH).trigger('keydown', { key: 'Enter' })
   await flushPromises()
 
+  expect(notice).toMatchObject({ text: 'CF-1 is blocked by CF-3', undo: 'undo-link' })
   expect(page.find(SEARCH).exists()).toBe(false)
   expect(document.activeElement).toBe(opener.element)
   page.unmount()

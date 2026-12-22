@@ -2,7 +2,8 @@
 // writes sample state (CF-3 "Worked on main" is CF-1's child there).
 
 import type { Locator, Page } from '@playwright/test'
-import { Served, TIMEOUT, expect, test } from './fixtures'
+import { Served, TIMEOUT, captureDesign, expect, toasts } from './fixtures'
+import { test } from './tracked_board_fixture'
 
 async function links(page: Page, served: Served, id: string): Promise<Locator> {
   await page.goto(`${served.url}/tickets/sample/${id}`)
@@ -11,13 +12,55 @@ async function links(page: Page, served: Served, id: string): Promise<Locator> {
   return section
 }
 
+test('a tracked repository accepts either ticket number and saves the stable link', async ({
+  tracked,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  const section = await links(page, tracked, 'CF-1')
+  await expect(page.getByRole('form', { name: 'Edit ticket SAM-1' })).toBeVisible()
+  const children = section.getByRole('list', { name: 'Children' })
+  const child = children.getByRole('link', { name: /SAM-3/ })
+  await expect(child).toHaveAttribute('href', '/tickets/sample/CF-3')
+  const fits = (el: Element) => el.scrollWidth <= el.clientWidth + 1
+  expect(await child.getByText('Worked on main').evaluate(fits)).toBe(true)
+  const opener = section.getByRole('button', { name: 'Link a ticket' })
+  await opener.click()
+  const find = section.getByRole('combobox', { name: 'Find a ticket by id or title' })
+  for (const query of ['cf-3', 'sam-3']) {
+    await find.fill(query)
+    await expect(page.getByRole('option', { name: /SAM-3/ })).toBeVisible()
+  }
+  const choice = page.getByRole('option', { name: /SAM-3/ })
+  expect(await choice.getByText('Worked on main').evaluate(fits)).toBe(true)
+  await captureDesign(page, 'repository-picker-320')
+  await find.press('ArrowDown')
+  await find.press('Enter')
+  await expect(opener).toBeFocused()
+  await expect(toasts(page)).toContainText('SAM-1 is blocked by SAM-3')
+  await expect.poll(() => tracked.fields('CF-1')).toMatchObject({ blocked_by: 'CF-3' })
+  const blocked = section.getByRole('list', { name: 'Blocked by' })
+  await expect(blocked.getByRole('link', { name: /SAM-3/ })).toHaveAttribute(
+    'href',
+    '/tickets/sample/CF-3',
+  )
+  await blocked.scrollIntoViewIfNeeded()
+  await captureDesign(page, 'repository-references-320')
+  await blocked.getByRole('button', { name: 'Remove SAM-3 from Blocked by' }).click()
+  await expect(toasts(page)).toContainText('SAM-1 is no longer blocked by SAM-3')
+  await expect(blocked).toHaveCount(0)
+  await expect(child).toBeVisible()
+})
+
 test('e2e_the_links_section_lists_and_removes_children', async ({ served, writesBoard }) => {
   const section = await links(writesBoard, served, 'CF-1')
   const children = section.getByRole('list', { name: 'Children' })
   await children.getByText('Worked on main').waitFor({ timeout: TIMEOUT })
   const text = await children.innerText()
 
-  await children.getByRole('button', { name: 'Remove CF-3 from Children' }).click()
+  const remove = children.getByRole('button', { name: 'Remove CF-3 from Children' })
+  await expect(remove).toHaveCSS('opacity', '1')
+  await remove.click()
   await expect.poll(async () => (await served.fields('CF-3')).parent ?? '').toBe('')
   await expect(children.getByRole('link', { name: /CF-3/ })).toHaveCount(0)
   await expect(children.getByRole('link', { name: /CF-2/ })).toBeVisible()

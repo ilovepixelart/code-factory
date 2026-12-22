@@ -3,12 +3,13 @@ import EmptyLine from '../EmptyLine.vue'
 import SectionHeading from './SectionHeading.vue'
 import { Cancel01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
-import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { act } from '../../lib/actions'
-import { BOARD } from '../../lib/live'
-import { STAGES, STAGE_LABELS } from '../../lib/board'
+import { useBoardCards } from '../../lib/live'
+import { STAGE_LABELS } from '../../lib/board'
 import { announce, perform, refusalText } from '../../lib/notice'
 import { ticketHref, type TicketView } from '../../lib/ticket'
+import { useTicketLabel } from '@/lib/ticketLabel'
 import { useTicketForm } from './context'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -24,7 +25,8 @@ import {
 } from '@/components/ui/combobox'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { FieldError } from '@/components/ui/field'
-import { Badge } from '@/components/ui/badge'
+import { LINK_KINDS, linkNotice, type LinkKind } from '@/lib/ticketLinks'
+import LinkTarget from './LinkTarget.vue'
 
 // The ticket's links by kind, and a combobox that finds a ticket to link.
 const { repository, id, view } = defineProps<{
@@ -37,13 +39,6 @@ const emit = defineEmits<{ changed: [] }>()
 
 const { busy, base, refresh, task, press, spins } = useTicketForm()
 
-type LinkKind = 'parent' | 'child' | 'blocked_by' | 'blocks'
-const LINK_KINDS: [LinkKind, string][] = [
-  ['parent', 'Parent'],
-  ['child', 'Child'],
-  ['blocked_by', 'Blocked by'],
-  ['blocks', 'Blocks'],
-]
 const linking = ref(false)
 const linkKind = ref<LinkKind>('blocked_by')
 const linkQuery = ref('')
@@ -55,17 +50,14 @@ const listOf = (text: unknown): string[] =>
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-// A ticket's column, '' for one the page does not know: a linked ticket's from its own
-// repository, a match's from this one.
-const live = inject(BOARD, null)
-const boardCards = computed(() => {
-  const board = live?.board.value
-  return new Map(
-    STAGES.flatMap((stage) =>
-      (board?.columns[stage] ?? []).map((card) => [card.id, card] as const),
-    ),
-  )
-})
+// Only the titles on this ticket's page are scoped to the current repository.
+const boardCards = useBoardCards()
+const ticketLabel = useTicketLabel()
+const repositoryOf = (other: string) =>
+  view.linked[other]?.repository ??
+  boardCards.value.get(other)?.repository ??
+  (Object.hasOwn(view.titles, other) ? repository : undefined)
+const labelOf = (other: string) => ticketLabel(repositoryOf(other), other)
 const grouped = computed(() => {
   const label = view.card?.labels.find((item) => /^group-[a-f0-9]{12}$/.test(item))
   if (!label) return []
@@ -101,17 +93,16 @@ const linkGroups = computed(() =>
 const linkMatches = computed(() => {
   const query = linkQuery.value.trim().toLowerCase()
   const taken = new Set([id, ...linked.value[linkKind.value]])
-  return Object.entries(view.titles)
-    .map(([ticket, title]): [string, string] => [
-      ticket,
-      boardCards.value.get(ticket)?.title ?? title,
-    ])
-    .filter(([other]) => !taken.has(other))
-    .filter(
-      ([other, title]) =>
-        !query || other.toLowerCase().includes(query) || title.toLowerCase().includes(query),
-    )
-    .slice(0, 8)
+  const matches: [string, string][] = []
+  for (const [other, original] of Object.entries(view.titles)) {
+    if (taken.has(other)) continue
+    const title = boardCards.value.get(other)?.title ?? original
+    if (query && ![other, title, labelOf(other)].some((s) => s.toLowerCase().includes(query)))
+      continue
+    matches.push([other, title])
+    if (matches.length === 8) break
+  }
+  return matches
 })
 watch([linkQuery, linkKind], () => {
   linkError.value = ''
@@ -132,11 +123,20 @@ function closeLinking(): void {
   void nextTick(() => opener.value?.$el.focus())
 }
 
+async function changeLink(kind: LinkKind, target: string, add: boolean) {
+  const notice = linkNotice(kind, ticketLabel(repository, id), labelOf(target), add)
+  const path = `${base.value}/links`
+  const answer = add
+    ? await act('POST', path, { kind, target })
+    : await act('DELETE', `${path}/${encodeURIComponent(kind)}/${encodeURIComponent(target)}`)
+  return { ...answer, notice }
+}
+
 async function addLink(target: string | undefined): Promise<void> {
   if (!target || busy.value) return
   await task(async () => {
     try {
-      announce(await act('POST', `${base.value}/links`, { kind: linkKind.value, target }))
+      announce(await changeLink(linkKind.value, target, true))
       linkQuery.value = ''
       closeLinking()
       await refresh()
@@ -149,8 +149,7 @@ async function addLink(target: string | undefined): Promise<void> {
 
 async function removeLink(kind: LinkKind, target: string): Promise<void> {
   await task(async () => {
-    const link = `${encodeURIComponent(kind)}/${encodeURIComponent(target)}`
-    await perform(() => act('DELETE', `${base.value}/links/${link}`), refresh)
+    await perform(() => changeLink(kind, target, false), refresh)
     emit('changed')
   })
 }
@@ -169,7 +168,7 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
       class="flex flex-wrap justify-between gap-2 rounded-md p-2 text-sm hover:bg-muted"
       :aria-current="item.id === id ? 'page' : undefined"
     >
-      <span>{{ item.repository }} · {{ item.id }}</span>
+      <span>{{ item.repository }} · {{ ticketLabel(item.repository, item.id) }}</span>
       <span
         >{{ STAGE_LABELS[item.stage] }}
         {{
@@ -184,7 +183,7 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
       >
     </a>
   </section>
-  <section aria-labelledby="links-heading">
+  <section aria-labelledby="links-heading" class="@container/links">
     <div class="mb-2 flex items-center justify-between gap-3">
       <SectionHeading id="links-heading"> Links </SectionHeading>
       <Button
@@ -234,12 +233,9 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
               :key="other"
               :value="other"
               @select.prevent="addLink(other)"
-              ><span class="font-mono text-sm shrink-0 whitespace-nowrap">{{ other }}</span
-              ><span class="min-w-0 truncate">{{ title }}</span
-              ><Badge v-if="stageOf(other)" variant="outline" class="ml-auto shrink-0">{{
-                stageOf(other)
-              }}</Badge></ComboboxItem
             >
+              <LinkTarget :label="labelOf(other)" :title="title" :stage="stageOf(other)" />
+            </ComboboxItem>
           </ComboboxViewport>
         </ComboboxList>
       </Combobox>
@@ -247,7 +243,7 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
     </div>
     <dl
       v-if="linkGroups.length"
-      class="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm"
+      class="grid grid-cols-1 gap-x-3 gap-y-2 text-sm @md/links:grid-cols-[88px_minmax(0,1fr)]"
     >
       <template v-for="[kind, label] in linkGroups" :key="kind">
         <dt class="text-muted-foreground pt-0.5">
@@ -261,25 +257,29 @@ async function removeLink(kind: LinkKind, target: string): Promise<void> {
             <li
               v-for="other in linked[kind]"
               :key="other"
-              class="group/link -mx-1.5 flex min-w-0 items-center gap-2 rounded-md px-1.5 py-0.5 hover:bg-foreground/5"
+              class="-mx-1.5 flex min-w-0 items-center gap-2 rounded-md px-1.5 py-0.5 hover:bg-foreground/5"
             >
               <RouterLink
-                class="underline-offset-4 hover:underline flex min-w-0 items-center gap-2"
-                :to="ticketHref(view.linked[other]?.repository ?? repository, other)"
-                ><span class="font-mono text-sm shrink-0 whitespace-nowrap">{{ other }}</span
-                ><span class="min-w-0 truncate">{{
-                  view.linked[other]?.title ?? view.titles[other] ?? ''
-                }}</span
-                ><Badge v-if="stageOf(other)" variant="outline" class="shrink-0">{{
-                  stageOf(other)
-                }}</Badge></RouterLink
+                class="flex min-w-0 flex-1 underline-offset-4 hover:underline"
+                :to="ticketHref(repositoryOf(other), other)"
               >
+                <LinkTarget
+                  :label="labelOf(other)"
+                  :title="
+                    view.linked[other]?.title ??
+                    boardCards.get(other)?.title ??
+                    view.titles[other] ??
+                    ''
+                  "
+                  :stage="stageOf(other)"
+                />
+              </RouterLink>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="ml-auto opacity-0 group-focus-within/link:opacity-100 group-hover/link:opacity-100"
-                :aria-label="`Remove ${other} from ${label}`"
+                class="ml-auto"
+                :aria-label="`Remove ${labelOf(other)} from ${label}`"
                 :disabled="busy"
                 @click="press(`${kind} ${other}`, () => removeLink(kind, other))"
               >

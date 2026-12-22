@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import StatusBadge from '../StatusBadge.vue'
 import { computed } from 'vue'
 import { ESTIMATE_NOTE, thousands, cost } from '../../lib/format'
@@ -14,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 // missing a run of the ticket says it is partial. The rows sort in the address under `pulls_`.
 const { rows } = defineProps<{ rows: Expensive[] }>()
 
+const ticketLabel = useTicketLabel()
 const multiRepository = computed(() => new Set(rows.map((r) => r.repository)).size > 1)
 const lines = (pull: Expensive): string =>
   pull.changed_lines === null
@@ -67,7 +69,7 @@ const COLUMNS: DataTableColumn<Expensive>[] = [
         v-if="pull.ticket"
         :to="ticketHref(pull.repository, pull.ticket)"
         class="font-mono hover:underline"
-        >{{ pull.ticket }}</RouterLink
+        >{{ ticketLabel(pull.repository, pull.ticket) }}</RouterLink
       >
       <span v-else class="text-muted-foreground">none</span>
     </template>

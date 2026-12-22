@@ -18,7 +18,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/s
 import { ATTENTION, useAttention } from './lib/attention'
 import { dialogOpen, gPending, sequence, typing } from './lib/keys'
 import { AFTER_G } from './lib/shortcuts'
-import { BOARD, useBoard } from './lib/live'
+import { BOARD, provideBoardCards, useBoard } from './lib/live'
 import { TEAM_LIVE, useTeamLive } from './lib/teamLive'
 import { useNoticeToasts } from './lib/noticeToasts'
 import { NEW_TICKET } from './lib/openTicket'
@@ -34,6 +34,7 @@ const live = useBoard()
 const teamLive = useTeamLive(() => route.matched.length > 0 && route.meta.teamLive !== false)
 provide(TEAM_LIVE, teamLive)
 provide(BOARD, live)
+provideBoardCards(live)
 const toastLift = useNoticeToasts(() => live.refresh())
 
 // While the board refuses this browser's reads, the header names the sign-in card the page gives

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTicketLabel } from '@/lib/ticketLabel'
 import SectionHeading from './ticket/SectionHeading.vue'
 import { Archive02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
@@ -154,6 +155,7 @@ async function archive(): Promise<void> {
   if (done && !page) emit('close')
 }
 
+const ticketLabel = useTicketLabel()
 const ticket = computed(() => view.value?.ticket ?? {})
 const labelledUi = computed(() =>
   String(ticket.value.labels ?? '')
@@ -190,7 +192,7 @@ useTicketKeys(useTemplateRef<HTMLFormElement>('ticketForm'))
     ref="ticketForm"
     class="flex flex-col"
     :class="page ? 'min-h-full' : 'min-h-0 flex-1'"
-    :aria-label="`Edit ticket ${id}`"
+    :aria-label="`Edit ticket ${ticketLabel(repository, id)}`"
     @submit.prevent
   >
     <div class="@container flex-1" :class="{ 'min-h-0 overflow-y-auto': !page }">

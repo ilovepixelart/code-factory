@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useTicketLabel } from '@/lib/ticketLabel'
-import { computed, inject, ref, shallowRef } from 'vue'
-import { STAGE_LABELS, STAGES, type Card } from '../lib/board'
+import { computed, ref, shallowRef } from 'vue'
+import { STAGE_LABELS, type Card } from '../lib/board'
 import { useLabelColor } from '../lib/labels'
-import { BOARD } from '../lib/live'
+import { useBoardCards } from '../lib/live'
 import { loadTicket, ticketHref } from '../lib/ticket'
 import { Badge } from '@/components/ui/badge'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -18,16 +18,15 @@ const { repository, ticket } = defineProps<{ repository: string; ticket: string 
 defineOptions({ inheritAttrs: false })
 defineSlots<{ default: () => unknown }>()
 
-const live = inject(BOARD, undefined)
+const cards = useBoardCards()
 const read = shallowRef<Card | null>(null)
 const failed = ref(false)
 let asked = false
 
-const onBoard = computed(() =>
-  STAGES.flatMap((stage) => live?.board.value?.columns[stage] ?? []).find(
-    (card) => card.id === ticket && card.repository === repository,
-  ),
-)
+const onBoard = computed(() => {
+  const card = cards.value.get(ticket)
+  return card?.repository === repository ? card : undefined
+})
 const preview = computed(() => onBoard.value ?? read.value)
 const labelColor = useLabelColor()
 
