@@ -57,7 +57,11 @@ watch(
         class="h-56 overflow-y-auto"
         aria-label="Pull request counts"
       >
-        <output class="mb-2 block text-sm text-muted-foreground" aria-live="polite">
+        <output
+          class="mb-2 block text-sm text-muted-foreground"
+          aria-label="Chart unavailable"
+          aria-live="polite"
+        >
           Chart unavailable. Showing pull request counts.
         </output>
         <dl class="divide-y text-sm tabular-nums">
@@ -72,7 +76,9 @@ watch(
         </dl>
       </section>
       <div v-else>
-        <output class="sr-only" aria-live="polite">Loading pull request chart</output>
+        <output class="sr-only" aria-label="Chart loading" aria-live="polite"
+          >Loading pull request chart</output
+        >
         <Skeleton class="h-56 w-full" />
       </div>
     </CardContent>
