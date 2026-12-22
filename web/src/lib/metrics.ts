@@ -81,6 +81,10 @@ export interface Flow {
   in_flight: number
   stuck_after: number
   stuck: InFlight[]
+  /** Up to 100 further tickets from the same snapshot. Older reports have only stuck rows. */
+  other_in_flight?: InFlight[]
+  /** All missing branch dates, including rows beyond the preview. */
+  unknown_branch_ages?: number
   agents: AgentRuns[]
 }
 

@@ -25,6 +25,7 @@ from code_factory.platform.text.git_host import hosted_repository
 
 STUCK_FLOOR = DAY  # stuck after a day while too few merges give a lead time to judge by
 LEAD_SAMPLE = 5
+OTHER_BRANCH_LIMIT = 100
 Tickets = Mapping[tuple[str, str], TicketFlow]
 
 
@@ -151,23 +152,30 @@ def _columns(merges: Sequence[MergeFact], tickets: Tickets, now: float) -> Colum
     return Columns(spec=spec, build=build, review=review)
 
 
-def _stuck(in_flight: Sequence[InFlight], now: float, stuck_after: float) -> list[InFlightRow]:
-    rows = [
-        (
-            None if flight.cut is None else max(now - flight.cut, 0.0),
-            InFlightRow(
-                repository=flight.repository,
-                id=flight.ticket.id,
-                title=flight.ticket.title,
-                stage=flight.ticket.stage,
-                age=None if flight.cut is None else max(now - flight.cut, 0.0),
-                needs=flight.ticket.needs,
-            ),
+def _branches(
+    in_flight: Sequence[InFlight], now: float, stuck_after: float
+) -> tuple[list[InFlightRow], list[InFlightRow], int]:
+    """Keep every exception and bound only the extra rows. Unknown ages sort last."""
+    stuck: list[InFlightRow] = []
+    other: list[InFlightRow] = []
+    unknown = 0
+    for flight in sorted(in_flight, key=lambda f: float("inf") if f.cut is None else f.cut):
+        age = None if flight.cut is None else max(now - flight.cut, 0.0)
+        if age is None:
+            unknown += 1
+        overdue = age is not None and age > stuck_after
+        if not overdue and len(other) >= OTHER_BRANCH_LIMIT:
+            continue
+        row = InFlightRow(
+            repository=flight.repository,
+            id=flight.ticket.id,
+            title=flight.ticket.title,
+            stage=flight.ticket.stage,
+            age=age,
+            needs=flight.ticket.needs,
         )
-        for flight in in_flight
-    ]
-    rows.sort(key=lambda pair: -(pair[0] or 0.0))
-    return [row for age, row in rows if age is not None and age > stuck_after]
+        (stuck if overdue else other).append(row)
+    return stuck, other, unknown
 
 
 def assemble_flow(  # noqa: PLR0913  # the page's facts, all keyword
@@ -194,6 +202,7 @@ def assemble_flow(  # noqa: PLR0913  # the page's facts, all keyword
     ordered = sorted(merges, key=lambda m: (-m.at, m.repository, m.commit))
     rows = [_merged_row(m, tickets, costs, fixes, web.get(m.repository)) for m in ordered]
     lead, stuck_after = _lead_stats(rows)
+    stuck, other, unknown = _branches(in_flight, now, stuck_after)
     return FlowPage(
         range=name,
         since=now - length,
@@ -206,6 +215,8 @@ def assemble_flow(  # noqa: PLR0913  # the page's facts, all keyword
         columns=_columns(ordered, tickets, now),
         in_flight=len(in_flight),
         stuck_after=stuck_after,
-        stuck=_stuck(in_flight, now, stuck_after),
+        stuck=stuck,
+        other_in_flight=other,
+        unknown_branch_ages=unknown,
         agents=agent_rows(runs, now - length),
     )

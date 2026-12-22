@@ -205,6 +205,18 @@ def flight(ticket_id: str, cut: float | None, stage: str = "build") -> InFlight:
     )
 
 
+def test_in_flight_evidence_limits_only_the_additional_rows_and_counts_all_unknown_ages() -> None:
+    younger = [flight(f"CF-{i}", NOW - i) for i in range(1, 103)]
+    older = [flight(f"CF-{i}", NOW - DAY - i) for i in range(103, 206)]
+    result = page([], in_flight=[flight("CF-206", None), *younger, *older])
+    assert result.in_flight == 206
+    assert len(result.stuck) == 103
+    assert result.unknown_branch_ages == 1
+    assert len(result.other_in_flight) == 100
+    assert result.other_in_flight[0].id == "CF-102"
+    assert result.other_in_flight[-1].id == "CF-3"
+
+
 def test_a_ticket_older_than_the_threshold_is_stuck_oldest_first_and_a_younger_one_is_not() -> None:
     result = page(
         [],
@@ -216,6 +228,8 @@ def test_a_ticket_older_than_the_threshold_is_stuck_oldest_first_and_a_younger_o
         ],
     )
     assert result.in_flight == 4
+    assert result.unknown_branch_ages == 1
+    assert [(r.id, r.age) for r in result.other_in_flight] == [("CF-3", DAY), ("CF-4", None)]
     assert [(r.id, r.age) for r in result.stuck] == [("CF-2", 2 * DAY), ("CF-1", DAY + 1)]
     assert (result.stuck[0].repository, result.stuck[0].stage, result.stuck[0].needs) == (
         "sample",

@@ -2008,6 +2008,8 @@ export const flows = [
     "in_flight": 0,
     "stuck_after": 86400.0,
     "stuck": [],
+    "other_in_flight": [],
+    "unknown_branch_ages": 0,
     "agents": [
       {
         "agent": "the default agent",
@@ -2075,6 +2077,8 @@ export const flows = [
     "in_flight": 0,
     "stuck_after": 86400.0,
     "stuck": [],
+    "other_in_flight": [],
+    "unknown_branch_ages": 0,
     "agents": [
       {
         "agent": "the default agent",
@@ -2142,6 +2146,8 @@ export const flows = [
     "in_flight": 0,
     "stuck_after": 86400.0,
     "stuck": [],
+    "other_in_flight": [],
+    "unknown_branch_ages": 0,
     "agents": [
       {
         "agent": "the default agent",

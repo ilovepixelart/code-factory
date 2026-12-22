@@ -6,6 +6,7 @@ import type { Merged } from '../../lib/metrics'
 import { HELD, heldList, notHeld, share } from '../../lib/shipped'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import TileFigure from '../TileFigure.vue'
+import EvidenceLink from './EvidenceLink.vue'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 
 // Whether what shipped held (CF-1215): for each way a merge did not, how many of the range's
@@ -51,8 +52,12 @@ const figures = computed(() =>
             <p v-if="merged.length">
               {{ f.share }}% of {{ merged.length }} merged<template v-if="f.count">
                 ·
-                <RouterLink :to="f.to" class="text-foreground underline underline-offset-4"
-                  >show them</RouterLink
+                <EvidenceLink
+                  :to="f.to"
+                  heading="merged-heading"
+                  class="text-foreground"
+                  :aria-label="`Show them · ${f.title}`"
+                  >show them</EvidenceLink
                 >
               </template>
             </p>
