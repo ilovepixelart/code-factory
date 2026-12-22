@@ -23,8 +23,13 @@ const paging = computed(() => Boolean(pages && (last.value > 1 || pages.page > 1
     data-slot="data-table-footer"
     class="flex flex-wrap items-center justify-between gap-2"
   >
-    <p v-if="chosen !== null" class="text-sm text-muted-foreground tabular-nums">
-      {{ chosen }} of {{ rows }} row(s) selected.
+    <p
+      v-if="chosen !== null"
+      aria-live="polite"
+      aria-atomic="true"
+      class="text-sm text-muted-foreground tabular-nums"
+    >
+      {{ chosen }} of {{ rows }} {{ rows === 1 ? 'row' : 'rows' }} selected
     </p>
     <PageNav v-if="pages && paging" v-bind="pages" :prefix="prefix" class="mt-0 grow" />
   </div>

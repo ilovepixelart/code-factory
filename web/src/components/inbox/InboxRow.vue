@@ -28,15 +28,15 @@ defineSlots<{ lead?: () => unknown; default?: () => unknown; actions?: () => unk
 </script>
 
 <template>
-  <ContentCard :id="id || undefined" role="listitem">
+  <ContentCard :id="id || undefined" role="listitem" class="@container/inbox">
     <Item class="py-3">
-      <ItemHeader v-if="$slots.lead" key="lead" class="min-w-0 max-sm:flex-wrap">
+      <ItemHeader v-if="$slots.lead" key="lead" class="min-w-0 @max-2xl/inbox:flex-wrap">
         <slot name="lead" />
         <InboxAge :since="item.since" :now="now" />
       </ItemHeader>
-      <ItemHeader v-else key="line" class="min-w-0 max-sm:flex-wrap">
-        <InboxTicketLink :item="item" class="max-sm:basis-full" />
-        <ItemActions class="min-w-0 max-sm:flex-wrap" :class="cn(wrap && 'flex-wrap')">
+      <ItemHeader v-else key="line" class="min-w-0 @max-2xl/inbox:flex-wrap">
+        <InboxTicketLink :item="item" class="@max-2xl/inbox:basis-full" />
+        <ItemActions class="min-w-0 @max-2xl/inbox:flex-wrap" :class="cn(wrap && 'flex-wrap')">
           <InboxAge :since="item.since" :now="now" />
           <slot name="actions" />
         </ItemActions>

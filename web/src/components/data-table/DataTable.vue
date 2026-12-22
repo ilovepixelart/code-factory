@@ -233,7 +233,8 @@ const shownSort = computed(() => sortShown(sorting.value, defaultSort))
 const headerId = useId()
 const columnHeaderId = (id: string) => `${headerId}-${id}`
 const mobileSort = computed(() => {
-  if (stacked !== 'labelled') return null
+  // Both mobile card layouts hide the header. Preserve the same sort links in either mode.
+  if (!stacked) return null
   const options = table.getVisibleLeafColumns().filter((column) => column.getCanSort())
   if (!options.length) return null
   const current = options.find((column) => column.id === shownSort.value?.id)
