@@ -14,6 +14,7 @@ from code_factory.git.models import (
     LogEntry,
     Merge,
     MergeCheck,
+    RefTips,
 )
 from code_factory.git.repository import GitStore
 from code_factory.git.rules import digests
@@ -73,13 +74,23 @@ class ReadsMixin(GitBase):
         except UnavailableError:
             return None
 
-    async def _read_facts(self, repository: str) -> GitFacts:
-        root = await self._root(repository)
+    async def _branch_refs(self, root: Path) -> tuple[RefTips, str | None, bool]:
         listed = await self._ok_or_none(root, _BRANCH_REFS)
         refs = fact_rules.parse_branch_refs(listed or "")
         symbolic = await self._ok_or_none(
             root, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]
         )
+        return refs, symbolic, listed is not None
+
+    async def inspection_tip(self, root: Path) -> str | None:
+        """Read a tracked checkout's base without walking its history or fetching from origin."""
+        refs, symbolic, _ = await self._branch_refs(root)
+        default = fact_rules.default_branch(symbolic, refs.local)
+        return refs.tips.get(fact_rules.tracked_base(default, refs.remote)) or None
+
+    async def _read_facts(self, repository: str) -> GitFacts:
+        root = await self._root(repository)
+        refs, symbolic, listed = await self._branch_refs(root)
         default = fact_rules.default_branch(symbolic, refs.local)
         branches = [default] + ([f"origin/{default}"] if default in refs.remote else [])
         absent = default not in refs.local  # an unborn default branch: its reads are empty, known
@@ -94,7 +105,7 @@ class ReadsMixin(GitBase):
             log = group.create_task(read(["log", "-n", str(MERGE_LOG_LIMIT), _LOG_FORMAT]))
         texts = (merges.result(), line.result(), log.result())
         return fact_rules.build_facts(
-            refs, symbolic, *(t or "" for t in texts), ok=listed is not None and None not in texts
+            refs, symbolic, *(t or "" for t in texts), ok=listed and None not in texts
         )
 
     async def branch_state(self, repository: str, branch: str) -> BranchState:
