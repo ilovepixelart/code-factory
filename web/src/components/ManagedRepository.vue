@@ -2,7 +2,7 @@
 import { Select, SelectItem } from '@/components/ui/select'
 import { ref, watch, computed } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Input } from '@/components/ui/input'
+import RepositoryCatalog from './RepositoryCatalog.vue'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldError } from '@/components/ui/field'
 import { ask, post } from '@/lib/actions'
@@ -16,7 +16,6 @@ import { announce, failed } from '@/lib/notice'
 
 const emit = defineEmits<{ created: [name: string] }>()
 const open = useOverlay()
-const search = ref('')
 const client = useQueryClient()
 const provider = ref('')
 const origin = ref('')
@@ -34,11 +33,6 @@ const choices = useQuery({
     ask<string[]>(gitProviders + '/' + String(queryKey[1]) + '/repositories', signal),
   retry: false,
 })
-const filtered = computed(() =>
-  (choices.data.value ?? []).filter((url) =>
-    decodeURIComponent(url).toLowerCase().includes(search.value.trim().toLowerCase()),
-  ),
-)
 const canClone = computed(
   () =>
     open.value &&
@@ -65,7 +59,6 @@ watch(origin, (next) => {
   if (next) problem.value = ''
 })
 watch(provider, () => {
-  search.value = ''
   origin.value = ''
   problem.value = ''
 })
@@ -147,35 +140,13 @@ async function add() {
           </SelectItem>
         </Select>
       </Field>
-      <Input
-        v-if="(choices.data.value?.length ?? 0) > 12"
-        :model-value="search"
-        aria-label="Filter repositories"
-        type="search"
-        placeholder="Filter repositories"
-        :disabled="busy"
-        @update:model-value="search = String($event)"
-        @input="origin = ''"
+      <RepositoryCatalog
+        :key="provider"
+        v-model="origin"
+        :urls="choices.data.value ?? []"
+        :loading="choices.isFetching.value"
+        :disabled="busy || choices.isError.value"
       />
-      <Field class="min-w-0 gap-1.5"
-        ><FieldLabel id="managed-origin-label" for="managed-origin">Repository</FieldLabel>
-        <Select
-          id="managed-origin"
-          aria-labelledby="managed-origin-label"
-          :model-value="origin"
-          class="w-full min-w-0"
-          :disabled="busy || choices.isFetching.value || choices.isError.value || !filtered.length"
-          required
-          @update:model-value="origin = String($event)"
-        >
-          <SelectItem value="" disabled>
-            {{ choices.isFetching.value ? 'Loading repositories…' : 'Choose repository' }}
-          </SelectItem>
-          <SelectItem v-for="url in filtered" :key="url" :value="url">
-            {{ decodeURIComponent(url.replace(/^https:\/\/[^/]+\//, '')) }}
-          </SelectItem>
-        </Select>
-      </Field>
       <div
         v-if="provider && choices.isError.value"
         role="alert"
@@ -194,9 +165,6 @@ async function add() {
       <FieldError v-else-if="provider && choices.data.value?.length === 0" key="field-error-1"
         >This account has no visible repositories. Check its permissions or choose another
         provider.</FieldError
-      >
-      <FieldError v-else-if="search && !filtered.length" key="field-error-2"
-        >Try a different repository name.</FieldError
       >
       <p v-if="origin" class="wrap-anywhere text-muted-foreground">
         <span class="font-medium text-foreground">Clone URL</span> · {{ origin }}

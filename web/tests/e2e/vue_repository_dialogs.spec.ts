@@ -75,16 +75,16 @@ test('e2e_add_repository_opens_from_header_and_preserves_a_failed_clone_for_retr
   await add.click()
   const dialog = page.getByRole('dialog', { name: 'Add repository' })
   await choose(dialog.getByRole('combobox', { name: 'Git provider' }), 'acme')
-  await choose(dialog.getByRole('combobox', { name: 'Repository', exact: true }), source)
+  await choose(dialog.getByRole('button', { name: 'Repository', exact: true }), source)
   const clone = dialog.getByRole('button', { name: 'Clone and add' })
   await expect(clone).toBeEnabled()
-  await expect(dialog.getByRole('combobox', { name: 'Repository', exact: true })).toContainText(
+  await expect(dialog.getByRole('button', { name: 'Repository', exact: true })).toContainText(
     'northwind/inventory',
   )
   await captureDesign(page, 'add-repository')
   await clone.click()
   await expect(dialog.getByRole('alert')).toHaveText('Clone unavailable')
-  await expect(dialog.getByRole('combobox', { name: 'Repository', exact: true })).toHaveAttribute(
+  await expect(dialog.getByRole('button', { name: 'Repository', exact: true })).toHaveAttribute(
     'data-value',
     source,
   )
@@ -170,6 +170,101 @@ test('e2e_repository_settings_keep_the_draft_on_conflict_and_the_footer_in_view'
   await expect(dialog).toBeHidden()
   await expect(edit).toBeFocused()
   expect(writes).toBe(2)
+})
+
+test('e2e_search_the_whole_provider_catalog_without_submitting_the_clone_form', async ({
+  api,
+  page,
+}) => {
+  const failures: string[] = []
+  page.on('pageerror', (error) => failures.push(error.message))
+  const repositories = Array.from({ length: 1000 }, (_, index) => source + '-' + String(index))
+  const last = 'https://github.com/northwind/last-repository'
+  const nested = 'northwind/very-long-repository-name-that-wraps-inside-a-narrow-catalog'
+  repositories[1] = 'https://github.com/' + nested
+  repositories.push(last)
+  const clones: unknown[] = []
+  await page.route('**/api/git-providers', (route) =>
+    route.fulfill({
+      json: [{ id: 'acme', host: 'github', namespace: 'northwind', token_set: true }],
+    }),
+  )
+  await page.route('**/api/git-providers/acme/repositories', (route) =>
+    route.fulfill({ json: repositories }),
+  )
+  await page.route('**/api/projects', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: ['inventory'] })
+    clones.push(route.request().postDataJSON())
+    return route.fulfill({ json: { name: 'last-repository' } })
+  })
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(`${api.url}/repositories`)
+  await page.getByRole('button', { name: 'Add repository', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add repository' })
+  await choose(dialog.getByRole('combobox', { name: 'Git provider' }), 'acme')
+  const picker = dialog.getByRole('button', { name: 'Repository', exact: true })
+  await expect(picker).toBeEnabled()
+  await expect(dialog.getByLabel('Filter repositories')).toHaveCount(0)
+  // Counting after opening misses a full list mounted briefly before the popover is positioned.
+  const observe = await page.evaluateHandle(() => {
+    const seen = new Set<Element>()
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue
+          if (node.matches('[role="option"]')) seen.add(node)
+          node.querySelectorAll('[role="option"]').forEach((option) => seen.add(option))
+        }
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      return seen.size
+    }
+  })
+  await picker.press('Enter')
+  const search = page.getByRole('combobox', { name: 'Search repositories' })
+  await expect(search).toBeFocused()
+  const results = page.getByRole('listbox', { name: 'Available repositories' })
+  const options = results.getByRole('option')
+  await expect(
+    results.getByRole('option', { name: 'northwind/inventory-0', exact: true }),
+  ).toHaveAttribute('aria-setsize', String(repositories.length))
+  expect(await options.count()).toBeLessThan(50)
+  expect(await observe.evaluate((finish) => finish())).toBeLessThan(100)
+  const long = results.getByRole('option', { name: nested, exact: true })
+  const next = results.getByRole('option', { name: 'northwind/inventory-2', exact: true })
+  await expect(long).toBeInViewport()
+  await expect
+    .poll(
+      async () =>
+        (await next.evaluate((el) => el.getBoundingClientRect().top)) -
+        (await long.evaluate((el) => el.getBoundingClientRect().bottom)),
+    )
+    .toBeGreaterThanOrEqual(-1)
+  await captureDesign(page, 'repository-catalog-mobile')
+  await search.press('End')
+  await expect(results.getByRole('option', { name: 'northwind/last-repository' })).toBeInViewport()
+  await search.fill('MISSING')
+  await expect(results.getByText('Try a different repository name.')).toBeVisible()
+  await search.press('Escape')
+  await expect(picker).toBeFocused()
+  await picker.press('ArrowDown')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+  await search.fill(' LAST-REPO ')
+  await expect(options).toHaveCount(1)
+  await expect(options).toHaveText('northwind/last-repository')
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  await expect(picker).toHaveAttribute('data-value', last)
+  await expect(dialog).toContainText(last)
+  expect(clones).toStrictEqual([])
+  await dialog.getByRole('button', { name: 'Clone and add' }).click()
+  await expect(dialog).toBeHidden()
+  expect(clones).toStrictEqual([{ provider: 'acme', origin: last }])
+  expect(failures).toStrictEqual([])
 })
 
 test('e2e_first_provider_setup_replaces_the_repository_dialog_in_history', async ({
