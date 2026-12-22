@@ -96,10 +96,12 @@ watch(result, (current, previous) => {
     void client.invalidateQueries({ queryKey: ['project-health'] })
 })
 function refused(error: unknown) {
-  unknownStart.value = !(error instanceof Refused && error.status && error.status < 500)
-  refusal.value = unknownStart.value
-    ? 'The start was not confirmed. Scan again to check whether verification started.'
-    : String(error instanceof Error ? error.message : error)
+  if (error instanceof Refused && error.status !== undefined && error.status < 500) {
+    refusal.value = error.message
+    return
+  }
+  unknownStart.value = true
+  refusal.value = 'The start was not confirmed. Scan again to check whether verification started.'
 }
 async function verify(apply = false): Promise<void> {
   if (sending.value || pending.value || reading.value || unknownStart.value) return
