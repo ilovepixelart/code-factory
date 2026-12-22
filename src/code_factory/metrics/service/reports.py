@@ -46,10 +46,8 @@ def check_last(last: int | None) -> None:
 
 async def timelines_of(deps: Deps, repos: list[TrackedRepo]) -> list[tuple[str, TicketFlow]]:
     """Every ticket of the repositories, archived included, with its repository's name."""
-    found: list[tuple[str, TicketFlow]] = []
-    for repo in repos:
-        found.extend((repo.name, t) for t in await deps.ports.tickets.flow_facts(repo.name))
-    return found
+    found = await deps.ports.tickets.flow_by_repository([repo.name for repo in repos])
+    return [(repo.name, t) for repo in repos for t in found[repo.name]]
 
 
 async def step_times(deps: Deps, last: int | None) -> list[StepTime]:

@@ -178,3 +178,53 @@ async def test_usage_subscription_is_replaced_and_closed_on_invalid_input(
     assert ended.is_set()
     notify.assert_called_once_with('{"type": "usage"}')
     socket.close.assert_awaited_once_with(code=1008)
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_failed_watch_logs_no_private_detail_and_rechecks_access_before_retry(
+    offline_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    allowed: bool,
+) -> None:
+    resources = build_resources(offline_settings)
+    monkeypatch.setattr(live, "WATCH_RETRY_S", 0.001)
+    settled = asyncio.Event()
+    calls = 0
+    checks = 0
+
+    async def authorized() -> bool:
+        nonlocal checks
+        checks += 1
+        if checks == 1 or allowed:
+            return True
+        settled.set()
+        return False
+
+    async def observe(ids: tuple[str, ...], changed: Callable[[], None]) -> None:
+        nonlocal calls
+        assert ids == ("private-session",)
+        calls += 1
+        if calls < 3:
+            raise OSError("private-path")
+        changed()
+        settled.set()
+        await asyncio.Event().wait()
+
+    async def receive() -> object:
+        if not checks:
+            return {"type": "usage", "sessions": ["private-session"]}
+        await asyncio.wait_for(settled.wait(), 1)
+        raise WebSocketDisconnect
+
+    socket = Mock()
+    socket.receive_json = receive
+    resources.live_watches["usage"] = observe
+    notify = Mock()
+    await live._subscriptions(socket, resources, notify, authorized)
+    assert calls == (3 if allowed else 1)
+    assert checks == (3 if allowed else 2)
+    assert caplog.text.count("usage watch failed") == 1
+    assert "private-" not in caplog.text
+    assert [call.args[0] for call in notify.call_args_list] == ['{"type": "usage"}'] * calls

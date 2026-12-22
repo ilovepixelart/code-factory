@@ -4,8 +4,10 @@ import asyncio
 import base64
 import hashlib
 import json
+import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -30,7 +32,7 @@ from code_factory.platform.errors import (
 from code_factory.platform.mcp import custom, local_stdio
 from code_factory.platform.mcp import jira_login as jira
 from code_factory.platform.mcp.atlassian import Atlassian
-from code_factory.platform.mcp.grants import GrantRule, Grants
+from code_factory.platform.mcp.grants import GrantRule, Grants, fingerprint
 from code_factory.platform.services import Services
 
 
@@ -224,11 +226,55 @@ async def test_custom_tools_require_owner_action(
     with pytest.raises(BadRequestError):
         await store.request(server, None, missing)
     invocation = custom.Invocation(name="echo", arguments={"message": "hello"})
-    assert await store.request(server, None, invocation) == "hello"
+    read = Path.read_bytes
+    reads: list[tuple[Path, int]] = []
+
+    def observe(path: Path) -> bytes:
+        if store.root in path.parents:
+            reads.append((path.parent, threading.get_ident()))
+        return read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_bytes", observe)
+        assert await store.request(server, None, invocation) == "hello"
+    assert any(folder == store.root for folder, _ in reads)
+    assert any(folder == store.root / "controls" for folder, _ in reads)
+    assert all(worker != threading.get_ident() for _, worker in reads)
     assert calls == ["hello"]
     store.remove(server.id)
     with pytest.raises(NotFoundError):
         store.find(server.id)
+
+
+@pytest.mark.parametrize("change", ["block", "disable"])
+async def test_mcp_rechecks_permission_after_tool_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    store = custom.CustomServers(tmp_path)
+    monkeypatch.setattr(custom, "_address", AsyncMock(return_value="8.8.8.8"))
+    server = await store.add(custom.ServerForm(name="Docs", url="https://example.org/mcp"))
+    remote = AsyncMock()
+    remote.__aenter__.return_value = remote
+    monkeypatch.setattr(custom, "Client", lambda _: remote)
+    tool = SimpleNamespace(name="fetch", description="", input_schema={})
+
+    async def discover() -> list[SimpleNamespace]:
+        if change == "disable":
+            settings = custom.ServerSettings(name=server.name, enabled=False)
+            await asyncio.to_thread(store.configure, server.id, settings)
+        else:
+            rule = GrantRule(
+                name=tool.name, mode="block", fingerprint=fingerprint(tool.name, "", {})
+            )
+            await asyncio.to_thread(Grants(store.root, server.id).update, rule=rule)
+        return [tool]
+
+    remote.list_tools.side_effect = discover
+    call = custom.Invocation(name=tool.name, arguments={})
+    with pytest.raises(ForbiddenError):
+        await store.request(server, None, call)
+    remote.list_tools.assert_awaited_once()
+    remote.call_tool.assert_not_awaited()
 
 
 def panel(site: Atlassian, login: jira.JiraLogin) -> FastAPI:

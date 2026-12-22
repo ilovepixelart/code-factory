@@ -22,7 +22,7 @@ from code_factory.agents.service import StartKit
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.runs.adapters.reviewer import ask_reviewer
-from code_factory.runs.models import Decision, PermissionRequest, Review, Run
+from code_factory.runs.models import PERMISSION_WAIT_S, Decision, PermissionRequest, Review, Run
 from code_factory.runs.ports import Config
 from code_factory.runs.repository import PermissionRepository, RunRepository
 from code_factory.runs.rules.hook_output import (
@@ -34,7 +34,6 @@ from code_factory.runs.rules.hook_output import (
 from code_factory.runs.rules.reviews import review_verdict, settled_verdict, still_reviewed
 from code_factory.runs.service.base import utc_now
 
-WAIT_S = 540
 POLL_S = 2.0
 KEEP_DECISIONS = timedelta(days=90)
 REVIEW_INPUT_LIMIT = 65_536
@@ -83,7 +82,7 @@ class PermissionService:
         self,
         run_id: str,
         payload: dict[str, Any],
-        wait: float = WAIT_S,
+        wait: float = PERMISSION_WAIT_S,
         *,
         sandboxed: bool = False,
         on_pending: Callable[[str], Awaitable[None]] | None = None,
@@ -287,8 +286,9 @@ class PermissionService:
                 msg = "no such permission request"
                 raise NotFoundError(msg)
             refusal = _refusal(found)
-            if refusal is None and found.requested_at < now - timedelta(seconds=WAIT_S):
-                await repo.expire_before(now - timedelta(seconds=WAIT_S))
+            cutoff = now - timedelta(seconds=PERMISSION_WAIT_S)
+            if refusal is None and found.requested_at < cutoff:
+                await repo.expire_before(cutoff)
                 refusal = (ConflictError, WAITED_TOO_LONG)
             if refusal is None and not await repo.answer(
                 request_id, "allow" if allow else "deny", by, now
@@ -321,14 +321,19 @@ class PermissionService:
         """Expire every request older than the wait; the ones expired."""
         async with self._uow() as session:
             return await PermissionRepository(session).expire_before(
-                now - timedelta(seconds=WAIT_S)
+                now - timedelta(seconds=PERMISSION_WAIT_S)
             )
 
     async def pending(self, now: datetime) -> list[PermissionRequest]:
-        """The requests still waiting for the owner, oldest first; stale ones are expired first."""
-        await self.expire(now)
+        """Only write on an Inbox read when there really are stale requests to expire."""
+        cutoff = now - timedelta(seconds=PERMISSION_WAIT_S)
         async with self._uow() as session:
-            return await PermissionRepository(session).pending()
+            repo = PermissionRepository(session)
+            pending = await repo.pending()
+            if pending and pending[0].requested_at < cutoff:
+                await repo.expire_before(cutoff)
+                return [r for r in pending if r.requested_at >= cutoff]
+            return pending
 
     async def withdraw_pending(self, before: datetime) -> int:
         """End the pending requests made before `before`: the waiters of a previous process."""

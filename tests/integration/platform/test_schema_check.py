@@ -1,5 +1,6 @@
 """The startup check: the app never migrates, it reads the state and refuses what it cannot read."""
 
+import threading
 import time
 
 import pytest
@@ -69,6 +70,14 @@ async def test_the_app_does_not_migrate_a_database_that_is_behind(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(schema_module, "EXPECTED_REVISION", "a_newer_revision")
+    owner = threading.get_ident()
+    verify = schema_module.verify_schema
+
+    def check(state: SchemaState) -> None:
+        assert threading.get_ident() != owner
+        verify(state)
+
+    monkeypatch.setattr(schema_module, "verify_schema", check)
     lifespan = running_lifespan(create_app(settings, guarded=False))
     with pytest.raises(SchemaMismatchError, match="code-factory db upgrade"):
         async with lifespan:

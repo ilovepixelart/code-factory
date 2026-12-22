@@ -5,13 +5,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import cast
 
-from sqlalchemy import Float, Text, delete, func, select, text, update
+from sqlalchemy import Float, Text, delete, func, or_, select, text, update
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.sessions.models import Event, NewEvent, Reject
+from code_factory.sessions.rules.derive import CLOSES_ACTIONS, TOOL_RESULTS
+from code_factory.sessions.rules.timeline import resolves_output
 from code_factory.sessions.tables import (
     SessionEventRow,
     SessionRejectRow,
@@ -236,6 +238,33 @@ class LedgerRepository:
             return [], 0, 0
         events = await self.events_from(session_id, lower, upto=upper)
         return events, total, earlier
+
+    async def call_events(self, session_id: str, seq: int) -> list[Event]:
+        """Read one call and its first decisive event without loading the remaining history."""
+        row = SessionEventRow
+        query = (
+            select(*_COLUMNS)
+            .where(
+                row.session_id == session_id,
+                row.seq >= seq,
+                or_(row.seq == seq, row.event.in_((*TOOL_RESULTS, *CLOSES_ACTIONS))),
+            )
+            .order_by(row.seq)
+            .execution_options(yield_per=16)
+        )
+        cursor = await self._session.stream(query)
+        try:
+            first = await anext(cursor, None)
+            if first is None or first.seq != seq or first.event != "PreToolUse":
+                return []
+            call = _event(first)
+            async for candidate in cursor:
+                event = _event(candidate)
+                if resolves_output(call, event):
+                    return [call, event]
+            return [call]
+        finally:
+            await cursor.close()
 
     async def events_from(
         self, session_id: str, seq: int = 0, *, upto: int | None = None

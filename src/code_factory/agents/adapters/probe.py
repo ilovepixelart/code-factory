@@ -66,7 +66,7 @@ async def harness_version(runtime: str, excluded: tuple[Path, ...]) -> str:
 
 async def codex_version() -> str:
     """The installed CLI version sent to the Codex catalog."""
-    return await harness_version("codex", (Path.cwd(),))
+    return await harness_version("codex", (await asyncio.to_thread(Path.cwd),))
 
 
 def _refused(error: BaseException | None) -> bool:

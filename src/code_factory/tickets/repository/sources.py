@@ -1,14 +1,16 @@
-"""Explicit owner resolution of a tracker source under the repository write lock."""
+"""Ticket filing lookups and owner resolution of a tracker source under the write lock."""
 
 import re
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.errors import ConflictError
+from code_factory.tickets.models import TicketSource
 from code_factory.tickets.rules import ticket_id
-from code_factory.tickets.tables import TicketActivityRow, TicketRow
+from code_factory.tickets.tables import BOARD_ORDER, VISIBLE, TicketActivityRow, TicketRow
 
 _JIRA = re.compile(r"(?:https?://[^/?#]+/browse/)?([A-Z][A-Z0-9_]*-\d+)/?(?:[?#].*)?", re.ASCII)
 
@@ -17,6 +19,24 @@ class SourceQueries:
     """Keep the unique source reservation until a replacement is explicitly confirmed."""
 
     _session: AsyncSession
+
+    async def filed_sources(self, repositories: Sequence[str], prefix: str) -> list[TicketSource]:
+        """The same order and visibility as a default ticket list, with a literal prefix."""
+        t = TicketRow
+        rows = await self._session.execute(
+            select(t.number, t.repository, t.source, t.merged)
+            .where(
+                VISIBLE,
+                t.archived.is_(False),
+                t.repository.in_(repositories),
+                t.source.startswith(prefix, autoescape=True),
+            )
+            .order_by(*BOARD_ORDER)
+        )
+        return [
+            TicketSource(id=ticket_id(n), repository=repo, source=source, merged=merged)
+            for n, repo, source, merged in rows
+        ]
 
     async def tracker_owner(self, repository: str, source: str) -> TicketRow | None:
         """Lock the current owner, preferring a live ticket over an old alias."""

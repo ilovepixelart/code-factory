@@ -11,7 +11,7 @@ import os
 import re
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict, Unpack
@@ -226,12 +226,6 @@ class GitRunner:
             msg = f"git {args[0] if args else ''} failed: {why[-1] if why else 'no output'}"
             raise UnavailableError(msg)
         return done.stdout.strip()
-
-
-async def acquire_all(stack: AsyncExitStack, *locks: asyncio.Lock) -> None:
-    """Take several locks in the order given."""
-    for lock in locks:
-        await stack.enter_async_context(lock)
 
 
 __all__ = ["GitResult", "GitRunner", "TreeRedirectedError", "child_env"]

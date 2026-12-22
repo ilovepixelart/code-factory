@@ -1,6 +1,7 @@
 """The owner's small commands: sign-out, audit export, error and recall."""
 
 import argparse
+import asyncio
 import json
 import sys
 from datetime import UTC, datetime
@@ -48,9 +49,13 @@ def _configure_error(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _payload() -> object:
+    return json.loads(sys.stdin.read() or "{}")
+
+
 def _report() -> object:
     try:
-        return json.loads(sys.stdin.read() or "{}")
+        return _payload()
     except json.JSONDecodeError:
         return {}
 
@@ -62,7 +67,7 @@ async def _error(args: argparse.Namespace, services: Services) -> int:
         return 2
     try:
         reported = await services.get(HookService).report_error(
-            repository, _report(), datetime.now(UTC)
+            repository, await asyncio.to_thread(_report), datetime.now(UTC)
         )
     except CodeFactoryError as error:
         sys.stderr.write(f"{error}\n")
@@ -77,7 +82,7 @@ async def _error(args: argparse.Namespace, services: Services) -> int:
 
 
 async def _folder_repository(services: Services) -> str | None:
-    checkout = await services.get(Checkouts).of(str(Path.cwd()))
+    checkout = await services.get(Checkouts).of(str(await asyncio.to_thread(Path.cwd)))
     return checkout.repository if checkout else None
 
 
@@ -92,10 +97,10 @@ async def _recalled(services: Services) -> str | None:
     Recall never fails the owner's session.
     """
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        payload = await asyncio.to_thread(_payload)
         if not isinstance(payload, dict):
             return None
-        cwd = str(payload.get("cwd") or Path.cwd())
+        cwd = str(payload.get("cwd") or await asyncio.to_thread(Path.cwd))
         recalled = await services.get(HookService).recall(cwd=cwd, actor=None)
     except Exception:  # noqa: BLE001
         return None

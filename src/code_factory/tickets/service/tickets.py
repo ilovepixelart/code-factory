@@ -19,16 +19,16 @@ from code_factory.tickets.models import (
 from code_factory.tickets.repository import DocumentRepository, TicketRepository
 from code_factory.tickets.repository.intake import IntakeLinks
 from code_factory.tickets.rules import (
-    MAX_NUMBER,
     check_branch,
     check_coordinator_fields,
     clean_fields,
     field_text,
+    lookup_numbers,
     ticket_id,
     ticket_number,
 )
 from code_factory.tickets.service.activity import to_activity
-from code_factory.tickets.service.common import not_found, to_ticket
+from code_factory.tickets.service.common import not_found, with_relations
 from code_factory.tickets.service.documents import document_index
 from code_factory.tickets.service.fieldwrite import insert_ticket, read_ticket, write_fields
 from code_factory.tickets.service.lookups import TicketLookups, to_ref
@@ -133,11 +133,8 @@ class TicketService(TicketLookups):
     async def repository_of(self, ticket: str) -> str | None:
         """The repository the ticket belongs to, `None` when there is no such ticket."""
         number = ticket_number(ticket)
-        if number > MAX_NUMBER:
-            return None
         async with self._uow() as session:
-            row = await TicketRepository(session).find(number)
-            return None if row is None else row.repository
+            return await TicketRepository(session).repository_of(number)
 
     async def get_view(self, ticket: str) -> TicketView:
         """The ticket, its document index (no text) and its five latest records, newest first."""
@@ -169,7 +166,7 @@ class TicketService(TicketLookups):
         """
         where = where or TicketFilter()
         parent = ticket_number(where.parent) if where.parent is not None else None
-        wanted = None if where.ids is None else [ticket_number(i) for i in where.ids]
+        wanted = None if where.ids is None else lookup_numbers(where.ids)
         if wanted == []:
             return []
         async with self._uow() as session:
@@ -178,11 +175,14 @@ class TicketService(TicketLookups):
                 rows = await tickets.select(where, parent, wanted)
             else:
                 rows = await tickets.select_page(where, parent, wanted, limit, cursor)
-            numbers = [row.number for row in rows]
-            links = await tickets.links_of(numbers)
-            pulls = await tickets.pull_requests_of(numbers)
-        found = [to_ticket(row, links[row.number], pulls.get(row.number)) for row in rows]
+            found = await with_relations(tickets, rows)
         return [t for t in found if where.column is None or t.column is where.column]
+
+    async def board_with_links(self) -> builtins.list[Ticket]:
+        """Board candidates and the archived tickets that have a direct link to one."""
+        async with self._uow() as session:
+            tickets = TicketRepository(session)
+            return await with_relations(tickets, await tickets.board_rows())
 
     async def linking_to(self, ticket: str) -> builtins.list[str]:
         """IDs of tickets that name this ticket as their parent or blocker."""

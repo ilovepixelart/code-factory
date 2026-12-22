@@ -47,10 +47,13 @@ const scan = useQuery({
   refetchInterval: 30000,
 })
 const host = scan.data
-const { filter, account, source, unavailable, loading, refreshSources, showAll } =
+const { filter, account, tracked, source, unavailable, loading, refreshSources, showAll } =
   useRepositorySources()
 const repositories = computed(() => {
-  const rows = host.value?.repositories ?? []
+  // The registry is enough for actions. Only a finished scan can report health or failures.
+  const rows = host.value
+    ? host.value.repositories.map((report) => ({ name: report.name, report }))
+    : tracked.value.map((name) => ({ name, report: undefined }))
   return filter.value ? rows.filter((repo) => source(repo.name) === filter.value) : rows
 })
 function refresh() {
@@ -65,7 +68,9 @@ function needsHelp(repo: Checkout) {
     !repo.commit
   )
 }
-const attention = computed(() => repositories.value.filter(needsHelp))
+const attention = computed(() =>
+  repositories.value.filter(({ report }) => report && needsHelp(report)),
+)
 const onlyIssues = ref(false)
 const added = ref('')
 const visible = computed(() => {
@@ -145,17 +150,17 @@ function saved(name: string, created = false) {
         >Could not refresh repository sources. Use Refresh report to try again.</AlertDescription
       >
     </Alert>
-    <output v-if="filter && loading && host" aria-label="Provider filter"
+    <output v-if="filter && loading && (host || tracked.length)" aria-label="Provider filter"
       >Loading linked repositories…</output
     >
     <SectionCard
-      v-if="host && (!filter || (account && !loading && !unavailable))"
+      v-if="(host || repositories.length) && (!filter || (account && !loading && !unavailable))"
       heading="repository-readiness"
       title="Repository readiness"
       :count="repositories.length"
       :empty="!visible.length"
     >
-      <template #action>
+      <template v-if="host" #action>
         <Button
           type="button"
           size="sm"
@@ -167,7 +172,7 @@ function saved(name: string, created = false) {
           }})</Button
         >
       </template>
-      <template #toolbar>
+      <template v-if="host" #toolbar>
         <p class="text-sm text-muted-foreground">
           Last scan {{ new Date(scan.dataUpdatedAt.value).toLocaleString() }} · Scans run every 30
           seconds.
@@ -195,41 +200,50 @@ function saved(name: string, created = false) {
       </template>
       <ItemGroup v-if="visible.length" aria-label="Repositories" class="gap-3">
         <ContentCard
-          v-for="repo in visible"
-          :key="repo.name"
+          v-for="{ name, report } in visible"
+          :key="name"
           role="listitem"
           class="@container p-4"
-          :class="{ 'ring-2 ring-primary/50': repo.name === added }"
+          :class="{ 'ring-2 ring-primary/50': name === added }"
         >
           <div
             class="grid items-center gap-3 @xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="wrap-anywhere font-semibold">{{ repo.name }}</h3>
-                <Badge v-if="repo.name === added" variant="secondary">Just added</Badge>
+                <h3 class="wrap-anywhere font-semibold">{{ name }}</h3>
+                <Badge v-if="name === added" variant="secondary">Just added</Badge>
               </div>
               <div class="mt-1 flex flex-wrap items-center gap-2">
-                <Badge v-if="source(repo.name) !== undefined && !unavailable" variant="secondary">
-                  {{ source(repo.name) === null ? 'Local checkout' : 'Managed clone' }}
+                <Badge
+                  v-if="source(name) !== undefined && !unavailable"
+                  key="source"
+                  variant="secondary"
+                >
+                  {{ source(name) === null ? 'Local checkout' : 'Managed clone' }}
                 </Badge>
-                <Badge variant="outline">{{
-                  repo.publishes === null || repo.publishes === undefined
+                <Badge v-if="report" key="delivery" variant="outline">{{
+                  report.publishes === null || report.publishes === undefined
                     ? 'Unknown delivery'
-                    : repo.publishes
+                    : report.publishes
                       ? 'Remote PR'
                       : 'Local review'
                 }}</Badge>
-                <code class="text-sm text-muted-foreground">{{
-                  repo.commit.slice(0, 9) || 'No default branch'
+                <code v-if="report" class="text-sm text-muted-foreground">{{
+                  report.commit.slice(0, 9) || 'No default branch'
                 }}</code>
               </div>
             </div>
-            <div class="min-w-0 wrap-anywhere">
-              <p class="text-sm text-muted-foreground">Configured checks</p>
-              {{ repo.gates?.join(' · ') || 'None reported' }}
-            </div>
-            <RepositoryReadiness :repo="repo" />
+            <template v-if="report">
+              <div class="min-w-0 wrap-anywhere">
+                <p class="text-sm text-muted-foreground">Configured checks</p>
+                {{ report.gates?.join(' · ') || 'None reported' }}
+              </div>
+              <RepositoryReadiness :repo="report" />
+            </template>
+            <p v-else class="text-sm text-muted-foreground @xl:col-span-2">
+              {{ scan.isError.value ? 'Readiness unavailable' : 'Checking readiness…' }}
+            </p>
             <div
               class="flex flex-wrap items-center gap-2 @xl:col-span-full @4xl:col-span-1 @4xl:justify-end"
             >
@@ -237,19 +251,19 @@ function saved(name: string, created = false) {
                 type="button"
                 size="sm"
                 variant="outline"
-                :aria-label="'Inspect ' + repo.name"
-                :aria-expanded="expanded === repo.name"
-                @click="expanded = expanded === repo.name ? '' : repo.name"
-                >{{ expanded === repo.name ? 'Close' : 'Inspect' }}</Button
+                :aria-label="'Inspect ' + name"
+                :aria-expanded="expanded === name"
+                @click="expanded = expanded === name ? '' : name"
+                >{{ expanded === name ? 'Close' : 'Inspect' }}</Button
               >
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 aria-haspopup="dialog"
-                :aria-label="'Repository settings for ' + repo.name"
+                :aria-label="'Repository settings for ' + name"
                 :disabled="editor?.saving"
-                @click="editor?.show($event, repo.name)"
+                @click="editor?.show($event, name)"
               >
                 <HugeiconsIcon
                   :icon="Settings02Icon"
@@ -260,27 +274,23 @@ function saved(name: string, created = false) {
               <Button
                 type="button"
                 size="sm"
-                :variant="repo.name === added ? 'default' : 'outline'"
+                :variant="name === added ? 'default' : 'outline'"
                 aria-haspopup="dialog"
-                :aria-label="'New ticket for ' + repo.name"
-                @click="openTicket(repo.name)"
+                :aria-label="'New ticket for ' + name"
+                @click="openTicket(name)"
               >
                 <HugeiconsIcon :icon="PlusSignIcon" data-icon="inline-start" aria-hidden="true" />
                 New ticket
               </Button>
             </div>
           </div>
-          <FieldError v-for="reason in repo.blockers" :key="reason" class="mt-2">
+          <FieldError v-for="reason in report?.blockers" :key="reason" class="mt-2">
             {{ reason }}
           </FieldError>
-          <FieldError v-if="repo.environment_failed" class="mt-2">
+          <FieldError v-if="report?.environment_failed" class="mt-2">
             Inspect setup, repair the environment and rerun verification to resume automatic work.
           </FieldError>
-          <RepositorySetupCheck
-            v-if="expanded === repo.name"
-            :repository="repo.name"
-            class="mt-3 border-t"
-          />
+          <RepositorySetupCheck v-if="expanded === name" :repository="name" class="mt-3 border-t" />
         </ContentCard>
       </ItemGroup>
     </SectionCard>

@@ -3,18 +3,22 @@
 import asyncio
 import hashlib
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from code_factory.platform.db.listen import ListenConnection
-from code_factory.platform.module import Resources
+from code_factory.platform.module import LiveWatch, Resources
 from code_factory.platform.web.guard import SessionCheck, owner_cookie
 from code_factory.platform.web.middleware import host_allowed
 
 MAX_USAGE_IDS = 4096
 MAX_SESSION_ID = 1024
+WATCH_RETRY_S = 5.0
+MAX_WATCH_RETRY_S = 60.0
+logger = logging.getLogger(__name__)
 
 UNAVAILABLE = '{"type":"unavailable"}'
 READY = '{"type":"ready"}'
@@ -176,6 +180,33 @@ def _subscription(message: object) -> tuple[str, tuple[str, ...]]:
     return topic, tuple(sessions)
 
 
+async def _watch(
+    topic: str,
+    observe: LiveWatch,
+    ids: tuple[str, ...],
+    changed: Callable[[], None],
+    authorized: Callable[[], Awaitable[bool]],
+) -> None:
+    """Keep other topics live and request a snapshot while a file watch is unavailable."""
+    delay = WATCH_RETRY_S
+    failed = False
+    while True:
+        try:
+            if failed and not await authorized():
+                return
+            await observe(ids, changed)
+        except Exception as error:  # noqa: BLE001  # a failed source must not end the socket
+            if not failed:
+                # A filesystem error can contain private paths or session IDs.
+                logger.warning("Live %s watch failed (%s). Retrying.", topic, type(error).__name__)
+                failed = True
+            changed()
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, MAX_WATCH_RETRY_S)
+        else:
+            return
+
+
 async def _subscriptions(
     socket: WebSocket,
     resources: Resources,
@@ -196,7 +227,9 @@ async def _subscriptions(
             observe = resources.live_watches.get(topic)
             if observe and (ids or topic == "config"):
                 frame = json.dumps({"type": topic})
-                watchers[topic] = asyncio.create_task(observe(ids, partial(notify, frame)))
+                watchers[topic] = asyncio.create_task(
+                    _watch(topic, observe, ids, partial(notify, frame), authorized)
+                )
     except WebSocketDisconnect:
         return
     except TypeError, ValueError:

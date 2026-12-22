@@ -15,14 +15,15 @@ from code_factory.evals.models import (
     StartedBy,
 )
 from code_factory.evals.ports import Places, Tickets
-from code_factory.evals.repository import EvalRepository
-from code_factory.evals.rules import compare, counts, due, report_lines, set_name_ok
+from code_factory.evals.repository import AnswerTotals, EvalRepository
+from code_factory.evals.rules import compare, due, report_lines, set_name_ok
 from code_factory.evals.service.improvements import LinkedImprovements
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 
 WEEK = timedelta(days=7)
 MONTH = timedelta(days=30)
+NO_ANSWERS = AnswerTotals(total=Counts(), recent=Counts())
 
 
 def utc_now() -> datetime:
@@ -134,23 +135,26 @@ class JudgeService:
                 repository, session_id, score, findings, self._clock(), log=log, cost=cost, by=by
             )
 
-    async def _answers(self, repository: str, since: datetime, until: datetime) -> list[AnswerRow]:
-        async with self._uow() as session:
-            return await EvalRepository(session).answers(repository, since, until)
-
     async def scorer_table(self) -> list[ScorerRow]:
         """Every tracked repository's scorers with their 7 and 30 day counts and open ticket."""
         now = self._clock()
+        configured = await self._places.configured()
+        if not configured:
+            return []
+        repositories = list(configured)
+        async with self._uow() as session:
+            totals = await EvalRepository(session).answer_counts(
+                repositories, now - MONTH, now + datetime.resolution, recent_since=now - WEEK
+            )
+        filed = await self._tickets.filed(repositories)
         rows: list[ScorerRow] = []
-        for repository in await self._places.names():
-            scorers = await self._places.scorers(repository)
-            if not scorers:
-                continue
-            answers = await self._answers(repository, now - MONTH, now + datetime.resolution)
-            filed = await self._tickets.filed(repository)
+        for repository, scorers in configured.items():
             for scorer in scorers:
+                answers = totals.get((repository, scorer.name), NO_ANSWERS)
                 prefix = f"scorer:{scorer.name}@"
-                ticket = next((f.id for f in filed if f.open and f.source.startswith(prefix)), "")
+                ticket = next(
+                    (f.id for f in filed[repository] if f.open and f.source.startswith(prefix)), ""
+                )
                 rows.append(
                     ScorerRow(
                         repository=repository,
@@ -159,8 +163,8 @@ class JudgeService:
                         stage=scorer.stage,
                         sample=scorer.sample,
                         threshold=scorer.threshold,
-                        week=counts(answers, scorer.name, now - WEEK),
-                        month=counts(answers, scorer.name, now - MONTH),
+                        week=answers.recent,
+                        month=answers.total,
                         ticket=ticket,
                     )
                 )
@@ -170,25 +174,28 @@ class JudgeService:
         self, since: datetime, until: datetime
     ) -> list[tuple[str, Scorer, Counts]]:
         """Each repository's scorers with their answers in `[since, until)`."""
-        found: list[tuple[str, Scorer, Counts]] = []
-        for repository in await self._places.names():
-            scorers = await self._places.scorers(repository)
-            if not scorers:
-                continue
-            answers = await self._answers(repository, since, until)
-            found += [(repository, s, counts(answers, s.name, since)) for s in scorers]
-        return found
+        configured = await self._places.configured()
+        if not configured:
+            return []
+        async with self._uow() as session:
+            totals = await EvalRepository(session).answer_counts(list(configured), since, until)
+        return [
+            (repository, scorer, totals.get((repository, scorer.name), NO_ANSWERS).total)
+            for repository, scorers in configured.items()
+            for scorer in scorers
+        ]
 
     async def scorer_firings(self, repository: str) -> list[ScorerFiring]:
         """The tickets the repository's scorers are due to file; the follower files them."""
         scorers = await self._places.scorers(repository)
         if not scorers:
             return []
-        answers = await self._answers(
-            repository, datetime.min.replace(tzinfo=UTC), self._clock() + datetime.resolution
-        )
-        filed = await self._tickets.filed(repository)
-        found = [due(s, answers, filed) for s in scorers]
+        async with self._uow() as session:
+            answers = await EvalRepository(session).failed_answers(repository, self._clock())
+        if not answers:
+            return []
+        filed = await self._tickets.filed([repository])
+        found = [due(s, answers, filed[repository]) for s in scorers]
         return [firing for firing in found if firing is not None]
 
     async def claim_day(self, repository: str, day: date) -> bool:

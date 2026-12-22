@@ -6,6 +6,7 @@ hand-worked file cases."""
 import os
 from pathlib import Path
 from typing import override
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -15,6 +16,7 @@ from code_factory.settings import service as service_module
 from code_factory.settings.adapters import Files, FileTimedOut
 from code_factory.settings.models.errors import ConfigUnjudgedError
 from code_factory.settings.service import SettingsService
+from code_factory.settings.service import checks as checks_module
 from settings_support import write
 
 CONFIG = ".code-factory/config.toml"
@@ -266,6 +268,52 @@ class FlakyFiles(CountingFiles):
                 raise FileTimedOut(relative)
             return None
         return await super().read_below(root, relative, limit, strict=strict)
+
+
+async def test_a_batch_keeps_override_failures_local_and_retries_them_next_time(
+    uow: UnitOfWork, tmp_path: Path
+) -> None:
+    service = SettingsService(uow, factory_id="local")
+    saved, linked, invalid = (tmp_path / name for name in ("saved", "linked", "invalid"))
+    for root in (saved, linked, invalid):
+        root.mkdir()
+        await service.save_project(root, '[tickets]\nprefix = "DB"\n', 0, allow_override=True)
+    (linked / CONFIG).parent.mkdir()
+    (linked / CONFIG).symlink_to(saved / "elsewhere")
+    (saved / "elsewhere").write_text('[tickets]\nprefix = "WRONG"\n')
+    config_text(
+        invalid,
+        '[[automations]]\nname = "daily"\nevery = "day"\ntitle = "Daily"\ntemplate = "absent.md"\n',
+    )
+
+    result = await service.load_many([saved, linked, invalid])
+    assert result[saved] == await service.load(saved)
+    assert await service.ticket_prefix(saved) == "DB"
+    assert isinstance(result[linked], ConfigUnjudgedError)
+    assert isinstance(result[invalid], ConfigUnjudgedError)
+    (linked / CONFIG).unlink()
+    config_text(invalid, '[tickets]\nprefix = "FIXED"\n')
+    recovered = await service.load_many([saved, linked, invalid])
+    assert recovered[linked] == result[saved]
+    assert recovered[invalid] == await service.load(invalid)
+    assert await service.ticket_prefix(invalid) == "FIXED"
+
+
+async def test_a_managed_override_timeout_never_uses_stale_or_default_settings(
+    uow: UnitOfWork, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved = SettingsService(uow, factory_id="local")
+    await saved.save_project(tmp_path, '[tickets]\nprefix = "DB"\n', 0, allow_override=True)
+    config_text(tmp_path, '[tickets]\nprefix = "FILE"\n')
+    service = SettingsService(uow, files=FlakyFiles(), factory_id="local")
+    with pytest.raises(ConfigUnjudgedError, match="Reading repository overrides timed out"):
+        await service.load(tmp_path)
+    assert await service.ticket_prefix(tmp_path) == "FILE"
+    with monkeypatch.context() as patch:
+        patch.setattr(checks_module, "in_thread", AsyncMock(return_value=None))
+        with pytest.raises(ConfigUnjudgedError, match="validation timed out"):
+            await service.load(tmp_path)
+    assert await service.ticket_prefix(tmp_path) == "FILE"
 
 
 async def test_a_read_that_timed_out_is_refused_and_not_remembered_as_an_empty_config(

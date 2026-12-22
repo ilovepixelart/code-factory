@@ -3,12 +3,16 @@
 import json
 import statistics
 import time
+from collections.abc import Sequence
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from code_factory.platform.text import Paging
+from code_factory.sessions.models import Event
 from code_factory.sessions.repository import LedgerRepository
+from code_factory.sessions.repository import ledger as event_ledger
 from code_factory.sessions.rules.timeline import VISIBLE_EVENTS
 from code_factory.sessions.service import SessionService
 from sessions_values import NOW
@@ -63,3 +67,54 @@ async def test_a_long_session_only_decodes_the_requested_timeline_suffix(
     assert (len(events), total, earlier) == (500, 5000, 2250)
     assert events[0].name == "UserPromptSubmit"
     assert events[-1].name == "Stop"
+
+
+@pytest.mark.parametrize(
+    ("boundary", "output"),
+    [
+        ("PostToolUseFailure", "failed"),
+        ("UserPromptSubmit", None),
+        ("Stop", None),
+        ("SubagentStop", "later"),
+    ],
+)
+async def test_expanding_one_call_stops_at_its_result_or_turn_boundary(
+    sessions: SessionService,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    boundary: str,
+    output: str | None,
+) -> None:
+    await db_session.execute(
+        text("""
+            insert into session_events (
+                session_id, agent_id, event, captured_at, spool, spool_offset, payload
+            )
+            select 'long', case when g in (2, 3) then 'other' end,
+                   case g when 1 then 'PreToolUse' when 3 then 'Stop' when 5 then :boundary
+                          else 'PostToolUse' end,
+                   now(), 'expanded', g,
+                   json_build_object('tool_name', 'Read', 'tool_input', 'input',
+                       'tool_use_id', case when g = 4 or g between 6 and 39 then 'y' else 'x' end,
+                       'error', 'failed', 'tool_response', 'later')
+            from generate_series(1, 5000) as g order by g
+        """),
+        {"boundary": boundary},
+    )
+    seq = await db_session.scalar(
+        text("select min(seq) from session_events where spool='expanded'")
+    )
+    assert isinstance(seq, int)
+    decoded: list[int] = []
+    original = event_ledger._event
+
+    def counted(row: Sequence[object]) -> Event:
+        event = original(row)
+        decoded.append(event.seq)
+        return event
+
+    monkeypatch.setattr(event_ledger, "_event", counted)
+    assert await sessions.call("long", seq) == {"tool": "Read", "input": "input", "output": output}
+    limit = 40 if boundary == "SubagentStop" else 5
+    assert 1 <= len(decoded) <= limit
+    assert await db_session.scalar(text("select 1")) == 1

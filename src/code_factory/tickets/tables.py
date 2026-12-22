@@ -20,6 +20,7 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     and_,
+    case,
     func,
     text,
 )
@@ -95,6 +96,7 @@ class TicketRow(Base):
 
 # What a list, count or flow read counts: a scratch or trashed ticket is on no board.
 VISIBLE = and_(TicketRow.scratch.is_(False), TicketRow.trashed.is_(False))
+BOARD_ORDER = (case((TicketRow.rank == 0, 1), else_=0), TicketRow.rank, TicketRow.number)
 
 
 class TicketLinkRow(Base):

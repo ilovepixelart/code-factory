@@ -7,20 +7,21 @@ from pathlib import Path, PurePosixPath
 from code_factory.platform.db import UnitOfWork
 from code_factory.settings.adapters import (
     Files,
+    FileTimedOut,
     GitFacts,
     Sources,
     in_thread,
     local_resolver,
 )
 from code_factory.settings.adapters.scanning import scan_config
-from code_factory.settings.models.errors import unjudged_message
+from code_factory.settings.models.errors import ConfigUnjudgedError, unjudged_message
 from code_factory.settings.models.problems import (
     ConfigReport,
     ExceptionsReport,
     Problem,
     TicketFacts,
 )
-from code_factory.settings.repository import GrantRepository
+from code_factory.settings.repository import GrantRepository, Project
 from code_factory.settings.rules import (
     ExceptionFacts,
     exception_tickets,
@@ -30,6 +31,7 @@ from code_factory.settings.rules import (
     lenient_config,
 )
 from code_factory.settings.rules.entries import read_exceptions
+from code_factory.settings.rules.project import overlay
 from code_factory.settings.rules.secrets import VALIDATION_HOME, Resolve, Unjudged
 from code_factory.settings.rules.templates import (
     AGENTS_FOLDER,
@@ -143,6 +145,26 @@ class ConfigChecks:
             grants = await GrantRepository(session).get_many(names)
         found = await in_thread(intake_key_problems, config, text, grants, str(root))
         return [Problem(CONFIG_FILE, 0, TIMED_OUT)] if found is None else found
+
+    async def effective(self, root: Path, project: Project) -> tuple[str | None, list[str]]:
+        """Only explicit opt-in lets repository content change managed project settings."""
+        if not project.allow_override or project.config is None:
+            return project.config, []
+        try:
+            local = await self._files.read_below(root, CONFIG_FILE, CONFIG_BYTES, strict=True)
+        except FileTimedOut as exc:
+            raise ConfigUnjudgedError("Reading repository overrides timed out.") from exc
+        if local is None:
+            if await self._files.present(root, CONFIG_FILE):
+                raise ConfigUnjudgedError("Cannot safely read repository overrides.")
+            return project.config, []
+        merged = await in_thread(overlay, project.config, local)
+        if merged is None:
+            raise ConfigUnjudgedError("Repository override validation timed out.")
+        report = await self.check_config(root, merged[0])
+        if report.problems:
+            raise ConfigUnjudgedError(str(report.problems[0]))
+        return merged
 
     async def check_config(self, root: Path, text: str | None = None) -> ConfigReport:
         """The problems of `config.toml`.

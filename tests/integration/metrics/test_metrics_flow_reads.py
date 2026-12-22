@@ -45,9 +45,8 @@ async def test_a_read_with_merged_tickets_asks_for_them_their_fixes_and_the_bran
 
     page = await metrics.flow()
 
-    assert world.tickets.calls == [
-        ("sample", None, ["build", "review"]),
-        ("sample", ["CF-1"], None),
+    assert world.tickets.calls == []
+    assert world.tickets.batches == [
+        (["sample"], ["build", "review"], {"sample": ["CF-1"]}),
     ]
-    assert world.tickets.cause_calls == [("sample", ["CF-1"])]
     assert [(m.ticket, m.title, m.fixes) for m in page.merged] == [("CF-1", "Idea CF-1", ["CF-9"])]

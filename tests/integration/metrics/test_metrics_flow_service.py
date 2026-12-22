@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from test_metrics_refresh import record
+from test_metrics_refresh import held_history, record
 
 from code_factory.metrics.service import MetricsService
 from git_support import ENV, git
@@ -22,7 +22,6 @@ from metrics_support import (
     pull_request,
     run_facts,
     ticket,
-    when,
 )
 from repo_files import ROOT
 
@@ -62,14 +61,6 @@ def golden_world(world: World, root: Path, tmp_path: Path) -> World:
     commit_at(second, NOW - 40 * DAY, "Start")
     world.track(second)
     world.runs.runs = golden_runs()
-    world.runs.starts = {
-        "sample": {
-            "CF-1": when(1_787_409_000.0),
-            "CF-2": when(1_788_100_200.0),
-            "CF-13": when(1_788_661_800.0),
-        },
-        "second": {"AB-1": when(1_788_705_000.0)},
-    }
     return world
 
 
@@ -141,6 +132,32 @@ async def test_each_merge_says_whether_it_held(
         (2, True, [], "failed"),
         (1, False, [], "passed"),
     ]
+
+
+async def test_filing_reads_only_recent_tracked_reverts_and_their_ticket_titles(
+    metrics: MetricsService, world: World, root: Path
+) -> None:
+    held_history(root)
+    world.tickets.facts["sample"] = [ticket("CF-2", NOW - DAY, title="Restore search")]
+    await metrics.refresh()
+    world.tickets.calls.clear()
+    world.runs.asked_since.clear()
+
+    assert await metrics.recent_reverts(["other"]) == []
+    [revert] = await metrics.recent_reverts(["other", "sample"])
+    assert (revert.repository, revert.title, revert.branch, revert.ticket) == (
+        "sample",
+        "Restore search",
+        "ticket/cf-2",
+        "CF-2",
+    )
+    assert world.tickets.calls == [("sample", ["CF-2"], None)]
+    assert not world.runs.asked_since
+    world.tickets.facts.clear()
+    [unknown] = await metrics.recent_reverts(["sample"])
+    assert unknown.title == ""
+    world.now += 7 * DAY
+    assert await metrics.recent_reverts(["sample"]) == []
 
 
 async def test_a_merge_links_to_its_pull_request_once_git_names_a_github_origin(
@@ -219,7 +236,8 @@ async def test_the_flow_read_asks_for_a_repository_with_no_merged_ticket_only_it
     metrics: MetricsService, world: World
 ) -> None:
     await metrics.flow()
-    assert world.tickets.calls == [("sample", None, ["build", "review"])]
+    assert world.tickets.calls == []
+    assert world.tickets.batches == [(["sample"], ["build", "review"], {})]
 
 
 async def test_the_ledger_rows_of_an_untracked_repository_are_not_listed(

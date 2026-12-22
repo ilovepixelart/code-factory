@@ -6,7 +6,6 @@ from typing import cast
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from checks_support import write_config
@@ -21,11 +20,13 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import SPAWN_FAILED_CODE
 from code_factory.runs.repository import RunRepository
 from code_factory.runs.service import HALTED, RunService
+from code_factory.screens.service import ScreensService
 from code_factory.talk.models import Reply
 from code_factory.talk.service import TalkService
 from code_factory.tickets.models import NewActivity, NewTicket
 from code_factory.tickets.service import ActivityService, TicketService
 from git_support import git, make_repo
+from record_sql import recorded
 from runs_values import a_run
 
 
@@ -370,19 +371,39 @@ async def test_question_tickets_are_resolved_in_one_query(
         await services.get(TalkService).ask(ticket.id, "Choose a date", [], by="agent")
         expected[ticket.id] = title
 
-    reads = []
-
-    def count(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
-        if "FROM tickets " in statement and "WHERE tickets.number " in statement:
-            reads.append(statement)
-
-    event.listen(connection.sync_connection, "before_cursor_execute", count)
-    try:
+    with recorded(connection) as statements:
         page = await services.get(InboxService).page()
-    finally:
-        event.remove(connection.sync_connection, "before_cursor_execute", count)
     assert {i["ticket"]["id"]: i["ticket"]["title"] for i in page["questions"]} == expected
+    reads = [s for s in statements if "FROM tickets " in s and "WHERE tickets.number " in s]
     assert len(reads) == 1
+
+
+async def test_the_badge_reads_pending_captures_in_board_order_and_batches_their_titles(
+    app: FastAPI, connection: AsyncConnection
+) -> None:
+    services = cast("Services", app.state.services)
+    tickets = services.get(TicketService)
+    screens = services.get(ScreensService)
+    expected = []
+    for rank in range(8, 0, -1):
+        ticket = await tickets.create(
+            NewTicket(repository="sample", title=f"Screen {rank}", rank=rank), by="owner"
+        )
+        await screens.record(ticket.id, "a1b2c3d4e5f6", ["light.png"], by="owner")
+        if rank == 1:
+            await tickets.archive(ticket.id, by="owner")
+        else:
+            expected.append(ticket.id)
+
+    with recorded(connection) as queue:
+        pending = await screens.waiting()
+    assert [item.ticket for item in pending] == list(reversed(expected))
+    assert len([s for s in queue if s.startswith(("SELECT", "WITH"))]) == 1
+    with recorded(connection) as badge:
+        waiting = await services.get(InboxService).waiting_ticket_ids()
+    assert waiting == set(expected)
+    assert not any("tickets.description" in s for s in badge)
+    assert sum("FROM tickets " in s and "WHERE tickets.number " in s for s in badge) == 1
 
 
 @pytest.mark.parametrize(

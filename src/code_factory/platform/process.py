@@ -13,14 +13,15 @@ import asyncio
 import contextlib
 import os
 import signal
-from collections.abc import Coroutine, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any
+from typing import IO
 
 import anyio
 import anyio.to_thread
 
+from code_factory.platform.cleanup import finish_cleanup
 from code_factory.platform.errors import UnavailableError
 
 MIB = 1024 * 1024
@@ -162,7 +163,7 @@ async def run_process(  # noqa: PLR0913  # the limits of one run, all optional
     except TimeoutError:
         timed_out = True
     finally:
-        await _finish(_finish_capture(process, grace_s, [done, *readers], capped))
+        await finish_cleanup(_finish_capture(process, grace_s, [done, *readers], capped))
     truncated = out.cut or err.cut
     code = None if truncated or timed_out else process.returncode
     return ProcessResult(
@@ -185,21 +186,6 @@ async def _finish_capture(
         for task in readers:
             task.cancel()
         await asyncio.gather(*readers, capped, return_exceptions=True)
-
-
-async def _finish(cleanup: Coroutine[Any, Any, None]) -> None:
-    """Wait for bounded cleanup even if the caller is cancelled again during it."""
-    with anyio.CancelScope(shield=True):
-        task = asyncio.create_task(cleanup)
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            # Keep the first cancellation and wait through any further stop requests.
-            while not task.done():
-                with contextlib.suppress(asyncio.CancelledError):
-                    await asyncio.shield(task)
-            task.result()
-            raise
 
 
 def _open_log(log: Path) -> IO[bytes]:
@@ -246,7 +232,7 @@ async def run_logged(
         except TimeoutError:
             return None
         finally:
-            await _finish(stop_group(process, DEFAULT_GRACE_S))
+            await finish_cleanup(stop_group(process, DEFAULT_GRACE_S))
         return _code(process.returncode)
     finally:
         sink.close()

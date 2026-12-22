@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from code_factory.push.models import FORMATS, Item, Message
+from code_factory.runs.models import PERMISSION_WAIT_S
 
 # The Inbox sections whose items need a reply, in the order they are sent.
 REPLIES = (
@@ -24,8 +25,6 @@ REPLIES = (
     "mergeable",
     "idle",
 )
-# How long a link answers: a permission's hook gives up after 540 s; a question waits a day.
-PERMISSION_WAIT_S = 540.0
 QUESTION_WAIT_S = 86_400.0
 REFUSAL = "this link was used, has expired or is not known"
 PLAIN_HTTP = "plain http goes only to localhost or 127.0.0.1; use https://"

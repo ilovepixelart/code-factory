@@ -1,9 +1,8 @@
 """The tables of `.code-factory/config.toml`, one model each.
 
 Every key is optional and reads `None` when unset: the default of a key belongs to the module that
-acts on it. The two defaults held here are `tickets.prefix` and `preview.idle_seconds`
-(`DEFAULT_PREFIX`, `DEFAULT_IDLE_SECONDS`), applied by the service. Field order is the order of
-the generated reference page.
+acts on it. The prefix rule supplies `DEFAULT_PREFIX` for an unset `tickets.prefix`.
+Field order is the order of the generated reference page.
 """
 
 from typing import Annotated
@@ -32,7 +31,6 @@ from code_factory.settings.models.kinds import (
 )
 
 DEFAULT_PREFIX = "CF"
-DEFAULT_IDLE_SECONDS = 1800
 MAIN_FAILED = "main_checks_failed"
 
 Period = Annotated[str, OneOf(*PERIODS)]

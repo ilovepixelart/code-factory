@@ -6,7 +6,8 @@ import os
 import re
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from code_factory.runs.models import TIMEOUT_CODE
@@ -19,6 +20,7 @@ CONTEXT_VARIABLE = "CODE_FACTORY_OWNER_CONTEXT"
 RUNS_VARIABLE = "CODE_FACTORY_RUNS_DIR"
 NOT_FOUND = 127
 CHUNK = 64 * 1024
+TIMEOUT_NOTICE_SECONDS = 0.25
 USAGE_STATUS = 2
 # What the board names an exit file: a run id (`secrets.token_hex(6)`) and `.exit`.
 _EXIT_NAME = re.compile(r"[0-9a-f]{12}\.exit")
@@ -30,9 +32,8 @@ def _request_stop(_number: int, _frame: object) -> None:
     _stop_requested = True
 
 
-def _say(text: str) -> None:
-    sys.stdout.buffer.write(text.encode() + b"\n")
-    sys.stdout.buffer.flush()
+async def _say(text: str) -> None:
+    await asyncio.to_thread(_write, text.encode() + b"\n")
 
 
 def find_program(name: str, search: str) -> str | None:
@@ -46,16 +47,14 @@ def find_program(name: str, search: str) -> str | None:
     return None
 
 
-def load_redaction(reference: str | None) -> OutputRedaction | None:
-    """The redaction of the patterns file the board named; `None` when none is named.
-
-    The file holds `{"patterns": [[text, stand-in], ...]}`. Raises `OSError` or `ValueError` when
-    it cannot be read: a run that cannot be redacted does not start.
-    """
-    if reference is None or reference == "":
-        return None
-    said = json.loads(Path(reference).read_text())
-    return OutputRedaction([(str(found), str(stand_in)) for found, stand_in in said["patterns"]])
+def load_redaction(reference: str | None, env: Mapping[str, str]) -> OutputRedaction:
+    """Always protect run credentials, even when the run has no owner context file."""
+    extra = (
+        json.loads(Path(reference).read_text())["patterns"]
+        if reference is not None and reference != ""
+        else []
+    )
+    return OutputRedaction.for_run(env, extra)
 
 
 def exit_file(text: str, runs: str | None) -> Path | None:
@@ -80,23 +79,36 @@ def record_exit(path: Path, code: int) -> None:
     temporary.replace(path)
 
 
-async def _copy(reader: asyncio.StreamReader, stream: OutputRedaction | None) -> None:
-    while chunk := await reader.read(CHUNK):
-        data = chunk if stream is None else stream.push(chunk)
+def _write(data: bytes) -> None:
+    if data:
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
-    if stream is not None:
-        sys.stdout.buffer.write(stream.finish())
-        sys.stdout.buffer.flush()
+
+
+def _filter_and_write(stream: OutputRedaction, chunk: bytes) -> None:
+    """Keep both matching and stdout backpressure off the supervisor's deadline clock."""
+    _write(stream.push(chunk) if chunk else stream.finish())
+
+
+async def _copy(reader: asyncio.StreamReader, stream: OutputRedaction) -> None:
+    while True:
+        chunk = await reader.read(CHUNK)
+        await asyncio.to_thread(_filter_and_write, stream, chunk)
+        if not chunk:
+            return
 
 
 async def run(exit_file: Path, command: Sequence[str], timeout_s: int | None = None) -> int:
     """Run `command`; the agent's exit code, recorded in `exit_file` first."""
     code = await _run(command, timeout_s)
     try:
-        record_exit(exit_file, code)
+        await asyncio.to_thread(record_exit, exit_file, code)
         if code == TIMEOUT_CODE:
-            _say(f"the run exceeded its time limit of {timeout_s} seconds")
+            # A cancelled copy worker may still hold the stdout lock. The exit is already
+            # recorded. Never let a stalled log delay group termination forever.
+            with suppress(TimeoutError):
+                async with asyncio.timeout(TIMEOUT_NOTICE_SECONDS):
+                    await _say(f"the run exceeded its time limit of {timeout_s} seconds")
     finally:
         if code == TIMEOUT_CODE:
             # The wrapper owns this group. End descendants even when the board is offline.
@@ -105,20 +117,23 @@ async def run(exit_file: Path, command: Sequence[str], timeout_s: int | None = N
 
 
 async def _run(command: Sequence[str], timeout_s: int | None) -> int:
+    env = dict(os.environ)
+    reference = env.pop(CONTEXT_VARIABLE, None)
     try:
-        stream = load_redaction(os.environ.get(CONTEXT_VARIABLE))
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        _say(f"the owner context to redact could not be read ({error}); the run did not start")
+        stream = await asyncio.to_thread(load_redaction, reference, env)
+    except OSError, ValueError, KeyError, TypeError, RecursionError:
+        await _say("the owner context to redact could not be read; the run did not start")
         return 1
-    program = find_program(command[0], os.environ.get("PATH", ""))
+    program = await asyncio.to_thread(find_program, command[0], env.get("PATH", ""))
     if program is None:
-        _say(f"{command[0]}: not found in the absolute folders of PATH")
+        await _say(f"{command[0]}: not found in the absolute folders of PATH")
         return NOT_FOUND
     if _stop_requested:
         return -signal.SIGTERM
     process = await asyncio.create_subprocess_exec(
         program,
         *command[1:],
+        env=env,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,

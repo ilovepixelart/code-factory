@@ -19,10 +19,12 @@ from code_factory.tickets.models import (
 )
 from code_factory.tickets.repository.activity import ActivityQueries
 from code_factory.tickets.repository.feed import FeedQueries
+from code_factory.tickets.repository.flow import FlowQueries
 from code_factory.tickets.repository.links import LinkQueries
 from code_factory.tickets.repository.sources import SourceQueries
 from code_factory.tickets.rules import MAX_NUMBER, column_of, ticket_id, ticket_number
 from code_factory.tickets.tables import (
+    BOARD_ORDER,
     VISIBLE,
     TicketActivityRow,
     TicketDocumentRow,
@@ -32,7 +34,6 @@ from code_factory.tickets.tables import (
 )
 
 SOURCE_INDEX = "uq_tickets_repository_source"
-_BOARD_ORDER = (case((TicketRow.rank == 0, 1), else_=0), TicketRow.rank, TicketRow.number)
 
 
 def _source_conflict(error: IntegrityError, source: str) -> ConflictError | None:
@@ -49,7 +50,7 @@ def _lock_timeout(error: DBAPIError) -> bool:
     )
 
 
-class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries):
+class TicketRepository(ActivityQueries, FeedQueries, FlowQueries, LinkQueries, SourceQueries):
     """Tickets, their links and their pull requests."""
 
     def __init__(self, session: AsyncSession) -> None:
@@ -78,6 +79,14 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries)
             if refusal is None:
                 raise
             raise refusal from error
+
+    async def repository_of(self, number: int) -> str | None:
+        """Check the same identity as find() without loading a ticket's contents."""
+        if number > MAX_NUMBER:
+            return None
+        return await self._session.scalar(
+            select(TicketRow.repository).where(TicketRow.number == number, ~TicketRow.trashed)
+        )
 
     async def find(
         self, number: int, *, for_update: bool = False, trashed: bool = False
@@ -251,13 +260,6 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries)
         query = query.order_by(TicketDocumentRow.ticket_number, TicketDocumentRow.name).limit(limit)
         return list(await self._session.scalars(query))
 
-    async def flow_rows(self, repository: str, numbers: list[int] | None) -> list[TicketRow]:
-        """The repository's tickets (archived too), or those of `numbers`, by number."""
-        query = select(TicketRow).where(TicketRow.repository == repository, VISIBLE)
-        if numbers is not None:
-            query = query.where(TicketRow.number.in_(numbers))
-        return list(await self._session.scalars(query.order_by(TicketRow.number)))
-
     async def pull_requests_of(self, numbers: list[int]) -> dict[int, PullRequest]:
         """The pull request of each ticket that has one."""
         rows = await self._session.scalars(
@@ -308,7 +310,7 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries)
                 ticket.merged.is_(False),
                 pull.state.is_distinct_from(PullRequestState.MERGED),
             )
-            .order_by(*_BOARD_ORDER)
+            .order_by(*BOARD_ORDER)
         )
         return [
             TicketCandidate(
@@ -350,9 +352,9 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries)
                 return []
             if number > MAX_NUMBER or ticket_id(number) != cursor:
                 return []
-            anchor = select(*_BOARD_ORDER).where(TicketRow.number == number).correlate(None)
-            query = query.where(tuple_(*_BOARD_ORDER) >= anchor.scalar_subquery())
-        query = query.order_by(*_BOARD_ORDER).limit(limit + 1 + (cursor is not None))
+            anchor = select(*BOARD_ORDER).where(TicketRow.number == number).correlate(None)
+            query = query.where(tuple_(*BOARD_ORDER) >= anchor.scalar_subquery())
+        query = query.order_by(*BOARD_ORDER).limit(limit + 1 + (cursor is not None))
         return list(await self._session.scalars(query))
 
     async def select(
@@ -364,7 +366,7 @@ class TicketRepository(ActivityQueries, FeedQueries, LinkQueries, SourceQueries)
         number.
         """
         query = self._filtered(where, parent, numbers)
-        return list(await self._session.scalars(query.order_by(*_BOARD_ORDER)))
+        return list(await self._session.scalars(query.order_by(*BOARD_ORDER)))
 
     @staticmethod
     def _filtered(

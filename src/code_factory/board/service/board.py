@@ -25,13 +25,13 @@ from code_factory.board.service.world import (
     World,
     match_ticket_label,
     read_placed,
-    read_tickets,
     read_world,
+    repository_facts,
 )
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.platform.text.paging import Paging
-from code_factory.tickets.models import ActivityMarks, Ticket
+from code_factory.tickets.models import ActivityMarks, Ticket, TicketFilter
 
 NO_TICKET = "no such ticket"
 
@@ -76,8 +76,7 @@ class BoardService:
         None on a new install: the web app then guides the owner to track one first.
         """
         tracked = await self._sources.repositories.registered_names()
-        tickets = await read_tickets(self._sources)
-        return sorted(tracked | {t.repository for t in tickets})
+        return sorted(tracked.union(await self._sources.tickets.list_repositories()))
 
     async def _cards(self, world: World) -> list[dict[str, Any]]:
         return await build_cards(self._sources, world, world.on_board())
@@ -125,22 +124,26 @@ class BoardService:
 
     async def month_budget(self, repository: str) -> dict[str, Any] | None:
         """The repository's spend this UTC month against its monthly budget; None without one."""
-        world = await read_world(self._sources, self._clock())
-        facts = world.repositories.get(repository)
+        now = self._clock()
+        repositories, _ = await repository_facts(self._sources, repository)
+        facts = repositories.get(repository)
         if facts is None:
             raise NotFoundError("unknown repository")
         if facts.monthly_budget_usd is None:
             return None
-        spent = await self._page.month_spent(repository, world.now)
-        return month_budget(spent, facts.monthly_budget_usd, world.now)
+        spent = await self._page.month_spent(repository, now)
+        return month_budget(spent, facts.monthly_budget_usd, now)
 
     async def evidence_summary(self, ticket_id: str) -> dict[str, Any]:
         """What the ticket proved, for the pull request body."""
-        tickets = await read_tickets(self._sources)
-        ticket = next((t for t in tickets if t.id == ticket_id), None)
-        if ticket is None:
+        # The general get() also serves scratch tickets used by evaluation runs.
+        try:
+            found = await self._sources.tickets.list(TicketFilter(ids=[ticket_id], archived=None))
+        except BadRequestError as error:
+            raise NotFoundError(NO_TICKET) from error
+        if not found or found[0].id != ticket_id:
             raise NotFoundError(NO_TICKET)
-        return await self._page.summary(ticket)
+        return await self._page.summary(found[0])
 
     async def template(self, repository: str, kind: str) -> dict[str, str]:
         """The repository's template for a ticket type; empty when it has none or is untracked."""

@@ -6,11 +6,11 @@ from datetime import datetime
 
 from code_factory.hooks.models import HookCommands
 from code_factory.hooks.ports import HookPorts
+from code_factory.runs.models import PERMISSION_WAIT_S
 from code_factory.tickets.service import utc_now
 
 logger = logging.getLogger(__name__)
 
-WAIT_S = 540.0  # the owner's wait; the hook is installed with a 600 s timeout
 POLL_S = 0.25  # how often a waiting request asks whether its hook is still there
 CLEANUP_S = 2.0  # what a cancelled request is given to withdraw itself
 
@@ -23,7 +23,7 @@ class Collaborators:
         ports: HookPorts,
         *,
         clock: Callable[[], datetime] = utc_now,
-        wait_s: float = WAIT_S,
+        wait_s: float = PERMISSION_WAIT_S,
         poll_s: float = POLL_S,
         commands: HookCommands | None = None,
     ) -> None:

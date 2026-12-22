@@ -11,7 +11,7 @@ from code_factory.metrics.models import (
     StageMove,
     TicketFlow,
 )
-from code_factory.metrics.rules.flow import InFlight, assemble_flow
+from code_factory.metrics.rules.flow import InFlight, assemble_flow, first_builds
 
 NOW = 1_790_001_000.0
 HOUR = 3600.0
@@ -20,6 +20,23 @@ DAY = 86400.0
 
 def when(seconds: float) -> datetime:
     return datetime.fromtimestamp(seconds, UTC)
+
+
+def test_first_builds_keep_the_earliest_start_per_tracked_repo_in_the_half_open_window() -> None:
+    first = NOW - DAY
+    runs = [
+        run("CF-1", first + 20),
+        run("CF-1", first - 1),
+        run("CF-1", first),
+        run("CF-2", NOW),
+        run("CF-3", first, stage="review"),
+        run("CF-1", first + 10).model_copy(update={"repository": "second"}),
+        run("CF-4", first + 30).model_copy(update={"repository": "untracked"}),
+    ]
+    assert first_builds(runs, ["sample", "second"], first, NOW) == {
+        "sample": {"CF-1": first},
+        "second": {"CF-1": first + 10},
+    }
 
 
 def ticket(

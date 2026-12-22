@@ -118,7 +118,8 @@ async def _inspect(
     try:
         async with deadline, create_session_factory(engine)() as session:
             state = await read_schema_state(session)
-            verify_schema(state)
+            # On a mismatch Alembic walks the bundled revisions on disk.
+            await asyncio.to_thread(verify_schema, state)
             return state, await read_capacity(session) if capacity else None
     except DATABASE_ERRORS as error:
         if deadline.expired():

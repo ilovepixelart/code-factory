@@ -25,7 +25,7 @@ from code_factory.tickets.rules import (
     ticket_id,
     ticket_number,
 )
-from code_factory.tickets.service.common import not_found, utc_now
+from code_factory.tickets.service.common import not_found, require_ticket, utc_now
 from code_factory.tickets.tables import TicketActivityRow
 
 PAGE_DEFAULT = 25
@@ -87,8 +87,7 @@ class ActivityService:
         kind = check_kind(record.kind)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             at = record.at or self._clock()
             row = await tickets.append_activity(number, (at, kind, by), record.data)
             return to_activity(row)
@@ -122,8 +121,7 @@ class ActivityService:
         size = min(max(limit or PAGE_DEFAULT, 1), PAGE_MAX)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             rows = await tickets.activity_of(
                 number, kinds, (size + 1, _cursor(cursor), newest_first)
             )
@@ -156,11 +154,11 @@ class ActivityService:
         return {ticket_id(number) for number in matched}
 
     async def unanswered_latest(
-        self, tickets: Sequence[str], kind: str, answers: Sequence[str], field: str
+        self, tickets: Sequence[str] | None, kind: str, answers: Sequence[str], field: str
     ) -> dict[str, Activity]:
-        """The latest record per requested ticket when its field has no recorded answer."""
-        numbers = lookup_numbers(tickets)
-        if not numbers:
+        """Latest unanswered records. None requests all live tickets in board order."""
+        numbers = None if tickets is None else lookup_numbers(tickets)
+        if numbers == []:
             return {}
         async with self._uow() as session:
             rows = await unanswered_latest(session, numbers, kind, answers, field)
@@ -181,8 +179,7 @@ class ActivityService:
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             rows = await tickets.activity_of(number, None, (_ALL, None, False))
         return [_entry(row) for row in rows]
 
@@ -199,8 +196,7 @@ class ActivityService:
         number = ticket_number(ticket)
         async with self._uow() as session:
             tickets = TicketRepository(session)
-            if await tickets.find(number) is None:
-                raise not_found(number)
+            await require_ticket(tickets, number)
             rows = await tickets.timeline_rows(
                 number, kinds, limit, after, newest_first=newest_first
             )

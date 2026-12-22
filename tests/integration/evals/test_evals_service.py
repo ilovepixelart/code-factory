@@ -1,6 +1,7 @@
 """The evals services over a real database with fake repositories and tickets."""
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -18,6 +19,7 @@ from code_factory.evals.models import (
     StartedBy,
     TaskRun,
 )
+from code_factory.evals.rules import pass_rate
 from code_factory.evals.service import EvalService, JudgeService
 from code_factory.evals.tables import JudgementRow
 from code_factory.platform.config import Settings
@@ -31,8 +33,8 @@ class Places:
     def __init__(self) -> None:
         self.listed = [Scorer(name="ran-tests", question="Did it run the tests?", threshold=2)]
 
-    async def names(self) -> list[str]:
-        return ["sample"]
+    async def configured(self) -> dict[str, list[Scorer]]:
+        return {"sample": self.listed}
 
     async def scorers(self, repository: str) -> list[Scorer]:  # noqa: ARG002
         return self.listed
@@ -47,8 +49,8 @@ class _Tickets:
     def __init__(self, tickets: Tickets) -> None:
         self._tickets = tickets
 
-    async def filed(self, repository: str) -> list[Filed]:  # noqa: ARG002
-        return self._tickets.filed
+    async def filed(self, repositories: Sequence[str]) -> dict[str, list[Filed]]:
+        return {name: self._tickets.filed.copy() for name in repositories}
 
 
 @pytest.fixture
@@ -108,6 +110,23 @@ async def test_the_scorer_table_counts_the_week_and_the_month(judge: JudgeServic
 
     assert (row.week.yes, row.week.no, row.month.no) == (1, 1, 2)
     assert row.ticket == ""
+
+
+async def test_the_week_and_month_rates_of_the_hand_worked_case(judge: JudgeService) -> None:
+    for row in [
+        _answer("a", Answer.YES, 1),
+        _answer("b", Answer.YES, 2),
+        _answer("c", Answer.YES, 3),
+        _answer("d", Answer.NO, 4),
+        _answer("e", Answer.UNCLEAR, 5),
+        _answer("f", Answer.NO, 20),
+    ]:
+        await judge.record_answer("sample", row)
+
+    [result] = await judge.scorer_table()
+    week, month = result.week, result.month
+    assert (week.yes, week.no, week.unclear, pass_rate(week)) == (3, 1, 1, 0.75)
+    assert (month.yes, month.no, month.unclear, pass_rate(month)) == (3, 2, 1, 0.6)
 
 
 async def test_a_scorer_past_its_threshold_is_due_and_names_the_open_ticket_after(

@@ -42,10 +42,6 @@ CREATE_FIELDS = frozenset(
         *CARD_FIELDS,
     )
 )
-# What an intake token may send when it files a ticket.
-TOKEN_CREATE_FIELDS = frozenset(
-    {"repository", "title", "type", "description", "labels", "priority"}
-)
 LINK_KINDS = ("parent", "child", "blocked_by", "blocks")
 
 

@@ -2,7 +2,6 @@
 
 from code_factory.evals.rules.scorers import (
     asked_of,
-    counts,
     due,
     firing_body,
     firing_title,
@@ -26,7 +25,6 @@ __all__ = [
     "append_text",
     "asked_of",
     "compare",
-    "counts",
     "due",
     "escape_block",
     "firing_body",

@@ -60,7 +60,8 @@ class RosterService(Shared):
     @staticmethod
     async def verify_harness(runtime: str, state_dir: Path) -> dict[str, str]:
         """Verify startup without loading the owner's project or initiating a model turn."""
-        version = await harness_version(runtime, (Path.cwd(), state_dir))
+        cwd = await asyncio.to_thread(Path.cwd)
+        version = await harness_version(runtime, (cwd, state_dir))
         if not version:
             raise BadRequestError(
                 f"Could not start {runtime}. Check its installation on the Factory machine."

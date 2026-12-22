@@ -41,10 +41,6 @@ def _is_texts(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
-def _is_text(value: object) -> bool:
-    return isinstance(value, str)
-
-
 def quoted(text: str) -> str:
     """`text` in double quotes with backslash and quote escaped, as the reports show a value."""
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'

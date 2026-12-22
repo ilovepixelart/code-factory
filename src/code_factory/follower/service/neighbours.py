@@ -348,28 +348,28 @@ class FilingAdapter(_Neighbour):
         """Archive idle incidents resolved by a passing main check."""
         await retire_recovered(self._services, repository)
 
-    async def failures(self, repository: str) -> list[Mapping[str, object]]:
-        """The bug tickets a failing default branch and the reverted merges file, as fields."""
-        failing = await self._services.get(CheckService).failing_default_branches()
-        fields: list[Mapping[str, object]] = [
-            main_failure_fields(
-                repository=f.repository,
-                commit=f.commit,
-                step=f.step,
-                broken_by=f.broken_by,
-                passed=f.passed,
-                ticket=f.ticket,
-            )
-            for f in failing
-            if f.repository == repository and f.project_failure
-        ]
-        flow = await self._services.get(MetricsService).flow()
-        fields += [
-            revert_fields(m.title, m.branch, m.ticket)
-            for m in flow.merged
-            if m.reverted and m.repository == repository
-        ]
-        return fields
+    async def failures(self, repositories: list[str]) -> dict[str, list[Mapping[str, object]]]:
+        """Only repositories with candidates or live incidents need a full source lookup."""
+        fields: dict[str, list[Mapping[str, object]]] = {name: [] for name in repositories}
+        if not fields:
+            return fields
+        for failure in await self._services.get(CheckService).failing_default_branches():
+            if failure.repository in fields and failure.project_failure:
+                fields[failure.repository].append(
+                    main_failure_fields(
+                        repository=failure.repository,
+                        commit=failure.commit,
+                        step=failure.step,
+                        broken_by=failure.broken_by,
+                        passed=failure.passed,
+                        ticket=failure.ticket,
+                    )
+                )
+        for merge in await self._services.get(MetricsService).recent_reverts(repositories):
+            fields[merge.repository].append(revert_fields(merge.title, merge.branch, merge.ticket))
+        incidents = await self._services.get(TicketService).filed_sources(repositories, "main:")
+        live = {t.repository for t in incidents if not t.merged}
+        return {name: items for name, items in fields.items() if items or name in live}
 
     async def scorer_firings(self, repository: str) -> list[Mapping[str, object]]:
         """The scorer tickets due, as ticket fields."""

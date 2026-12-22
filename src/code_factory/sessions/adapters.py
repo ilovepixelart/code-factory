@@ -248,23 +248,32 @@ class CheckoutLocator:
         self._cache = {cwd: item for cwd, item in self._cache.items() if item[0] > now}
 
 
+@dataclass(frozen=True, slots=True)
+class TranscriptStamp:
+    """A single stat distinguishes an append from a replaced transcript."""
+
+    size: int
+    modified_ns: int
+    identity: tuple[int, int]
+
+
 class TranscriptReader:
     """The agent runtime's transcripts, read in pieces."""
 
     def __init__(self, *, limiter: CapacityLimiter | None = None) -> None:
         self._limiter = limiter or CapacityLimiter(4)
 
-    async def stat(self, path: str) -> tuple[int, int] | None:
-        """The size and modification time (ns) of a file; None when it cannot be read."""
+    async def stat(self, path: str) -> TranscriptStamp | None:
+        """The file identity, size and modification time, or None for a missing file."""
         return await to_thread.run_sync(self._stat, path, limiter=self._limiter)
 
     @staticmethod
-    def _stat(path: str) -> tuple[int, int] | None:
+    def _stat(path: str) -> TranscriptStamp | None:
         try:
             status = Path(path).stat()
         except OSError:
             return None
-        return status.st_size, status.st_mtime_ns
+        return TranscriptStamp(status.st_size, status.st_mtime_ns, (status.st_dev, status.st_ino))
 
     async def read_chunk(self, path: str, offset: int, size: int) -> bytes:
         """Up to `size` bytes from `offset`; nothing when the file cannot be read."""

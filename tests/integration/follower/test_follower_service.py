@@ -11,15 +11,19 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from code_factory.checks.models import MainFailure
+from code_factory.checks.service import CheckService
 from code_factory.follower.models import ActiveRunFact, Card, PassReport, Planned
 from code_factory.follower.ports import FollowerPorts
 from code_factory.follower.repository import Leader
 from code_factory.follower.rules.queue import Rule
 from code_factory.follower.service import FollowerService, QueueService
-from code_factory.follower.service.neighbours import BoardAdapter
+from code_factory.follower.service.neighbours import BoardAdapter, FilingAdapter
 from code_factory.follower.tables import QueuePlanRow
 from code_factory.git.models import CheckoutBlockedError, SetupFailedError
+from code_factory.metrics.service import MetricsService
 from code_factory.platform.config import Settings
 from code_factory.platform.db import UnitOfWork, create_engine, create_session_factory
 from code_factory.platform.errors import ConflictError, DatabaseBusyError, DatabaseUnavailableError
@@ -29,6 +33,7 @@ from code_factory.runs.models import Repair
 from code_factory.team.service import TeamService
 from code_factory.tickets.models import NewTicket
 from code_factory.tickets.service import TicketService
+from record_sql import recorded
 from team_fakes import Fakes as TeamFakes
 from team_values import agent
 
@@ -118,8 +123,8 @@ class Fakes:
     async def retire_recovered(self, repository: str) -> None:
         pass
 
-    async def failures(self, repository: str) -> list[Mapping[str, object]]:  # noqa: ARG002
-        return self.failing
+    async def failures(self, repositories: list[str]) -> dict[str, list[Mapping[str, object]]]:
+        return {name: list(self.failing) for name in repositories}
 
 
 @pytest.fixture
@@ -396,6 +401,72 @@ async def test_a_breakage_is_filed_once_however_often_it_is_reported(
     await follower.run_pass(("file_failures",))
 
     assert [f["source"] for f in fakes.filed] == ["main:abc"]
+
+
+async def test_failure_filing_reads_one_snapshot_per_pass_and_scopes_sources_by_repository(
+    uow: UnitOfWork,
+    tickets: TicketService,
+    fakes: Fakes,
+    tmp_path: Path,
+    connection: AsyncConnection,
+) -> None:
+    services = Services()
+    repos = RepositoryService(uow)
+    checks = AsyncMock(spec=CheckService)
+    metrics = AsyncMock(spec=MetricsService)
+    services.add(RepositoryService, repos)
+    services.add(CheckService, checks)
+    services.add(MetricsService, metrics)
+    services.add(TicketService, tickets)
+    filing = FilingAdapter(services)
+    ports = FollowerPorts(board=fakes, work=fakes, filing=filing)
+    follower = FollowerService(uow, ports, QueueService(uow))
+    assert await follower._file_failures() == "0 filed"
+    checks.failing_default_branches.assert_not_awaited()
+    for name in ("api", "web"):
+        await repos.track(tmp_path / name)
+    failure = MainFailure(
+        repository="web",
+        commit="abc",
+        exit_code=1,
+        step="unit",
+        at=NOW,
+        reason="",
+        log="",
+        tail="",
+        passed="",
+        broken_by="",
+        ticket="",
+    )
+    checks.failing_default_branches.return_value = [
+        failure,
+        failure,
+        failure.model_copy(update={"repository": "unknown"}),
+        failure.model_copy(update={"repository": "api", "step": "setup"}),
+    ]
+    metrics.recent_reverts.return_value = [
+        Mock(repository="api", title="Change", branch="topic", ticket=None),
+        Mock(repository="web", title="Change", branch="topic", ticket=None),
+    ]
+    assert await follower._file_failures() == "3 filed"
+    checks.failing_default_branches.assert_awaited_once()
+    metrics.recent_reverts.assert_awaited_once_with(["api", "web"])
+    assert await filing.sources("web") == {"main:abc", "revert:topic"}
+    assert await filing.sources("api") == {"revert:topic"}
+    checks.main_records.return_value = []
+    checks.failing_default_branches.return_value = []
+    assert await follower._file_failures() == "0 filed"
+    checks.main_records.assert_awaited_once()
+    assert metrics.recent_reverts.await_count == 2
+    incident = await tickets.find_by_source("web", "main:abc")
+    assert incident is not None
+    await tickets.archive(incident.id, by="owner")
+    metrics.recent_reverts.return_value = []
+    with recorded(connection) as statements:
+        assert await follower._file_failures() == "0 filed"
+    checks.main_records.assert_awaited_once()
+    assert sum("FROM tickets " in s for s in statements) == 1
+    assert await filing.sources("web") == {"main:abc", "revert:topic"}
 
 
 async def test_a_failing_step_does_not_stop_the_pass(

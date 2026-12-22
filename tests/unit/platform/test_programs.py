@@ -2,10 +2,12 @@
 
 import os
 import stat
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from code_factory.platform import programs
 from code_factory.platform.programs import (
     REPOSITORY_VARIABLES,
     _holds_safely,
@@ -53,6 +55,32 @@ def make_program(folder: Path, name: str = "tool", mode: int = 0o755) -> Path:
 def test_a_program_in_a_trusted_absolute_folder_is_found_as_its_real_file(tmp_path: Path) -> None:
     program = make_program(tmp_path / "bin")
     assert trusted_program("tool", [], search_path=str(tmp_path / "bin")) == program
+
+
+def test_program_lookup_checks_only_present_candidates_until_the_first_trusted_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folders = [tmp_path / name for name in ("absent", "clone", "bin", "later")]
+    absent, clone, good, later = folders
+    make_program(absent, "other")
+    make_program(clone)
+    program = make_program(good)
+    make_program(later)
+    checked: set[Path] = set()
+    check = programs._trusted_folder
+
+    def observe(folder: Path, places: Sequence[Path]) -> bool:
+        checked.add(folder)
+        return check(folder, places)
+
+    monkeypatch.setattr(programs, "_trusted_folder", observe)
+    path = os.pathsep.join(map(str, folders))
+    assert trusted_program("tool", [clone], search_path=path) == program
+    assert checked.intersection(folders) == {clone, good}
+    # A new lookup must notice an earlier install and a later change in trust.
+    first = make_program(absent)
+    assert trusted_program("tool", [clone], search_path=path) == first
+    assert trusted_program("tool", [clone, absent], search_path=path) == program
 
 
 def test_the_first_trusted_folder_of_the_path_wins_and_an_untrusted_one_is_skipped(

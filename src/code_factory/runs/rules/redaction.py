@@ -1,33 +1,17 @@
-"""Keeping the owner's contexts and a run's keys out of its log.
+"""Credentials the run wrapper can redact without writing a second copy to disk."""
 
-The board writes the patterns of a run beside its sandbox file; the wrapper, which never touches
-the database, applies them to the agent's output chunk by chunk.
-"""
+from collections.abc import Iterator, Mapping
 
-import json
-from collections.abc import Iterable
-
-from code_factory.agents.service import StartKit
-from code_factory.runs.rules.stream import Pattern
-
-KEY_STAND_IN = "[redacted key]"
+_HEADERS = ("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "OTEL_EXPORTER_OTLP_HEADERS")
 
 
-def redaction_patterns(contexts: Iterable[tuple[str, str]], keys: Iterable[str]) -> list[Pattern]:
-    """`(text, stand-in)` for each context as written and as JSON writes it, and each key.
-
-    A JSON body is found both with non-ASCII characters escaped and not, as a runtime may print
-    either. An empty text or key has nothing to find.
-    """
-    patterns: list[Pattern] = []
-    for name, text in contexts:
-        if not text:
-            continue
-        stand_in = StartKit.placeholder(name, text)
-        patterns.append((text, stand_in))
-        for ascii_only in (False, True):
-            escaped = json.dumps(text, ensure_ascii=ascii_only)[1:-1]
-            if escaped and escaped != text and (escaped, stand_in) not in patterns:
-                patterns.append((escaped, stand_in))
-    patterns += [(key, KEY_STAND_IN) for key in keys if key]
-    return patterns
+def run_keys(env: Mapping[str, str]) -> Iterator[str]:
+    """Match runtime and broker credentials even when printed without the variable name."""
+    for name, value in env.items():
+        if name.endswith(("_TOKEN", "_API_KEY", "_SECRET_ACCESS_KEY", "_PASSWORD", "_SECRET")):
+            yield value
+    for name in _HEADERS:
+        for field in env.get(name, "").split(","):
+            header, _, value = field.partition("=")
+            if header.strip().casefold() == "x-code-factory-token":
+                yield value.strip()

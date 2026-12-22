@@ -61,7 +61,7 @@ def _receipt(path: Path, repository: str, name: str) -> EvalRecord:
 
 async def _run(args: argparse.Namespace, services: Services) -> int:
     evals = services.get(EvalService)
-    repository = args.repository or Path.cwd().name
+    repository = args.repository or (await asyncio.to_thread(Path.cwd)).name
     if args.action == "record":
         if args.input is None or args.agent:
             msg = "record needs --input and takes no --agent. Name the agent in the receipt setup."

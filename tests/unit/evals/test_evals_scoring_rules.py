@@ -7,6 +7,7 @@ import pytest
 from code_factory.evals.models import (
     Answer,
     AnswerRow,
+    Counts,
     EvalRecord,
     Filed,
     Kind,
@@ -18,7 +19,6 @@ from code_factory.evals.models import (
 from code_factory.evals.rules import (
     asked_of,
     compare,
-    counts,
     due,
     parse_answer,
     pass_rate,
@@ -147,15 +147,10 @@ def _answer(session: str, answer: Answer, days_ago: float, scorer: str = "s") ->
     )  # fmt: skip
 
 
-def test_the_week_and_month_rates_of_the_hand_worked_case() -> None:
-    rows = [
-        _answer("a", Answer.YES, 1), _answer("b", Answer.YES, 2), _answer("c", Answer.YES, 3),
-        _answer("d", Answer.NO, 4), _answer("e", Answer.UNCLEAR, 5), _answer("f", Answer.NO, 20),
-    ]  # fmt: skip
-    week = counts(rows, "s", AT - timedelta(days=7))
-    month = counts(rows, "s", AT - timedelta(days=30))
-    assert (week.yes, week.no, week.unclear, pass_rate(week)) == (3, 1, 1, 0.75)
-    assert pass_rate(month) == 0.6
+def test_pass_rates_exclude_unclear_answers_and_preserve_missing_evidence() -> None:
+    assert pass_rate(Counts(yes=3, no=1, unclear=1)) == 0.75
+    assert pass_rate(Counts(unclear=1)) is None
+    assert pass_rate(Counts(no=1)) == 0
 
 
 def test_a_scorer_files_at_its_threshold_once_until_the_ticket_is_closed() -> None:

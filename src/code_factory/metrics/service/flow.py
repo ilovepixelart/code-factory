@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from code_factory.metrics.models import FlowPage, MergeFact, TicketFlow, TrackedRepo
+from code_factory.metrics.models import FlowPage, MergeFact, TrackedRepo
 from code_factory.metrics.repository import MetricsRepository
-from code_factory.metrics.rules.flow import InFlight, assemble_flow
+from code_factory.metrics.rules.flow import InFlight, assemble_flow, first_builds
 from code_factory.metrics.rules.stages import range_of
 from code_factory.metrics.service.deps import DAY, Deps, instant
 from code_factory.platform.errors import UnavailableError
@@ -29,15 +29,12 @@ class WebAddresses:
         return self._known[repo.path]
 
 
-async def _facts(deps: Deps, repo: TrackedRepo, merges: list[MergeFact]) -> dict[str, TicketFlow]:
-    """The merged tickets, the tickets that name them as their cause, and those in flight."""
-    tickets = deps.ports.tickets
-    found = await tickets.flow_facts(repo.name, stages=sorted(IN_FLIGHT_STAGES))
-    merged = sorted({m.ticket for m in merges if m.ticket is not None})
-    if merged:
-        found += await tickets.flow_facts(repo.name, ids=merged)
-        found += await tickets.flow_facts(repo.name, causes=merged)
-    return {t.id: t for t in found}
+def _related(merges: list[MergeFact]) -> dict[str, list[str]]:
+    tickets: dict[str, set[str]] = {}
+    for merge in merges:
+        if merge.ticket is not None:
+            tickets.setdefault(merge.repository, set()).add(merge.ticket)
+    return {name: sorted(ids) for name, ids in tickets.items()}
 
 
 async def flow_page(deps: Deps, web: WebAddresses, range_name: str | None) -> FlowPage:
@@ -46,27 +43,22 @@ async def flow_page(deps: Deps, web: WebAddresses, range_name: str | None) -> Fl
     name, length = range_of(range_name or "")
     since = now - length
     repos = await deps.repositories()
+    names = [r.name for r in repos]
     async with deps.uow() as session:
         store = MetricsRepository(session)
-        merges = await store.merges_since(since, [r.name for r in repos])
-        cuts = {r.name: await store.cuts(r.name) for r in repos}
-    tickets: dict[tuple[str, str], TicketFlow] = {}
-    in_flight: list[InFlight] = []
-    starts: dict[str, dict[str, float]] = {}
-    addresses: dict[str, str | None] = {}
-    for repo in repos:
-        own = [m for m in merges if m.repository == repo.name]
-        facts = await _facts(deps, repo, own)
-        tickets.update({(repo.name, t.id): t for t in facts.values()})
-        in_flight.extend(
-            InFlight(repo.name, t, cuts[repo.name].get(t.branch))
-            for t in facts.values()
-            if t.stage in IN_FLIGHT_STAGES and t.branch and not t.archived
-        )
-        built = await deps.ports.runs.build_starts(repo.name, instant(since), instant(now))
-        starts[repo.name] = {ticket: at.timestamp() for ticket, at in built.items()}
-        if own:
-            addresses[repo.name] = await web.of(deps, repo)
+        merges = await store.merges_since(since, names)
+        cuts = await store.cuts_by_repository(names)
+    facts = await deps.ports.tickets.flow_by_repository(
+        names, stages=sorted(IN_FLIGHT_STAGES), related=_related(merges)
+    )
+    tickets = {(name, t.id): t for name in names for t in facts[name]}
+    in_flight = [
+        InFlight(name, t, cuts[name].get(t.branch))
+        for (name, _), t in tickets.items()
+        if t.stage in IN_FLIGHT_STAGES and t.branch and not t.archived
+    ]
+    merged_repos = {m.repository for m in merges}
+    addresses = {r.name: await web.of(deps, r) for r in repos if r.name in merged_repos}
     runs = await deps.ports.runs.since(instant(since - COST_LOOKBACK_S))
     return assemble_flow(
         range_name=name,
@@ -74,7 +66,7 @@ async def flow_page(deps: Deps, web: WebAddresses, range_name: str | None) -> Fl
         merges=merges,
         tickets=tickets,
         runs=runs,
-        build_starts=starts,
+        build_starts=first_builds(runs, names, since, now),
         in_flight=in_flight,
         web=addresses,
     )

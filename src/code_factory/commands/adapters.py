@@ -10,10 +10,11 @@ from filelock import FileLock, Timeout
 from code_factory.platform.errors import BadRequestError, ConflictError
 
 
-def settings_path(scope: str, project: Path) -> Path:
+async def settings_path(scope: str, project: Path) -> Path:
     """Where Claude Code reads the settings of the scope."""
     if scope == "user":
-        return Path.home() / ".claude" / "settings.json"
+        home = await anyio.to_thread.run_sync(Path.home)
+        return home / ".claude" / "settings.json"
     name = "settings.local.json" if scope == "local" else "settings.json"
     return project / ".claude" / name
 

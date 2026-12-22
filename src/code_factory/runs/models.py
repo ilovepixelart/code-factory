@@ -12,6 +12,7 @@ ROLE_STAGES = ("qa", "security", "tests")
 READER_STAGES = ("read", "critique")
 STAGES = ("spec", "build", "review", "split", "coordinate", *ROLE_STAGES, *READER_STAGES)
 PERMISSION_MODES = ("acceptEdits", "bypassPermissions")
+PERMISSION_WAIT_S = 540  # Same lifetime for the owner prompt, hook wait and reply link.
 COORDINATOR = "coordinator"
 STOPPED_CODE = -15  # SIGTERM as asyncio reports it
 UNKNOWN_CODE = -1  # the run ended and nothing says how

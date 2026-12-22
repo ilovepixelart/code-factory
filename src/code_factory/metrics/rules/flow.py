@@ -127,6 +127,21 @@ def _autonomy_counts(rows: Sequence[MergedRow]) -> AutonomyCounts:
     )
 
 
+def first_builds(
+    runs: Sequence[RunFacts], repositories: Sequence[str], since: float, until: float
+) -> dict[str, dict[str, float]]:
+    """First Build per tracked ticket in the half-open window, excluding cost lookback rows."""
+    starts: dict[str, dict[str, float]] = {name: {} for name in repositories}
+    for run in runs:
+        if run.stage != "build" or run.repository not in starts:
+            continue
+        at = run.started_at.timestamp()
+        if since <= at < until:
+            group = starts[run.repository]
+            group[run.ticket_id] = min(at, group.get(run.ticket_id, at))
+    return starts
+
+
 def _completion(
     merges: Sequence[MergeFact], build_starts: Mapping[str, Mapping[str, float]], now: float
 ) -> Completion:

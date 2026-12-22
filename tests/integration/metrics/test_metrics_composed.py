@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import insert, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app_lifespan import IDLE_MODULES
 from code_factory.app import build_services
@@ -13,6 +13,7 @@ from code_factory.checks.service import CheckService
 from code_factory.follower.service import FollowerService
 from code_factory.metrics.models import CheckRecord
 from code_factory.metrics.module import ChecksAdapter, RunsAdapter
+from code_factory.metrics.rules.flow import first_builds
 from code_factory.metrics.service import MetricsService
 from code_factory.platform.background import BackgroundTasks
 from code_factory.platform.config import Settings
@@ -24,13 +25,15 @@ from code_factory.repositories.service import RepositoryService
 from code_factory.runs.models import SPAWN_FAILED_CODE
 from code_factory.runs.repository import RunRepository
 from code_factory.talk.service import TalkService
-from code_factory.tickets.models import Ticket
+from code_factory.tickets.models import NewTicket, Ticket
 from code_factory.tickets.service import ActivityService, TicketService
 from code_factory.tickets.tables import TicketActivityRow
 from git_support import git, make_repo
 from metrics_support import pull_request
+from record_sql import recorded
 from runs_values import a_run
 from ticket_values import NOW as TICKETS_NOW
+from ticket_values import OWNER
 
 COMMIT = "c" * 40
 
@@ -39,6 +42,31 @@ COMMIT = "c" * 40
 def services(settings: Settings, uow: UnitOfWork) -> Services:
     resources = Resources(settings, create_engine(settings), uow, BackgroundTasks())
     return build_services(resources, IDLE_MODULES)
+
+
+async def test_flow_reads_tickets_cuts_and_run_history_in_batches(
+    services: Services, tickets: TicketService, connection: AsyncConnection, tmp_path: Path
+) -> None:
+    repositories = services.get(RepositoryService)
+    metrics = services.get(MetricsService)
+
+    async def track(name: str) -> None:
+        await repositories.track(tmp_path / name)
+        active = await tickets.create(NewTicket(repository=name, title="Active"), by=OWNER)
+        await tickets.set_branch(active.id, "feature", by=OWNER)
+        await tickets.create(NewTicket(repository=name, title="Untouched"), by=OWNER)
+
+    await track("sample")
+    with recorded(connection) as first:
+        assert (await metrics.flow()).in_flight == 1
+    for name in ("other", "second", "third"):
+        await track(name)
+    with recorded(connection) as more:
+        page = await metrics.flow()
+    assert page.in_flight == 4
+    assert len(more) == len(first)
+    assert sum("from runs " in sql.lower() for sql in more) == 1
+    assert not any("tickets.description" in sql.lower() for sql in more)
 
 
 async def test_the_flow_agents_table_counts_a_recorded_run_and_its_cost(
@@ -69,11 +97,11 @@ async def test_the_build_starts_are_the_first_build_run_of_each_ticket(
     await repo.insert(a_run(ticket.number, "run-2", started_at=first + timedelta(hours=2)))
     await repo.insert(a_run(ticket.number, "run-3", stage="review", started_at=first, exit_code=0))
 
-    starts = await RunsAdapter(services).build_starts(
-        "sample", first - timedelta(days=1), first + timedelta(days=1)
+    runs = await RunsAdapter(services).since(first - timedelta(days=1))
+    starts = first_builds(
+        runs, ["sample"], first.timestamp(), (first + timedelta(days=1)).timestamp()
     )
-
-    assert starts == {ticket.id: first}
+    assert starts == {"sample": {ticket.id: first.timestamp()}}
 
 
 async def test_a_checks_record_is_read_as_the_verdict_and_the_step_times(

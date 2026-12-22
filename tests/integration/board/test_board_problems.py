@@ -28,10 +28,11 @@ class Unjudged:
         self._real = real
         self._root = root
 
-    async def load(self, root: Path) -> Any:  # noqa: ANN401
-        if root == self._root:
-            raise ConfigUnjudgedError(REASON)
-        return await self._real.load(root)
+    async def load_many(self, roots: list[Path]) -> dict[Path, Any]:
+        settings = await self._real.load_many(roots)
+        if self._root in settings:
+            settings[self._root] = ConfigUnjudgedError(REASON)
+        return settings
 
 
 @pytest.fixture

@@ -15,7 +15,6 @@ from code_factory.platform.text import screen_secrets
 READ_EVERY = timedelta(seconds=60)
 PUSH_READ_EVERY = timedelta(seconds=10)
 PUSH_REFRESH_WINDOW = timedelta(seconds=60)
-SHIP_COLUMNS = {"build", "review"}
 LIST_FIELDS = "url,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 

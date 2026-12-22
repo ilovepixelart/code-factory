@@ -56,13 +56,6 @@ class StartedBy(StrEnum):
     SCHEDULE = "schedule"
 
 
-class JudgementKind(StrEnum):
-    """The two row shapes of `eval_judgements`."""
-
-    SCORE = "score"
-    ANSWER = "answer"
-
-
 class BuildTask(Frozen):
     """A `[[task]]` of a build set: a prompt, a base commit and the command that proves it."""
 
@@ -89,25 +82,6 @@ class TaskSet(Frozen):
     stage: Stage
     tasks: tuple[BuildTask, ...] = ()
     reviews: tuple[ReviewTask, ...] = ()
-
-
-class Merge(Frozen):
-    """A first-parent merge into the default branch: its commit and its two parents."""
-
-    sha: str
-    base: str
-    head: str
-    branch: str
-
-
-class TicketFacts(Frozen):
-    """What the eval rules read of a ticket."""
-
-    id: str
-    title: str = ""
-    description: str = ""
-    branch: str = ""
-    caused_by: tuple[str, ...] = ()
 
 
 class Setup(Frozen):
@@ -234,36 +208,6 @@ class Comparison(Frozen):
     loses: bool
 
 
-class EscapeReport(Frozen):
-    """What `add_escapes` added and each bug it skipped with the reason."""
-
-    added: int = 0
-    skipped: tuple[tuple[str, str], ...] = ()
-
-
-class Finding(Frozen):
-    """One finding of a review run."""
-
-    severity: str
-    path: str = ""
-    line: int = 0
-    text: str = ""
-
-
-class ReviewOutcome(Frozen):
-    """What one review run scored."""
-
-    caught: bool
-    blocking: int
-
-
-class LessonVerdict(Frozen):
-    """What `judge_lesson` decided."""
-
-    lines: tuple[str, ...]
-    loaded: bool
-
-
 class Scorer(Frozen):
     """A yes or no question asked of sessions, from `[[scorers]]`."""
 
@@ -323,77 +267,3 @@ class ScorerRow(Frozen):
     week: Counts
     month: Counts
     ticket: str
-
-
-class Judged(Frozen):
-    """A judged session."""
-
-    session: str
-    score: int
-    findings: tuple[str, ...]
-
-
-class Asked(Frozen):
-    """A scorer's answer about a session."""
-
-    session: str
-    scorer: str
-    answer: Answer
-
-
-class JudgingResult(Frozen):
-    """The lines a judging printed, whether any session failed, whether the budget stopped it."""
-
-    lines: tuple[str, ...] = ()
-    failed: int = 0
-    stopped: bool = False
-
-
-class SessionEnd(Frozen):
-    """A session and its last event."""
-
-    session_id: str
-    last_event_at: float
-
-
-class RecurringFailure(Frozen):
-    """A check step that failed the same way in several sessions."""
-
-    step: str
-    code: int
-    sessions: tuple[str, ...]
-    statement: str
-
-
-class MemoryDraft(Frozen):
-    """A memory entry the module proposes."""
-
-    kind: str
-    statement: str
-    source: str
-    why: str
-
-
-class MemoryProposal(Frozen):
-    """The memory module's merge or retire proposal."""
-
-    action: str
-    name: str
-    into: str = ""
-    guard: str = ""
-
-
-class MemoryPair(Frozen):
-    """Two entries that may contradict or share a subject."""
-
-    kind: str
-    one: str
-    other: str
-    topics: tuple[str, ...] = ()
-
-
-class Consolidation(Frozen):
-    """What memory proposes to merge, retire and decide."""
-
-    proposals: tuple[MemoryProposal, ...] = ()
-    pairs: tuple[MemoryPair, ...] = ()

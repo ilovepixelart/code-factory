@@ -66,36 +66,40 @@ def _dollars(amount: float | None) -> float | None:
     return float(amount) if amount is not None and isfinite(amount) else None
 
 
-async def _repository_facts(
+async def repository_facts(
     sources: BoardSources,
     repository: str | None = None,
 ) -> tuple[dict[str, RepositoryFacts], list[dict[str, str]]]:
     """Each tracked repository's facts; one whose settings were not judged in time is a problem."""
     found: dict[str, RepositoryFacts] = {}
     problems: list[dict[str, str]] = []
-    for record in await sources.repositories.list():
-        if repository is not None and record.name != repository:
-            continue
-        prefix = repository_prefix(record.name)
-        try:
-            config = await sources.settings.load(Path(record.path))
-            if config.tickets is not None and config.tickets.prefix is not None:
-                prefix = config.tickets.prefix
-            agents, checks = config.agents, config.checks
-        except ConfigUnjudgedError as unjudged:
+    roots = {
+        record.name: Path(record.path)
+        for record in await sources.repositories.list()
+        if repository is None or record.name == repository
+    }
+    settings = await sources.settings.load_many(list(roots.values())) if roots else {}
+    for name, root in roots.items():
+        prefix = repository_prefix(name)
+        config = settings[root]
+        if isinstance(config, ConfigUnjudgedError):
             agents = checks = None
             problems.append(
                 {
-                    "repository": record.name,
+                    "repository": name,
                     "file": CONFIG_FILE,
-                    "path": str(Path(record.path) / CONFIG_FILE),
-                    "reason": str(unjudged),
+                    "path": str(root / CONFIG_FILE),
+                    "reason": str(config),
                 }
             )
-        found[record.name] = RepositoryFacts(
-            name=record.name,
+        else:
+            if config.tickets is not None and config.tickets.prefix is not None:
+                prefix = config.tickets.prefix
+            agents, checks = config.agents, config.checks
+        found[name] = RepositoryFacts(
+            name=name,
             ticket_prefix=prefix,
-            path=record.path,
+            path=str(root),
             budget_usd=_dollars(agents.budget_usd if agents else None),
             monthly_budget_usd=_dollars(agents.monthly_budget_usd if agents else None),
             checks_configured=bool(checks and checks.command),
@@ -115,19 +119,14 @@ async def match_ticket_label(
     ticket = next((t for t in tickets if t.id == identity), None)
     if ticket is None:
         return None
-    repositories, _ = await _repository_facts(sources, ticket.repository)
+    repositories, _ = await repository_facts(sources, ticket.repository)
     repo = repositories.get(ticket.repository)
     return identity if repo and repo.ticket_prefix == prefix else None
 
 
-async def read_tickets(sources: BoardSources) -> list[Ticket]:
-    """Every ticket, archived and released too."""
-    return await sources.tickets.list(TicketFilter(archived=None))
-
-
 async def read_placed(sources: BoardSources) -> tuple[list[Ticket], dict[str, StageAssessment]]:
     """Every ticket, archived and released too, and where each stands."""
-    tickets = await read_tickets(sources)
+    tickets = await sources.tickets.list(TicketFilter(archived=None))
     return tickets, await sources.stages.assess_tickets(tickets)
 
 
@@ -147,15 +146,15 @@ async def _page_tickets(sources: BoardSources, ticket: Ticket) -> list[Ticket]:
 async def read_world(sources: BoardSources, now: datetime, ticket: Ticket | None = None) -> World:
     """Read the board's facts or the subset a ticket page needs."""
     if ticket is None:
-        tickets, placements = await read_placed(sources)
-        marks = [t.id for t in tickets]
+        tickets = await sources.tickets.board_with_links()
+        marks = [t.id for t in tickets if not t.archived]
     else:
         tickets = await _page_tickets(sources, ticket)
-        placements = await sources.stages.assess_tickets(tickets)
         marks = [ticket.id]
+    placements = await sources.stages.assess_tickets(tickets)
     seconds = now.timestamp()
     views = await sources.sessions.board_views(seconds)
-    repositories, problems = await _repository_facts(sources, ticket.repository if ticket else None)
+    repositories, problems = await repository_facts(sources, ticket.repository if ticket else None)
     return World(
         now=now,
         tickets=tickets,

@@ -40,9 +40,8 @@ class ScreensService:
 
     async def waiting(self) -> list[Capture]:
         """Every live ticket's capture that waits on the owner."""
-        tickets = [ticket.id for ticket in await self._tickets.live_refs()]
         pending = await self._activity.unanswered_latest(
-            tickets, CAPTURED, (APPROVED, CHANGES), "tree"
+            None, CAPTURED, (APPROVED, CHANGES), "tree"
         )
         return [
             Capture(
@@ -51,8 +50,7 @@ class ScreensService:
                 images=tuple(row.data.get("images", [])),
                 at=row.at,
             )
-            for ticket in tickets
-            if (row := pending.get(ticket)) is not None
+            for ticket, row in pending.items()
         ]
 
     async def _waiting_tree(self, ticket: str) -> str:

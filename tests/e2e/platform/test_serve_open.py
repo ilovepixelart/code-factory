@@ -8,6 +8,8 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from typing import override
 from unittest.mock import ThreadingMock
@@ -69,6 +71,29 @@ def test_the_opener_runs_off_the_event_loop_thread() -> None:
     _serve_briefly([f"sign in: {LINK}"], lambda _link: caller(threading.current_thread()))
     caller.wait_until_called()
     assert caller.call_args.args[0] is not threading.current_thread()
+
+
+def test_serving_announcements_flush_in_order_off_the_event_loop() -> None:
+    writers: list[threading.Thread] = []
+    flushes: list[threading.Thread] = []
+
+    class LauncherPipe(StringIO):
+        @override
+        def write(self, text: str, /) -> int:
+            writers.append(threading.current_thread())
+            return super().write(text)
+
+        @override
+        def flush(self) -> None:
+            flushes.append(threading.current_thread())
+            super().flush()
+
+    with redirect_stdout(LauncherPipe()) as pipe:
+        _serve_briefly(["first", "second"], None)
+    assert pipe.getvalue() == "serving on http://127.0.0.1\nfirst\nsecond\n"
+    assert writers
+    assert flushes
+    assert threading.current_thread() not in writers + flushes
 
 
 def test_nothing_is_opened_without_an_opener_or_without_a_link() -> None:

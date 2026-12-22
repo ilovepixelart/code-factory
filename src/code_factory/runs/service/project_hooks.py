@@ -138,7 +138,7 @@ async def project_hooks(  # noqa: PLR0913  # launch context and independent opt-
         "/usr/bin/env",
         "-i",
         f"PATH={path}",
-        f"HOME={Path.home()}",
+        f"HOME={await AsyncPath.home()}",
         f"XDG_RUNTIME_DIR={scratch}",
         f"CLAUDE_PROJECT_DIR={tree}",
         f"CLAUDE_CODE_TMPDIR={scratch}",

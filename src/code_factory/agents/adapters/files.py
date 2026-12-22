@@ -98,10 +98,11 @@ class ClaudeAgentFiles:
 
     async def find(self, projects: list[Path]) -> ClaudeAgentList:
         """The global agents, then those under `.claude/agents` of each project and its parents."""
+        return await anyio.to_thread.run_sync(self._find, projects, limiter=_agent_files)
+
+    def _find(self, projects: list[Path]) -> ClaudeAgentList:
         home = self._home if self._home is not None else default_claude_home()
-        return await anyio.to_thread.run_sync(
-            _list, home / "agents", projects, limiter=_agent_files
-        )
+        return _list(home / "agents", projects)
 
 
 def default_claude_home() -> Path:
@@ -138,8 +139,11 @@ class CodexLoginFile:
 
     async def read(self) -> tuple[Path, str | None]:
         """The file's path and its text; None when it cannot be read."""
+        return await anyio.to_thread.run_sync(self._read, limiter=_log_files)
+
+    def _read(self) -> tuple[Path, str | None]:
         path = self.path()
-        return path, await anyio.to_thread.run_sync(_read_login, path, limiter=_log_files)
+        return path, _read_login(path)
 
 
 def _home() -> Path:

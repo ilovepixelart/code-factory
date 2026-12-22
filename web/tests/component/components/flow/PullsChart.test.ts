@@ -7,6 +7,9 @@ import { overlayHost } from '../../../support/overlay'
 import type { ChartPoint } from '@/lib/factory'
 import PullsChart from '@/components/flow/PullsChart.vue'
 
+// Initialise the real renderer outside the fake clock used to track tooltip cleanup.
+await import('@/components/flow/PullsPlot.vue')
+
 const points: ChartPoint[] = [
   { start: 1_794_268_800, opened: 3, merged: 2, label: '9 Nov', tick: '9 Nov' },
   { start: 1_794_355_200, opened: 0, merged: 0, label: '10 Nov', tick: '10 Nov' },
@@ -22,8 +25,10 @@ function chart(weekly: boolean, series = points) {
   return view
 }
 
-test('the_chart_reads_as_each_bucket_with_its_opened_and_merged_counts', () => {
-  expect(chart(false).get('[role="img"]').attributes('aria-label')).toBe(
+test('the_chart_reads_as_each_bucket_with_its_opened_and_merged_counts', async () => {
+  const view = chart(false)
+  await flushPromises()
+  expect(view.get('[role="img"]').attributes('aria-label')).toBe(
     '9 Nov: opened 3, merged 2; 10 Nov: opened 0, merged 0',
   )
 })
