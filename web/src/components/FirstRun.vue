@@ -24,7 +24,7 @@ import { keys } from '../lib/queryKeys'
 const emit = defineEmits<{ verifying: []; leave: [] }>()
 function fileTicket(): void {
   emit('leave')
-  openNew()
+  openNew(active.value)
 }
 const openNew = inject(NEW_TICKET, () => undefined)
 const repositories = useQuery({
@@ -113,10 +113,9 @@ const next = computed(() => (tracked.value ? 'file' : 'track'))
           ></Collapsible>
         </div>
         <RepositorySetupCheck
-          v-for="repository in repositories.data.value"
-          v-show="active === repository"
-          :key="repository"
-          :repository="repository"
+          v-if="active"
+          :key="active"
+          :repository="active"
           @verifying="emit('verifying')"
         />
       </FirstRunStep>
