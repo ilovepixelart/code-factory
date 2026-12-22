@@ -4,6 +4,8 @@ import ContentCard from '../ContentCard.vue'
 import SectionCard from '../SectionCard.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useOverlay } from '@/lib/overlayHistory'
+import { ScrollAreaRoot, ScrollAreaViewport } from 'reka-ui'
+import { ScrollBar } from '@/components/ui/scroll-area'
 import { FieldError } from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
 import type { InboxItem } from '../../lib/metrics'
@@ -167,21 +169,28 @@ const cards = computed(() => {
               >Each answer reaches its agent at once and cannot be undone.</AlertDialogDescription
             >
           </AlertDialogHeader>
-          <dl
-            class="grid min-h-0 min-w-0 grid-cols-1 divide-y overflow-y-auto overscroll-contain border-y pr-2 text-sm"
-            aria-label="Answers to review"
-            tabindex="0"
-          >
-            <div v-for="entry in reviewed" :key="entry.key" class="py-3">
-              <dt class="text-muted-foreground wrap-anywhere">
-                <span class="mb-1 block font-medium text-foreground"
-                  ><span class="font-mono">{{ entry.label }}</span> · {{ entry.repository }}</span
-                >
-                {{ entry.body.question }}
-              </dt>
-              <dd class="mt-1 font-medium wrap-anywhere">{{ entry.choice }}</dd>
-            </div>
-          </dl>
+          <!-- Name the focusable viewport itself. ScrollArea forwards attributes to its root. -->
+          <ScrollAreaRoot type="auto" class="relative min-h-0 min-w-0 overflow-hidden border-y">
+            <ScrollAreaViewport
+              role="region"
+              aria-label="Answers to review"
+              class="size-full overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <dl class="grid grid-cols-1 divide-y pr-3 text-sm">
+                <div v-for="entry in reviewed" :key="entry.key" class="py-3">
+                  <dt class="text-muted-foreground wrap-anywhere">
+                    <span class="mb-1 block font-medium text-foreground"
+                      ><span class="font-mono">{{ entry.label }}</span> ·
+                      {{ entry.repository }}</span
+                    >
+                    {{ entry.body.question }}
+                  </dt>
+                  <dd class="mt-1 font-medium wrap-anywhere">{{ entry.choice }}</dd>
+                </div>
+              </dl>
+            </ScrollAreaViewport>
+            <ScrollBar />
+          </ScrollAreaRoot>
           <AlertDialogFooter class="flex-row flex-wrap justify-end">
             <FieldError v-if="changed" class="w-full"
               >Recommendations changed or could not be verified. Cancel and review the list
