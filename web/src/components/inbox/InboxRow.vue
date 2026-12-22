@@ -35,10 +35,7 @@ defineSlots<{ lead?: () => unknown; default?: () => unknown; actions?: () => unk
         <InboxAge :since="item.since" :now="now" />
       </ItemHeader>
       <ItemHeader v-else key="line" class="min-w-0 max-sm:flex-wrap">
-        <InboxTicketLink
-          :item="item"
-          class="max-sm:basis-full max-sm:whitespace-normal max-sm:wrap-anywhere"
-        />
+        <InboxTicketLink :item="item" class="max-sm:basis-full" />
         <ItemActions class="min-w-0 max-sm:flex-wrap" :class="cn(wrap && 'flex-wrap')">
           <InboxAge :since="item.since" :now="now" />
           <slot name="actions" />

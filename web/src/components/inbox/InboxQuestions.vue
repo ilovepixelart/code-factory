@@ -213,7 +213,7 @@ const cards = computed(() => {
         role="listitem"
       >
         <Item class="min-w-0 gap-3 p-4">
-          <ItemHeader>
+          <ItemHeader class="min-w-0 items-start">
             <InboxTicketLink v-if="card.first.ticket" :item="card.first" /><span v-else
               >Ticket unavailable</span
             ><InboxAge :since="card.since" :now="now" />

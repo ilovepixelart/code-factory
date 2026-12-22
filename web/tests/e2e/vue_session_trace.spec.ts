@@ -160,6 +160,20 @@ test('e2e_a_subagent_s_calls_sit_under_one_row_naming_it', async ({ page }) => {
   await expect(group.getByText('*.py')).toBeHidden()
 })
 
+test('trace timestamps fit at their full measured width on compact and wide screens', async ({
+  page,
+}) => {
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 720 })
+    const times = page.getByRole('list', { name: 'Entries of turn 1' }).getByRole('time')
+    await expect(times).not.toHaveCount(0)
+    expect(
+      await times.evaluateAll((items) => items.every((el) => el.scrollWidth <= el.clientWidth)),
+    ).toBe(true)
+  }
+})
+
 test('e2e_each_tool_kind_has_its_own_icon', async ({ page }) => {
   const kind = async (row: Locator) => (await iconsOf(row))[0]
   await agentOf(page).getByTestId('agent-name').click()
