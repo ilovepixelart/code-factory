@@ -21,9 +21,9 @@ const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
 <template>
   <ItemGroup class="gap-3">
     <template v-for="item in items" :key="item.url">
-      <ContentCard role="listitem">
+      <ContentCard role="listitem" class="@container">
         <Item class="py-3">
-          <ItemMedia class="font-mono"
+          <ItemMedia class="self-start font-mono"
             ><a :href="item.url" class="hover:underline" target="_blank" rel="noopener noreferrer"
               >#{{ item.number }}</a
             ></ItemMedia
@@ -40,7 +40,7 @@ const { items, now } = defineProps<{ items: ImprovementItem[]; now: number }>()
             >
             <LinkedFailures v-if="item.failures" :count="item.failures" :url="item.url" />
           </ItemContent>
-          <ItemActions>
+          <ItemActions class="self-start @max-lg:basis-full @max-lg:justify-between">
             <StatusBadge :state="item.state" />
             <span class="text-muted-foreground tabular-nums"
               >{{ span(now - item.opened_at) }} ago</span

@@ -23,7 +23,7 @@ const options = computed(() =>
           <TabsTrigger
             v-for="option in options"
             :key="option.path"
-            class="max-sm:h-8"
+            class="max-sm:h-8 max-[30rem]:basis-[28%]"
             :value="option.path"
             as-child
           >

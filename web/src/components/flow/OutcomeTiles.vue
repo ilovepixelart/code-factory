@@ -58,7 +58,7 @@ const tiles = computed(() => {
   <section
     aria-label="Outcomes"
     class="grid grid-cols-1 gap-4"
-    :class="tiles.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'"
+    :class="tiles.length === 3 ? '@xl/analytics:grid-cols-3' : '@xl/analytics:grid-cols-2'"
   >
     <Card
       v-for="t in tiles"

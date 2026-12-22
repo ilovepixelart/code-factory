@@ -12,13 +12,23 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { AMOUNT, FRAME, HEAD, TEXT } from './data-table/look'
+import { AMOUNT, FRAME, HEAD, STACKED, TEXT } from './data-table/look'
 
 // The yes or no questions the judge asks of sampled sessions (CF-1303), each with how often it
 // was asked and how often the answer was the wanted one, and the open ticket its failures filed.
 // The repository is a column only while the scorers come from more than one.
 const { scorers } = defineProps<{ scorers: Scorer[] }>()
 const several = computed(() => new Set(scorers.map((s) => s.repository)).size > 1)
+const labels = {
+  name: 'Name',
+  repository: 'Repository',
+  question: 'Question',
+  asked: 'Asked, 30 days',
+  week: 'Pass rate, 7 days',
+  month: 'Pass rate, 30 days',
+  ticket: 'Open ticket',
+}
+const figure = [AMOUNT.cell, STACKED.labelledCell]
 </script>
 
 <template>
@@ -28,34 +38,61 @@ const several = computed(() => new Set(scorers.map((s) => s.repository)).size > 
     :count="scorers.length"
     description="a pass rate is yes over yes and no"
   >
-    <div :class="FRAME">
-      <Table :class="TEXT">
+    <div :class="[FRAME, STACKED.frame]">
+      <Table :class="[TEXT, STACKED.table]">
         <TableCaption class="sr-only">Scorers</TableCaption>
-        <TableHeader :class="HEAD">
+        <TableHeader :class="HEAD" class="max-md:sr-only">
           <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead v-if="several">Repository</TableHead>
-            <TableHead>Question</TableHead>
-            <TableHead :class="AMOUNT.head">Asked, 30 days</TableHead>
-            <TableHead :class="AMOUNT.head">Pass rate, 7 days</TableHead>
-            <TableHead :class="AMOUNT.head">Pass rate, 30 days</TableHead>
-            <TableHead>Open ticket</TableHead>
+            <TableHead scope="col">{{ labels.name }}</TableHead>
+            <TableHead v-if="several" scope="col">{{ labels.repository }}</TableHead>
+            <TableHead scope="col">{{ labels.question }}</TableHead>
+            <TableHead scope="col" :class="AMOUNT.head">{{ labels.asked }}</TableHead>
+            <TableHead scope="col" :class="AMOUNT.head">{{ labels.week }}</TableHead>
+            <TableHead scope="col" :class="AMOUNT.head">{{ labels.month }}</TableHead>
+            <TableHead scope="col">{{ labels.ticket }}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          <TableRow v-for="s in scorers" :key="`${s.repository}/${s.name}`" data-scorer>
-            <TableCell class="font-mono whitespace-nowrap font-medium">{{ s.name }}</TableCell>
+        <TableBody :class="STACKED.body">
+          <TableRow
+            v-for="s in scorers"
+            :key="`${s.repository}/${s.name}`"
+            :class="[STACKED.surface, STACKED.labelledRow]"
+            data-scorer
+          >
+            <TableCell
+              :class="STACKED.labelledCell"
+              :data-column-label="labels.name"
+              class="font-mono whitespace-nowrap font-medium"
+              >{{ s.name }}</TableCell
+            >
             <TableCell
               v-if="several"
-              class="whitespace-nowrap text-muted-foreground"
+              :class="STACKED.labelledCell"
+              :data-column-label="labels.repository"
+              class="whitespace-nowrap text-muted-foreground max-md:col-span-2"
               data-repository
               >{{ s.repository }}</TableCell
             >
-            <TableCell class="whitespace-normal wrap-anywhere min-w-56">{{ s.question }}</TableCell>
-            <TableCell :class="AMOUNT.cell" data-asked>{{ asked(s.month) }}</TableCell>
-            <TableCell :class="AMOUNT.cell" data-week>{{ rate(s.week) }}</TableCell>
-            <TableCell :class="AMOUNT.cell" data-month>{{ rate(s.month) }}</TableCell>
-            <TableCell class="whitespace-nowrap">
+            <TableCell
+              :class="STACKED.labelledCell"
+              :data-column-label="labels.question"
+              class="whitespace-normal wrap-anywhere md:min-w-56 max-md:col-span-2"
+              >{{ s.question }}</TableCell
+            >
+            <TableCell :class="figure" :data-column-label="labels.asked" data-asked>{{
+              asked(s.month)
+            }}</TableCell>
+            <TableCell :class="figure" :data-column-label="labels.week" data-week>{{
+              rate(s.week)
+            }}</TableCell>
+            <TableCell :class="figure" :data-column-label="labels.month" data-month>{{
+              rate(s.month)
+            }}</TableCell>
+            <TableCell
+              :class="STACKED.labelledCell"
+              :data-column-label="labels.ticket"
+              class="whitespace-nowrap"
+            >
               <RouterLink
                 v-if="s.ticket"
                 :to="ticketHref(s.repository, s.ticket)"

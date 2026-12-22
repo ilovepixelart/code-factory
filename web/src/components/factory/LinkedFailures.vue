@@ -2,9 +2,8 @@
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/vue'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import DisclosureButton from '../DisclosureButton.vue'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { ask } from '../../lib/actions'
 import { keys } from '../../lib/queryKeys'
@@ -32,16 +31,9 @@ const { data, isFetching, isError, refetch } = useQuery({
 
 <template>
   <Collapsible v-model:open="open" class="text-sm">
-    <CollapsibleTrigger
-      class="group/failure flex items-center gap-1 rounded-sm text-left underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <HugeiconsIcon
-        :icon="ArrowRight01Icon"
-        aria-hidden="true"
-        class="size-4 group-data-[state=open]/failure:rotate-90"
-      />
+    <DisclosureButton variant="outline" size="xs">
       {{ count }} linked {{ count === 1 ? 'failure' : 'failures' }}
-    </CollapsibleTrigger>
+    </DisclosureButton>
     <CollapsibleContent class="mt-2 grid gap-2 wrap-anywhere">
       <output v-if="isFetching" aria-label="Linked failures">Reading linked failures…</output>
       <div v-else-if="isError" role="alert">

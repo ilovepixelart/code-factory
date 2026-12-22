@@ -49,7 +49,7 @@ const figures = computed(() => {
   <section
     v-if="dashboard.prs.merged || dashboard.merged_cost?.merged"
     aria-label="Delivery effectiveness"
-    class="grid grid-cols-1 gap-3 md:grid-cols-3"
+    class="grid grid-cols-1 gap-3 @xl/analytics:grid-cols-3"
   >
     <Card v-for="item in figures" :key="item.label" role="group" :aria-label="item.label" size="sm">
       <CardHeader>
@@ -62,7 +62,7 @@ const figures = computed(() => {
 
   <section
     aria-label="At a glance"
-    class="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 xl:grid-cols-4"
+    class="grid grid-cols-1 gap-3 @min-[20rem]/analytics:grid-cols-2 @5xl/analytics:grid-cols-4"
   >
     <Card class="@container/card" size="sm" role="group" aria-label="Runs">
       <CardHeader>
