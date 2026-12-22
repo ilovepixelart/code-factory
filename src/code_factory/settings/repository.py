@@ -1,12 +1,13 @@
 """Queries on `intake_key_grants`."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from code_factory.platform.db import AsyncSession, UnitOfWork
+from code_factory.platform.db import AsyncSession, UnitOfWork, lock_until_commit
 from code_factory.platform.errors import ConflictError, NotFoundError
 from code_factory.platform.text.git_host import GitHost
 from code_factory.settings.models.problems import BoardSettings, IntakeGrant
@@ -95,6 +96,11 @@ class Provider:
     host: GitHost
     namespace: str
     credential: str
+    origins: tuple[str, ...] = ()
+
+
+def _provider(row: GitProvider, origins: tuple[str, ...]) -> Provider:
+    return Provider(row.id, GitHost(row.host), row.namespace, row.credential, origins)
 
 
 @dataclass(frozen=True)
@@ -116,45 +122,92 @@ class Projects:
         self.factory = factory_id
 
     async def providers(self) -> list[Provider]:
-        """List configured Git providers on this Factory."""
+        """Include saved links even when a checkout is temporarily untracked."""
         async with self.uow() as session:
-            rows = await session.scalars(
-                select(GitProvider)
+            records = await session.execute(
+                select(GitProvider, ProjectSettings.provider, ProjectSettings.origin)
+                .outerjoin(
+                    ProjectSettings,
+                    and_(
+                        GitProvider.factory_id == ProjectSettings.factory_id,
+                        GitProvider.id == ProjectSettings.provider,
+                    ),
+                )
                 .where(GitProvider.factory_id == self.factory)
-                .order_by(GitProvider.namespace)
+                .order_by(GitProvider.namespace, ProjectSettings.root)
             )
-            return [Provider(r.id, GitHost(r.host), r.namespace, r.credential) for r in rows]
+            origins: defaultdict[GitProvider, list[str]] = defaultdict(list)
+            for row, linked, origin in records:
+                links = origins[row]
+                if linked is not None:
+                    links.append(origin or "")
+            return [_provider(row, tuple(links)) for row, links in origins.items()]
 
-    async def provider(self, identity: str) -> Provider:
+    async def provider(self, identity: str, *, include_links: bool = True) -> Provider:
         """Require a connection on this Factory."""
-        for item in await self.providers():
-            if item.id == identity:
-                return item
-        raise NotFoundError("Unknown Git provider")
+        async with self.uow() as session:
+            row = await session.get(GitProvider, (self.factory, identity))
+            if row is None:
+                raise NotFoundError("Unknown Git provider")
+            links = await self._links(session, identity) if include_links else ()
+            return _provider(row, links)
+
+    async def _links(self, session: AsyncSession, identity: str) -> tuple[str, ...]:
+        rows = await session.scalars(
+            select(ProjectSettings.origin)
+            .where(ProjectSettings.factory_id == self.factory, ProjectSettings.provider == identity)
+            .order_by(ProjectSettings.root)
+        )
+        return tuple(origin or "" for origin in rows)
+
+    async def _lock(self, session: AsyncSession, expected: Provider) -> GitProvider:
+        """Serialize registration and edits after catalog and Git calls finish."""
+        row = await session.get(GitProvider, (self.factory, expected.id), with_for_update=True)
+        if row is None or (row.host, row.namespace, row.credential) != (
+            expected.host.value,
+            expected.namespace,
+            expected.credential,
+        ):
+            raise ConflictError("This provider changed. Reopen the editor and try again.")
+        return row
+
+    async def _reserve_account(self, session: AsyncSession, item: Provider) -> None:
+        # Inserts and destination changes compete in the same case-insensitive namespace.
+        await lock_until_commit(session, f"git-providers:{self.factory}")
+        duplicate = await session.scalar(
+            select(GitProvider.id).where(
+                GitProvider.factory_id == self.factory,
+                GitProvider.host == item.host.value,
+                func.lower(GitProvider.namespace) == item.namespace.lower(),
+                GitProvider.id != item.id,
+            )
+        )
+        if duplicate is not None:
+            raise ConflictError("This account is already configured. Edit its provider instead.")
 
     async def connect(self, item: Provider, previous: Provider | None) -> None:
-        """Use a new account for token rotation and swap only the expected reference."""
+        """Commit verified changes only if the account and its links still match."""
+        changed = previous is None or (previous.host, previous.namespace) != (
+            item.host,
+            item.namespace,
+        )
         async with self.uow() as session:
-            if previous is not None:
-                row = await session.get(GitProvider, (self.factory, item.id), with_for_update=True)
-                if row is None or row.credential != previous.credential:
-                    raise ConflictError("This provider changed. Reload and try again.")
-                row.credential = item.credential
-                return
-            created = await session.scalar(
-                insert(GitProvider)
-                .values(
-                    factory_id=self.factory,
-                    id=item.id,
-                    host=item.host.value,
-                    namespace=item.namespace,
-                    credential=item.credential,
-                )
-                .on_conflict_do_nothing()
-                .returning(GitProvider.id)
-            )
-            if created is None:
-                raise ConflictError("This account is already configured. Update its token instead.")
+            if changed:
+                await self._reserve_account(session, item)
+            if previous is None:
+                row = GitProvider(factory_id=self.factory, id=item.id)
+                session.add(row)
+            else:
+                row = await self._lock(session, previous)
+                if await self._links(session, previous.id) != previous.origins:
+                    raise ConflictError("Linked repositories changed. Reopen the editor.")
+                if previous.origins and changed:
+                    raise ConflictError(
+                        "This provider has linked repositories. Add another provider instead."
+                    )
+            row.host = item.host.value
+            row.namespace = item.namespace
+            row.credential = item.credential
 
     async def read(self, root: Path) -> Project:
         """Return the checkout settings or the legacy state."""
@@ -166,13 +219,16 @@ class Projects:
                 else Project()
             )
 
-    def initialize(self, session: AsyncSession, root: Path, provider: str, origin: str) -> None:
+    async def initialize(
+        self, session: AsyncSession, root: Path, provider: Provider, origin: str
+    ) -> None:
         """Attach database defaults in the registration transaction."""
+        await self._lock(session, provider)
         session.add(
             ProjectSettings(
                 factory_id=self.factory,
                 root=str(root),
-                provider=provider,
+                provider=provider.id,
                 origin=origin,
                 config="",
                 revision=1,

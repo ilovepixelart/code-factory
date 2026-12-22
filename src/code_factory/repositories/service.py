@@ -6,7 +6,7 @@ work.
 """
 
 import builtins
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from code_factory.platform.db import AsyncSession, UnitOfWork
@@ -64,7 +64,7 @@ class RepositoryService:
         return Path(row.path)
 
     async def track(
-        self, root: Path, *, initialize: Callable[[AsyncSession], None] | None = None
+        self, root: Path, *, initialize: Callable[[AsyncSession], Awaitable[None]] | None = None
     ) -> RepositoryRecord:
         """Track the checkout at `root`; tracking the same root again changes nothing.
 
@@ -79,7 +79,7 @@ class RepositoryService:
                 msg = f"a repository named {name} is tracked already at {row.path}"
                 raise ConflictError(msg)
             if initialize is not None:
-                initialize(session)
+                await initialize(session)
             return _record(row)
 
     async def untrack(self, root: Path) -> bool:

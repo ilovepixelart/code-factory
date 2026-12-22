@@ -88,6 +88,17 @@ async def test_a_preflight_is_not_refused_for_want_of_a_cookie(client: httpx.Asy
     assert (await client.options("/api/about")).status_code != 403
 
 
+async def test_foreign_provider_edit_is_stopped_before_the_handler(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = {**SIGNED, "origin": "https://another.invalid"}
+    response = await client.post("/api/git-providers", json={}, headers=headers)
+    assert (response.status_code, response.json()["detail"]) == (
+        403,
+        "changes are made from the board's own pages",
+    )
+
+
 @pytest.mark.parametrize(
     "headers",
     [{"origin": "http://evil.example"}, {"sec-fetch-site": "cross-site"}],
@@ -123,7 +134,8 @@ async def test_a_write_with_no_body_and_no_content_type_is_let_through(
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/agent-definitions", "/api/connections/x", "/api/integrations/mcp"]
+    "path",
+    ["/api/agent-definitions", "/api/connections/x", "/api/integrations/mcp", "/api/git-providers"],
 )
 async def test_agent_and_connection_changes_need_an_origin_header(
     client: httpx.AsyncClient, path: str
