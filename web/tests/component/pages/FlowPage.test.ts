@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Flow, Merged } from '@/lib/metrics'
 import { answer, memoryRouter, stubFetch, goldenBoard, provideBoard } from '../../support/board'
+import { BOARD } from '@/lib/live'
 import { present } from '../../support/present'
 import { dashboard } from '../../support/factory'
 import FlowPage from '@/pages/FlowPage.vue'
@@ -54,12 +55,13 @@ async function pageAt(
   await router.push(address)
   const board = goldenBoard()
   board.ticket_prefixes = { example: 'EX' }
+  const provide = provideBoard(board)
   const page = mount(FlowPage, {
     attachTo: '#app',
-    global: { plugins: [router], provide: provideBoard(board) },
+    global: { plugins: [router], provide },
   })
   await flushPromises()
-  return { page, router, sent }
+  return { page, router, sent, live: present(provide[BOARD], 'live board') }
 }
 
 const tile = (name: string) =>
@@ -555,6 +557,44 @@ describe('the flow page', () => {
     expect(all?.getAttribute('href')).toBe('/analytics')
   })
 
+  test.each(['EX-2', 'CF-2'])(
+    'finds merged work by %s and shows repository labels for it and its fix',
+    async (key) => {
+      await pageAt('/analytics?merged_q=' + key, (flow) => {
+        fourMerges(flow)
+        for (const item of flow.merged) item.repository = 'example'
+      })
+      const found = rows('merged-heading')
+      expect(found).toHaveLength(1)
+      expect(found[0]?.[0]).toBe('EX-2 Work 2')
+      expect(found[0]?.[3]).toBe('fixed by EX-9 unchecked')
+      const links = mergedSection()?.querySelectorAll('tbody a')
+      expect(links?.[0]?.getAttribute('href')).toBe('/tickets/example/CF-2')
+      expect(mergedSection()?.querySelector('a[href="/tickets/example/CF-9"]')).toBeTruthy()
+    },
+  )
+
+  test('a filter by public label takes effect when the board provides prefixes after Flow loads', async () => {
+    const { live } = await pageAt('/analytics?merged_q=SAM-2&stuck_q=SAM-17', (flow) => {
+      fourMerges(flow)
+      flow.stuck = [
+        {
+          id: 'CF-17',
+          repository: 'sample',
+          title: 'Inspect',
+          stage: 'build',
+          age: 818181,
+          needs: '',
+        },
+      ]
+    })
+    expect(rows('merged-heading')[0]?.[0]).toContain('No merged')
+    live.board.value = { ...goldenBoard(), ticket_prefixes: { sample: 'SAM' } }
+    await flushPromises()
+    expect(rows('merged-heading')[0]?.[0]).toBe('SAM-2 Work 2')
+    expect(rows('stuck-heading')[0]?.[0]).toBe('SAM-17 Inspect')
+  })
+
   test('a_merge_row_says_how_it_held_and_links_its_fix', async () => {
     await pageAt('/analytics', fourMerges)
 
@@ -676,7 +716,7 @@ test.each(['data', 'empty', 'error'] as const)(
         recent_failures: [
           {
             ticket: 'CF-8',
-            repository: 'sample',
+            repository: 'example',
             stage: 'review',
             run: 'retry123',
             previous_run: 'prior123',
@@ -710,7 +750,8 @@ test.each(['data', 'empty', 'error'] as const)(
       .find((b) => b.text() === 'Recent failed retries (1)')
       ?.trigger('click')
     expect(panel.get('ol').text()).toContain('No review verdict submitted')
-    expect(panel.get('ol a').text()).toContain('CF-8')
+    expect(panel.get('ol a').text()).toContain('EX-8')
+    expect(panel.get('ol a').attributes('href')).toBe('/tickets/example/CF-8')
     expect(panel.get('dl').text()).toContain('Missing evidence1')
     expect(rows('recovery-heading')[0]?.slice(4, 6)).toEqual(['-', '-'])
     expect(rows('recovery-heading')[1]).toEqual([

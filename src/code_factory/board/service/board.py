@@ -21,7 +21,13 @@ from code_factory.board.service.cards import build_cards
 from code_factory.board.service.page import PageReader
 from code_factory.board.service.sources import BoardSources
 from code_factory.board.service.views import ViewBook
-from code_factory.board.service.world import World, read_placed, read_tickets, read_world
+from code_factory.board.service.world import (
+    World,
+    match_ticket_label,
+    read_placed,
+    read_tickets,
+    read_world,
+)
 from code_factory.platform.db import UnitOfWork
 from code_factory.platform.errors import BadRequestError, NotFoundError
 from code_factory.platform.text.paging import Paging
@@ -165,7 +171,8 @@ class BoardService:
         )
         marks = await self._sources.activity.latest_marks([t.id for t in off])
         rows = [self._off_board(t, stage[t.id], named, marks.get(t.id)) for t in off]
-        return archive_rows(rows, ask)
+        label_id = await match_ticket_label(self._sources, off, ask.q)
+        return archive_rows(rows, ask, label_id=label_id)
 
     @staticmethod
     def _off_board(

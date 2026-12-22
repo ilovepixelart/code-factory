@@ -82,7 +82,7 @@ test('e2e_a_ticket_result_opens_its_ticket', async ({ served, writesBoard }) => 
   await results.getByRole('link', { name: path }).click()
 
   await writesBoard.waitForURL('**/tickets/sample/CF-2', { timeout: TIMEOUT })
-  await expect(writesBoard.getByRole('heading', { name: 'CF-2' })).toBeVisible()
+  await expect(writesBoard.getByRole('heading', { name: 'SAM-2' })).toBeVisible()
 })
 
 // CF-1171-R4 (CF-1171-A2): the result opens the entry's closed row, in view.
@@ -140,16 +140,24 @@ test('e2e_the_archive_restores_and_deletes', async ({ served, writesBoard }) => 
   await table.getByRole('link', { name: 'Id' }).click()
   await writesBoard.waitForURL('**/archive?sort=id&dir=asc', { timeout: TIMEOUT })
   const rows = table.getByRole('row').filter({ has: writesBoard.getByRole('cell') })
-  const ids = rows.getByRole('cell').filter({ hasText: /^CF-\d+$/ })
-  await expect.poll(async () => (await ids.allTextContents())[0]).toBe('CF-2')
-  const order = await ids.allTextContents()
-  await table.getByRole('button', { name: 'Restore CF-2' }).click()
-  await rows.filter({ hasText: 'CF-2' }).waitFor({ state: 'detached', timeout: TIMEOUT })
-  await expect(table.getByRole('button', { name: 'Delete CF-4' })).toHaveCount(0)
-
-  expect(order).toStrictEqual(['CF-2', 'CF-4'])
+  const ids = rows.getByRole('cell').filter({ hasText: /^SAM-\d+$/ })
+  await expect(ids).toHaveText(['SAM-2', 'SAM-4'])
+  await expect(table.getByRole('link', { name: 'SAM-2', exact: true })).toHaveAttribute(
+    'href',
+    '/tickets/sample/CF-2',
+  )
+  const search = writesBoard.getByRole('searchbox', { name: 'Search archived tickets' })
+  await search.fill('sam-2')
+  await expect(ids).toHaveText(['SAM-2'])
+  await search.clear()
+  await expect(ids).toHaveText(['SAM-2', 'SAM-4'])
+  await table.getByRole('button', { name: 'Restore SAM-2' }).click()
+  await expect(ids).toHaveText(['SAM-4'])
+  await expect(table.getByRole('button', { name: /Delete/ })).toHaveCount(0)
   expect((await served.fields('CF-2')).archived).toBe(false)
-  expect((await served.api('GET', '/api/tickets/sample/CF-4')).status).toBe(200)
+  const remaining = await served.api('GET', '/api/tickets/sample/CF-4')
+  expect(remaining.status).toBe(200)
+  expect(remaining.json).toMatchObject({ ticket: { archived: true } })
 })
 
 test('e2e_the_design_page_shows_the_language', async ({ served, writesBoard }) => {
@@ -198,8 +206,10 @@ test('e2e_memory_expiry_ends_recall_and_can_be_cleared', async ({ served, writes
   const lesson = core.getByRole('listitem', { name: LESSON.statement, exact: true })
   await lesson.getByText(LESSON.statement, { exact: true }).click()
   await lesson.getByRole('button', { name: 'Edit', exact: true }).click()
-  await lesson.getByLabel('Last active day (UTC)').fill('2020-01-01')
-  await lesson.getByRole('button', { name: 'Save and mark reviewed' }).click()
+  const editor = writesBoard.getByRole('dialog', { name: 'Edit the entry' })
+  await editor.getByLabel('Last active day (UTC)').fill('2020-01-01')
+  await editor.getByRole('button', { name: 'Save and mark reviewed' }).click()
+  await expect(editor).toBeHidden()
   const history = writesBoard.getByRole('region', { name: /^History/ })
   await history.getByRole('button', { name: 'Show' }).click()
   await expect(history.getByText('expired 2020-01-01')).toBeVisible()

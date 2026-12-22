@@ -103,6 +103,23 @@ async def _repository_facts(
     return found, problems
 
 
+async def match_ticket_label(
+    sources: BoardSources, tickets: list[Ticket], query: str
+) -> str | None:
+    """Resolve a displayed ID with at most one settings read, using the board's prefix rules."""
+    prefix, _, number = query.strip().upper().partition("-")
+    if not prefix or prefix == "CF" or not number.isdecimal():
+        return None
+    # Factory numbers are unique. Verify the prefix against the ticket's own tracked repository.
+    identity = f"CF-{number}"
+    ticket = next((t for t in tickets if t.id == identity), None)
+    if ticket is None:
+        return None
+    repositories, _ = await _repository_facts(sources, ticket.repository)
+    repo = repositories.get(ticket.repository)
+    return identity if repo and repo.ticket_prefix == prefix else None
+
+
 async def read_tickets(sources: BoardSources) -> list[Ticket]:
     """Every ticket, archived and released too."""
     return await sources.tickets.list(TicketFilter(archived=None))

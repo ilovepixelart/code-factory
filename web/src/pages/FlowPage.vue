@@ -107,11 +107,14 @@ const mergedNote = computed(() => {
   const lead = 'lead is from filing the ticket to the merge'
   return order ? `${order}; ${lead}` : lead
 })
-type Stuck = Flow['stuck'][number]
+type Stuck = Flow['stuck'][number] & { label: string }
+const stuck = computed<Stuck[]>(() =>
+  (flow.value?.stuck ?? []).map((t) => ({ ...t, label: ticketLabel(t.repository, t.id) })),
+)
 const STUCK_COLUMNS: DataTableColumn<Stuck>[] = [
   {
     id: 'ticket',
-    accessorFn: (t) => `${t.id} ${ticketLabel(t.repository, t.id)} ${t.title}`,
+    accessorFn: (t) => `${t.id} ${t.label} ${t.title}`,
     header: 'Ticket',
     meta: { cell: 'min-w-56 whitespace-normal' },
   },
@@ -215,7 +218,7 @@ const counted = (shown: number | null, all: number): number | string =>
         <DataTable
           v-if="flow.stuck.length"
           :columns="stuckColumns"
-          :data="flow.stuck"
+          :data="stuck"
           :row-id="(t: Stuck) => `${t.repository}/${t.id}`"
           caption="Stuck"
           prefix="stuck_"
@@ -230,8 +233,7 @@ const counted = (shown: number | null, all: number): number | string =>
         >
           <template #cell-ticket="{ row: t }">
             <TicketHoverCard :repository="t.repository" :ticket="t.id" class="hover:underline"
-              ><span class="font-mono text-muted-foreground"
-                >{{ ticketLabel(t.repository, t.id) }}&nbsp;</span
+              ><span class="font-mono text-muted-foreground">{{ t.label }}&nbsp;</span
               ><span class="font-medium">{{ t.title }}</span></TicketHoverCard
             >
           </template>
