@@ -38,8 +38,16 @@ test('e2e_the_ticket_page_shows_a_ticket', async ({ served, writesBoard }) => {
     .filter({ hasText: 'CF-1' })
   await expect(blocker).toContainText('Specs written')
   await expect(blocker).toHaveAttribute('href', '/tickets/sample/CF-1')
-  await ticket.getByRole('button', { name: 'Add a document' }).click()
-  await expect(ticket.getByText('.code-factory/tickets/CF-2/requirements.md')).toBeVisible()
+  const guide = ticket.getByRole('button', { name: 'How to add documents' })
+  await guide.press('Enter')
+  await expect(guide).toHaveAttribute('aria-expanded', 'true')
+  const documents = ticket.getByRole('region', { name: 'Documents', exact: true })
+  await expect(documents.getByRole('list', { name: 'Available document names' })).toContainText(
+    'requirements',
+  )
+  await expect(documents).toContainText('CF-2')
+  await expect(documents).toContainText('write_document')
+  await expect(documents).not.toContainText('.code-factory/tickets/')
   for (const words of [
     'Blocked by',
     'You commented',
@@ -229,4 +237,53 @@ test('split is a separate editor on a phone and Back returns to the parent ticke
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
   expect(writes).toStrictEqual([])
+})
+
+test('ticket skills keep a draft across a failed save, folding and a changed list', async ({
+  api,
+  page,
+}) => {
+  const sent: unknown[] = []
+  let reads = 0
+  const lint = 'frontend:lint'
+  const retired = 'frontend:before-merge'
+  await page.route('**' + API + '/plugin-skills', (route) => {
+    if (route.request().method() === 'GET') {
+      reads++
+      if (reads === 1)
+        return route.fulfill({ status: 503, json: { detail: 'Skills temporarily unavailable.' } })
+      const available = reads === 2 ? [lint, retired] : [lint]
+      return route.fulfill({ json: { available, selected: null } })
+    }
+    sent.push(route.request().postDataJSON())
+    return sent.length === 1
+      ? route.fulfill({ status: 400, json: { detail: 'Skill list changed. Reopen the picker.' } })
+      : route.fulfill({ json: { notice: 'Saved' } })
+  })
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(api.url + TICKET)
+  await useTheme(page, 'dark')
+  const picker = page.getByRole('button', { name: 'Plugin skills', exact: true })
+  const save = page.getByRole('button', { name: 'Save ticket skills' })
+  await picker.click()
+  await expect(page.getByText('Skills temporarily unavailable.')).toBeVisible()
+  await page.getByRole('button', { name: 'Read again' }).click()
+  await page.getByRole('checkbox', { name: /Use repository defaults/ }).click()
+  await page.getByRole('checkbox', { name: lint }).click()
+  await save.click()
+  await expect(page.getByText('Skill list changed. Reopen the picker.')).toBeVisible()
+  await picker.click()
+  await expect(page.getByText('Unsaved changes')).toBeVisible()
+  await picker.click()
+  await expect(page.getByText(/Unavailable skills/)).toContainText(retired)
+  await expect(save).toBeDisabled()
+  await picker.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' })
+  })
+  await captureDesign(page, 'ticket-skill-recovery')
+  await page.getByRole('button', { name: 'Remove unavailable' }).click()
+  await save.click()
+  await expect(page.getByText('Saved for future runs.')).toBeVisible()
+  await expect(save).toBeDisabled()
+  expect(sent).toStrictEqual([{ selected: [retired] }, { selected: [] }])
 })

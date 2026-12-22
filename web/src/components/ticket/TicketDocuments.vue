@@ -9,8 +9,8 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // The ticket's documents as tabs in writing order (CF-846, CF-835): Requirements, Mock for a ticket
-// labelled ui, Spec and UAT, a tab for each one written, the mock with the files under mock/. No
-// document is required (CF-1206), so one not written is offered under Add a document.
+// labelled ui, Spec and UAT, a tab for each one written. Mock files also count
+// as content. A blank document may already have a version in the ticket store.
 const { repository, id, view } = defineProps<{
   repository: string
   id: string
@@ -94,17 +94,21 @@ const shown = computed({
     <Collapsible
       v-if="unwritten.length"
       :unmount-on-hide="false"
-      aria-label="Add a document"
+      aria-label="How to add documents"
       class="mt-2"
     >
-      <DisclosureButton size="xs">Add a document</DisclosureButton>
-      <CollapsibleContent>
-        <ul class="mt-2 grid gap-1 text-sm">
-          <li v-for="d in unwritten" :key="d.stage">
+      <DisclosureButton size="xs">How to add documents</DisclosureButton>
+      <CollapsibleContent class="mt-2 grid gap-2 text-sm">
+        <p>
+          Agents can write documents for their stage. To add one yourself, use Factory’s MCP tools
+          as the owner. Check <code>get_ticket</code> for ticket <code>{{ id }}</code
+          >, then use <code>write_document</code> with a name below and your Markdown. Include the
+          current version when replacing a document.
+        </p>
+        <ul class="grid gap-1" aria-label="Available document names">
+          <li v-for="d in unwritten" :key="d.stage" class="flex flex-wrap items-baseline gap-x-2">
             {{ documentLabel(d) }}
-            <span class="font-mono text-sm text-muted-foreground wrap-anywhere"
-              >.code-factory/tickets/{{ id }}/{{ d.stage }}.md</span
-            >
+            <code class="text-muted-foreground">{{ d.stage }}</code>
           </li>
         </ul>
       </CollapsibleContent>
