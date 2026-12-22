@@ -20,6 +20,7 @@ export const TONE_VARIANTS: Record<BadgeTone, BadgeVariant> = {
 
 const STATUS_TONES: Record<string, BadgeTone> = {
   finished: 'success',
+  passed: 'success',
   done: 'success',
   approved: 'success',
   merged: 'success',
@@ -35,6 +36,7 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   uncommitted: 'warning',
   conflict: 'warning',
   failed: 'error',
+  'environment failed': 'error',
   denied: 'error',
   'checks failing': 'error',
   // A card's delivery status (`deliveryStatus` in delivery.ts), by its shown words.

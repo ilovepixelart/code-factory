@@ -141,7 +141,11 @@ class MainMixin(RemoteMixin):
     async def setup_check(self, repository: str, check_id: int) -> SetupCheck:
         """Report the requested run even after another default-branch check has begun."""
         row = await self.get(check_id)
-        if row.repository != repository or row.subject != MAIN:
+        if (
+            row.repository != repository
+            or row.subject != MAIN
+            or row.factory_id != self._opts.factory_id
+        ):
             raise NotFoundError("No such repository setup check.")
         diagnostic = ""
         if row.verdict in {Verdict.FAILED, Verdict.NO_VERDICT}:
@@ -154,6 +158,7 @@ class MainMixin(RemoteMixin):
             state=row.state,
             verdict=row.verdict,
             diagnostic=diagnostic,
+            finished_at=row.finished_at,
         )
 
     async def blame_ticket(self, repository: str, merge: str) -> str:

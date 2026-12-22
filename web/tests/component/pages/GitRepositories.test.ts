@@ -175,6 +175,7 @@ test('settings keep comments and opt in to TOML overrides', async () => {
   expect(page.get('[data-settings-fields]').classes()).not.toContain('overflow-auto')
   await page.get('input[type=text]').setValue('after')
   await page.get('[role=checkbox]').trigger('click')
+  expect(page.text()).toContain('Reopen Settings')
   await page.get('form').trigger('submit')
   await flushPromises()
   expect(sent.find((r) => r.method === 'POST')?.body).toEqual({
@@ -182,6 +183,32 @@ test('settings keep comments and opt in to TOML overrides', async () => {
     config: config.replace('before', 'after'),
     allow_override: true,
   })
+  page.unmount()
+})
+
+test('the editor explains which file values take precedence while preserving database values', async () => {
+  stubFetch((url) =>
+    answer(
+      url === '/api/project-options'
+        ? [field]
+        : {
+            revision: 2,
+            origin: null,
+            config: '[checks]\ncommand = "saved"',
+            allow_override: true,
+            override_keys: ['checks.command'],
+            problem: '',
+          },
+    ),
+  )
+  const page = mount(RepositorySettings, { global, attachTo: document.body })
+  page.vm.show(new MouseEvent('click'), 'api')
+  await flushPromises()
+  expect(page.text()).toContain('File takes priority for checks.command')
+  expect(page.text()).toContain('TOML override')
+  await page.get('[role=checkbox]').trigger('click')
+  expect(page.text()).not.toContain('File takes priority')
+  expect((page.get('input[type=text]').element as HTMLInputElement).value).toBe('saved')
   page.unmount()
 })
 
