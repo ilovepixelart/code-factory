@@ -308,5 +308,12 @@ const noSessions = computed((): [string, string] => {
       />
     </SectionCard>
   </div>
-  <ReadState v-else shape="table" what="the sessions" :failed="failed" @retry="void refresh()" />
+  <ReadState
+    v-else
+    restartable
+    shape="table"
+    what="the sessions"
+    :failed="failed"
+    @retry="void refresh()"
+  />
 </template>

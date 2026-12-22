@@ -116,5 +116,12 @@ onBeforeUnmount(() => {
       @close="void dismiss()"
     />
   </div>
-  <ReadState v-else shape="table" what="the team" :failed="failure" @retry="void refresh()" />
+  <ReadState
+    v-else
+    restartable
+    shape="table"
+    what="the team"
+    :failed="failure"
+    @retry="void refresh()"
+  />
 </template>

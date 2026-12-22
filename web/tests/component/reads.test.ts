@@ -74,6 +74,7 @@ const unanswered = () => Promise.reject(new TypeError('Failed to fetch'))
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   document.body.innerHTML = ''
 })
 
@@ -131,6 +132,42 @@ describe('a search the board refuses', () => {
 })
 
 describe('a first read that fails', () => {
+  test('retrying Sessions cancels the slow request and keeps the new refusal', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let signal: AbortSignal | null | undefined
+    let finish!: (response: Response) => void
+    const { view } = await mounted(SessionsPage, '/', '/', (_url, init?: RequestInit) => {
+      if (signal) return Promise.resolve(answer({ detail: 'Access was refused' }, 403))
+      signal = init?.signal
+      return new Promise<Response>((resolve) => (finish = resolve))
+    })
+    expect(signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(8000)
+    await view.get('button[data-read-again]').trigger('click')
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    finish(answer({ detail: 'Late answer' }, 500))
+    await flushPromises()
+    expect(view.text()).toContain('Access was refused')
+    expect(view.text()).not.toContain('Late answer')
+    view.unmount()
+  })
+
+  test('Read again in the archive preserves the requested search', async () => {
+    const urls: string[] = []
+    const { view } = await mounted(ArchivePage, '/archive', '/archive?q=archive', (url) => {
+      urls.push(url)
+      return urls.length === 1 ? unanswered() : Promise.resolve(answer(archive('CF-7')))
+    })
+    await view.get('button[data-read-again]').trigger('click')
+    await flushPromises()
+    expect(view.text()).toContain('Archived CF-7')
+    expect(urls).toHaveLength(2)
+    expect(urls[1]).toBe(urls[0])
+    expect(urls[1]).toContain('q=archive')
+    view.unmount()
+  })
+
   test('a_memory_page_whose_read_failed_reads_again_on_request', async () => {
     let calls = 0
     const { view } = await mounted(MemoryPage, '/memory', '/memory?q=foo', () => {

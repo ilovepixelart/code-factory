@@ -298,5 +298,12 @@ const ticketLabel = useTicketLabel()
       </div>
     </SectionCard>
   </div>
-  <ReadState v-else shape="table" what="the archive" :failed="failed" @retry="void refresh()" />
+  <ReadState
+    v-else
+    restartable
+    shape="table"
+    what="the archive"
+    :failed="failed"
+    @retry="void refresh()"
+  />
 </template>
