@@ -8,7 +8,9 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { ATTENTION } from '@/lib/attention'
 import { SECTIONS, type Inbox, type InboxItem } from '@/lib/metrics'
 import { SHORTCUTS } from '@/lib/shortcuts'
-import { memoryRouter } from '../../support/board'
+import { keys } from '@/lib/queryKeys'
+import { testQueryClient } from '../../support/unstubbed-fetch'
+import { answer, deferred, memoryRouter } from '../../support/board'
 import InboxPage from '@/pages/InboxPage.vue'
 
 const choice = (text: string, recommended = false) => ({
@@ -115,7 +117,12 @@ async function shown(
     },
   })
   await flushPromises()
-  return { posted, router }
+  async function update(rows: InboxItem[]) {
+    listed.questions = rows
+    await testQueryClient().invalidateQueries({ queryKey: keys.inbox })
+    await flushPromises()
+  }
+  return { posted, router, update }
 }
 
 async function press(key: string): Promise<void> {
@@ -234,6 +241,7 @@ test('accept_recommended_lists_what_it_sends_and_answers_each_question', async (
   accept?.click()
   await flushPromises()
   const dialog = document.querySelector('[role="alertdialog"]')?.textContent ?? ''
+  const answers = document.querySelector('[role="region"][aria-label="Answers to review"]')
   const send = [...document.querySelectorAll('[role="alertdialog"] button')].find((b) =>
     b.textContent.includes('Send'),
   )
@@ -242,17 +250,150 @@ test('accept_recommended_lists_what_it_sends_and_answers_each_question', async (
 
   expect({
     button: accept?.textContent.trim(),
-    lists: ['Do gift cards expire?', 'Never', 'Which is spent first?', 'The card'].every((t) =>
-      dialog.includes(t),
-    ),
+    questions: [...(answers?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent),
+    choices: [...(answers?.querySelectorAll('dd') ?? [])].map((dd) => dd.textContent),
     final: dialog.includes('cannot be undone'),
     sent: posted.map((p) => (p.body as { choices?: string[] }).choices),
   }).toEqual({
     button: 'Accept 2 recommended',
-    lists: true,
+    questions: [
+      expect.stringContaining('Do gift cards expire?'),
+      expect.stringContaining('Which is spent first?'),
+    ],
+    choices: ['Never', 'The card'],
     final: true,
     sent: [['Never'], ['The card']],
   })
+})
+
+function review() {
+  const accept = [...document.querySelectorAll('button')].find((button) =>
+    button.textContent.trim().startsWith('Accept'),
+  )
+  if (!accept) throw new Error('Missing recommendations')
+  accept.click()
+  return accept
+}
+
+function sendButton() {
+  const send = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  ].find((button) => button.textContent.includes('Send'))
+  if (!send) throw new Error('Missing send button')
+  return send
+}
+
+test('a live update cannot substitute an unreviewed answer in an open confirmation', async () => {
+  const { posted, update } = await shown([expiry, order])
+  review()
+  await flushPromises()
+  if (!expiry.question) throw new Error('Missing question')
+  await update([
+    order,
+    { ...expiry, question: { ...expiry.question, text: 'Use the new default?' } },
+  ])
+  const dialog = document.querySelector('[role="alertdialog"]')
+  expect(dialog?.textContent).toContain('Do gift cards expire?')
+  expect(dialog?.textContent).not.toContain('Use the new default?')
+  expect(dialog?.textContent).toContain('Recommendations changed')
+  expect(sendButton().disabled).toBe(true)
+  sendButton().click()
+  await flushPromises()
+  expect(posted).toEqual([])
+})
+
+test('recommendations remain current when only the listing order changes', async () => {
+  const { posted, update } = await shown([expiry, order])
+  review()
+  await flushPromises()
+  await update([order, expiry])
+  sendButton().click()
+  await flushPromises()
+  expect(posted.map((entry) => entry.body)).toMatchObject([
+    { choices: ['Never'] },
+    { choices: ['The card'] },
+  ])
+})
+
+test('a changed recommendation while sending stops before the affected question', async () => {
+  const current = [expiry, order]
+  const { posted } = await shown(current)
+  const first = deferred<Response>()
+  const fetchMock = vi.mocked(globalThis.fetch)
+  review()
+  await flushPromises()
+  fetchMock.mockImplementationOnce(() => first.promise)
+  sendButton().click()
+  await flushPromises()
+  current.splice(1, 1)
+  first.resolve(answer({ notice: 'Saved', undo: null }))
+  await flushPromises()
+  expect(posted).toEqual([])
+  const attempts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+  expect(attempts.map(([path]) => path)).toEqual(['/api/tickets/sample/CF-1/answers'])
+  expect(page?.text()).toContain('Sent 1 of 2')
+})
+
+test('the last good list cannot be sent when a refresh fails during review', async () => {
+  const { posted, update } = await shown([expiry, order])
+  review()
+  await flushPromises()
+  vi.mocked(globalThis.fetch).mockResolvedValueOnce(answer({ detail: 'Read refused' }, 503))
+  await update([expiry, order])
+  expect(sendButton().disabled).toBe(true)
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    'could not be verified',
+  )
+  sendButton().click()
+  await flushPromises()
+  expect(posted).toEqual([])
+  await update([expiry, order])
+  expect(sendButton().disabled).toBe(false)
+})
+
+test('leaving the Inbox while sending stops before the next recommendation', async () => {
+  const { posted } = await shown([expiry, order])
+  const first = deferred<Response>()
+  const fetchMock = vi.mocked(globalThis.fetch)
+  review()
+  await flushPromises()
+  fetchMock.mockImplementationOnce(() => first.promise)
+  sendButton().click()
+  await flushPromises()
+  page?.unmount()
+  page = null
+  first.resolve(answer({ notice: 'Saved', undo: null }))
+  await flushPromises()
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+  expect(posted).toEqual([])
+})
+
+test('a refused recommendation stops the batch and keeps the refusal beside the question', async () => {
+  await shown([expiry, order])
+  const fetchMock = vi.mocked(globalThis.fetch)
+  review()
+  await flushPromises()
+  fetchMock.mockResolvedValueOnce(answer({ detail: 'Choice no longer available' }, 409))
+  sendButton().click()
+  await flushPromises()
+  expect(page?.text()).toContain('Sent 0 of 2')
+  expect(page?.text()).toContain('Choice no longer available')
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+})
+
+test('a single prompt can be dismissed without answering, including when all recommendations disappear', async () => {
+  const { posted, update } = await shown([expiry, open])
+  review()
+  await flushPromises()
+  expect(sendButton().textContent.trim()).toBe('Send 1 answer')
+  document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')?.click()
+  await flushPromises()
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  review()
+  await flushPromises()
+  await update([])
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  expect(posted).toEqual([])
 })
 
 test('the_shortcut_sheet_lists_the_inbox_keys', () => {
