@@ -477,8 +477,11 @@ test('a session committed by another process appears in the open timeline withou
   served,
 }, info) => {
   const id = 'live-timeline'
+  let connections = 0
+  page.on('websocket', () => connections++)
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const startAt = Date.now() + 1000
+  await page.clock.pauseAt(new Date(startAt))
   const ready = page.waitForEvent('websocket').then(async (socket) => {
     await socket.waitForEvent(
       'framereceived',
@@ -526,10 +529,15 @@ test('a session committed by another process appears in the open timeline withou
     }) + '\n',
   )
   await expect(facts).toContainText('123 in')
-  await page.clock.fastForward(601_000)
+  // Age the session without firing the live socket watchdog. A reconnect refetches the timeline.
+  await page.clock.setSystemTime(new Date(startAt + 601_000))
+  await page.clock.runFor(1000)
   await expect(facts).toContainText('Stale')
-  await page.clock.fastForward(3_000_000)
+  await page.clock.setSystemTime(new Date(startAt + 3_601_000))
+  await page.clock.runFor(1000)
   await expect(facts).toContainText('Ended')
+  expect(socket.isClosed()).toBe(false)
+  expect(connections).toBe(1)
   expect(reads).toBe(0)
 })
 
