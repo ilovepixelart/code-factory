@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { ArrowRight01Icon, GitBranchIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
@@ -8,7 +8,9 @@ import SectionCard from '@/components/SectionCard.vue'
 import GitProviderDialog from '@/components/GitProviderDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { FieldError } from '@/components/ui/field'
+import EditDialogButton from '@/components/EditDialogButton.vue'
+import ReadState from '@/components/ReadState.vue'
+import StaleReadNotice from '@/components/StaleReadNotice.vue'
 import {
   Item,
   ItemActions,
@@ -19,7 +21,7 @@ import {
   ItemTitle,
 } from '@/components/ui/item'
 import { ask } from '@/lib/actions'
-import { readAgain } from '@/lib/queries'
+import { editBlock, readAgain } from '@/lib/queries'
 import { hosts, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
 
 const editor = useTemplateRef<InstanceType<typeof GitProviderDialog>>('editor')
@@ -31,10 +33,21 @@ const list = useQuery({
   queryFn: ({ signal }) => ask<Provider[]>(gitProviders, signal),
 })
 
-function onSaved(result: Provider) {
-  client.removeQueries({ queryKey: ['provider-repositories', result.id] })
-  saved.value = result.namespace
+const failed = computed(() => (list.isError.value ? 'Unable to load providers.' : ''))
+const blocked = computed(() => editBlock(list.isFetching.value, failed.value))
+
+function onSaved({ id, host, namespace, token_set }: Provider) {
+  client.removeQueries({ queryKey: ['provider-repositories', id] })
+  saved.value = namespace
+  // Cancel older reads before updating the last known list. A single save is not a
+  // complete first read. Keep only the public fields from the confirmed response.
   void readAgain(client, queryKey, list)
+  const confirmed = { id, host, namespace, token_set }
+  client.setQueryData<Provider[]>(queryKey, (rows) => {
+    if (!rows) return
+    if (!rows.some((item) => item.id === id)) return [...rows, confirmed]
+    return rows.map((item) => (item.id === id ? confirmed : item))
+  })
 }
 </script>
 <template>
@@ -49,12 +62,21 @@ function onSaved(result: Provider) {
       Add provider
     </Button>
   </Teleport>
-  <div class="page-wide grid min-w-0 grid-cols-1 gap-6">
+  <ReadState
+    v-if="!list.data.value"
+    what="Git providers"
+    shape="list"
+    :failed="failed"
+    @retry="list.refetch()"
+  />
+  <div class="page-wide grid min-w-0 grid-cols-1 gap-6 empty:hidden">
+    <StaleReadNotice v-if="list.data.value" :reason="failed" @retry="list.refetch()" />
     <SectionCard
+      v-if="list.data.value"
       title="Configured providers"
       heading="configured-git-providers"
-      :count="list.data.value?.length ?? null"
-      :empty="!list.isError.value && list.data.value?.length === 0"
+      :count="list.data.value.length"
+      :empty="!failed && list.data.value.length === 0"
     >
       <template #action>
         <RouterLink
@@ -79,24 +101,7 @@ function onSaved(result: Provider) {
           </EmptyHeader>
         </Empty>
       </template>
-      <div v-if="list.isError.value" class="flex flex-wrap items-center gap-3">
-        <FieldError>Unable to load providers.</FieldError>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          :disabled="list.isFetching.value"
-          @click="list.refetch()"
-          >Try again</Button
-        >
-      </div>
-      <output
-        v-else-if="list.isPending.value"
-        aria-label="Provider list"
-        class="text-sm text-muted-foreground"
-        >Loading providers…</output
-      >
-      <ItemGroup v-else-if="list.data.value?.length" aria-label="Git providers" class="gap-3">
+      <ItemGroup v-if="list.data.value.length" aria-label="Git providers" class="gap-3">
         <ContentCard v-for="item in list.data.value" :key="item.id" role="listitem">
           <Item>
             <ItemMedia variant="icon" class="size-10 rounded-lg bg-muted">
@@ -112,27 +117,26 @@ function onSaved(result: Provider) {
               >
             </ItemContent>
             <ItemActions>
-              <Button
-                type="button"
+              <EditDialogButton
+                :blocked="blocked"
                 variant="secondary"
                 size="sm"
                 :disabled="editor?.busy"
-                aria-haspopup="dialog"
-                @click="editor?.open($event, item)"
+                @edit="editor?.open($event, item)"
               >
                 Edit <span class="sr-only">{{ hosts[item.host] }} {{ item.namespace }}</span>
-              </Button>
+              </EditDialogButton>
             </ItemActions>
           </Item>
         </ContentCard>
       </ItemGroup>
-      <p v-if="saved" aria-live="polite" class="mt-3 rounded-md bg-muted p-3 text-sm wrap-anywhere">
-        {{ saved }} saved.
-        <RouterLink to="/repositories" class="font-medium underline underline-offset-4"
-          >Choose a repository</RouterLink
-        >
-      </p>
-      <GitProviderDialog ref="editor" @opened="saved = ''" @saved="onSaved($event)" />
     </SectionCard>
+    <p v-if="saved" aria-live="polite" class="rounded-md bg-muted p-3 text-sm wrap-anywhere">
+      {{ saved }} saved.
+      <RouterLink to="/repositories" class="font-medium underline underline-offset-4"
+        >Choose a repository</RouterLink
+      >
+    </p>
+    <GitProviderDialog ref="editor" @opened="saved = ''" @saved="onSaved($event)" />
   </div>
 </template>

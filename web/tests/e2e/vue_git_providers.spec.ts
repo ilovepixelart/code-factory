@@ -1,5 +1,5 @@
 // Provider traffic stays in Chromium. No tokens, account access or local vaults are needed.
-import { captureDesign, contrast, expect, settle, test, useTheme } from './fixtures'
+import { box, captureDesign, contrast, expect, settle, test, useTheme } from './fixtures'
 
 const github = { id: '1', host: 'github', namespace: 'northwind', token_set: false }
 
@@ -162,4 +162,59 @@ test('e2e_provider_save_is_not_repeated_if_the_user_goes_back_while_checking', a
   await expect(token).toHaveValue('')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(add).toBeFocused()
+})
+
+test('saved access survives a failed provider refresh and retry only reads', async ({
+  api,
+  page,
+}) => {
+  let writes = 0
+  let retryRead = false
+  let refreshes = 0
+  const updated = { ...github, token_set: true }
+  await page.route('**/api/git-providers', async (route) => {
+    if (route.request().method() === 'POST') {
+      writes++
+      return route.fulfill({ json: updated })
+    }
+    if (!writes) return route.fulfill({ json: [github] })
+    if (!retryRead) return route.fulfill({ status: 503, json: { detail: 'Offline' } })
+    refreshes++
+    return route.fulfill({ json: [updated] })
+  })
+  await page.setViewportSize({ width: 320, height: 520 })
+  await page.goto(`${api.url}/git-providers`)
+  const edit = page.getByRole('button', { name: 'Edit GitHub northwind' })
+  await edit.click()
+  const token = page.getByLabel('Personal access token')
+  await token.fill('fixture-only')
+  await token.press('Enter')
+  await expect(page.getByText(/northwind saved/)).toBeVisible()
+  const alert = page.getByRole('alert')
+  await expect(alert).toBeVisible()
+  const list = page.getByRole('list', { name: 'Git providers' })
+  await expect(list).toContainText('Personal access token')
+  await expect(edit).toBeFocused()
+  await expect(edit).toBeDisabled()
+  await edit.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const retry = alert.getByRole('button', { name: 'Read again' })
+  await expect(retry).toBeInViewport({ ratio: 1 })
+  const description = await box(alert.getByText('Unable to load providers.'))
+  expect((await box(retry)).y).toBeGreaterThanOrEqual(description.y + description.height)
+  await captureDesign(page, 'providers-read-again')
+  await page.setViewportSize({ width: 1024, height: 660 })
+  const title = await box(alert.getByText('Showing the last successful read'))
+  expect((await box(retry)).x).toBeGreaterThanOrEqual(title.x + title.width)
+  await captureDesign(page, 'providers-read-again-wide')
+  retryRead = true
+  await retry.click()
+  await expect(edit).toBeEnabled()
+  await expect(alert).toHaveCount(0)
+  await edit.click()
+  await expect(token).toBeFocused()
+  await expect(token).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(edit).toBeFocused()
+  expect({ refreshes, writes }).toStrictEqual({ refreshes: 1, writes: 1 })
 })

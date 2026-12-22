@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import ReadSkeleton, { type ReadShape } from './ReadSkeleton.vue'
 
@@ -15,14 +16,14 @@ const emit = defineEmits<{ retry: [] }>()
 
 <template>
   <div v-if="failed" class="page-wide">
-    <Alert variant="destructive">
+    <ActionAlert variant="destructive">
       <AlertTitle>{{ failed }}</AlertTitle>
-      <AlertAction>
+      <template #action>
         <Button type="button" variant="secondary" size="sm" data-read-again @click="emit('retry')">
           Read again
         </Button>
-      </AlertAction>
-    </Alert>
+      </template>
+    </ActionAlert>
   </div>
   <div v-else class="page-wide" aria-live="polite" aria-busy="true">
     <span class="sr-only">Reading {{ what }}</span>

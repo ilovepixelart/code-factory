@@ -6,7 +6,8 @@ import { STAGE_LABELS, pullNumber as numberOf, queueWords, type Stage } from '..
 import { span } from '../../lib/format'
 import type { TicketView } from '../../lib/ticket'
 import { Button } from '@/components/ui/button'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import ActionAlert from '@/components/ActionAlert.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import SchedulerPass from './SchedulerPass.vue'
 import TicketQueue from './TicketQueue.vue'
 import DeliveryStatus from '../DeliveryStatus.vue'
@@ -201,10 +202,9 @@ const lastEvent = computed(() =>
         >Check log</a
       >
     </p>
-    <Alert v-if="failure" key="failure" variant="destructive" data-status="failure">
+    <ActionAlert v-if="failure" key="failure" variant="destructive" data-status="failure">
       <AlertDescription class="wrap-anywhere">{{ failure }}</AlertDescription>
-      <AlertAction>
-        <!-- Short, as the Alert keeps a narrow place for its action; its text says what failed. -->
+      <template #action>
         <Button
           type="button"
           variant="outline"
@@ -214,8 +214,8 @@ const lastEvent = computed(() =>
           @click="send(failed, {})"
           >Retry</Button
         >
-      </AlertAction>
-    </Alert>
+      </template>
+    </ActionAlert>
     <Alert v-if="conflict?.with" key="conflict" variant="destructive" data-status="conflict">
       <AlertTitle>Merge conflict</AlertTitle>
       <AlertDescription class="wrap-anywhere"
