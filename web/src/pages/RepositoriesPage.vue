@@ -10,10 +10,10 @@ import { Settings02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { readAgain } from '@/lib/queries'
 import { ask } from '@/lib/actions'
-import { BOARD } from '@/lib/live'
-import { STAGES, STAGE_LABELS } from '@/lib/board'
-import { ticketHref } from '@/lib/ticket'
+import ActiveWorkPackages from '@/components/ActiveWorkPackages.vue'
 import { NEW_TICKET } from '@/lib/openTicket'
+import { useRepositorySources } from '@/lib/repositorySources'
+import { hosts, linkedCount } from '@/lib/gitProviders'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import RepositorySetupCheck from '@/components/RepositorySetupCheck.vue'
@@ -37,7 +37,6 @@ interface Host {
   unavailable_agents: string[]
   repositories: Checkout[]
 }
-const board = inject(BOARD, null)
 const openTicket = inject(NEW_TICKET, () => undefined)
 const client = useQueryClient()
 const queryKey = ['project-health']
@@ -47,7 +46,16 @@ const scan = useQuery({
   refetchInterval: 30000,
 })
 const host = scan.data
-const repositories = computed(() => host.value?.repositories ?? [])
+const { filter, account, source, unavailable, loading, refreshSources, showAll } =
+  useRepositorySources()
+const repositories = computed(() => {
+  const rows = host.value?.repositories ?? []
+  return filter.value ? rows.filter((repo) => source(repo.name) === filter.value) : rows
+})
+function refresh() {
+  void scan.refetch()
+  refreshSources()
+}
 function needsHelp(repo: Checkout) {
   return (
     repo.environment_failed ||
@@ -69,6 +77,7 @@ const editor = useTemplateRef<InstanceType<typeof RepositorySettings>>('editor')
 const expanded = ref('')
 function saved(name: string, created = false) {
   if (created) {
+    void showAll()
     onlyIssues.value = false
     added.value = name
     expanded.value = ''
@@ -76,18 +85,6 @@ function saved(name: string, created = false) {
   void readAgain(client, queryKey, scan)
   void client.invalidateQueries({ queryKey: ['setup-report', name] })
 }
-const groups = computed(() => {
-  const cards = STAGES.flatMap((stage) => board?.board.value?.columns[stage] ?? [])
-  const entries = new Map<string, typeof cards>()
-  for (const card of cards) {
-    const label = card.labels.find((item) => /^group-[a-f0-9]{12}$/.test(item))
-    if (!label) continue
-    const rows = entries.get(label) ?? []
-    rows.push(card)
-    entries.set(label, rows)
-  }
-  return [...entries].filter(([, items]) => items.some((item) => item.stage !== 'merged'))
-})
 </script>
 <template>
   <Teleport to="#header-controls"><ManagedRepository @created="saved($event, true)" /></Teleport>
@@ -107,7 +104,7 @@ const groups = computed(() => {
         type="button"
         variant="outline"
         :disabled="scan.isFetching.value"
-        @click="scan.refetch()"
+        @click="refresh()"
         >{{ scan.isFetching.value ? 'Checking readiness…' : 'Refresh report' }}</Button
       >
     </header>
@@ -121,8 +118,37 @@ const groups = computed(() => {
     <output v-else-if="!host" aria-label="Repository readiness" class="text-sm"
       >Checking local repositories and tools…</output
     >
+    <div
+      v-if="filter"
+      class="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border bg-card p-4 text-sm"
+    >
+      <div v-if="account" class="min-w-0 wrap-anywhere">
+        <h2 class="font-semibold">{{ hosts[account.host] }} · {{ account.namespace }}</h2>
+        <p class="text-muted-foreground">
+          {{ linkedCount(account.repository_count) }}
+          <template v-if="host && !loading && !unavailable">
+            · {{ repositories.length }} tracked on this Factory
+            <span v-if="account.repository_count > repositories.length" class="block">
+              Saved links can remain after a checkout stops being tracked.
+            </span>
+          </template>
+        </p>
+      </div>
+      <span v-else-if="!loading && !unavailable">This provider is no longer configured.</span>
+      <RouterLink to="/repositories" class="underline underline-offset-4"
+        >View all repositories</RouterLink
+      >
+    </div>
+    <Alert v-if="unavailable" key="sources" variant="destructive">
+      <AlertDescription
+        >Could not refresh repository sources. Use Refresh report to try again.</AlertDescription
+      >
+    </Alert>
+    <output v-if="filter && loading && host" aria-label="Provider filter"
+      >Loading linked repositories…</output
+    >
     <SectionCard
-      v-if="host"
+      v-if="host && (!filter || (account && !loading && !unavailable))"
       heading="repository-readiness"
       title="Repository readiness"
       :count="repositories.length"
@@ -155,10 +181,13 @@ const groups = computed(() => {
       </template>
       <template #empty>
         <Empty>
-          <EmptyTitle>{{
+          <EmptyTitle v-if="filter && !repositories.length" key="provider"
+            >No tracked repositories for this provider</EmptyTitle
+          >
+          <EmptyTitle v-else key="all">{{
             repositories.length ? 'No reported failures.' : 'No repositories'
           }}</EmptyTitle>
-          <EmptyDescription v-if="!repositories.length"
+          <EmptyDescription v-if="!filter && !repositories.length"
             >Choose a provider and repository with Add repository.</EmptyDescription
           >
         </Empty>
@@ -180,6 +209,9 @@ const groups = computed(() => {
                 <Badge v-if="repo.name === added" variant="secondary">Just added</Badge>
               </div>
               <div class="mt-1 flex flex-wrap items-center gap-2">
+                <Badge v-if="source(repo.name) !== undefined && !unavailable" variant="secondary">
+                  {{ source(repo.name) === null ? 'Local checkout' : 'Managed clone' }}
+                </Badge>
                 <Badge variant="outline">{{
                   repo.publishes === null || repo.publishes === undefined
                     ? 'Unknown delivery'
@@ -260,34 +292,6 @@ const groups = computed(() => {
         </ContentCard>
       </ItemGroup>
     </SectionCard>
-    <section v-if="groups.length" class="grid gap-3" aria-label="Active work packages">
-      <h2 class="font-semibold">Active work packages</h2>
-      <article
-        v-for="[label, items] in groups"
-        :key="label"
-        class="grid gap-2 rounded-lg border p-4 text-sm"
-      >
-        <h3 class="font-medium">
-          {{ items[0]?.title }} · {{ items.filter((item) => item.stage === 'merged').length }} of
-          {{ items.length }} merged
-        </h3>
-        <a
-          v-for="item in items"
-          :key="ticketHref(item.repository, item.id)"
-          :href="ticketHref(item.repository, item.id)"
-          class="flex flex-wrap justify-between gap-2 border-t py-2 hover:underline"
-        >
-          <span>{{ item.repository }} · {{ item.id }}</span>
-          <span
-            >{{ STAGE_LABELS[item.stage] }} ·
-            {{
-              item.runs.length
-                ? 'Running'
-                : item.blocked || item.halted || item.queue || item.hold?.detail || 'No active run'
-            }}</span
-          >
-        </a>
-      </article>
-    </section>
+    <ActiveWorkPackages v-if="!filter" />
   </div>
 </template>

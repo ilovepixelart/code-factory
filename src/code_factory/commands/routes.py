@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from code_factory.commands.models import TrackBody
 from code_factory.commands.service import RepositoryTracker
 from code_factory.commands.service.projects import (
+    AccessReport,
     Connection,
     Editor,
     ProjectService,
@@ -54,6 +55,18 @@ async def configure_provider(body: ProviderInput, service: ProjectsDep) -> Conne
 async def choices(identity: str, service: ProjectsDep) -> list[str]:
     """List repositories on the selected provider."""
     return await service.options(identity)
+
+
+@router.get("/git-providers/{identity}/access")
+async def check_access(identity: str, service: ProjectsDep) -> AccessReport:
+    """Check repository visibility without changing credentials or exposing catalog entries."""
+    return await service.access(identity)
+
+
+@router.get("/repository-sources")
+async def repository_sources(service: ProjectsDep) -> dict[str, str | None]:
+    """Provider IDs of tracked checkouts on this Factory. Local registrations have no ID."""
+    return await service.sources()
 
 
 @router.get("/project-options")

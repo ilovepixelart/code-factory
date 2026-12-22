@@ -6,7 +6,7 @@ import RepositoryCatalog from './RepositoryCatalog.vue'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldError } from '@/components/ui/field'
 import { ask, post } from '@/lib/actions'
-import { gitProviders, hosts, type Provider } from '@/lib/gitProviders'
+import { catalog, gitProviders, hosts, type Provider } from '@/lib/gitProviders'
 import { keys } from '@/lib/queryKeys'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { PlusSignIcon, CloudDownloadIcon } from '@hugeicons/core-free-icons'
@@ -33,11 +33,7 @@ const available = computed(
 const choices = useQuery({
   queryKey: ['provider-repositories', provider],
   enabled: available,
-  queryFn: ({ signal, queryKey }) =>
-    ask<string[]>(
-      gitProviders + '/' + encodeURIComponent(String(queryKey[1])) + '/repositories',
-      signal,
-    ),
+  queryFn: ({ signal, queryKey }) => catalog(String(queryKey[1]), signal),
   retry: false,
 })
 const canClone = computed(
@@ -96,6 +92,7 @@ async function add() {
     announce({ notice: repository.name + ' added. Review its repository settings.', undo: null })
     emit('created', repository.name)
     void client.invalidateQueries({ queryKey: ['git-providers'] })
+    void client.invalidateQueries({ queryKey: ['repository-sources'] })
     void client.invalidateQueries({ queryKey: keys.repositories })
     void client.invalidateQueries({ queryKey: keys.board })
   } catch (e) {

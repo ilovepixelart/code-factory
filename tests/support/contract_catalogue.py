@@ -311,6 +311,8 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/git-providers", "repositories"),
     Route("POST", "/api/git-providers", "repositories"),
     Route("GET", "/api/git-providers/{identity}/repositories", "repositories"),
+    Route("GET", "/api/git-providers/{identity}/access", "repositories"),
+    Route("GET", "/api/repository-sources", "repositories"),
     Route("GET", "/api/project-options", "repositories"),
     Route("GET", "/api/projects", "repositories"),
     Route("POST", "/api/projects", "repositories"),

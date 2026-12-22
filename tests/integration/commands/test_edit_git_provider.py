@@ -148,6 +148,62 @@ async def test_rejected_edit_keeps_the_original_account_and_secret(
     assert await service.options(old["id"]) == [ORIGIN]
 
 
+async def test_check_access_compares_saved_links_without_exposing_or_changing_the_catalog(
+    client: httpx.AsyncClient,
+    service: ProjectService,
+    keys: dict[str, SecretStr],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = await add(client)
+    monkeypatch.setattr(project_module, "clone", AsyncMock(return_value=service.state / "site"))
+    registered = await client.post(
+        "/api/projects", json={"provider": provider["id"], "origin": ORIGIN}
+    )
+    assert registered.status_code == 201
+    [current] = (await client.get(API)).json()
+    url = f"{API}/{current['id']}/access"
+    before = dict(keys)
+    check = await client.get(url)
+    assert check.json() == {"visible": 1, "linked_visible": 1, "revision": current["revision"]}
+    different = HostedRepository(GitHost.GITHUB, ("team", "private-canary"))
+    monkeypatch.setattr(project_module, "catalog", AsyncMock(return_value=[different]))
+    hidden = await client.get(url)
+    assert hidden.json() == {"visible": 1, "linked_visible": 0, "revision": current["revision"]}
+    assert keys == before
+    assert (await client.get(API)).json() == [current]
+    keys.clear()
+    unavailable = await client.get(url)
+    assert unavailable.status_code == 409
+    assert OLD not in unavailable.text
+    assert (await client.get(f"{API}/unknown/access")).status_code == 404
+
+
+async def test_sources_only_link_exact_tracked_roots_on_this_factory(
+    client: httpx.AsyncClient, service: ProjectService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = await add(client)
+    root = service.state / "managed" / "site"
+    monkeypatch.setattr(project_module, "clone", AsyncMock(return_value=root))
+    registration = await client.post(
+        "/api/projects", json={"provider": provider["id"], "origin": ORIGIN}
+    )
+    assert registration.status_code == 201
+    await service.repositories.track(service.state / "local")
+    other = Projects(service.store.uow, "other-factory")
+    assert await other.checkout_links() == {}
+    monkeypatch.setattr(project_module, "catalog", AsyncMock(side_effect=AssertionError))
+    response = await client.get("/api/repository-sources")
+    assert response.status_code == 200
+    assert response.json() == {"site": provider["id"], "local": None}
+    assert str(service.state) not in response.text
+    assert OLD not in response.text
+    assert await service.repositories.untrack(root)
+    await service.repositories.track(service.state / "different" / "site")
+    assert (await client.get("/api/repository-sources")).json() == {"site": None, "local": None}
+    [saved] = (await client.get(API)).json()
+    assert saved["repository_count"] == 1
+
+
 async def test_attached_checkout_keeps_its_origin_and_requires_visible_access(
     client: httpx.AsyncClient,
     service: ProjectService,

@@ -39,7 +39,16 @@ async def client(offline_settings: Settings, tmp_path: Path) -> AsyncGenerator[h
         yield client
 
 
-@pytest.mark.parametrize("path", ["/api/about", "/api/evals/improvement-failures?pull_url=sample"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/about",
+        "/api/evals/improvement-failures?pull_url=sample",
+        "/api/repository-sources",
+        "/api/git-providers/fixture/repositories",
+        "/api/git-providers/fixture/access",
+    ],
+)
 async def test_a_read_without_the_cookie_is_refused_naming_the_link(
     client: httpx.AsyncClient, path: str
 ) -> None:
