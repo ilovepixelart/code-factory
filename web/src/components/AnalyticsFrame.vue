@@ -50,7 +50,7 @@ const notice = computed(() =>
 
 <template>
   <AnalyticsTabs :page="page" :query="rangeQuery(range)" />
-  <div class="page-wide grid grid-cols-1 gap-6">
+  <div class="@container/analytics page-wide grid grid-cols-1 gap-6">
     <div data-analytics-toolbar class="relative flex min-h-8 flex-wrap items-center gap-3">
       <nav v-if="ranged" aria-label="Range">
         <Tabs :model-value="range" activation-mode="manual">

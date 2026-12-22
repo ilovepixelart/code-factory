@@ -26,7 +26,7 @@ const COLUMNS: DataTableColumn<Row>[] = [
     id: 'key',
     accessorFn: (row) => row.key || 'unknown',
     header: 'Key',
-    meta: { cell: 'font-mono whitespace-nowrap' },
+    meta: { cell: 'font-mono whitespace-normal wrap-anywhere' },
   },
   { accessorKey: 'runs', header: 'Runs', meta: AMOUNT },
   { id: 'share', accessorFn: (row) => row.runs, header: 'Share', meta: AMOUNT },
@@ -34,12 +34,19 @@ const COLUMNS: DataTableColumn<Row>[] = [
 </script>
 
 <template>
-  <div class="grid gap-3">
+  <div class="grid min-w-0 grid-cols-1 gap-3">
     <Tabs :model-value="grouping" @update:model-value="grouping = $event as Grouping">
-      <TabsList aria-label="Group runs by">
-        <TabsTrigger v-for="g in GROUPINGS" :key="g.value" :value="g.value">{{
-          g.label
-        }}</TabsTrigger>
+      <TabsList
+        aria-label="Group runs by"
+        class="max-[24rem]:w-full max-[24rem]:flex-wrap max-[24rem]:h-auto!"
+      >
+        <TabsTrigger
+          v-for="g in GROUPINGS"
+          :key="g.value"
+          :value="g.value"
+          class="max-[24rem]:basis-[28%] max-[24rem]:h-8"
+          >{{ g.label }}</TabsTrigger
+        >
       </TabsList>
     </Tabs>
     <DataTable

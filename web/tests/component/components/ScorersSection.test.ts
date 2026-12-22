@@ -38,6 +38,9 @@ test('a_scorer_row_shows_its_question_the_answers_asked_and_both_pass_rates', as
   expect(row.get('[data-week]').text()).toBe('75%')
   expect(row.get('[data-month]').text()).toBe('75%')
   expect(row.get('td:nth-child(6)').text()).toBe('none')
+  expect(row.findAll('td').map((cell) => cell.attributes('data-column-label'))).toEqual(
+    view.findAll('th').map((head) => head.text()),
+  )
 })
 
 // Every table draws its figures alike: right-aligned under a right-aligned header.

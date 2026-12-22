@@ -190,6 +190,7 @@ function usage(value: string, missing: number, attempts: number) {
           </TabsList>
         </Tabs>
         <DataTable
+          stacked="labelled"
           :columns="columns"
           :data="rows"
           :row-id="(row: Row) => row.group"
