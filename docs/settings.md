@@ -14,10 +14,22 @@ the Factory account needs `secret-tool` and an unlocked Secret Service keyring.
 Check the keyring after restarting the host. If it is unavailable, saving a token fails.
 A browser on Windows uses the Factory host's store.
 
-Select **Edit** beside an account to add or replace a token. The account and repository
-links stay fixed. To connect a different account, choose **Add provider**. Revoke an
-old token with its issuer once you have confirmed it is no longer needed. Saving a token
-in Factory does not create provider grants or configure review and merge credentials.
+Select **Edit** beside an account. If it has no linked repositories, you can correct
+the account name or choose another Git service. Leave the token blank to keep the
+same service's saved token or public access. To switch services on a token-backed
+connection, supply a new token for the destination. Factory never forwards a saved
+token between services. **Cancel** discards the draft.
+
+For a linked provider, **Edit** lets you add or replace a token. Factory checks that
+the new token can list every linked repository. Listing a repository does not prove
+push or merge access. Saved repository settings still count as links when a checkout
+is temporarily untracked. Choose **Add provider** for another account.
+
+A conflicting edit requires reopening the dialog. If a save could not be confirmed,
+reload the list before retrying. Check the host credential store if cleanup could
+not be confirmed. Revoke a previous token with its issuer only after checking it is
+no longer needed. Saving a token in Factory does not create provider grants or
+configure review and merge credentials.
 
 In **Repositories**, select **Add repository** in the upper right. Choose a configured
 Git provider, then open **Repository** to browse or search its catalog. You can search

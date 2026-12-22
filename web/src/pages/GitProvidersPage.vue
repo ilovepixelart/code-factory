@@ -6,6 +6,7 @@ import { ArrowRight01Icon, GitBranchIcon, PlusSignIcon } from '@hugeicons/core-f
 import ContentCard from '@/components/ContentCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import GitProviderDialog from '@/components/GitProviderDialog.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import EditDialogButton from '@/components/EditDialogButton.vue'
@@ -22,10 +23,11 @@ import {
 } from '@/components/ui/item'
 import { ask } from '@/lib/actions'
 import { editBlock, readAgain } from '@/lib/queries'
-import { hosts, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
+import { hosts, linkedCount, providerIcons, gitProviders, type Provider } from '@/lib/gitProviders'
 
 const editor = useTemplateRef<InstanceType<typeof GitProviderDialog>>('editor')
 const saved = ref('')
+const cleanupPending = ref(false)
 const client = useQueryClient()
 const queryKey = ['git-providers']
 const list = useQuery({
@@ -36,13 +38,15 @@ const list = useQuery({
 const failed = computed(() => (list.isError.value ? 'Unable to load providers.' : ''))
 const blocked = computed(() => editBlock(list.isFetching.value, failed.value))
 
-function onSaved({ id, host, namespace, token_set }: Provider) {
+function onSaved(result: Provider) {
+  const { id, host, namespace, token_set, revision, repository_count } = result
+  cleanupPending.value = result.cleanup_pending === true
   client.removeQueries({ queryKey: ['provider-repositories', id] })
   saved.value = namespace
   // Cancel older reads before updating the last known list. A single save is not a
   // complete first read. Keep only the public fields from the confirmed response.
   void readAgain(client, queryKey, list)
-  const confirmed = { id, host, namespace, token_set }
+  const confirmed = { id, host, namespace, token_set, revision, repository_count }
   client.setQueryData<Provider[]>(queryKey, (rows) => {
     if (!rows) return
     if (!rows.some((item) => item.id === id)) return [...rows, confirmed]
@@ -113,7 +117,10 @@ function onSaved({ id, host, namespace, token_set }: Provider) {
               }}</ItemTitle>
               <ItemDescription class="line-clamp-none wrap-anywhere"
                 >{{ hosts[item.host] }} ·
-                {{ item.token_set ? 'Personal access token' : 'Public access' }}</ItemDescription
+                {{ item.token_set ? 'Personal access token' : 'Public access'
+                }}<template v-if="item.repository_count">
+                  · {{ linkedCount(item.repository_count) }}</template
+                ></ItemDescription
               >
             </ItemContent>
             <ItemActions>
@@ -137,6 +144,18 @@ function onSaved({ id, host, namespace, token_set }: Provider) {
         >Choose a repository</RouterLink
       >
     </p>
-    <GitProviderDialog ref="editor" @opened="saved = ''" @saved="onSaved($event)" />
+    <Alert v-if="saved && cleanupPending">
+      <AlertTitle>Check your local credential store</AlertTitle>
+      <AlertDescription>
+        Factory saved the new token but couldn’t confirm removal of the previous token. Check
+        whether the previous token is still in use before revoking it with your provider.
+      </AlertDescription>
+    </Alert>
+    <GitProviderDialog
+      ref="editor"
+      @opened="saved = ''"
+      @saved="onSaved($event)"
+      @conflict="list.refetch()"
+    />
   </div>
 </template>
