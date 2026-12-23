@@ -46,7 +46,7 @@ def _state_denies(state: Sequence[str], readable: Sequence[str]) -> list[tuple[s
                 if candidate.resolve(strict=True) == candidate_real:
                     carve = candidate
                     break
-            except (OSError, RuntimeError, ValueError):
+            except OSError, RuntimeError, ValueError:
                 continue
 
         if carve is None:
@@ -58,12 +58,10 @@ def _state_denies(state: Sequence[str], readable: Sequence[str]) -> list[tuple[s
             for part in carve.relative_to(root).parts:
                 next_path = current / part
                 result.extend(
-                    (str(sibling), True)
-                    for sibling in current.iterdir()
-                    if sibling.name != part
+                    (str(sibling), True) for sibling in current.iterdir() if sibling.name != part
                 )
                 current = next_path
-        except (OSError, RuntimeError, ValueError):
+        except OSError, RuntimeError, ValueError:
             result.append((str(root), True))
             continue
 
