@@ -50,8 +50,7 @@ PENDING_DECISION = (
 RUNNER = ("-m", "code_factory.runs.adapters.runner")
 MCP_TOKEN_VARIABLE = "CODE_FACTORY_MCP_TOKEN"  # noqa: S105  # a name, not a secret
 URL_VARIABLE = "CODE_FACTORY_URL"
-# Set, it forces the runtime into the default permission mode whatever the agent names; the
-# sandbox's credential rules keep the keys from the agent's commands instead.
+# Forces default permission mode; sandbox rules still keep keys from commands.
 SCRUB_VARIABLE = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 NONCE_BYTES = 12
 DECISION_LIMIT = 1400
@@ -129,7 +128,7 @@ class RunLauncher:
                 prompt=prompt,
                 permissions=plan.permissions,
                 remaining=plan.remaining,
-                settings=await self._run_settings(imported_hooks),
+                settings=await self._run_settings(imported_hooks, plan.tree.path),
                 model=given.model,
                 mcp=kit.mcp_http_config(self._mcp_url()),
                 local=given.local,
@@ -337,7 +336,7 @@ class RunLauncher:
         ]
         return "\n\n".join(note for note in notes if note)
 
-    async def _run_settings(self, imported_hooks: ProjectHooks) -> str:
+    async def _run_settings(self, imported_hooks: ProjectHooks, tree: Path) -> str:
         kit = self._services.get(AgentService).kit
         hooks = self._hooks.run_hooks()
         capture = self._services.get(SessionService).capture_hook()
@@ -354,6 +353,7 @@ class RunLauncher:
             kept=[],
             locks=kit.lock_folders(self._home, self._resolved_parent),
             keys=[],
+            readable=[str(tree)],
         )
 
     def _mcp_url(self) -> str:
