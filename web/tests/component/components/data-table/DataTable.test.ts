@@ -475,14 +475,14 @@ test('a_sortable_header_is_a_ghost_button_with_its_icon_as_the_example_draws_it'
   }).toEqual({ buttons: [true, true], icons: [true, true], tall: true })
 })
 
-test('a_stacked_table_turns_each_row_into_a_card_below_768_px', async () => {
+test('a_stacked_table_turns_each_row_into_a_card_in_a_compact_container', async () => {
   const view = await table({ stacked: true })
 
-  expect(view.get('thead').classes()).toContain('max-md:hidden')
+  expect(view.get('thead').classes()).toContain('@max-[58rem]/table:hidden')
   expect(view.get('tbody tr').classes()).toEqual(
-    expect.arrayContaining(['max-md:flex', 'max-md:flex-wrap']),
+    expect.arrayContaining(['@max-[58rem]/table:flex', '@max-[58rem]/table:flex-wrap']),
   )
-  expect((await table()).get('tbody tr').classes()).not.toContain('max-md:flex')
+  expect((await table()).get('tbody tr').classes()).not.toContain('@max-[58rem]/table:flex')
 })
 
 test('labelled_rows_keep_their_headers_and_offer_sorting_on_a_phone', async () => {

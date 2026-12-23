@@ -237,7 +237,7 @@
   [data-lane-count-pill] {
     background-color: var(--card);
   }
-  @variant max-md {
+  @container table (max-width: 58rem) {
     [data-column-label]::before {
       display: block;
       margin-block-end: --spacing(1);

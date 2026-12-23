@@ -133,12 +133,12 @@ test('the_columns_a_person_hides_stay_hidden_and_id_and_title_cannot_hide', asyn
   localStorage.removeItem('codeFactoryListColumns')
 })
 
-// CF-1207: below 768 px each ticket is a card, as in the Archive, so a phone never scrolls sideways.
-test('below_768_px_each_ticket_is_a_card', () => {
+// CF-1207: compact frames show each ticket as a card, so narrow content never scrolls sideways.
+test('in_a_compact_container_each_ticket_is_a_card', () => {
   const view = list([{ ...base, id: 'CF-1' }])
 
-  expect(view.get('tbody tr').classes()).toContain('max-md:flex')
-  expect(view.get('thead').classes()).toContain('max-md:hidden')
+  expect(view.get('tbody tr').classes()).toContain('@max-[58rem]/table:flex')
+  expect(view.get('thead').classes()).toContain('@max-[58rem]/table:hidden')
 })
 
 // A stage reads as its glyph and its word, and the delivery state sits beside them on the same
