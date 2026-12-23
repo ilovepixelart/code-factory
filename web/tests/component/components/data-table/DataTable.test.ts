@@ -475,7 +475,7 @@ test('a_sortable_header_is_a_ghost_button_with_its_icon_as_the_example_draws_it'
   }).toEqual({ buttons: [true, true], icons: [true, true], tall: true })
 })
 
-test('a_stacked_table_turns_each_row_into_a_card_in_a_compact_container', async () => {
+test('a_stacked_table_turns_each_row_into_a_card_below_768_px', async () => {
   const view = await table({ stacked: true })
 
   expect(view.get('thead').classes()).toContain('@max-[58rem]/table:hidden')

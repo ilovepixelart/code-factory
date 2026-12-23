@@ -134,7 +134,7 @@ test('the_columns_a_person_hides_stay_hidden_and_id_and_title_cannot_hide', asyn
 })
 
 // CF-1207: compact frames show each ticket as a card, so narrow content never scrolls sideways.
-test('in_a_compact_container_each_ticket_is_a_card', () => {
+test('below_768_px_each_ticket_is_a_card', () => {
   const view = list([{ ...base, id: 'CF-1' }])
 
   expect(view.get('tbody tr').classes()).toContain('@max-[58rem]/table:flex')
