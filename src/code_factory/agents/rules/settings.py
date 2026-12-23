@@ -24,8 +24,40 @@ BOARD_VARIABLES = (
 )
 
 
+def _worktree_in(root: Path, readable: Sequence[str]) -> Path | None:
+    """Return a readable existing directory strictly below this resolved state root."""
+    try:
+        root_real = root.resolve(strict=True)
+    except OSError, RuntimeError, ValueError:
+        return None
+    for candidate_text in readable:
+        try:
+            real = Path(candidate_text).resolve(strict=True)
+            relative = real.relative_to(root_real)
+            candidate = root.joinpath(*relative.parts)
+            if relative.parts and real.is_dir() and candidate.resolve(strict=True) == real:
+                return candidate
+        except OSError, RuntimeError, ValueError:
+            continue
+    return None
+
+
+def _deny_state_siblings(root: Path, worktree: Path) -> list[tuple[str, bool]] | None:
+    """Deny each sibling on the path to a worktree, or fail closed if enumeration fails."""
+    result: list[tuple[str, bool]] = []
+    current = root
+    try:
+        for part in worktree.relative_to(root).parts:
+            next_path = current / part
+            result.extend((str(item), True) for item in current.iterdir() if item.name != part)
+            current = next_path
+    except OSError, RuntimeError, ValueError:
+        return None
+    return result
+
+
 def _state_denies(state: Sequence[str], readable: Sequence[str]) -> list[tuple[str, bool]]:
-    """Deny app state while carving out only an existing run worktree, if it is inside state.
+    """Deny app state except an existing run worktree, if it is inside the state folder.
 
     A managed checkout can live below the state folder. Denying the whole parent also denies the
     worktree, so for that one run deny each sibling along the path instead. If any path cannot be
@@ -34,37 +66,9 @@ def _state_denies(state: Sequence[str], readable: Sequence[str]) -> list[tuple[s
     result: list[tuple[str, bool]] = []
     for root_text in state:
         root = Path(root_text)
-        carve: Path | None = None
-        for candidate_text in readable:
-            try:
-                root_real = root.resolve(strict=True)
-                candidate_real = Path(candidate_text).resolve(strict=True)
-                relative = candidate_real.relative_to(root_real)
-                if not relative.parts or not candidate_real.is_dir():
-                    continue
-                candidate = root.joinpath(*relative.parts)
-                if candidate.resolve(strict=True) == candidate_real:
-                    carve = candidate
-                    break
-            except OSError, RuntimeError, ValueError:
-                continue
-
-        if carve is None:
-            result.append((str(root), True))
-            continue
-
-        current = root
-        try:
-            for part in carve.relative_to(root).parts:
-                next_path = current / part
-                result.extend(
-                    (str(sibling), True) for sibling in current.iterdir() if sibling.name != part
-                )
-                current = next_path
-        except OSError, RuntimeError, ValueError:
-            result.append((str(root), True))
-            continue
-
+        worktree = _worktree_in(root, readable)
+        siblings = _deny_state_siblings(root, worktree) if worktree else None
+        result.extend(siblings if siblings is not None else [(str(root), True)])
     return list(dict.fromkeys(result))
 
 
