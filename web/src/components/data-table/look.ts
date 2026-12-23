@@ -21,20 +21,20 @@ export const AMOUNT = { head: 'text-right', cell: 'text-right font-medium tabula
 /** Any other figure (a number, a duration, an age): right-aligned in figures of one width. */
 export const NUMBER = { head: 'text-right', cell: 'text-right tabular-nums whitespace-nowrap' }
 
-/** A table whose rows turn into cards below 768 px, as the Archive's do (CF-1207). */
+/** A table whose rows turn into cards when their available frame is below 58 rem (CF-1207). */
 export const STACKED = {
-  frame: '@container/table max-md:rounded-none max-md:bg-transparent',
+  frame: '@container/table @max-[58rem]/table:rounded-none @max-[58rem]/table:bg-transparent',
   table:
-    'max-md:block @max-[58rem]/table:[&_th]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:gap-1',
-  header: 'max-md:hidden',
-  body: 'max-md:grid max-md:gap-3',
-  surface: 'max-md:rounded-2xl max-md:bg-card max-md:shadow-xs',
+    '@max-[58rem]/table:block @max-[58rem]/table:[&_th]:px-1 @max-[58rem]/table:[&_td]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:px-1 @max-[58rem]/table:[&_[data-header-sort]]:gap-1',
+  header: '@max-[58rem]/table:hidden',
+  body: '@max-[58rem]/table:grid @max-[58rem]/table:gap-3',
+  surface: '@max-[58rem]/table:rounded-2xl @max-[58rem]/table:bg-card @max-[58rem]/table:shadow-xs',
   // A card's cells sit on its own padding, not each on a table cell's.
-  row: 'max-md:h-auto max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:px-4 max-md:py-3 max-md:*:p-0',
+  row: '@max-[58rem]/table:h-auto @max-[58rem]/table:flex @max-[58rem]/table:flex-wrap @max-[58rem]/table:items-center @max-[58rem]/table:gap-x-3 @max-[58rem]/table:gap-y-1 @max-[58rem]/table:px-4 @max-[58rem]/table:py-3 @max-[58rem]/table:*:p-0',
   labelledRow:
-    'max-md:h-auto max-md:grid max-md:grid-cols-2 max-md:items-start max-md:gap-x-4 max-md:gap-y-3 max-md:px-4 max-md:py-3 max-md:*:p-0',
+    '@max-[58rem]/table:h-auto @max-[58rem]/table:grid @max-[58rem]/table:grid-cols-2 @max-[58rem]/table:items-start @max-[58rem]/table:gap-x-4 @max-[58rem]/table:gap-y-3 @max-[58rem]/table:px-4 @max-[58rem]/table:py-3 @max-[58rem]/table:*:p-0',
   labelledCell:
-    'max-md:min-w-0 max-md:whitespace-normal max-md:wrap-anywhere max-md:text-left max-md:first:col-span-2 max-md:first:font-semibold',
+    '@max-[58rem]/table:min-w-0 @max-[58rem]/table:whitespace-normal @max-[58rem]/table:wrap-anywhere @max-[58rem]/table:text-left @max-[58rem]/table:first:col-span-2 @max-[58rem]/table:first:font-semibold',
 }
 
 /** A sortable header's icon: the example's up-down mark, or the direction it is sorted in. */
