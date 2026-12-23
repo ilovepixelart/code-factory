@@ -117,6 +117,92 @@ def test_the_keychain_folders_are_not_in_the_secret_list_so_the_sandbox_denies_t
     ]
 
 
+def test_a_run_can_read_only_its_worktree_inside_state(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    tree = state / "projects" / "repo" / ".code-factory" / "worktrees" / "CF-1"
+    tree.mkdir(parents=True)
+    (state / "runs").mkdir()
+    (state / "projects" / "other").mkdir()
+    (state / "projects" / "repo" / "settings").mkdir()
+    (state / "projects" / "repo" / ".code-factory" / "worktrees" / "CF-2").mkdir()
+
+    parsed = json.loads(
+        run_settings(
+            state=[str(state)],
+            hooks=None,
+            sandbox=True,
+            kept=[],
+            locks=[],
+            keys=[],
+            readable=[str(tree)],
+        )
+    )
+    deny = parsed["permissions"]["deny"]
+    filesystem = parsed["sandbox"]["filesystem"]
+    assert f"Read(/{state})" not in deny
+    assert f"Read(/{state}/**)" not in deny
+    assert str(state) not in filesystem["denyRead"]
+    assert str(state) not in filesystem["denyWrite"]
+    assert filesystem["allowRead"] == [str(tree)]
+    assert filesystem["allowWrite"][-1] == str(tree)
+    for sibling in (
+        state / "runs",
+        state / "projects" / "other",
+        state / "projects" / "repo" / "settings",
+        state / "projects" / "repo" / ".code-factory" / "worktrees" / "CF-2",
+    ):
+        assert f"Read(/{sibling})" in deny
+        assert f"Read(/{sibling}/**)" in deny
+        assert str(sibling) in filesystem["denyRead"]
+        assert str(sibling) in filesystem["denyWrite"]
+    assert f"Read(/{tree})" not in deny
+    assert f"Read(/{tree}/**)" not in deny
+
+
+def test_a_state_path_alias_still_denies_every_sibling_of_the_worktree(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    tree = state / "projects" / "repo" / "worktrees" / "CF-1"
+    tree.mkdir(parents=True)
+    (state / "runs").mkdir()
+    alias = tmp_path / "state-alias"
+    alias.symlink_to(state, target_is_directory=True)
+
+    deny = denied_files(
+        [str(alias), str(state)], [], readable=[str(alias / "projects/repo/worktrees/CF-1")]
+    )
+    assert f"Read(/{alias})" not in deny
+    assert f"Read(/{alias}/**)" not in deny
+    assert f"Read(/{state})" not in deny
+    assert f"Read(/{state}/**)" not in deny
+    assert f"Read(/{alias}/runs/**)" in deny
+    assert f"Read(/{state}/runs/**)" in deny
+
+
+def test_a_worktree_outside_state_does_not_weaken_the_state_denial(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    tree = tmp_path / "outside" / "CF-1"
+    tree.mkdir(parents=True)
+
+    deny = denied_files([str(state)], [], readable=[str(tree)])
+    assert f"Read(/{state})" in deny
+    assert f"Read(/{state}/**)" in deny
+
+
+def test_a_symlink_from_state_to_an_outside_worktree_does_not_carve_out_state(
+    tmp_path: Path,
+) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    outside = tmp_path / "outside" / "CF-1"
+    outside.mkdir(parents=True)
+    (state / "worktree-link").symlink_to(outside, target_is_directory=True)
+
+    deny = denied_files([str(state)], [], readable=[str(state / "worktree-link")])
+    assert f"Read(/{state})" in deny
+    assert f"Read(/{state}/**)" in deny
+
+
 def test_the_tell_and_guard_hooks_are_added_beside_the_groups_that_were_there() -> None:
     base = hooks([], approval=True)
     told = with_tell_hook(base, f"{EXE} gate tell")
